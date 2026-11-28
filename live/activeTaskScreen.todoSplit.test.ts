@@ -39,7 +39,7 @@ test("required test 12 continued: performStart computes isTodoSplit ONLY when th
   // inserted near the top of performStart, pushed every later line
   // further from fnIndex.
   const fnBody = screen.slice(fnIndex, fnIndex + 9700);
-  assert.ok(fnBody.includes("const isTodoSplit = task.isTodoItem && splitMinutes !== null;"));
+  assert.ok(fnBody.includes("const isTodoSplit = effectiveIsTodoItem && splitMinutes !== null;"));
 });
 
 test("required test 12 continued: when isTodoSplit, the TaskTimerRun is created for EXACTLY splitMinutes -- never the task's full expectedDurationMinutes -- so the timer only ever runs for the confirmed split chunk", () => {
@@ -138,7 +138,7 @@ test("Build/To-Do Action-Type Integration task, requirement 5: performStart's li
 test("Build/To-Do Action-Type Integration task, requirement 5/7: a To-Do item with no duration/split chosen yet is redirected to the duration-selection screen FIRST (handleStart, preserving the existing Smart To-Do List scheduling behavior) -- but the SAME handleStart() call, once splitMinutes/a pending split plan is present, proceeds straight to performStart(), where the linkedAction branch then fires exactly as for any other task. The difference is purely in WHEN performStart runs, never in whether linkedAction is honored.", () => {
   const fnIndex = screen.indexOf("async function handleStart()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
-  assert.ok(fnBody.includes("if (task.isTodoItem && splitMinutes === null && !hasPendingSplitPlan) {"));
+  assert.ok(fnBody.includes("if (effectiveIsTodoItem && splitMinutes === null && !hasPendingSplitPlan) {"));
   assert.ok(fnBody.includes('router.push({ pathname: "/tasks/[id]/duration", params: { id: task.id } });'));
   assert.ok(fnBody.includes("return;"));
   assert.ok(fnBody.includes("await performStart();"), "once the redirect condition no longer holds, the SAME handleStart() falls through to the real performStart()");

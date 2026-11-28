@@ -10,6 +10,7 @@ import type { ScheduledPlanEntry } from "../arc/dailyPlan.ts";
 import { resolveTodoList, resolveWovenDaySections, TODO_PIN_START_OF_DAY } from "../arc/todoList.ts";
 import type { TodoPlanEntry } from "../arc/todoList.ts";
 import { buildTaskOccurrenceOverride, findTaskOccurrenceOverride, markTaskOccurrenceRemoved } from "../arc/taskOccurrenceOverride.ts";
+import { resetDayOccurrenceOverrides } from "../arc/weeklyRoutine.ts";
 import { resolveEffectiveScheduleMode, WEEKLY_SPACED_GAP_PRESETS } from "../arc/weeklyScheduleMode.ts";
 import type { WeeklyScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import { isTaskTimerRunStale } from "../arc/taskTimer.ts";
@@ -31,6 +32,7 @@ import {
   loadTaskTimerRun,
   loadWeeklyScheduleModeSettings,
   saveFloatingTimerOverlayPreferences,
+  saveTaskOccurrenceOverrides,
   upsertDailyScheduleModeOverrideEntry,
   upsertTask,
   upsertTaskOccurrenceOverrideEntry,
@@ -220,7 +222,7 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
     }
     const effectiveMode = resolveEffectiveScheduleMode(weekday, dateLocal, weekdaySettings, dateModeOverrides);
     setMode(effectiveMode);
-    setTodoEntries(resolveTodoList(tasks, dateLocal));
+    setTodoEntries(resolveTodoList(tasks, overrides, dateLocal, dateObj));
 
     const plan = resolveDailyPlan(tasks, overrides, completions, dateLocal, dateObj);
     const computed = applyScheduleMode(plan, effectiveMode);
@@ -458,8 +460,26 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
       if (layout.y + layout.height / 2 < droppedMidY) targetId = item.entry.task.id;
     }
     const newPin = targetId ?? TODO_PIN_START_OF_DAY;
+    const now = new Date().toISOString();
+    // ARCHI -- Weekly-Template To-Do Tasks task: a RECURRING To-Do's
+    // drag on this one day is a today-only change -- it must never
+    // mutate the template's own weeklyTodoPinnedAfterTaskIdByDay, so it
+    // writes a TaskOccurrenceOverride instead (todoPinnedAfterTaskId),
+    // exactly mirroring how a recurring FIXED task's own today-only
+    // retime/reorder already works right above. A one-off To-Do keeps
+    // writing Task.todoPinnedAfterTaskId directly, completely unchanged.
+    if (todoEntry.task.recurrence.kind === "recurring") {
+      const overrides = await loadTaskOccurrenceOverrides();
+      const existingOverride = findTaskOccurrenceOverride(todoEntry.task.id, todoEntry.occurrenceDateLocal, overrides);
+      if ((existingOverride?.todoPinnedAfterTaskId ?? null) === newPin) return;
+      await upsertTaskOccurrenceOverrideEntry(
+        buildTaskOccurrenceOverride(todoEntry.task, todoEntry.occurrenceDateLocal, existingOverride, { todoPinnedAfterTaskId: newPin }, now)
+      );
+      reload();
+      return;
+    }
     if (todoEntry.task.todoPinnedAfterTaskId === newPin) return;
-    await upsertTask({ ...todoEntry.task, todoPinnedAfterTaskId: newPin, updatedAt: new Date().toISOString() });
+    await upsertTask({ ...todoEntry.task, todoPinnedAfterTaskId: newPin, updatedAt: now });
     reload();
   }
 
@@ -698,6 +718,42 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
       return;
     }
     router.push("/routine-week");
+  }
+
+  // ARCHI -- Rolling Dynamic Planning / Weekly-Template To-Do Tasks
+  // task, spec section 6: "reset TODAY to the weekly template" -- a
+  // DAY-scoped sibling of build/WeeklyRoutineScreen.tsx's own week-scoped
+  // handleResetWeek, same Alert-confirm pattern, but filtering only this
+  // one date's own TaskOccurrenceOverride entries (arc/weeklyRoutine.ts's
+  // own resetDayOccurrenceOverrides) -- restores today's own retime/re-
+  // duration/removed/todoPinnedAfterTaskId/materializedAsFixedToday
+  // overrides back to the template (or, for a recurring To-Do, its own
+  // weeklyTodoPinnedAfterTaskIdByDay), never touching the Task records,
+  // any OTHER date, or completion state (an already-completed occurrence
+  // stays completed -- this never auto-carries anything forward).
+  function handleResetDayToWeeklyTemplate() {
+    Alert.alert(
+      "איפוס היום לשגרה השבועית",
+      "השינויים שנעשו להיום הזה בלבד (שינויי זמן/משך, הסרות, סדר ה-To-Do-ים, ומשימות שהומרו להיום לקבועות) יחזרו לשגרה הקבועה. השגרה הקבועה עצמה, ימים אחרים, והשלמות שכבר נרשמו לא יישתנו.",
+      [
+        { text: "ביטול", style: "cancel" },
+        {
+          text: "איפוס",
+          style: "destructive",
+          onPress: async () => {
+            const overrides = await loadTaskOccurrenceOverrides();
+            await saveTaskOccurrenceOverrides(resetDayOccurrenceOverrides(overrides, dateLocal));
+            await reconcileTaskAlarms();
+            await recomputeTaskNotStartedNotification();
+            await recomputeReplanTimeNotification();
+            await recomputeTaskMemoryReminderNotification();
+            await recomputeFreeTimeWindowNotification();
+            await recomputeDynamicPlanningNotification();
+            reload();
+          },
+        },
+      ]
+    );
   }
 
   if (scheduled === null) {
@@ -1098,6 +1154,10 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
 
         <Pressable style={styles.secondaryButton} onPress={handleBackToWeek}>
           <Text style={styles.secondaryButtonText}>לשבוע הקבוע</Text>
+        </Pressable>
+
+        <Pressable style={styles.secondaryButton} onPress={handleResetDayToWeeklyTemplate}>
+          <Text style={styles.secondaryButtonText}>אפס ליום לפי השבועי</Text>
         </Pressable>
       </ScrollView>
 

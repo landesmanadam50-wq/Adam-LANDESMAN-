@@ -17,9 +17,12 @@ import {
   TODO_PIN_START_OF_DAY,
 } from "./todoList.ts";
 import type { TodoPlanEntry } from "./todoList.ts";
+import type { TaskOccurrenceOverride } from "./taskOccurrenceOverride.ts";
 
 const NOW = "2026-01-01T00:00:00.000Z";
 const DATE_LOCAL = "2026-01-05";
+const DATE_LOCAL_DATE = new Date("2026-01-05T08:00:00");
+const NO_OVERRIDES: TaskOccurrenceOverride[] = [];
 
 function todoTask(id: string, title: string, overrides: Partial<Task> = {}): Task {
   return {
@@ -56,7 +59,7 @@ test("resolveTodoList includes only today's isTodoItem tasks, excluding archived
   const completed = todoTask("t4", "בוצע", { status: "completed" });
   const otherDate = todoTask("t5", "יום אחר", { scheduledDate: "2026-01-06" });
 
-  const list = resolveTodoList([todo, scheduled, archived, completed, otherDate], DATE_LOCAL);
+  const list = resolveTodoList([todo, scheduled, archived, completed, otherDate], NO_OVERRIDES, DATE_LOCAL, DATE_LOCAL_DATE);
   assert.deepEqual(list.map((e) => e.task.id), ["t1"]);
 });
 
@@ -65,7 +68,7 @@ test("resolveTodoList computes remainingMinutes as expectedDurationMinutes minus
   const noEstimate = todoTask("t2", "לנקות", { expectedDurationMinutes: null });
   const overCompleted = todoTask("t3", "גבול", { expectedDurationMinutes: 10, todoCompletedMinutes: 15 });
 
-  const list = resolveTodoList([withEstimate, noEstimate, overCompleted], DATE_LOCAL);
+  const list = resolveTodoList([withEstimate, noEstimate, overCompleted], NO_OVERRIDES, DATE_LOCAL, DATE_LOCAL_DATE);
   assert.equal(list.find((e) => e.task.id === "t1")!.remainingMinutes, 35);
   assert.equal(list.find((e) => e.task.id === "t2")!.remainingMinutes, null);
   assert.equal(list.find((e) => e.task.id === "t3")!.remainingMinutes, 0, "never negative");
@@ -253,8 +256,12 @@ test("required test 11: removing a To-Do item (deleteTask, the same removal path
 test("required test 11 continued: retiming a To-Do item to a LATER date (editing its own scheduledDate, the same field every other Flexible Day entry already uses) makes resolveTodoList exclude it from today's list immediately -- no stale 'still shows today' state survives the edit", () => {
   const todayTask = todoTask("t1", "today item", { scheduledDate: DATE_LOCAL });
   const retimedTask = { ...todayTask, scheduledDate: "2026-01-06" };
-  assert.equal(resolveTodoList([todayTask], DATE_LOCAL).length, 1);
-  assert.equal(resolveTodoList([retimedTask], DATE_LOCAL).length, 0, "the SAME task, now dated tomorrow, must vanish from today's list the very next resolve -- never requiring a separate invalidation step");
+  assert.equal(resolveTodoList([todayTask], NO_OVERRIDES, DATE_LOCAL, DATE_LOCAL_DATE).length, 1);
+  assert.equal(
+    resolveTodoList([retimedTask], NO_OVERRIDES, DATE_LOCAL, DATE_LOCAL_DATE).length,
+    0,
+    "the SAME task, now dated tomorrow, must vanish from today's list the very next resolve -- never requiring a separate invalidation step"
+  );
 });
 
 // --- required test 6: due scheduled task always wins over a To-Do suggestion ---

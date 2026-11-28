@@ -13,15 +13,21 @@
  * spec sections 2+4).
  *
  * "Confirming" IS the same action as "converting the To-Do into a
- * fixed, daily-only anchor" (spec section 3): a single Task field edit
+ * fixed, daily-only anchor" (spec section 3): data/dynamicPlanningConversion.ts's
+ * own confirmDynamicPlanningCandidate, shared by every confirm entry
+ * point. For a one-off candidate this is still a single Task field edit
  * -- isTodoItem:false, plus a real scheduledTime/expectedDurationMinutes
  * -- which is already, by construction, a full "oneoff" fixed entry as
- * far as arc/dailyPlan.ts's own resolveDailyPlan is concerned (a To-Do
- * item is always recurrence.kind "once", confirmed in arc/taskDraft.ts,
- * so this never touches TaskOccurrenceOverride or the weekly template).
- * Every existing capability a fixed task already has (notifications,
- * Task LIVE, the floating timer, ARC links) carries through automatically,
- * since it is the exact same Task record, never a second one.
+ * far as arc/dailyPlan.ts's own resolveDailyPlan is concerned. Since the
+ * Weekly-Template To-Do Tasks task, a To-Do CAN also be weekly-recurring
+ * -- for that candidate the Task itself is NEVER mutated this way (every
+ * other occurrence of its weekly recurrence would wrongly become fixed
+ * too); instead today's own TaskOccurrenceOverride gets
+ * materializedAsFixedToday:true, and the weekly template is untouched.
+ * Either way, every existing capability a fixed task already has
+ * (notifications, Task LIVE, the floating timer, ARC links) carries
+ * through automatically, since it is the exact same Task record, never
+ * a second one.
  *
  * This module deliberately needs no "already confirmed" flag of its
  * own: the instant a gap's own candidate To-Do is confirmed, it stops
@@ -69,17 +75,25 @@ export interface DynamicPlanningDecision {
 }
 
 /**
- * The woven item immediately after `precedingTaskId`'s own "scheduled"
- * item in the woven result -- null when nothing follows it there, or
- * when the very next woven item is itself another fixed/scheduled entry
- * (nothing has been woven into this particular gap).
+ * Every woven To-Do item queued into the gap right after
+ * `precedingTaskId`'s own "scheduled" item, in order -- empty when
+ * nothing follows it there, or when the very next woven item is itself
+ * another fixed/scheduled entry (nothing has been woven into this
+ * particular gap). Rolling Dynamic Planning task, spec section 1: lets
+ * a caller (the confirm screen's own gap-scoped drag-reorder) see and
+ * reorder the FULL queue for one gap, not just the single next
+ * candidate `resolveDynamicPlanningAction` itself only ever needs.
  */
-function resolveWovenCandidateAfter(woven: WovenDayItem[], precedingTaskId: string): TodoPlanEntry | null {
+export function resolveWovenQueueAfter(woven: WovenDayItem[], precedingTaskId: string): TodoPlanEntry[] {
   const index = woven.findIndex((item) => item.kind === "scheduled" && item.entry.task.id === precedingTaskId);
-  if (index === -1) return null;
-  const next = woven[index + 1];
-  if (!next || next.kind !== "todo") return null;
-  return next.entry;
+  if (index === -1) return [];
+  const queue: TodoPlanEntry[] = [];
+  for (let i = index + 1; i < woven.length; i++) {
+    const item = woven[i];
+    if (item.kind !== "todo") break;
+    queue.push(item.entry);
+  }
+  return queue;
 }
 
 /**
@@ -102,7 +116,7 @@ export function resolveDynamicPlanningAction(
   }
 
   const woven = resolveWovenDaySections(scheduled, todoEntries);
-  const candidate = resolveWovenCandidateAfter(woven, precedingEntry.task.id);
+  const candidate = resolveWovenQueueAfter(woven, precedingEntry.task.id)[0] ?? null;
   if (candidate) return { action: "confirm_next_todo", precedingEntry, window, candidate };
   return { action: "plan_gap", precedingEntry, window, candidate: null };
 }

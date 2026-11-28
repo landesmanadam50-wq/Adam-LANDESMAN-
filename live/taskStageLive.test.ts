@@ -161,7 +161,11 @@ test("entering ARC from ANY stage (handleNeedArc) only ever pauses the current t
 
 test("reload() loads the persisted TaskStageProgress alongside the TaskTimerRun, scoped to this exact task, and restores it into the overlay payload -- a process restart mid-stage resumes at the correct active stage in BOTH places", () => {
   const reloadIndex = screen.indexOf("const reload = useCallback");
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 4900);
+  // Window widened (4900 -> 5000): ARCHI -- Rolling Dynamic Planning /
+  // Weekly-Template To-Do Tasks cross-cutting fix's own
+  // setEffectiveIsTodoItem(...) call, inserted right after setTask(...),
+  // pushed every later line further from reloadIndex.
+  const reloadBody = screen.slice(reloadIndex, reloadIndex + 5000);
   assert.ok(reloadBody.includes("loadTaskStageProgress()"));
   assert.ok(reloadBody.includes('setStageProgress(taskMatch && loadedStageProgress && loadedStageProgress.taskId === taskId ? loadedStageProgress : null);'));
 });

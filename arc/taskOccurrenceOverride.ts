@@ -57,6 +57,36 @@ export interface TaskOccurrenceOverride {
    * behavior change for existing data.
    */
   timeIsManual: boolean;
+  /**
+   * ARCHI -- Weekly-Template To-Do Tasks task: per-date pin override for
+   * a RECURRING isTodoItem task's occurrence -- mirrors
+   * Task.todoPinnedAfterTaskId's own shape exactly (including the same
+   * TODO_PIN_START_OF_DAY sentinel, arc/todoList.ts), but scoped to one
+   * date rather than permanent. null means "no today-only override --
+   * use the template's own weeklyTodoPinnedAfterTaskIdByDay[weekday]
+   * for this weekday instead" (see arc/todoList.ts's
+   * resolveEffectiveTodoPin, the one place that reads this field).
+   * Never meaningful for a non-To-Do task's override.
+   */
+  todoPinnedAfterTaskId: string | null;
+  /**
+   * ARCHI -- Rolling Dynamic Planning / Weekly-Template To-Do Tasks
+   * cross-cutting fix: true only when this occurrence of a RECURRING
+   * isTodoItem task has been confirmed via Dynamic Planning
+   * (arc/dynamicPlanning.ts) into a fixed, timed anchor FOR THIS DATE
+   * ALONE -- always paired with a non-null scheduledTime/
+   * expectedDurationMinutes in this SAME override record. The
+   * template's own isTodoItem/recurrence fields are never touched by
+   * this -- every other date this task recurs on is unaffected, and a
+   * day-reset (arc/dayReset.ts's resetDayOccurrenceOverrides) that
+   * clears this override reverts the occurrence back to being a To-Do,
+   * with zero special-case revert logic needed. false/absent (every
+   * pre-existing override, and every date this never happened on) is
+   * the ordinary case -- see isRecurringMaterializedAsFixedToday below,
+   * the one place this is read. Never set for a one-time task (which
+   * has no override record at all) or a non-To-Do recurring task.
+   */
+  materializedAsFixedToday: boolean;
   updatedAt: string;
 }
 
@@ -92,6 +122,10 @@ export function buildTaskOccurrenceOverride(
     order?: number | null;
     /** Weekly & Daily Routine Redesign task: every ordinary caller (a real trainee edit) omits this -- it then defaults to `true`, since calling this function at all already means an explicit edit happened. Only arc/dailyPlan.ts's own auto-scheduler write-back passes `false` here, alongside its own computed `scheduledTime`. */
     timeIsManual?: boolean;
+    /** ARCHI -- Weekly-Template To-Do Tasks task: omitted by every caller except the Flexible Daily Schedule's own today-only drag-reorder of a recurring To-Do -- see TaskOccurrenceOverride.todoPinnedAfterTaskId's own doc. */
+    todoPinnedAfterTaskId?: string | null;
+    /** ARCHI -- Rolling Dynamic Planning cross-cutting fix: omitted by every caller except Dynamic Planning's own recurring-candidate confirmation -- see TaskOccurrenceOverride.materializedAsFixedToday's own doc. */
+    materializedAsFixedToday?: boolean;
   },
   now: string
 ): TaskOccurrenceOverride {
@@ -103,6 +137,8 @@ export function buildTaskOccurrenceOverride(
     expectedDurationMinutes: "expectedDurationMinutes" in patch ? patch.expectedDurationMinutes! : existing?.expectedDurationMinutes ?? task.expectedDurationMinutes,
     order: "order" in patch ? patch.order! : existing?.order ?? task.order,
     timeIsManual: "scheduledTime" in patch ? patch.timeIsManual ?? true : existing?.timeIsManual ?? true,
+    todoPinnedAfterTaskId: "todoPinnedAfterTaskId" in patch ? patch.todoPinnedAfterTaskId! : existing?.todoPinnedAfterTaskId ?? null,
+    materializedAsFixedToday: patch.materializedAsFixedToday ?? existing?.materializedAsFixedToday ?? false,
     updatedAt: now,
   };
 }
@@ -143,4 +179,20 @@ export function resolveEffectiveOccurrence(task: Task, occurrenceDateLocal: stri
 export function isRecurringOccurrenceVisibleOnDate(task: Task, date: Date, dateLocal: string, overrides: TaskOccurrenceOverride[]): boolean {
   if (!isRecurringTaskScheduledOnDate(task, date)) return false;
   return !resolveEffectiveOccurrence(task, dateLocal, overrides).removed;
+}
+
+/**
+ * ARCHI -- Rolling Dynamic Planning / Weekly-Template To-Do Tasks
+ * cross-cutting fix: the one predicate arc/dailyPlan.ts's own
+ * resolveDailyPlan and arc/todoList.ts's own resolveTodoList both read
+ * to decide, symmetrically, whether a recurring isTodoItem task's
+ * occurrence on this date should be treated as a fixed task (dailyPlan)
+ * or excluded from the To-Do tab (todoList) -- see
+ * TaskOccurrenceOverride.materializedAsFixedToday's own doc. Always
+ * false for a one-time task (it has no override record at all) or a
+ * non-To-Do task, so neither is ever affected by this check.
+ */
+export function isRecurringMaterializedAsFixedToday(task: Task, occurrenceDateLocal: string, overrides: TaskOccurrenceOverride[]): boolean {
+  if (task.recurrence.kind !== "recurring" || !task.isTodoItem) return false;
+  return findTaskOccurrenceOverride(task.id, occurrenceDateLocal, overrides)?.materializedAsFixedToday ?? false;
 }

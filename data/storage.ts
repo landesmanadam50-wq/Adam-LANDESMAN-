@@ -2751,7 +2751,16 @@ export async function loadTaskOccurrenceOverrides(): Promise<TaskOccurrenceOverr
     // written it instead), so it backfills to `true`, never invented as
     // `false` (which would wrongly let the auto-scheduler move a time the
     // trainee actually fixed on purpose).
-    return parsed.map((entry) => ({ ...entry, timeIsManual: entry.timeIsManual ?? true }));
+    // ARCHI -- Weekly-Template To-Do Tasks / Rolling Dynamic Planning
+    // tasks: backfill the two new fields for an override saved before
+    // they existed -- null/false are both the true "never happened"
+    // default, never invented.
+    return parsed.map((entry) => ({
+      ...entry,
+      timeIsManual: entry.timeIsManual ?? true,
+      todoPinnedAfterTaskId: entry.todoPinnedAfterTaskId ?? null,
+      materializedAsFixedToday: entry.materializedAsFixedToday ?? false,
+    }));
   } catch (error) {
     console.warn("[storage] Stored Task occurrence overrides are not valid JSON -- returning an empty list rather than crashing.", error);
     return [];

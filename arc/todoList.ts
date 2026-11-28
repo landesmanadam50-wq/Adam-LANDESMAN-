@@ -26,6 +26,12 @@
 import type { Task } from "./tasks.ts";
 import { resolveCurrentTaskState, resolveFreeMinutesUntilNextTask, type CurrentTaskState, type ScheduledPlanEntry } from "./dailyPlan.ts";
 import { parseClockTimeToMinutes } from "./dailyRoutine.ts";
+import {
+  findTaskOccurrenceOverride,
+  isRecurringMaterializedAsFixedToday,
+  isRecurringOccurrenceVisibleOnDate,
+  type TaskOccurrenceOverride,
+} from "./taskOccurrenceOverride.ts";
 import type { TaskTimerRun } from "./taskTimer.ts";
 
 export interface TodoPlanEntry {
@@ -33,6 +39,34 @@ export interface TodoPlanEntry {
   occurrenceDateLocal: string;
   /** task.expectedDurationMinutes minus task.todoCompletedMinutes (floored at 0), or null when no duration estimate was ever set -- a To-Do item with no estimate is treated as fitting any free window (see resolveRecommendedTodoAction below), same "no estimate -> no limit" convention isScheduledPlanEntryOverdue's own sibling functions already use for "no effective time at all." */
   remainingMinutes: number | null;
+  /**
+   * ARCHI -- Weekly-Template To-Do Tasks task: the resolved
+   * (today-override-or-template-weekday) pin for a RECURRING entry,
+   * computed ONCE by resolveTodoList below (the one place that already
+   * has both `overrides` and the real `Date` needed to resolve it --
+   * see resolveEffectiveTodoPin). OPTIONAL and omitted entirely for a
+   * one-off entry (every pre-existing construction of a TodoPlanEntry,
+   * anywhere in the app or its tests, is a one-off entry) -- undefined
+   * means "read task.todoPinnedAfterTaskId directly instead," exactly
+   * the pre-existing behavior, never a breaking change for any
+   * existing caller. resolveWovenDaySections below is the one place
+   * this is read.
+   */
+  effectivePin?: string | null;
+}
+
+/**
+ * ARCHI -- Weekly-Template To-Do Tasks task: the one place the
+ * three-level pin precedence is decided -- a RECURRING isTodoItem
+ * task's occurrence reads (1) today's own TaskOccurrenceOverride.todoPinnedAfterTaskId
+ * if set, else (2) the template's own weeklyTodoPinnedAfterTaskIdByDay[weekday]
+ * if set, else (3) null (auto-weave). A one-off task simply returns its
+ * own plain todoPinnedAfterTaskId, completely unaffected.
+ */
+export function resolveEffectiveTodoPin(task: Task, weekday: number, occurrenceDateLocal: string, overrides: TaskOccurrenceOverride[]): string | null {
+  if (task.recurrence.kind !== "recurring") return task.todoPinnedAfterTaskId;
+  const override = findTaskOccurrenceOverride(task.id, occurrenceDateLocal, overrides);
+  return override?.todoPinnedAfterTaskId ?? task.weeklyTodoPinnedAfterTaskIdByDay?.[weekday] ?? null;
 }
 
 /**
@@ -41,15 +75,34 @@ export interface TodoPlanEntry {
  * every UI/engine consumer should read). Excludes archived and
  * already-completed items, exactly like every other "today's actionable
  * items" reader in this codebase.
+ *
+ * ARCHI -- Weekly-Template To-Do Tasks task: a RECURRING isTodoItem
+ * task now also materializes its occurrence for this date (mirroring
+ * arc/dailyPlan.ts's own recurring-fixed-task materialization via
+ * isRecurringOccurrenceVisibleOnDate), EXCLUDING any date where it was
+ * confirmed via Dynamic Planning into a fixed anchor
+ * (isRecurringMaterializedAsFixedToday) -- symmetric with
+ * arc/dailyPlan.ts's own guard, so a materialized occurrence appears in
+ * exactly one of the two pipelines, never both, never neither. A
+ * one-off To-Do (the only kind that existed before this task) is
+ * completely unaffected by any of this -- it has no override record,
+ * so both new checks are always false for it.
  */
-export function resolveTodoList(tasks: Task[], dateLocal: string): TodoPlanEntry[] {
-  return tasks
-    .filter((task) => task.isTodoItem && task.scheduledDate === dateLocal && task.status !== "archived" && task.status !== "completed")
-    .map((task) => ({
-      task,
-      occurrenceDateLocal: dateLocal,
-      remainingMinutes: task.expectedDurationMinutes === null ? null : Math.max(0, task.expectedDurationMinutes - task.todoCompletedMinutes),
-    }));
+export function resolveTodoList(tasks: Task[], overrides: TaskOccurrenceOverride[], dateLocal: string, date: Date): TodoPlanEntry[] {
+  const entries: TodoPlanEntry[] = [];
+  for (const task of tasks) {
+    if (!task.isTodoItem || task.status === "archived" || task.status === "completed") continue;
+    const remainingMinutes = task.expectedDurationMinutes === null ? null : Math.max(0, task.expectedDurationMinutes - task.todoCompletedMinutes);
+    if (task.recurrence.kind === "recurring") {
+      if (!isRecurringOccurrenceVisibleOnDate(task, date, dateLocal, overrides)) continue;
+      if (isRecurringMaterializedAsFixedToday(task, dateLocal, overrides)) continue;
+      entries.push({ task, occurrenceDateLocal: dateLocal, remainingMinutes, effectivePin: resolveEffectiveTodoPin(task, date.getDay(), dateLocal, overrides) });
+      continue;
+    }
+    if (task.scheduledDate !== dateLocal) continue;
+    entries.push({ task, occurrenceDateLocal: dateLocal, remainingMinutes });
+  }
+  return entries;
 }
 
 /**
@@ -240,12 +293,26 @@ export const TODO_PIN_START_OF_DAY = "__start_of_day__";
  * "never silently drop an item" guarantee the automatic weave already
  * gives.
  */
+/**
+ * ARCHI -- Weekly-Template To-Do Tasks task: the pin resolveWovenDaySections
+ * actually splices by -- `entry.effectivePin` when resolveTodoList set
+ * one (a recurring entry, already resolved through the today-override/
+ * template-weekday precedence), else the entry's own plain
+ * `task.todoPinnedAfterTaskId` (a one-off entry, or any TodoPlanEntry
+ * constructed outside resolveTodoList, e.g. in existing tests) --
+ * exactly the pre-existing field, untouched.
+ */
+function resolveWovenPin(entry: TodoPlanEntry): string | null {
+  return entry.effectivePin !== undefined ? entry.effectivePin : entry.task.todoPinnedAfterTaskId;
+}
+
 export function resolveWovenDaySections(scheduled: ScheduledPlanEntry[], todoEntries: TodoPlanEntry[]): WovenDayItem[] {
-  const pinnedToStart = todoEntries.filter((entry) => entry.task.todoPinnedAfterTaskId === TODO_PIN_START_OF_DAY);
-  const pinnedAfterOther = todoEntries.filter(
-    (entry) => entry.task.todoPinnedAfterTaskId !== null && entry.task.todoPinnedAfterTaskId !== TODO_PIN_START_OF_DAY
-  );
-  const unpinnedIds = new Set(todoEntries.filter((entry) => entry.task.todoPinnedAfterTaskId === null).map((entry) => entry.task.id));
+  const pinnedToStart = todoEntries.filter((entry) => resolveWovenPin(entry) === TODO_PIN_START_OF_DAY);
+  const pinnedAfterOther = todoEntries.filter((entry) => {
+    const pin = resolveWovenPin(entry);
+    return pin !== null && pin !== TODO_PIN_START_OF_DAY;
+  });
+  const unpinnedIds = new Set(todoEntries.filter((entry) => resolveWovenPin(entry) === null).map((entry) => entry.task.id));
   const unpinned = resolveEffectiveTodoOrder(todoEntries.filter((entry) => unpinnedIds.has(entry.task.id)));
 
   const orderedTodo = unpinned;
@@ -289,7 +356,7 @@ export function resolveWovenDaySections(scheduled: ScheduledPlanEntry[], todoEnt
     const stillUnresolved: TodoPlanEntry[] = [];
     const byTargetIndex = new Map<number, TodoPlanEntry[]>();
     for (const entry of remainingPinned) {
-      const targetIndex = result.findIndex((item) => item.entry.task.id === entry.task.todoPinnedAfterTaskId);
+      const targetIndex = result.findIndex((item) => item.entry.task.id === resolveWovenPin(entry));
       if (targetIndex === -1) {
         stillUnresolved.push(entry);
         continue;

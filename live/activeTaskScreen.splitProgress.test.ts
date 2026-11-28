@@ -26,7 +26,7 @@ test("required: handleStart redirects an isTodoItem task to the duration-selecti
   const fnIndex = screen.indexOf("async function handleStart()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("const hasPendingSplitPlan = splitProgress !== null && splitProgress.taskId === task.id && !isTaskSplitProgressComplete(splitProgress);"));
-  assert.ok(fnBody.includes('if (task.isTodoItem && splitMinutes === null && !hasPendingSplitPlan) {'));
+  assert.ok(fnBody.includes('if (effectiveIsTodoItem && splitMinutes === null && !hasPendingSplitPlan) {'));
   assert.ok(fnBody.includes('router.push({ pathname: "/tasks/[id]/duration", params: { id: task.id } });'));
 });
 
@@ -35,7 +35,7 @@ test("required: performStart's duration derivation checks a pendingSplitSegment 
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
   assert.ok(
     fnBody.includes(
-      "const pendingSplitSegment = task.isTodoItem && splitProgress && splitProgress.taskId === task.id ? currentSplitSegment(splitProgress) : null;"
+      "const pendingSplitSegment = effectiveIsTodoItem && splitProgress && splitProgress.taskId === task.id ? currentSplitSegment(splitProgress) : null;"
     )
   );
   assert.ok(
@@ -47,7 +47,7 @@ test("required: performStart's duration derivation checks a pendingSplitSegment 
 
 test("required: the segment-advance useEffect recomputes its own 'ended' signal from timerRun/restRun/now directly (never the later timerRunEnded/restRunEnded consts), so it is declared BEFORE the `if (!task)` early render bail-out -- otherwise it would violate the Rules of Hooks on a render where task is still null", () => {
   const effectIndex = screen.indexOf(
-    "if (!task || !task.isTodoItem || !splitProgress || splitProgress.taskId !== task.id) return;"
+    "if (!task || !effectiveIsTodoItem || !splitProgress || splitProgress.taskId !== task.id) return;"
   );
   assert.ok(effectIndex > 0, "the segment-advance effect's guard must exist");
   const bailOutIndex = screen.indexOf("if (!task) {\n    return (");
@@ -56,7 +56,7 @@ test("required: the segment-advance useEffect recomputes its own 'ended' signal 
 });
 
 test("required: the segment-advance effect fires on EITHER a naturally-completed OR an early-finished run (both converge on completedAt/status.complete), guarded by a per-runId ref so it can never fire twice for the same ended run", () => {
-  const effectIndex = screen.indexOf("if (!task || !task.isTodoItem || !splitProgress || splitProgress.taskId !== task.id) return;");
+  const effectIndex = screen.indexOf("if (!task || !effectiveIsTodoItem || !splitProgress || splitProgress.taskId !== task.id) return;");
   const effectBody = screen.slice(effectIndex, screen.indexOf("}, [task, splitProgress, timerRun, restRun, now]);", effectIndex));
   assert.ok(effectBody.includes("const endedRun = restRun ?? timerRun;"));
   assert.ok(effectBody.includes("const ended = endedRun.completedAt !== null || statusNow.complete === true;"));
@@ -98,11 +98,11 @@ test("required: reload() loads the persisted TaskSplitProgress (scoped to this e
   assert.ok(screen.includes("setSplitProgress(loadedSplitProgress && loadedSplitProgress.taskId === taskId ? loadedSplitProgress : null);"));
 });
 
-test("required: a non-To-Do (fixed/scheduled) task's own handleStart/performStart paths are completely untouched -- the redirect and the pendingSplitSegment branch both gate on task.isTodoItem", () => {
+test("required: a non-To-Do (fixed/scheduled) task's own handleStart/performStart paths are completely untouched -- the redirect and the pendingSplitSegment branch both gate on the EFFECTIVE isTodoItem status (never the raw task field, so a recurring To-Do materialized as today's fixed anchor behaves exactly like an ordinary fixed task too)", () => {
   const handleStartIndex = screen.indexOf("async function handleStart()");
   const handleStartBody = screen.slice(handleStartIndex, screen.indexOf("\n  }", handleStartIndex));
-  assert.ok(handleStartBody.includes("if (task.isTodoItem && splitMinutes === null && !hasPendingSplitPlan) {"));
+  assert.ok(handleStartBody.includes("if (effectiveIsTodoItem && splitMinutes === null && !hasPendingSplitPlan) {"));
   const performStartIndex = screen.indexOf("async function performStart()");
   const performStartBody = screen.slice(performStartIndex, screen.indexOf("\n  }", performStartIndex));
-  assert.ok(performStartBody.includes("const pendingSplitSegment = task.isTodoItem &&"));
+  assert.ok(performStartBody.includes("const pendingSplitSegment = effectiveIsTodoItem &&"));
 });

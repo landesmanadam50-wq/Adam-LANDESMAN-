@@ -308,16 +308,28 @@ export interface Task {
    */
   taskIsOnPhone: boolean;
   /**
-   * Smart To-Do List task: true marks this one-off Task as a To-Do item
-   * -- no fixed start time, lives only in the Flexible Daily Schedule's
-   * own "To-Do List" tab rather than the chronological scheduled-task
+   * Smart To-Do List task: true marks this Task as a To-Do item -- no
+   * fixed start time, lives only in the Flexible Daily Schedule's own
+   * "To-Do List" tab rather than the chronological scheduled-task
    * timeline. The task editor enforces that a To-Do item never also
    * carries a scheduledTime. false (every pre-existing task, and the
    * default for every new one) is an ordinary scheduled/unscheduled
-   * task exactly as before. arc/dailyPlan.ts's resolveDailyPlan skips
-   * every isTodoItem task entirely, so it is NEVER auto-placed onto the
-   * day's chronological timeline by applyScheduleMode -- a recommended
-   * To-Do item never silently becomes a scheduled task.
+   * task exactly as before.
+   *
+   * ARCHI -- Weekly-Template To-Do Tasks task: a To-Do item is no
+   * longer forced to be one-off -- `recurrence.kind === "recurring"` is
+   * now legal here too, letting a To-Do live permanently in the weekly
+   * template, interleaved with fixed tasks (see
+   * weeklyTodoPinnedAfterTaskIdByDay above). arc/dailyPlan.ts's
+   * resolveDailyPlan still skips every isTodoItem occurrence, UNLESS
+   * `arc/taskOccurrenceOverride.ts`'s own `isRecurringMaterializedAsFixedToday`
+   * says this one date's occurrence was confirmed into a fixed, timed
+   * anchor via Dynamic Planning (arc/dynamicPlanning.ts) -- the template
+   * record itself is never mutated by that conversion, so it is a
+   * To-Do again on every other day/week unaffected by it. A one-off
+   * To-Do item is never affected by this at all (it has no override
+   * record), so it still never silently becomes a scheduled task on its
+   * own.
    */
   isTodoItem: boolean;
   /** 1 (lowest) - 10 (highest); only meaningful when isTodoItem. Defaults to 5. The To-Do sort (arc/todoList.ts's compareTodoPriority) always sorts by this FIRST, never combined into one score with todoImportance. */
@@ -371,6 +383,35 @@ export interface Task {
    * bank item) appears on.
    */
   todoPinnedAfterTaskId: string | null;
+  /**
+   * ARCHI -- Weekly-Template To-Do Tasks task: the template-level
+   * analogue of `todoPinnedAfterTaskId` above, for a RECURRING
+   * (`recurrence.kind === "recurring"`) `isTodoItem` task -- manual
+   * position among the fixed/other-To-Do tasks of the weekly template,
+   * keyed by weekday (`Date.getDay()`, 0=Sunday..6=Saturday, same
+   * numbering as `TaskRecurrence.daysOfWeek`), so the SAME recurring
+   * To-Do can sit in a different position on different days it recurs
+   * on. Each value is another recurring task's id to render directly
+   * after on that weekday's template view, or the same
+   * `TODO_PIN_START_OF_DAY` sentinel `todoPinnedAfterTaskId` already
+   * uses, reusing `arc/todoList.ts`'s own existing splice/weave
+   * algorithm (`resolveWovenDaySections`) rather than inventing a
+   * second, numeric-order merge against fixed tasks' own time-based
+   * sort. A weekday key that is absent, or whose value is null, means
+   * "no manual override for that day -- fall back to automatic
+   * fit-based weaving," same fallback `todoPinnedAfterTaskId` itself
+   * already has. null for every pre-existing task, and for every task
+   * that was never manually repositioned on any weekday. Never
+   * meaningful for a one-time (`recurrence.kind === "once"`) task --
+   * that case keeps using the plain `todoPinnedAfterTaskId` field
+   * above, completely unaffected. Only ever written by the weekly
+   * routine screen's own drag-to-reorder mechanism (never
+   * editor-facing, same convention as `todoOrder`/`todoCompletedMinutes`).
+   * Lives permanently on the template record -- never cleared by any
+   * date/week-scoped reset -- which is exactly what makes the manual
+   * order "auto-restore every week" by construction.
+   */
+  weeklyTodoPinnedAfterTaskIdByDay: Record<number, string | null> | null;
   createdAt: string;
   updatedAt: string;
   schemaVersion: number;
@@ -448,6 +489,7 @@ export function createEmptyTask(id: string, title: string, firstAction: string, 
     todoCompletedMinutes: 0,
     todoBankItemId: null,
     todoPinnedAfterTaskId: null,
+    weeklyTodoPinnedAfterTaskIdByDay: null,
     createdAt: now,
     updatedAt: now,
     schemaVersion: CURRENT_TASK_SCHEMA_VERSION,
@@ -517,6 +559,7 @@ export function normalizeTask(task: Task): Task {
     todoCompletedMinutes: task.todoCompletedMinutes ?? 0,
     todoBankItemId: task.todoBankItemId ?? null,
     todoPinnedAfterTaskId: task.todoPinnedAfterTaskId ?? null,
+    weeklyTodoPinnedAfterTaskIdByDay: task.weeklyTodoPinnedAfterTaskIdByDay ?? null,
     schemaVersion: task.schemaVersion ?? CURRENT_TASK_SCHEMA_VERSION,
   };
 }

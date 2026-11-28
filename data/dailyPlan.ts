@@ -25,6 +25,7 @@ import { resolveCurrentTaskStateWithTodoSuggestion, resolveTodoList } from "../a
 import type { Task } from "../arc/tasks.ts";
 import type { TaskTimerRun } from "../arc/taskTimer.ts";
 import { parseCalendarDate, todayLocalDateString } from "../program/dateUtils.ts";
+import { isRecurringMaterializedAsFixedToday } from "../arc/taskOccurrenceOverride.ts";
 import { loadDailyScheduleModeOverrides, loadTaskOccurrenceCompletions, loadTaskOccurrenceOverrides, loadTasks, loadWeeklyScheduleModeSettings } from "./storage.ts";
 
 export async function resolveTodaysScheduledPlan(now: Date = new Date()): Promise<ScheduledPlanEntry[]> {
@@ -113,6 +114,18 @@ export interface NextScheduledTaskDisplay {
   task: Task;
   effectiveStartTime: string | null;
   isOverdue: boolean;
+  /**
+   * ARCHI -- Rolling Dynamic Planning / Weekly-Template To-Do Tasks
+   * cross-cutting fix: the EFFECTIVE isTodoItem status for this exact
+   * occurrence -- `task.isTodoItem` itself stays `true` forever on a
+   * recurring To-Do's own template record even after Dynamic Planning
+   * materializes one date's occurrence into a fixed anchor (the
+   * template is never mutated), so a display consumer (e.g.
+   * live/components/HomeCubes.tsx's own "(To-Do)" label) must read
+   * THIS field, never `task.isTodoItem` directly, to avoid mislabeling
+   * a materialized occurrence as still a To-Do.
+   */
+  isTodoItem: boolean;
 }
 
 export async function resolveNextScheduledTaskDisplay(
@@ -120,23 +133,34 @@ export async function resolveNextScheduledTaskDisplay(
   now: Date = new Date(),
   activeRun: TaskTimerRun | null = null
 ): Promise<NextScheduledTaskDisplay | null> {
-  const [scheduled, tasks] = await Promise.all([resolveTodaysScheduledPlan(now), loadTasks()]);
+  const [scheduled, tasks, overrides] = await Promise.all([resolveTodaysScheduledPlan(now), loadTasks(), loadTaskOccurrenceOverrides()]);
   const dateLocal = todayLocalDateString(now);
-  const todoEntries = resolveTodoList(tasks, dateLocal);
+  const todoEntries = resolveTodoList(tasks, overrides, dateLocal, now);
   const withSuggestion = resolveCurrentTaskStateWithTodoSuggestion(scheduled, todoEntries, now, activeRun, activeTaskId);
+  const effectiveIsTodoItem = (task: Task): boolean => task.isTodoItem && !isRecurringMaterializedAsFixedToday(task, dateLocal, overrides);
   if (withSuggestion.current) {
-    return { task: withSuggestion.current.task, effectiveStartTime: withSuggestion.current.effectiveStartTime, isOverdue: false };
+    return {
+      task: withSuggestion.current.task,
+      effectiveStartTime: withSuggestion.current.effectiveStartTime,
+      isOverdue: false,
+      isTodoItem: effectiveIsTodoItem(withSuggestion.current.task),
+    };
   }
   const overdue = withSuggestion.overdue[0] ?? null;
   if (overdue) {
-    return { task: overdue.task, effectiveStartTime: overdue.effectiveStartTime, isOverdue: true };
+    return { task: overdue.task, effectiveStartTime: overdue.effectiveStartTime, isOverdue: true, isTodoItem: effectiveIsTodoItem(overdue.task) };
   }
   const suggestion = withSuggestion.todoSuggestion;
   if (suggestion?.entry && (suggestion.reason === "fits" || suggestion.reason === "split_suggested")) {
-    return { task: suggestion.entry.task, effectiveStartTime: null, isOverdue: false };
+    return { task: suggestion.entry.task, effectiveStartTime: null, isOverdue: false, isTodoItem: true };
   }
   if (withSuggestion.next) {
-    return { task: withSuggestion.next.task, effectiveStartTime: withSuggestion.next.effectiveStartTime, isOverdue: false };
+    return {
+      task: withSuggestion.next.task,
+      effectiveStartTime: withSuggestion.next.effectiveStartTime,
+      isOverdue: false,
+      isTodoItem: effectiveIsTodoItem(withSuggestion.next.task),
+    };
   }
   return null;
 }
@@ -163,9 +187,9 @@ export async function resolveCurrentAndNextTaskForTransition(
   now: Date = new Date(),
   activeRun: TaskTimerRun | null = null
 ): Promise<{ current: Task | null; next: Task | null }> {
-  const [scheduled, tasks] = await Promise.all([resolveTodaysScheduledPlan(now), loadTasks()]);
+  const [scheduled, tasks, overrides] = await Promise.all([resolveTodaysScheduledPlan(now), loadTasks(), loadTaskOccurrenceOverrides()]);
   const dateLocal = todayLocalDateString(now);
-  const todoEntries = resolveTodoList(tasks, dateLocal);
+  const todoEntries = resolveTodoList(tasks, overrides, dateLocal, now);
   const withSuggestion = resolveCurrentTaskStateWithTodoSuggestion(scheduled, todoEntries, now, activeRun, excludeTaskId);
   const next = withSuggestion.next?.task ?? null;
   if (withSuggestion.current) return { current: withSuggestion.current.task, next };

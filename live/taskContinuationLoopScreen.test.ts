@@ -32,7 +32,7 @@ test("section 7 (behavior reversal): a configured-stages or mid-split task still
   assert.ok(effectIndex !== -1);
   const effectBody = screen.slice(effectIndex, effectIndex + 1100);
   assert.ok(effectBody.includes('const stageActive = !!(stageProgress && task && stageProgress.taskId === task.id);'));
-  assert.ok(effectBody.includes('const splitActive = !!(task && task.isTodoItem && splitProgress && splitProgress.taskId === task.id);'));
+  assert.ok(effectBody.includes('const splitActive = !!(task && effectiveIsTodoItem && splitProgress && splitProgress.taskId === task.id);'));
   assert.ok(effectBody.includes("if (task && !stageActive && !splitActive && continuationHandledForRunId.current !== timerRun.runId) {"));
   assert.ok(effectBody.includes("void handleTimerNaturalEndForContinuationLoop(statusNow.elapsedSeconds);"));
   assert.ok(effectBody.includes("autoCompletedForRunId.current = timerRun.runId;"));

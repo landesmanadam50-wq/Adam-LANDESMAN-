@@ -56,6 +56,7 @@ import type { FeelingActionLink, InternalAction, SupportiveFeeling, TaskFeelingL
 import MonthlyCalendar from "../live/components/MonthlyCalendar.tsx";
 import TaskLinkedActionPicker from "../live/components/TaskLinkedActionPicker.tsx";
 import { recomputeTaskMemoryReminderNotification } from "../data/taskMemoryReminderNotification.ts";
+import { recomputeAllScheduleDependentNotifications } from "../data/scheduleDependentNotifications.ts";
 
 const RECURRENCE_DAY_LABELS = ["יום א׳", "יום ב׳", "יום ג׳", "יום ד׳", "יום ה׳", "יום ו׳", "שבת"];
 
@@ -269,7 +270,14 @@ export default function TaskEditorScreen({
     // shows the override.
     const reconciledTask = existingTask.status === "planned" ? await scheduleTaskAlarm(existingTask, new Date()) : existingTask;
     if (reconciledTask !== existingTask) await upsertTask(reconciledTask);
-    await recomputeTaskMemoryReminderNotification(new Date());
+    // ARCHI -- Rolling Dynamic Planning / Weekly-Template To-Do Tasks
+    // task: a today-only retime/re-duration override can open or close a
+    // free-time gap after THIS task, or materialize/un-materialize a
+    // recurring To-Do -- every schedule-dependent notification kind
+    // (not only this task's own memory reminder) must re-sync right
+    // away, same "re-sync right after save" discipline as every other
+    // call above.
+    await recomputeAllScheduleDependentNotifications(new Date());
     router.back();
   }
 
@@ -301,9 +309,14 @@ export default function TaskEditorScreen({
     await reconcilePlannedArcAlarms(new Date());
     // Action-Based Tasks task, section 4: this save may have just
     // added/edited/removed a linked ARC-Memory exercise, or changed the
-    // task's own time -- re-armed immediately, same "re-sync right
-    // after save" discipline as the two calls above.
-    await recomputeTaskMemoryReminderNotification(new Date());
+    // task's own time. ARCHI -- Rolling Dynamic Planning / Weekly-
+    // Template To-Do Tasks task: it may also have just added/edited a
+    // recurring To-Do (opening a new weekly gap) or retimed/removed a
+    // fixed task (opening or closing a gap for every OTHER task's own
+    // Dynamic Planning) -- every schedule-dependent notification kind
+    // re-syncs right away, same "re-sync right after save" discipline as
+    // the two calls above.
+    await recomputeAllScheduleDependentNotifications(new Date());
     router.replace({ pathname: "/tasks/[id]", params: { id: saved.id } });
   }
 
@@ -771,44 +784,42 @@ export default function TaskEditorScreen({
           </View>
         </Field>
 
-        {/* Smart To-Do List task: a To-Do item is ALWAYS one-off -- see arc/taskDraft.ts's own buildTaskFromDraft -- so this whole block is irrelevant while draft.isTodoItem is on. */}
-        {!draft.isTodoItem && (
-          <Field label="חזרתיות">
+        {/* ARCHI -- Weekly-Template To-Do Tasks task: a To-Do item may now be recurring too (arc/taskDraft.ts's own buildTaskFromDraft no longer forces it one-off) -- this block renders for every task, To-Do or fixed alike, so a recurring To-Do can live in the weekly template. Only scheduledTime (above) stays exclusively for fixed tasks. */}
+        <Field label="חזרתיות">
+          <View style={styles.chipRow}>
+            <Pressable
+              style={[styles.chip, draft.recurrenceKind === "once" && styles.chipSelected]}
+              onPress={() => setDraft({ ...draft, recurrenceKind: "once" })}
+            >
+              <Text style={styles.chipText}>חד-פעמית</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.chip, draft.recurrenceKind === "recurring" && styles.chipSelected]}
+              onPress={() => setDraft({ ...draft, recurrenceKind: "recurring" })}
+            >
+              <Text style={styles.chipText}>חזרתית</Text>
+            </Pressable>
+          </View>
+          {draft.recurrenceKind === "recurring" && (
             <View style={styles.chipRow}>
+              {RECURRENCE_DAY_LABELS.map((label, dayOfWeek) => (
+                <Pressable
+                  key={dayOfWeek}
+                  style={[styles.chip, draft.recurrenceDays.includes(dayOfWeek) && styles.chipSelected]}
+                  onPress={() => setDraft(toggleRecurrenceDayInDraft(draft, dayOfWeek))}
+                >
+                  <Text style={styles.chipText}>{label}</Text>
+                </Pressable>
+              ))}
               <Pressable
-                style={[styles.chip, draft.recurrenceKind === "once" && styles.chipSelected]}
-                onPress={() => setDraft({ ...draft, recurrenceKind: "once" })}
+                style={[styles.chip, draft.recurrenceDays.length === 7 && styles.chipSelected]}
+                onPress={() => setDraft(selectAllRecurrenceDaysInDraft(draft))}
               >
-                <Text style={styles.chipText}>חד-פעמית</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.chip, draft.recurrenceKind === "recurring" && styles.chipSelected]}
-                onPress={() => setDraft({ ...draft, recurrenceKind: "recurring" })}
-              >
-                <Text style={styles.chipText}>חזרתית</Text>
+                <Text style={styles.chipText}>כל הימים</Text>
               </Pressable>
             </View>
-            {draft.recurrenceKind === "recurring" && (
-              <View style={styles.chipRow}>
-                {RECURRENCE_DAY_LABELS.map((label, dayOfWeek) => (
-                  <Pressable
-                    key={dayOfWeek}
-                    style={[styles.chip, draft.recurrenceDays.includes(dayOfWeek) && styles.chipSelected]}
-                    onPress={() => setDraft(toggleRecurrenceDayInDraft(draft, dayOfWeek))}
-                  >
-                    <Text style={styles.chipText}>{label}</Text>
-                  </Pressable>
-                ))}
-                <Pressable
-                  style={[styles.chip, draft.recurrenceDays.length === 7 && styles.chipSelected]}
-                  onPress={() => setDraft(selectAllRecurrenceDaysInDraft(draft))}
-                >
-                  <Text style={styles.chipText}>כל הימים</Text>
-                </Pressable>
-              </View>
-            )}
-          </Field>
-        )}
+          )}
+        </Field>
 
         <Field label="תתי-משימות (רשות)">
           {draft.subtasks.map((subtask) => (

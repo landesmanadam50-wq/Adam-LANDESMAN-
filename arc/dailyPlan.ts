@@ -24,7 +24,7 @@
 import type { Task } from "./tasks.ts";
 import { formatMinutesToClockTime, parseClockTimeToMinutes } from "./dailyRoutine.ts";
 import { isTaskOccurrenceCompleted, type TaskOccurrenceCompletion } from "./taskOccurrence.ts";
-import { isRecurringOccurrenceVisibleOnDate, resolveEffectiveOccurrence, type TaskOccurrenceOverride } from "./taskOccurrenceOverride.ts";
+import { isRecurringMaterializedAsFixedToday, isRecurringOccurrenceVisibleOnDate, resolveEffectiveOccurrence, type TaskOccurrenceOverride } from "./taskOccurrenceOverride.ts";
 import { resolveGapMinutes, type WeeklyScheduleMode } from "./weeklyScheduleMode.ts";
 import { isActiveTaskStillCurrent } from "./todaySchedule.ts";
 import type { TaskTimerRun } from "./taskTimer.ts";
@@ -95,7 +95,20 @@ export function resolveDailyPlan(
     // resolved only by arc/todoList.ts's own resolveTodoList, never by
     // applyScheduleMode's auto-chaining, which would otherwise place it
     // onto the timeline the moment an earlier entry anchors the cursor.
-    if (task.isTodoItem) continue;
+    //
+    // ARCHI -- Rolling Dynamic Planning / Weekly-Template To-Do Tasks
+    // cross-cutting fix: the ONE exception -- a recurring isTodoItem
+    // task whose occurrence on this exact date was confirmed via
+    // Dynamic Planning into a fixed, timed anchor (materializedAsFixedToday)
+    // falls straight through into the ordinary recurring-task branch
+    // below, which already reads the override's own scheduledTime/
+    // expectedDurationMinutes/order via resolveEffectiveOccurrence --
+    // no further change needed there. The template record itself is
+    // NEVER mutated by this, so every other date/week this same task
+    // is still an ordinary, excluded To-Do. A one-off To-Do is never
+    // affected (it has no override record, so this check is always
+    // false for it).
+    if (task.isTodoItem && !isRecurringMaterializedAsFixedToday(task, dateLocal, overrides)) continue;
 
     if (task.recurrence.kind === "recurring") {
       if (!isRecurringOccurrenceVisibleOnDate(task, date, dateLocal, overrides)) continue;

@@ -1,24 +1,22 @@
-import { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useCallback, useRef, useState } from "react";
+import { Animated, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 
 import type { ScheduledPlanEntry } from "../arc/dailyPlan.ts";
 import type { DynamicPlanningDecision } from "../arc/dynamicPlanning.ts";
-import { resolveDynamicPlanningAction } from "../arc/dynamicPlanning.ts";
+import { resolveDynamicPlanningAction, resolveWovenQueueAfter } from "../arc/dynamicPlanning.ts";
 import { formatMinutesToClockTime, parseClockTimeToMinutes } from "../arc/dailyRoutine.ts";
 import { recordFreeTimeWindowDismissal } from "../arc/freeTimeWindowDismissal.ts";
-import { resolveTodoList } from "../arc/todoList.ts";
+import { resolveTodoList, resolveWovenDaySections } from "../arc/todoList.ts";
 import type { TodoPlanEntry } from "../arc/todoList.ts";
 import { TIME_PLANNING_DEFAULT_DURATION_MINUTES } from "../arc/tasks.ts";
 import { todayLocalDateString } from "../program/dateUtils.ts";
 import { resolveTodaysScheduledPlan } from "../data/dailyPlan.ts";
-import { loadFreeTimeWindowDismissals, loadTasks, saveFreeTimeWindowDismissals, upsertTask } from "../data/storage.ts";
+import { loadFreeTimeWindowDismissals, loadTaskOccurrenceOverrides, loadTasks, saveFreeTimeWindowDismissals } from "../data/storage.ts";
+import { confirmDynamicPlanningCandidate, pinTodoIntoDynamicPlanningGap } from "../data/dynamicPlanningConversion.ts";
 import { recomputeDynamicPlanningNotification } from "../data/dynamicPlanningNotification.ts";
-import { recomputeFreeTimeWindowNotification } from "../data/freeTimeWindowNotification.ts";
-import { recomputeReplanTimeNotification } from "../data/replanTimeNotification.ts";
-import { recomputeTaskMemoryReminderNotification } from "../data/taskMemoryReminderNotification.ts";
-import { recomputeTaskNotStartedNotification } from "../data/taskNotStartedNotification.ts";
+import { recomputeAllScheduleDependentNotifications } from "../data/scheduleDependentNotifications.ts";
 
 const SCHEDULED_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
@@ -39,15 +37,22 @@ const SCHEDULED_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
  *  - "confirm_next_todo": a To-Do is already woven into the gap
  *    (arc/todoList.ts's own resolveWovenDaySections, automatically or
  *    via a manual pin) -- the trainee reviews/edits its start time and
- *    duration, then confirms. Confirming IS spec section 3's own
- *    conversion: a single upsertTask field edit (isTodoItem:false, a
- *    real scheduledTime/expectedDurationMinutes) -- already a full
- *    "oneoff" fixed entry on the FLEXIBLE DAILY SCHEDULE ONLY by
- *    construction (arc/dailyPlan.ts's own resolveDailyPlan), never
- *    touching the weekly template, never a duplicate task. Every
- *    existing capability a fixed task already has (notifications, Task
- *    LIVE, the floating timer, ARC links) carries straight through,
- *    since it is the exact same Task record.
+ *    duration, then confirms. Confirming calls the shared
+ *    data/dynamicPlanningConversion.ts's own confirmDynamicPlanningCandidate
+ *    -- spec section 3's own conversion. For a one-off candidate this is
+ *    still a single Task field edit (isTodoItem:false, a real
+ *    scheduledTime/expectedDurationMinutes) -- already a full "oneoff"
+ *    fixed entry on the FLEXIBLE DAILY SCHEDULE ONLY by construction
+ *    (arc/dailyPlan.ts's own resolveDailyPlan), never a duplicate task.
+ *    Weekly-Template To-Do Tasks task: a RECURRING candidate's own Task
+ *    record is NEVER mutated this way (that would make every other
+ *    occurrence of its weekly recurrence fixed too) -- instead a
+ *    TaskOccurrenceOverride for today alone gets
+ *    materializedAsFixedToday:true, leaving the weekly template
+ *    untouched. Either way, every existing capability a fixed task
+ *    already has (notifications, Task LIVE, the floating timer, ARC
+ *    links) carries straight through, since it is the exact same Task
+ *    record.
  *  - "plan_gap": nothing has been queued into the gap yet -- the
  *    trainee can move an existing To-Do into it (setting its own
  *    todoPinnedAfterTaskId to this preceding task, reloading in place
@@ -70,25 +75,48 @@ const SCHEDULED_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
  * build/FlexibleDailyScreen.tsx exactly as it always was, so this
  * screen never builds a parallel reorder UI for what's already a
  * single existing mechanism.
+ *
+ * Rolling Dynamic Planning upgrade, spec section 1: a GAP-SCOPED
+ * drag-reorder IS built here, shown only once the gap's own queue
+ * (arc/dynamicPlanning.ts's own resolveWovenQueueAfter) has 2+ items --
+ * reusing build/FlexibleDailyScreen.tsx's exact PanResponder/
+ * Animated.event/rowLayoutsRef drag pattern, but restricted to just
+ * this gap's own queue members. Dropping never writes a new
+ * persistence field -- it re-expresses the dropped order as a
+ * todoPinnedAfterTaskId chain among the queue's own members (each item
+ * pins directly after the previous one, or after `precedingTaskId`
+ * itself for the new first item), through the exact same
+ * pinTodoIntoDynamicPlanningGap write "move an existing To-Do into the
+ * gap" already uses.
  */
 export default function DynamicPlanningConfirmScreen({ precedingTaskId }: { precedingTaskId: string }) {
   const [scheduled, setScheduled] = useState<ScheduledPlanEntry[]>([]);
   const [todoEntries, setTodoEntries] = useState<TodoPlanEntry[]>([]);
   const [decision, setDecision] = useState<DynamicPlanningDecision | null>(null);
+  const [queue, setQueue] = useState<TodoPlanEntry[]>([]);
   const [startTimeDraft, setStartTimeDraft] = useState("");
   const [durationDraft, setDurationDraft] = useState("");
   const [applying, setApplying] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
 
+  // Gap-scoped drag-reorder (spec section 1) -- same four-piece
+  // PanResponder pattern as build/FlexibleDailyScreen.tsx's own
+  // createTodoDragResponder/handleTodoDragEnd, just scoped to this
+  // gap's own queue rows.
+  const queueRowLayoutsRef = useRef<Map<string, { y: number; height: number }>>(new Map());
+  const [draggingQueueId, setDraggingQueueId] = useState<string | null>(null);
+  const queueDragTranslateY = useRef(new Animated.Value(0)).current;
+
   const reload = useCallback(() => {
     const now = new Date();
     const dateLocal = todayLocalDateString(now);
-    Promise.all([resolveTodaysScheduledPlan(now), loadTasks()]).then(([plan, tasks]) => {
+    Promise.all([resolveTodaysScheduledPlan(now), loadTasks(), loadTaskOccurrenceOverrides()]).then(([plan, tasks, overrides]) => {
       const preceding = plan.find((candidate) => candidate.task.id === precedingTaskId) ?? null;
-      const todos = resolveTodoList(tasks, dateLocal);
+      const todos = resolveTodoList(tasks, overrides, dateLocal, now);
       setScheduled(plan);
       setTodoEntries(todos);
+      setQueue(resolveWovenQueueAfter(resolveWovenDaySections(plan, todos), precedingTaskId));
       if (!preceding) {
         setDecision(null);
         setLoaded(true);
@@ -108,14 +136,50 @@ export default function DynamicPlanningConfirmScreen({ precedingTaskId }: { prec
 
   useFocusEffect(reload);
 
-  async function recomputeEverything(now: Date) {
-    const { reconcileTaskAlarms } = await import("../data/taskAlarm.ts");
-    await reconcileTaskAlarms(now);
-    await recomputeTaskNotStartedNotification(now);
-    await recomputeReplanTimeNotification(now);
-    await recomputeTaskMemoryReminderNotification(now);
-    await recomputeFreeTimeWindowNotification(now);
-    await recomputeDynamicPlanningNotification(now);
+  async function handleQueueDragEnd(taskId: string, dy: number) {
+    setDraggingQueueId(null);
+    queueDragTranslateY.setValue(0);
+    const baseLayout = queueRowLayoutsRef.current.get(taskId);
+    const dragged = queue.find((entry) => entry.task.id === taskId);
+    if (!baseLayout || !dragged) return;
+    const droppedMidY = baseLayout.y + baseLayout.height / 2 + dy;
+    const withoutDragged = queue.filter((entry) => entry.task.id !== taskId);
+    let insertAt = withoutDragged.length;
+    for (let i = 0; i < withoutDragged.length; i++) {
+      const layout = queueRowLayoutsRef.current.get(withoutDragged[i].task.id);
+      if (layout && droppedMidY < layout.y + layout.height / 2) {
+        insertAt = i;
+        break;
+      }
+    }
+    const newOrder = [...withoutDragged.slice(0, insertAt), dragged, ...withoutDragged.slice(insertAt)];
+    if (newOrder.map((entry) => entry.task.id).join(",") === queue.map((entry) => entry.task.id).join(",")) return;
+
+    setApplying(true);
+    const now = new Date();
+    for (let i = 0; i < newOrder.length; i++) {
+      const pinAfterId = i === 0 ? precedingTaskId : newOrder[i - 1].task.id;
+      await pinTodoIntoDynamicPlanningGap(newOrder[i].task, newOrder[i].occurrenceDateLocal, pinAfterId, now);
+    }
+    await recomputeAllScheduleDependentNotifications(now);
+    setApplying(false);
+    reload();
+  }
+
+  function createQueueDragResponder(taskId: string) {
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        setDraggingQueueId(taskId);
+        queueDragTranslateY.setValue(0);
+      },
+      onPanResponderMove: Animated.event([null, { dy: queueDragTranslateY }], { useNativeDriver: false }),
+      onPanResponderRelease: (_event, gestureState) => handleQueueDragEnd(taskId, gestureState.dy),
+      onPanResponderTerminate: () => {
+        setDraggingQueueId(null);
+        queueDragTranslateY.setValue(0);
+      },
+    });
   }
 
   async function handleConfirm() {
@@ -130,8 +194,8 @@ export default function DynamicPlanningConfirmScreen({ precedingTaskId }: { prec
 
     setApplying(true);
     const now = new Date();
-    await upsertTask({ ...decision.candidate.task, isTodoItem: false, scheduledTime: time, expectedDurationMinutes: duration, updatedAt: now.toISOString() });
-    await recomputeEverything(now);
+    await confirmDynamicPlanningCandidate(decision.candidate.task, decision.candidate.occurrenceDateLocal, time, duration, now);
+    await recomputeAllScheduleDependentNotifications(now);
     router.replace("/");
   }
 
@@ -141,7 +205,7 @@ export default function DynamicPlanningConfirmScreen({ precedingTaskId }: { prec
     if (!todo) return;
     setApplying(true);
     const now = new Date();
-    await upsertTask({ ...todo.task, todoPinnedAfterTaskId: precedingTaskId, updatedAt: now.toISOString() });
+    await pinTodoIntoDynamicPlanningGap(todo.task, todo.occurrenceDateLocal, precedingTaskId, now);
     await recomputeDynamicPlanningNotification(now);
     setApplying(false);
     reload();
@@ -228,6 +292,32 @@ export default function DynamicPlanningConfirmScreen({ precedingTaskId }: { prec
           </View>
         )}
 
+        {queue.length >= 2 && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>סדר התכנון בפער הזה</Text>
+            {queue.map((entry) => {
+              const taskId = entry.task.id;
+              const isDragging = draggingQueueId === taskId;
+              const dragResponder = createQueueDragResponder(taskId);
+              return (
+                <Animated.View
+                  key={taskId}
+                  onLayout={(event) => queueRowLayoutsRef.current.set(taskId, { y: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height })}
+                  style={[
+                    styles.queueRow,
+                    isDragging && { transform: [{ translateY: queueDragTranslateY }], zIndex: 10, opacity: 0.9, elevation: 6 },
+                  ]}
+                >
+                  <View {...dragResponder.panHandlers} style={styles.dragHandle} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <Text style={styles.dragHandleIcon}>⠿</Text>
+                  </View>
+                  <Text style={styles.queueRowText}>{entry.task.title}</Text>
+                </Animated.View>
+              );
+            })}
+          </View>
+        )}
+
         {otherTodoEntries.length > 0 && (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>הזזת משימת To-Do קיימת לפער הזה</Text>
@@ -268,4 +358,8 @@ const styles = StyleSheet.create({
   secondaryButtonText: { color: "#e2e8f0", fontSize: 14, fontWeight: "600" },
   skipButton: { paddingVertical: 10, alignItems: "center" },
   skipButtonText: { color: "#94a3b8", fontSize: 14 },
+  queueRow: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#1e293b", borderRadius: 10, padding: 10 },
+  queueRowText: { color: "#e2e8f0", fontSize: 14, fontWeight: "600", flex: 1, textAlign: "right" },
+  dragHandle: { paddingTop: 2, paddingHorizontal: 2 },
+  dragHandleIcon: { fontSize: 18, color: "#9b7fb8" },
 });

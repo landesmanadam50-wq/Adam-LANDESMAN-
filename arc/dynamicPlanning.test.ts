@@ -5,9 +5,9 @@ import { createEmptyTask } from "./tasks.ts";
 import type { Task } from "./tasks.ts";
 import type { ScheduledPlanEntry } from "./dailyPlan.ts";
 import { resolveFreeTimeWindowKey } from "./freeTimeWindow.ts";
-import { TODO_PIN_START_OF_DAY } from "./todoList.ts";
+import { resolveWovenDaySections, TODO_PIN_START_OF_DAY } from "./todoList.ts";
 import type { TodoPlanEntry } from "./todoList.ts";
-import { resolveDynamicPlanningAction, resolveDynamicPlanningActions, resolveDynamicPlanningKey } from "./dynamicPlanning.ts";
+import { resolveDynamicPlanningAction, resolveDynamicPlanningActions, resolveDynamicPlanningKey, resolveWovenQueueAfter } from "./dynamicPlanning.ts";
 
 const NOW = "2026-11-28T00:00:00.000Z";
 const DATE_LOCAL = "2026-11-28";
@@ -164,6 +164,52 @@ test("required scenario (spec section 4 -- the rolling chain): once a woven To-D
   const bookAfter = resolveDynamicPlanningAction(scheduledAfterConfirm, [writing], bookNowFixed);
   assert.equal(bookAfter.action, "confirm_next_todo", "the newly-fixed book task now has its own next-gap decision, exactly mirroring the worked example's second step (כתיבת תובנות)");
   assert.equal(bookAfter.candidate!.task.id, "writing");
+});
+
+// --- resolveWovenQueueAfter (spec section 1: gap-scoped drag-reorder) -----
+
+test("resolveWovenQueueAfter returns the FULL ordered queue of To-Do items woven into one gap, not just the first candidate resolveDynamicPlanningAction itself needs", () => {
+  const sport = fixedEntry("sport", "ספורט", "10:00", "11:00");
+  const learning = fixedEntry("learning", "למידה", "13:00", "14:00");
+  const scheduled = [sport, learning];
+  const meditation = todoEntry(todoTask("meditation", "מדיטציה", { expectedDurationMinutes: 20 }));
+  const reading = todoEntry(todoTask("reading", "קריאה", { expectedDurationMinutes: 20, todoPinnedAfterTaskId: "meditation" }));
+  const woven = resolveWovenDaySections(scheduled, [meditation, reading]);
+  const queue = resolveWovenQueueAfter(woven, "sport");
+  assert.deepEqual(queue.map((entry) => entry.task.id), ["meditation", "reading"]);
+});
+
+test("resolveWovenQueueAfter stops at the next fixed/scheduled item -- a later gap's own To-Do items never leak into an earlier gap's queue", () => {
+  const sport = fixedEntry("sport", "ספורט", "10:00", "11:00");
+  const learning = fixedEntry("learning", "למידה", "13:00", "14:00");
+  const dinner = fixedEntry("dinner", "ארוחת ערב", "15:00", "16:00");
+  const scheduled = [sport, learning, dinner];
+  const meditation = todoEntry(todoTask("meditation", "מדיטציה", { expectedDurationMinutes: 20 }));
+  const writing = todoEntry(todoTask("writing", "כתיבה", { expectedDurationMinutes: 20, todoPinnedAfterTaskId: "learning" }));
+  const woven = resolveWovenDaySections(scheduled, [meditation, writing]);
+  const sportQueue = resolveWovenQueueAfter(woven, "sport");
+  assert.deepEqual(sportQueue.map((entry) => entry.task.id), ["meditation"]);
+  const learningQueue = resolveWovenQueueAfter(woven, "learning");
+  assert.deepEqual(learningQueue.map((entry) => entry.task.id), ["writing"]);
+});
+
+test("resolveWovenQueueAfter returns an empty array (never throws) when the preceding task id isn't found, or nothing was woven into its gap", () => {
+  const sport = fixedEntry("sport", "ספורט", "10:00", "11:00");
+  const learning = fixedEntry("learning", "למידה", "11:00", "12:00");
+  const woven = resolveWovenDaySections([sport, learning], []);
+  assert.deepEqual(resolveWovenQueueAfter(woven, "sport"), []);
+  assert.deepEqual(resolveWovenQueueAfter(woven, "does-not-exist"), []);
+});
+
+test("resolveDynamicPlanningAction's own single candidate is always resolveWovenQueueAfter's first entry -- the two can never disagree", () => {
+  const sport = fixedEntry("sport", "ספורט", "10:00", "11:00");
+  const learning = fixedEntry("learning", "למידה", "13:00", "14:00");
+  const scheduled = [sport, learning];
+  const meditation = todoEntry(todoTask("meditation", "מדיטציה", { expectedDurationMinutes: 20 }));
+  const reading = todoEntry(todoTask("reading", "קריאה", { expectedDurationMinutes: 20, todoPinnedAfterTaskId: "meditation" }));
+  const decision = resolveDynamicPlanningAction(scheduled, [meditation, reading], sport);
+  assert.equal(decision.action, "confirm_next_todo");
+  assert.equal(decision.candidate!.task.id, "meditation");
 });
 
 // --- excludeTaskId passthrough ---------------------------------------------

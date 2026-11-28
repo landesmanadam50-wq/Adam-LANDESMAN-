@@ -172,9 +172,19 @@ test("the scheduled-time field is hidden for a To-Do item -- a To-Do item never 
   assert.ok(gateIndex >= 0 && gateIndex < fieldIndex && fieldIndex - gateIndex < 80, "the scheduled-time field must be the first thing inside its own {!draft.isTodoItem && (...)} wrapper");
 });
 
-test("the recurrence ('חזרתיות') field is hidden for a To-Do item -- a To-Do item is always one-off, per arc/taskDraft.ts's buildTaskFromDraft", () => {
+test("Weekly-Template To-Do Tasks task: the recurrence ('חזרתיות') field is NO LONGER hidden for a To-Do item -- a To-Do can now be weekly-recurring and interleaved into the fixed weekly template, per arc/taskDraft.ts's own buildTaskFromDraft, which honors the draft's recurrenceKind/recurrenceDays regardless of isTodoItem", () => {
   const fieldIndex = editorScreen.indexOf('<Field label="חזרתיות">');
   assert.ok(fieldIndex >= 0);
   const gateIndex = editorScreen.lastIndexOf("{!draft.isTodoItem && (", fieldIndex);
-  assert.ok(gateIndex >= 0 && gateIndex < fieldIndex && fieldIndex - gateIndex < 80, "the recurrence field must be the first thing inside its own {!draft.isTodoItem && (...)} wrapper");
+  assert.ok(
+    gateIndex === -1 || fieldIndex - gateIndex > 80,
+    "the recurrence field must render unconditionally, never wrapped in its own {!draft.isTodoItem && (...)} gate"
+  );
+});
+
+test("the scheduledTime field itself stays exclusively for fixed (non-To-Do) tasks -- a To-Do item never gets a mandatory start time, even while recurring", () => {
+  const timeFieldIndex = editorScreen.indexOf('value={draft.scheduledTime}');
+  assert.ok(timeFieldIndex >= 0);
+  const gateIndex = editorScreen.lastIndexOf("{!draft.isTodoItem && (", timeFieldIndex);
+  assert.ok(gateIndex >= 0 && gateIndex < timeFieldIndex && timeFieldIndex - gateIndex < 200, "the scheduledTime input must still be gated behind {!draft.isTodoItem && (...)}");
 });

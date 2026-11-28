@@ -131,10 +131,13 @@ test("build/TaskEditorScreen.tsx shows a multi-select 'תזכורות ARC Memory
   assert.ok(fieldBody.includes("linkedArcGymMemoryExerciseIds: linked"));
 });
 
-test("build/TaskEditorScreen.tsx recomputes the ARC-Memory reminder on every save/archive/override path -- handleSave, handleOverrideSave, and handleArchive each call recomputeTaskMemoryReminderNotification", () => {
+test("build/TaskEditorScreen.tsx recomputes the ARC-Memory reminder on every save/archive/override path -- handleArchive calls recomputeTaskMemoryReminderNotification directly, while handleSave/handleOverrideSave call it (and every other schedule-dependent notification kind) via the shared data/scheduleDependentNotifications.ts cascade, per the Rolling Dynamic Planning / Weekly-Template To-Do Tasks task", () => {
   assert.ok(taskEditorScreen.includes('import { recomputeTaskMemoryReminderNotification } from "../data/taskMemoryReminderNotification.ts";'));
-  const occurrences = taskEditorScreen.split("await recomputeTaskMemoryReminderNotification(new Date());").length - 1;
-  assert.equal(occurrences, 3, "handleOverrideSave, handleSave, and handleArchive must each recompute the reminder");
+  assert.ok(taskEditorScreen.includes('import { recomputeAllScheduleDependentNotifications } from "../data/scheduleDependentNotifications.ts";'));
+  const directOccurrences = taskEditorScreen.split("await recomputeTaskMemoryReminderNotification(new Date());").length - 1;
+  assert.equal(directOccurrences, 1, "only handleArchive still calls recomputeTaskMemoryReminderNotification directly");
+  const cascadeOccurrences = taskEditorScreen.split("await recomputeAllScheduleDependentNotifications(new Date());").length - 1;
+  assert.equal(cascadeOccurrences, 2, "handleSave and handleOverrideSave must each run the full schedule-dependent recompute cascade");
 });
 
 test("live/ActiveTaskScreen.tsx's performStart re-arms the ARC-Memory reminder on every start, OR displays it immediately for a To-Do task with no scheduledTime (since no '5 minutes before' moment can ever be resolved for it)", () => {
@@ -144,7 +147,7 @@ test("live/ActiveTaskScreen.tsx's performStart re-arms the ARC-Memory reminder o
   // inserted near the top of performStart, pushed this branch further
   // from the anchor.
   const fnBody = activeTaskScreen.slice(fnIndex, fnIndex + 2600);
-  assert.ok(fnBody.includes('if (task.isTodoItem && !task.scheduledTime && task.linkedArcGymMemoryExerciseIds.length > 0) {'));
+  assert.ok(fnBody.includes('if (effectiveIsTodoItem && !task.scheduledTime && task.linkedArcGymMemoryExerciseIds.length > 0) {'));
   assert.ok(fnBody.includes("void displayTaskMemoryReminderForTask(task.id);"));
   assert.ok(fnBody.includes("void recomputeTaskMemoryReminderNotification();"));
 });

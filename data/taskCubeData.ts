@@ -21,7 +21,7 @@ import { resolveCurrentTaskStateWithTodoSuggestion, resolveEffectiveTodoOrder, r
 import type { TodoPlanEntry, TodoSuggestion } from "../arc/todoList.ts";
 import type { TaskTimerRun } from "../arc/taskTimer.ts";
 import { todayLocalDateString } from "../program/dateUtils.ts";
-import { loadTaskTimerRun, loadTasks } from "./storage.ts";
+import { loadTaskOccurrenceOverrides, loadTaskTimerRun, loadTasks } from "./storage.ts";
 import { resolveNextScheduledTaskDisplay, resolveTodaysScheduledPlan } from "./dailyPlan.ts";
 import type { NextScheduledTaskDisplay } from "./dailyPlan.ts";
 
@@ -57,11 +57,11 @@ export interface TaskCubeData {
 }
 
 export async function resolveTaskCubeData(now: Date = new Date()): Promise<TaskCubeData> {
-  const [scheduled, tasks, run] = await Promise.all([resolveTodaysScheduledPlan(now), loadTasks(), loadTaskTimerRun()]);
+  const [scheduled, tasks, run, overrides] = await Promise.all([resolveTodaysScheduledPlan(now), loadTasks(), loadTaskTimerRun(), loadTaskOccurrenceOverrides()]);
   const activeRun = run && run.kind !== "rest" ? run : null;
   const restRun = run && run.kind === "rest" ? run : null;
   const dateLocal = todayLocalDateString(now);
-  const todoEntries = resolveTodoList(tasks, dateLocal);
+  const todoEntries = resolveTodoList(tasks, overrides, dateLocal, now);
   const withSuggestion = resolveCurrentTaskStateWithTodoSuggestion(scheduled, todoEntries, now, activeRun, null);
   const state = resolveCurrentTaskState(scheduled, now, activeRun, null);
   const current = resolveMostUrgentScheduledEntry(state);

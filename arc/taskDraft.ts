@@ -414,12 +414,14 @@ export function buildTaskFromDraft(draft: TaskDraft, base: Task, now: string): T
     // base.currentAction is only ever truly unset for a brand-new base (createEmptyTask with an empty firstAction, see emptyTaskBase) -- an EXISTING task's own narrowed currentAction (arc/tasks.ts's setTaskCurrentAction) must never be silently reset back to firstAction just because this screen re-saved the record.
     currentAction: base.currentAction && base.currentAction.trim().length > 0 ? base.currentAction : draft.firstAction.trim(),
     subtasks: draft.subtasks,
-    // Smart To-Do List task: a To-Do item is ALWAYS one-off (see
-    // arc/tasks.ts's own doc on why -- every edit then stays scoped to
-    // one date by construction) -- this overrides recurrenceKind
-    // regardless of whatever the recurrence controls happen to show,
-    // since the editor UI hides/ignores them while isTodoItem is on.
-    recurrence: draft.isTodoItem ? { kind: "once" } : draft.recurrenceKind === "recurring" ? { kind: "recurring", daysOfWeek: draft.recurrenceDays } : { kind: "once" },
+    // ARCHI -- Weekly-Template To-Do Tasks task: a To-Do item is no
+    // longer forced to be one-off -- it may now be recurring, exactly
+    // like a fixed task, so it can live in the weekly template
+    // interleaved with fixed tasks. recurrenceKind/recurrenceDays are
+    // computed identically regardless of isTodoItem; the only remaining
+    // isTodoItem-driven exclusion is scheduledTime (below), which a
+    // To-Do never has, converted or not.
+    recurrence: draft.recurrenceKind === "recurring" ? { kind: "recurring", daysOfWeek: draft.recurrenceDays } : { kind: "once" },
     linkedArcGoalId: draft.linkedArcGoalId,
     linkedArcBuildId: draft.linkedArcBuildId,
     reason: draft.reason.trim() ? draft.reason.trim() : null,

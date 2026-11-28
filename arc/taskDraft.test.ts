@@ -372,16 +372,21 @@ test("validateTaskDraft rejects a non-1-10 or non-integer urgency/importance, bu
   assert.deepEqual(validateTaskDraft({ ...base, isTodoItem: true, todoUrgency: "1", todoImportance: "10" }), []);
 });
 
-test("buildTaskFromDraft: a To-Do item is always built as a one-off task with no scheduledTime, defaulting scheduledDate to today when none was typed", () => {
+test("buildTaskFromDraft: Mechanism 1 (weekly-template To-Do tasks) -- a To-Do item CAN now be recurring, honoring the draft's own recurrenceKind/recurrenceDays exactly like an ordinary fixed task, since a To-Do may be interleaved into the weekly template on specific weekdays; it still always has no scheduledTime, and still defaults scheduledDate to today for a one-off To-Do when none was typed", () => {
   const draft = { ...createEmptyTaskDraft(), title: "לקרוא", isTodoItem: true, todoUrgency: "8", todoImportance: "3", todoIsSplittable: false, recurrenceKind: "recurring" as const, recurrenceDays: [1, 2] };
   const task = buildTaskFromDraft(draft, emptyTaskBase("t1", NOW), NOW);
   assert.equal(task.isTodoItem, true);
   assert.equal(task.scheduledTime, null);
-  assert.equal(task.scheduledDate, todayLocalDateString(new Date(NOW)));
-  assert.deepEqual(task.recurrence, { kind: "once" }, "a To-Do item is ALWAYS one-off, regardless of whatever the recurrence controls show");
+  assert.deepEqual(task.recurrence, { kind: "recurring", daysOfWeek: [1, 2] }, "a recurring To-Do's own weekly recurrence is honored, not force-collapsed to one-off");
   assert.equal(task.todoUrgency, 8);
   assert.equal(task.todoImportance, 3);
   assert.equal(task.todoIsSplittable, false);
+
+  const onceDraft = { ...createEmptyTaskDraft(), title: "לקרוא פעם אחת", isTodoItem: true, recurrenceKind: "once" as const };
+  const onceTask = buildTaskFromDraft(onceDraft, emptyTaskBase("t2", NOW), NOW);
+  assert.deepEqual(onceTask.recurrence, { kind: "once" });
+  assert.equal(onceTask.scheduledTime, null, "a To-Do never gets a fixed scheduledTime, recurring or not");
+  assert.equal(onceTask.scheduledDate, todayLocalDateString(new Date(NOW)));
 });
 
 test("buildTaskFromDraft preserves an explicit scheduledDate on a To-Do item rather than overriding it with today", () => {

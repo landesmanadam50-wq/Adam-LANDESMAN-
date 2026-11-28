@@ -95,6 +95,7 @@ import {
   clearFreeTimeWindowNotificationState,
   loadFreeTimeWindowDismissals,
   loadFreeTimeWindowNotificationState,
+  loadTaskOccurrenceOverrides,
   loadTaskTimerRun,
   loadTasks,
   saveFreeTimeWindowDismissals,
@@ -281,11 +282,12 @@ export async function recomputeFreeTimeWindowNotification(now: Date = new Date()
     return;
   }
 
-  const [scheduled, tasks, activeRun, dismissals] = await Promise.all([
+  const [scheduled, tasks, activeRun, dismissals, overrides] = await Promise.all([
     resolveTodaysScheduledPlan(now),
     loadTasks(),
     loadTaskTimerRun(),
     loadFreeTimeWindowDismissals(),
+    loadTaskOccurrenceOverrides(),
   ]);
 
   const state = resolveCurrentTaskState(scheduled, now, activeRun, null);
@@ -317,7 +319,7 @@ export async function recomputeFreeTimeWindowNotification(now: Date = new Date()
   const windowKey = resolveFreeTimeWindowKey(dateLocal, candidateWindow);
   const priorState = await loadFreeTimeWindowNotificationState();
   const shownTaskIds = priorState && priorState.windowKey === windowKey ? priorState.shownTaskIds : [];
-  const todoEntries = resolveTodoList(tasks, dateLocal).filter((entry) => !shownTaskIds.includes(entry.task.id));
+  const todoEntries = resolveTodoList(tasks, overrides, dateLocal, now).filter((entry) => !shownTaskIds.includes(entry.task.id));
   const suggestion = resolveRecommendedTodoAction(todoEntries, candidateWindow.durationMinutes);
   await displayFreeTimeWindowNotification(candidateWindow, windowKey, dateLocal, suggestion, shownTaskIds, now);
 }
@@ -372,7 +374,7 @@ export async function handleFreeTimeWindowNotificationEvent(event: Event): Promi
       await cancelFreeTimeWindowNotification();
       return;
     }
-    const [scheduled, tasks] = await Promise.all([resolveTodaysScheduledPlan(now), loadTasks()]);
+    const [scheduled, tasks, overrides] = await Promise.all([resolveTodaysScheduledPlan(now), loadTasks(), loadTaskOccurrenceOverrides()]);
     const windows = resolveFreeTimeWindows(scheduled, null);
     const window = windows.find((candidate) => resolveFreeTimeWindowKey(dateLocal, candidate) === windowKey) ?? null;
     if (!window) {
@@ -383,7 +385,7 @@ export async function handleFreeTimeWindowNotificationEvent(event: Event): Promi
     }
     const priorState = await loadFreeTimeWindowNotificationState();
     const shownTaskIds = priorState && priorState.windowKey === windowKey ? priorState.shownTaskIds : [];
-    const todoEntries = resolveTodoList(tasks, dateLocal).filter((entry) => !shownTaskIds.includes(entry.task.id));
+    const todoEntries = resolveTodoList(tasks, overrides, dateLocal, now).filter((entry) => !shownTaskIds.includes(entry.task.id));
     const suggestion = resolveRecommendedTodoAction(todoEntries, window.durationMinutes);
     await displayFreeTimeWindowNotification(window, windowKey, dateLocal, suggestion, shownTaskIds, now);
     return;

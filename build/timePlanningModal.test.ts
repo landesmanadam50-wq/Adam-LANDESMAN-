@@ -111,7 +111,7 @@ test("FlexibleDailyScreen imports resolveTodoList and holds its own todoEntries 
   assert.ok(screen.includes("const [todoEntries, setTodoEntries] = useState<TodoPlanEntry[]>([]);"));
   const reloadIndex = screen.indexOf("const reload = useCallback");
   const reloadBody = screen.slice(reloadIndex, reloadIndex + 2000);
-  assert.ok(reloadBody.includes("setTodoEntries(resolveTodoList(tasks, dateLocal));"));
+  assert.ok(reloadBody.includes("setTodoEntries(resolveTodoList(tasks, overrides, dateLocal, dateObj));"));
 });
 
 test("the popup opens from the SAME pre-existing '⏱️ תכנון הזמן שלי' time-planning card, right beside its own pre-existing timer-start button -- 'התחל תכנון' is never removed", () => {

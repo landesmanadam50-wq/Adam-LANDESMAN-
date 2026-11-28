@@ -21,7 +21,18 @@ function fresh() {
 
 test("findTaskOccurrenceOverride matches by exact (taskId, date) pair only", () => {
   const overrides: TaskOccurrenceOverride[] = [
-    { taskId: "t1", occurrenceDateLocal: "2026-01-05", removed: false, scheduledTime: "10:00", expectedDurationMinutes: 45, order: null, timeIsManual: true, updatedAt: NOW },
+    {
+      taskId: "t1",
+      occurrenceDateLocal: "2026-01-05",
+      removed: false,
+      scheduledTime: "10:00",
+      expectedDurationMinutes: 45,
+      order: null,
+      timeIsManual: true,
+      todoPinnedAfterTaskId: null,
+      materializedAsFixedToday: false,
+      updatedAt: NOW,
+    },
   ];
   assert.ok(findTaskOccurrenceOverride("t1", "2026-01-05", overrides));
   assert.equal(findTaskOccurrenceOverride("t1", "2026-01-06", overrides), null);
@@ -37,6 +48,8 @@ test("upsertTaskOccurrenceOverride replaces an existing (taskId, date) entry rat
     expectedDurationMinutes: 45,
     order: null,
     timeIsManual: true,
+    todoPinnedAfterTaskId: null,
+    materializedAsFixedToday: false,
     updatedAt: NOW,
   };
   const second: TaskOccurrenceOverride = { ...first, scheduledTime: "11:00", updatedAt: "2026-01-02T00:00:00.000Z" };

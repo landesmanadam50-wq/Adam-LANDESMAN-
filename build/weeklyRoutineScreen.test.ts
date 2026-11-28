@@ -118,3 +118,51 @@ test("a separate, explicitly-confirmed action clears the viewed week's one-time 
 test("includes PersistentTaskControls, the single shared ARC/start-task dispatcher every other task screen already uses", () => {
   assert.ok(screen.includes("<PersistentTaskControls"));
 });
+
+// --- Weekly-Template To-Do Tasks task ---------------------------------
+
+test("each weekday renders the INTERLEAVED woven view (resolveWeeklyRoutineWovenByDay), not just the plain fixed-only list -- fixed-task ▲/▼ reordering still operates over resolveWeeklyRoutineByDay's own separate, unchanged list", () => {
+  assert.ok(screen.includes("const byDay = resolveWeeklyRoutineByDay(tasks);"));
+  assert.ok(screen.includes("const wovenByDay = resolveWeeklyRoutineWovenByDay(tasks);"));
+  assert.ok(screen.includes("const woven = wovenByDay[dayIndex];"));
+  assert.ok(screen.includes("{woven.map((item) => {"));
+  assert.ok(screen.includes("const position = dayTasks.findIndex((candidate) => candidate.id === task.id);"), "a fixed row's own up/down position is still computed from the fixed-only list, never the woven one");
+});
+
+test("a brand-new To-Do opens the SAME shared task editor, prefilled isTodoItem -- never a second, competing creation form", () => {
+  assert.ok(screen.includes('router.push({ pathname: "/tasks/[id]/edit", params: { id: "new", isTodoItem: "1" } })'));
+  assert.ok(screen.includes("+ To-Do"));
+});
+
+test("Weekly-Template To-Do Tasks task, spec sections 1-2: the per-weekday To-Do drag reuses build/FlexibleDailyScreen.tsx's EXACT four-piece PanResponder pattern (rowLayoutsRef/dragTranslateY/createXDragResponder/handleXDragEnd) verbatim -- never a reinvented one -- keyed by `${weekday}:${taskId}` so the SAME recurring task's row on two different weekdays never shares a measured layout", () => {
+  assert.ok(screen.includes("const rowLayoutsRef = useRef<Map<string, { y: number; height: number }>>(new Map());"));
+  assert.ok(screen.includes("const dragTranslateY = useRef(new Animated.Value(0)).current;"));
+  assert.ok(screen.includes("function createWeeklyTodoDragResponder(weekday: number, taskId: string)"));
+  const fnIndex = screen.indexOf("function createWeeklyTodoDragResponder");
+  const fnBody = screen.slice(fnIndex, fnIndex + 600);
+  assert.ok(fnBody.includes("onPanResponderMove: Animated.event([null, { dy: dragTranslateY }], { useNativeDriver: false }),"));
+  assert.ok(fnBody.includes("onPanResponderRelease: (_event, gestureState) => handleWeeklyTodoDragEnd(weekday, taskId, gestureState.dy),"));
+  assert.ok(screen.includes('rowLayoutsRef.current.set(rowKey, { y: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height })'));
+});
+
+test("handleWeeklyTodoDragEnd computes the drop target from THIS weekday's own current woven order and persists it as Task.weeklyTodoPinnedAfterTaskIdByDay[weekday] (falling back to TODO_PIN_START_OF_DAY when dropped above everything) -- a PERMANENT template write, never a per-date override, so the new order auto-restores every week; a drop that changes nothing is a deliberate no-op", () => {
+  const fnIndex = screen.indexOf("async function handleWeeklyTodoDragEnd(weekday: number, taskId: string, dy: number)");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
+  assert.ok(fnBody.includes("const newPin = targetId ?? TODO_PIN_START_OF_DAY;"));
+  assert.ok(fnBody.includes("if ((todoTask.weeklyTodoPinnedAfterTaskIdByDay?.[weekday] ?? null) === newPin) return;"));
+  assert.ok(
+    fnBody.includes(
+      "weeklyTodoPinnedAfterTaskIdByDay: { ...(todoTask.weeklyTodoPinnedAfterTaskIdByDay ?? {}), [weekday]: newPin },"
+    )
+  );
+  assert.ok(fnBody.includes("reload();"));
+});
+
+test("only a To-Do row is draggable -- a fixed row keeps its own ▲/▼ reorder, never gains a drag handle of its own", () => {
+  const itemIndex = screen.indexOf('if (item.kind === "todo") {');
+  assert.ok(itemIndex > 0);
+  const fixedBranchIndex = screen.indexOf("const position = dayTasks.findIndex", itemIndex);
+  assert.ok(fixedBranchIndex > itemIndex);
+  const fixedBranchBody = screen.slice(fixedBranchIndex, screen.indexOf("styles.reorderArrowDisabled", fixedBranchIndex) + 40);
+  assert.ok(!fixedBranchBody.includes("panHandlers"), "a fixed row must never pick up the To-Do drag responder");
+});

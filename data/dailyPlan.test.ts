@@ -48,7 +48,7 @@ test("resolveNextScheduledTaskDisplay builds today's To-Do list and layers it on
   const fnMatch = source.match(/export async function resolveNextScheduledTaskDisplay[\s\S]*?\n}\n/);
   assert.ok(fnMatch, "resolveNextScheduledTaskDisplay function body not found");
   const fnBody = fnMatch[0];
-  assert.ok(fnBody.includes("const todoEntries = resolveTodoList(tasks, dateLocal);"));
+  assert.ok(fnBody.includes("const todoEntries = resolveTodoList(tasks, overrides, dateLocal, now);"));
   assert.ok(
     fnBody.includes("const withSuggestion = resolveCurrentTaskStateWithTodoSuggestion(scheduled, todoEntries, now, activeRun, activeTaskId);"),
     "must thread the real activeRun parameter through -- never a hardcoded null, which would let a stale status==='active' field on a different task win this slot regardless of its own scheduled time (the exact reported floating-timer/Task-LIVE/next-task desync bug)"
@@ -60,10 +60,26 @@ test("resolveNextScheduledTaskDisplay prioritizes a current/overdue FIXED task a
   assert.ok(fnMatch);
   const fnBody = fnMatch[0];
   assert.ok(fnBody.includes("if (withSuggestion.current) {"));
-  assert.ok(fnBody.includes("return { task: withSuggestion.current.task, effectiveStartTime: withSuggestion.current.effectiveStartTime, isOverdue: false };"));
+  assert.ok(
+    fnBody.includes(
+      "task: withSuggestion.current.task,\n      effectiveStartTime: withSuggestion.current.effectiveStartTime,\n      isOverdue: false,\n      isTodoItem: effectiveIsTodoItem(withSuggestion.current.task),"
+    )
+  );
   assert.ok(fnBody.includes("const overdue = withSuggestion.overdue[0] ?? null;"));
   assert.ok(fnBody.includes("if (overdue) {"));
-  assert.ok(fnBody.includes("return { task: overdue.task, effectiveStartTime: overdue.effectiveStartTime, isOverdue: true };"));
+  assert.ok(
+    fnBody.includes("return { task: overdue.task, effectiveStartTime: overdue.effectiveStartTime, isOverdue: true, isTodoItem: effectiveIsTodoItem(overdue.task) };")
+  );
+});
+
+test("resolveNextScheduledTaskDisplay's new isTodoItem field reflects EFFECTIVE status, not the raw Task field -- a recurring To-Do materialized into today's fixed anchor (arc/taskOccurrenceOverride.ts's own isRecurringMaterializedAsFixedToday) must report isTodoItem:false here even though the template's own task.isTodoItem stays true forever, so downstream consumers like live/components/HomeCubes.tsx never mislabel it", () => {
+  const fnMatch = source.match(/export async function resolveNextScheduledTaskDisplay[\s\S]*?\n}\n/);
+  assert.ok(fnMatch);
+  const fnBody = fnMatch[0];
+  assert.ok(
+    fnBody.includes("const effectiveIsTodoItem = (task: Task): boolean => task.isTodoItem && !isRecurringMaterializedAsFixedToday(task, dateLocal, overrides);")
+  );
+  assert.match(source, /import \{ isRecurringMaterializedAsFixedToday \} from "\.\.\/arc\/taskOccurrenceOverride\.ts";/);
 });
 
 test("resolveNextScheduledTaskDisplay surfaces a To-Do item that FITS in the free gap before the next fixed task ahead of that fixed task itself -- never checking resolveMostUrgentScheduledEntry's own 'next' fallback first, which would make the To-Do suggestion dead code on any day with a later fixed task", () => {
@@ -73,7 +89,7 @@ test("resolveNextScheduledTaskDisplay surfaces a To-Do item that FITS in the fre
   assert.ok(!fnBody.includes("resolveMostUrgentScheduledEntry("), "must not re-check resolveMostUrgentScheduledEntry before the To-Do suggestion");
   assert.ok(fnBody.includes("const suggestion = withSuggestion.todoSuggestion;"));
   assert.ok(fnBody.includes('if (suggestion?.entry && (suggestion.reason === "fits" || suggestion.reason === "split_suggested")) {'));
-  assert.ok(fnBody.includes("return { task: suggestion.entry.task, effectiveStartTime: null, isOverdue: false };"));
+  assert.ok(fnBody.includes("return { task: suggestion.entry.task, effectiveStartTime: null, isOverdue: false, isTodoItem: true };"));
 });
 
 test("resolveNextScheduledTaskDisplay falls back to the next fixed task itself when no To-Do item fits the gap (reason 'top_priority_does_not_fit'/'no_todo_items' still carry a non-null entry but mean nothing is actionable now), and to null when there is no next fixed task either", () => {
@@ -81,7 +97,11 @@ test("resolveNextScheduledTaskDisplay falls back to the next fixed task itself w
   assert.ok(fnMatch);
   const fnBody = fnMatch[0];
   assert.ok(fnBody.includes("if (withSuggestion.next) {"));
-  assert.ok(fnBody.includes("return { task: withSuggestion.next.task, effectiveStartTime: withSuggestion.next.effectiveStartTime, isOverdue: false };"));
+  assert.ok(
+    fnBody.includes(
+      "task: withSuggestion.next.task,\n      effectiveStartTime: withSuggestion.next.effectiveStartTime,\n      isOverdue: false,\n      isTodoItem: effectiveIsTodoItem(withSuggestion.next.task),"
+    )
+  );
   assert.ok(fnBody.includes("return null;"));
 });
 

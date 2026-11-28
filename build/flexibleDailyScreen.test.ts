@@ -182,6 +182,29 @@ test("'back to week' prefers router.back() (preserving the Weekly screen's own a
   assert.ok(fnBody.includes('router.push("/routine-week")'), "a fallback for when there is nothing to go back to must still exist");
 });
 
+// ARCHI -- Rolling Dynamic Planning / Weekly-Template To-Do Tasks task, spec section 6: "reset TODAY to the weekly template".
+test("handleResetDayToWeeklyTemplate confirms via Alert (same destructive-confirm pattern as every other reset/removal in this screen), then filters today's own overrides through arc/weeklyRoutine.ts's own resetDayOccurrenceOverrides and persists the result, re-syncs every schedule-dependent notification kind, and reloads -- never touching any OTHER date or the weekly template itself", () => {
+  assert.match(screen, /import \{ resetDayOccurrenceOverrides \} from "\.\.\/arc\/weeklyRoutine\.ts";/);
+  const fnIndex = screen.indexOf("function handleResetDayToWeeklyTemplate()");
+  assert.ok(fnIndex >= 0);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
+  assert.ok(fnBody.includes('Alert.alert(\n      "איפוס היום לשגרה השבועית",'));
+  assert.ok(fnBody.includes('style: "destructive",'));
+  assert.ok(fnBody.includes("await saveTaskOccurrenceOverrides(resetDayOccurrenceOverrides(overrides, dateLocal));"));
+  assert.ok(fnBody.includes("await reconcileTaskAlarms();"));
+  assert.ok(fnBody.includes("await recomputeTaskNotStartedNotification();"));
+  assert.ok(fnBody.includes("await recomputeReplanTimeNotification();"));
+  assert.ok(fnBody.includes("await recomputeTaskMemoryReminderNotification();"));
+  assert.ok(fnBody.includes("await recomputeFreeTimeWindowNotification();"));
+  assert.ok(fnBody.includes("await recomputeDynamicPlanningNotification();"));
+  assert.ok(fnBody.includes("reload();"));
+});
+
+test("the day-reset button is rendered right beside 'לשבוע הקבוע', wired to handleResetDayToWeeklyTemplate", () => {
+  assert.ok(screen.includes('<Pressable style={styles.secondaryButton} onPress={handleResetDayToWeeklyTemplate}>'));
+  assert.ok(screen.includes("אפס ליום לפי השבועי"));
+});
+
 test("removing a weekly-origin entry writes a per-date override (markTaskOccurrenceRemoved) and never touches the Task record; removing a one-off entry deletes the Task itself", () => {
   const fnIndex = screen.indexOf("async function handleRemoveForToday(");
   const fnBody = screen.slice(fnIndex, fnIndex + 500);
@@ -552,11 +575,11 @@ test("required: every row (fixed AND to-do) measures its own content-relative po
   );
 });
 
-test("required: handleTodoDragEnd computes the drop target from the CURRENT woven order and persists it as Task.todoPinnedAfterTaskId (falling back to TODO_PIN_START_OF_DAY when dropped above everything) -- never a silent client-only reorder that drops on the next reload", () => {
+test("required: handleTodoDragEnd computes the drop target from the CURRENT woven order and persists it as Task.todoPinnedAfterTaskId for a one-off To-Do (falling back to TODO_PIN_START_OF_DAY when dropped above everything) -- never a silent client-only reorder that drops on the next reload", () => {
   const fnIndex = screen.indexOf("async function handleTodoDragEnd(taskId: string, dy: number)");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("const newPin = targetId ?? TODO_PIN_START_OF_DAY;"));
-  assert.ok(fnBody.includes("await upsertTask({ ...todoEntry.task, todoPinnedAfterTaskId: newPin, updatedAt: new Date().toISOString() });"));
+  assert.ok(fnBody.includes("await upsertTask({ ...todoEntry.task, todoPinnedAfterTaskId: newPin, updatedAt: now });"));
   assert.ok(fnBody.includes("reload();"));
 });
 
@@ -564,6 +587,20 @@ test("required: a drag that ends back at the entry's own current spot (pin uncha
   const fnIndex = screen.indexOf("async function handleTodoDragEnd(taskId: string, dy: number)");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("if (todoEntry.task.todoPinnedAfterTaskId === newPin) return;"));
+});
+
+test("Weekly-Template To-Do Tasks task: dragging a RECURRING To-Do on FlexibleDailyScreen is a today-only change -- it writes a TaskOccurrenceOverride's own todoPinnedAfterTaskId via buildTaskOccurrenceOverride/upsertTaskOccurrenceOverrideEntry instead of mutating the Task, so the weekly template's own weeklyTodoPinnedAfterTaskIdByDay is never touched by an in-day drag; a one-off To-Do keeps writing Task.todoPinnedAfterTaskId directly, unchanged", () => {
+  const fnIndex = screen.indexOf("async function handleTodoDragEnd(taskId: string, dy: number)");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes('if (todoEntry.task.recurrence.kind === "recurring") {'));
+  assert.ok(fnBody.includes("const overrides = await loadTaskOccurrenceOverrides();"));
+  assert.ok(fnBody.includes("const existingOverride = findTaskOccurrenceOverride(todoEntry.task.id, todoEntry.occurrenceDateLocal, overrides);"));
+  assert.ok(fnBody.includes("if ((existingOverride?.todoPinnedAfterTaskId ?? null) === newPin) return;"));
+  assert.ok(
+    fnBody.includes(
+      "await upsertTaskOccurrenceOverrideEntry(\n        buildTaskOccurrenceOverride(todoEntry.task, todoEntry.occurrenceDateLocal, existingOverride, { todoPinnedAfterTaskId: newPin }, now)\n      );"
+    )
+  );
 });
 
 // --- ARCHI -- Replan Time task: hideHomeOnlyCards ---

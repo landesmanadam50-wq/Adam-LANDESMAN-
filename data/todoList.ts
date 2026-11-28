@@ -9,10 +9,10 @@
 import { resolveTodoList } from "../arc/todoList.ts";
 import type { TodoPlanEntry } from "../arc/todoList.ts";
 import { todayLocalDateString } from "../program/dateUtils.ts";
-import { loadTasks } from "./storage.ts";
+import { loadTaskOccurrenceOverrides, loadTasks } from "./storage.ts";
 
 export async function resolveTodaysTodoList(now: Date = new Date()): Promise<TodoPlanEntry[]> {
-  const tasks = await loadTasks();
+  const [tasks, overrides] = await Promise.all([loadTasks(), loadTaskOccurrenceOverrides()]);
   const dateLocal = todayLocalDateString(now);
-  return resolveTodoList(tasks, dateLocal);
+  return resolveTodoList(tasks, overrides, dateLocal, now);
 }

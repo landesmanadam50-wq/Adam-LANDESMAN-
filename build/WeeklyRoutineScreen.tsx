@@ -1,9 +1,10 @@
-import { useCallback, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useCallback, useRef, useState } from "react";
+import { Alert, Animated, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 
 import type { Task } from "../arc/tasks.ts";
+import { TODO_PIN_START_OF_DAY } from "../arc/todoList.ts";
 import {
   listWeekOneTimeEvents,
   reorderWeeklyTask,
@@ -12,6 +13,7 @@ import {
   resolveWeekDates,
   resolveWeekStartLocalDate,
   resolveWeeklyRoutineByDay,
+  resolveWeeklyRoutineWovenByDay,
   WEEKDAY_LABELS_HE,
 } from "../arc/weeklyRoutine.ts";
 import {
@@ -69,6 +71,19 @@ export default function WeeklyRoutineScreen() {
   /** ARC Gym + ARC Goal Integration task: read-only, for the additive goal-title badge on each task card below -- never affects scheduling/ordering. */
   const [arcGymGoals, setArcGymGoals] = useState<ArcGymGoal[]>([]);
 
+  // ARCHI -- Weekly-Template To-Do Tasks task: a To-Do row's own manual
+  // drag-reorder, scoped per weekday-column -- copied verbatim from
+  // build/FlexibleDailyScreen.tsx's own rowLayoutsRef/dragTranslateY/
+  // createTodoDragResponder/handleTodoDragEnd four-piece PanResponder
+  // pattern, never reinvented. Keyed by `${weekday}:${taskId}` (not
+  // just taskId) since the SAME recurring task can appear in more than
+  // one weekday's own woven list -- each weekday's own row needs its
+  // own independently-measured layout, and a drop target is only ever
+  // resolved against that SAME weekday's own rows.
+  const rowLayoutsRef = useRef<Map<string, { y: number; height: number }>>(new Map());
+  const [draggingTodoKey, setDraggingTodoKey] = useState<string | null>(null);
+  const dragTranslateY = useRef(new Animated.Value(0)).current;
+
   const reload = useCallback(() => {
     Promise.all([loadTasks(), loadWeeklyScheduleModeSettings(), loadArcGymGoals()]).then(([loaded, settings, goals]) => {
       setTasks(loaded.filter((task) => task.status !== "archived"));
@@ -90,6 +105,7 @@ export default function WeeklyRoutineScreen() {
   }
 
   const byDay = resolveWeeklyRoutineByDay(tasks);
+  const wovenByDay = resolveWeeklyRoutineWovenByDay(tasks);
   const weekDates = resolveWeekDates(weekStartLocal);
   const weekOneTimeEvents = listWeekOneTimeEvents(tasks, weekStartLocal);
 
@@ -98,6 +114,55 @@ export default function WeeklyRoutineScreen() {
     if (!updated) return;
     for (const task of updated) await upsertTask(task);
     reload();
+  }
+
+  // ARCHI -- Weekly-Template To-Do Tasks task, spec sections 1-2: the
+  // SAME drop-target computation build/FlexibleDailyScreen.tsx's own
+  // handleTodoDragEnd uses, scoped to THIS weekday's own woven list --
+  // only a To-Do row is ever draggable (a fixed row keeps its own ▲/▼
+  // reorder above, unchanged), and the write is the TEMPLATE-level pin
+  // (Task.weeklyTodoPinnedAfterTaskIdByDay[weekday]), never a per-date
+  // override -- a weekly-screen drag is a permanent template change,
+  // auto-restoring every week for exactly that reason.
+  async function handleWeeklyTodoDragEnd(weekday: number, taskId: string, dy: number) {
+    setDraggingTodoKey(null);
+    dragTranslateY.setValue(0);
+    const baseLayout = rowLayoutsRef.current.get(`${weekday}:${taskId}`);
+    const woven = wovenByDay[weekday];
+    const todoTask = woven.find((item) => item.kind === "todo" && item.task.id === taskId)?.task;
+    if (!baseLayout || !todoTask) return;
+    const droppedMidY = baseLayout.y + baseLayout.height / 2 + dy;
+    let targetId: string | null = null;
+    for (const item of woven) {
+      if (item.task.id === taskId) continue;
+      const layout = rowLayoutsRef.current.get(`${weekday}:${item.task.id}`);
+      if (!layout) continue;
+      if (layout.y + layout.height / 2 < droppedMidY) targetId = item.task.id;
+    }
+    const newPin = targetId ?? TODO_PIN_START_OF_DAY;
+    if ((todoTask.weeklyTodoPinnedAfterTaskIdByDay?.[weekday] ?? null) === newPin) return;
+    await upsertTask({
+      ...todoTask,
+      weeklyTodoPinnedAfterTaskIdByDay: { ...(todoTask.weeklyTodoPinnedAfterTaskIdByDay ?? {}), [weekday]: newPin },
+      updatedAt: new Date().toISOString(),
+    });
+    reload();
+  }
+
+  function createWeeklyTodoDragResponder(weekday: number, taskId: string) {
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        setDraggingTodoKey(`${weekday}:${taskId}`);
+        dragTranslateY.setValue(0);
+      },
+      onPanResponderMove: Animated.event([null, { dy: dragTranslateY }], { useNativeDriver: false }),
+      onPanResponderRelease: (_event, gestureState) => handleWeeklyTodoDragEnd(weekday, taskId, gestureState.dy),
+      onPanResponderTerminate: () => {
+        setDraggingTodoKey(null);
+        dragTranslateY.setValue(0);
+      },
+    });
   }
 
   async function handleSetWeekdayMode(weekday: number, mode: WeeklyScheduleMode) {
@@ -225,6 +290,7 @@ export default function WeeklyRoutineScreen() {
 
         {WEEKDAY_LABELS_HE.map((label, dayIndex) => {
           const dayTasks = byDay[dayIndex];
+          const woven = wovenByDay[dayIndex];
           const dateLocal = weekDates[dayIndex];
           // This screen only ever shows/edits the PERMANENT per-weekday
           // setting (an empty date-overrides list) -- a date-specific
@@ -242,6 +308,9 @@ export default function WeeklyRoutineScreen() {
                 </Pressable>
                 <Pressable style={styles.addDayButton} onPress={() => router.push({ pathname: "/tasks/[id]/edit", params: { id: "new" } })}>
                   <Text style={styles.addDayButtonText}>+ משימה קבועה</Text>
+                </Pressable>
+                <Pressable style={styles.addDayButton} onPress={() => router.push({ pathname: "/tasks/[id]/edit", params: { id: "new", isTodoItem: "1" } })}>
+                  <Text style={styles.addDayButtonText}>+ To-Do</Text>
                 </Pressable>
               </View>
 
@@ -270,28 +339,60 @@ export default function WeeklyRoutineScreen() {
                 />
               </View>
 
-              {dayTasks.length === 0 && <Text style={styles.hint}>אין משימות קבועות ליום זה.</Text>}
-              {dayTasks.map((task, position) => (
-                <View key={task.id} style={styles.taskCard}>
-                  <Pressable style={styles.taskCardMain} onPress={() => router.push({ pathname: "/tasks/[id]/edit", params: { id: task.id } })}>
-                    <Text style={styles.taskTitle}>{task.title}</Text>
-                    {task.scheduledTime && <Text style={styles.taskMeta}>{task.scheduledTime}</Text>}
-                    {task.expectedDurationMinutes !== null && <Text style={styles.taskMeta}>{task.expectedDurationMinutes} דק&apos;</Text>}
-                    {task.arcGymGoalId && (
-                      <Text style={styles.taskGoalBadge}>🎯 {arcGymGoals.find((goal) => goal.id === task.arcGymGoalId)?.title ?? "מטרת ARC"}</Text>
-                    )}
-                    {task.linkedArcGymSituationId && <Text style={styles.taskGoalBadge}>🏋️ אימון ARC Gym</Text>}
-                  </Pressable>
-                  <View style={styles.reorderColumn}>
-                    <Pressable disabled={position === 0} onPress={() => handleReorder(dayTasks, task.id, "up")}>
-                      <Text style={[styles.reorderArrow, position === 0 && styles.reorderArrowDisabled]}>▲</Text>
+              {woven.length === 0 && <Text style={styles.hint}>אין משימות קבועות או To-Do ליום זה.</Text>}
+              {woven.map((item) => {
+                const task = item.task;
+                if (item.kind === "todo") {
+                  const taskId = task.id;
+                  const rowKey = `${dayIndex}:${taskId}`;
+                  const isDragging = draggingTodoKey === rowKey;
+                  const dragResponder = createWeeklyTodoDragResponder(dayIndex, taskId);
+                  return (
+                    <Animated.View
+                      key={`todo-${taskId}`}
+                      onLayout={(event) => rowLayoutsRef.current.set(rowKey, { y: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height })}
+                      style={[
+                        styles.taskCard,
+                        styles.todoCard,
+                        isDragging && { transform: [{ translateY: dragTranslateY }], zIndex: 10, opacity: 0.9, elevation: 6 },
+                      ]}
+                    >
+                      <View {...dragResponder.panHandlers} style={styles.dragHandle} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                        <Text style={styles.dragHandleIcon}>⠿</Text>
+                      </View>
+                      <Pressable style={styles.taskCardMain} onPress={() => router.push({ pathname: "/tasks/[id]/edit", params: { id: taskId } })}>
+                        <View style={styles.todoTitleRow}>
+                          <Text style={styles.taskTitle}>{task.title}</Text>
+                          <Text style={styles.badgeTodo}>To-Do</Text>
+                        </View>
+                        {task.expectedDurationMinutes !== null && <Text style={styles.taskMeta}>{task.expectedDurationMinutes} דק&apos;</Text>}
+                      </Pressable>
+                    </Animated.View>
+                  );
+                }
+                const position = dayTasks.findIndex((candidate) => candidate.id === task.id);
+                return (
+                  <View key={task.id} style={styles.taskCard}>
+                    <Pressable style={styles.taskCardMain} onPress={() => router.push({ pathname: "/tasks/[id]/edit", params: { id: task.id } })}>
+                      <Text style={styles.taskTitle}>{task.title}</Text>
+                      {task.scheduledTime && <Text style={styles.taskMeta}>{task.scheduledTime}</Text>}
+                      {task.expectedDurationMinutes !== null && <Text style={styles.taskMeta}>{task.expectedDurationMinutes} דק&apos;</Text>}
+                      {task.arcGymGoalId && (
+                        <Text style={styles.taskGoalBadge}>🎯 {arcGymGoals.find((goal) => goal.id === task.arcGymGoalId)?.title ?? "מטרת ARC"}</Text>
+                      )}
+                      {task.linkedArcGymSituationId && <Text style={styles.taskGoalBadge}>🏋️ אימון ARC Gym</Text>}
                     </Pressable>
-                    <Pressable disabled={position === dayTasks.length - 1} onPress={() => handleReorder(dayTasks, task.id, "down")}>
-                      <Text style={[styles.reorderArrow, position === dayTasks.length - 1 && styles.reorderArrowDisabled]}>▼</Text>
-                    </Pressable>
+                    <View style={styles.reorderColumn}>
+                      <Pressable disabled={position === 0} onPress={() => handleReorder(dayTasks, task.id, "up")}>
+                        <Text style={[styles.reorderArrow, position === 0 && styles.reorderArrowDisabled]}>▲</Text>
+                      </Pressable>
+                      <Pressable disabled={position === dayTasks.length - 1} onPress={() => handleReorder(dayTasks, task.id, "down")}>
+                        <Text style={[styles.reorderArrow, position === dayTasks.length - 1 && styles.reorderArrowDisabled]}>▼</Text>
+                      </Pressable>
+                    </View>
                   </View>
-                </View>
-              ))}
+                );
+              })}
 
               {dayEvents.length > 0 && (
                 <View style={styles.eventsSection}>
@@ -349,6 +450,11 @@ const styles = StyleSheet.create({
   reorderColumn: { marginRight: 8, alignItems: "center" },
   reorderArrow: { fontSize: 16, color: "#0a7ea4", paddingVertical: 2 },
   reorderArrowDisabled: { color: "#ccc" },
+  todoCard: { borderWidth: 1, borderColor: "#d8c7ea", backgroundColor: "#FAF7FD" },
+  todoTitleRow: { flexDirection: "row-reverse", alignItems: "center", gap: 8 },
+  badgeTodo: { fontSize: 11, color: "#6b3fa0", borderWidth: 1, borderColor: "#6b3fa0", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
+  dragHandle: { paddingTop: 2, paddingHorizontal: 2 },
+  dragHandleIcon: { fontSize: 18, color: "#9b7fb8" },
   eventsSection: { marginTop: 8 },
   eventsSectionTitle: { fontSize: 13, color: "#888", textAlign: "right" },
   eventCard: { flexDirection: "row-reverse", alignItems: "center", backgroundColor: "#FFF7E6", borderRadius: 10, padding: 10, marginTop: 6, justifyContent: "space-between" },

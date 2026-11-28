@@ -65,7 +65,13 @@ import {
   upsertTask,
 } from "../data/storage.ts";
 import type { ArcInsight } from "../arc/arcInsightBelief.ts";
-import { buildTaskOccurrenceOverride, findTaskOccurrenceOverride, resolveEffectiveOccurrence, upsertTaskOccurrenceOverride } from "../arc/taskOccurrenceOverride.ts";
+import {
+  buildTaskOccurrenceOverride,
+  findTaskOccurrenceOverride,
+  isRecurringMaterializedAsFixedToday,
+  resolveEffectiveOccurrence,
+  upsertTaskOccurrenceOverride,
+} from "../arc/taskOccurrenceOverride.ts";
 import { createArcInsight, createLearnedBelief, generateArcBeliefId, generateArcInsightId } from "../arc/arcInsightBelief.ts";
 import { cancelScheduledNotification } from "../data/notifications.ts";
 import { armTaskTimerEndAlarm, cancelAnyAlarmFor, cancelTaskTimerEndAlarm, scheduleTaskAlarm } from "../data/taskAlarm.ts";
@@ -228,6 +234,23 @@ export default function ActiveTaskScreen({
   splitMinutes?: number | null;
 }) {
   const [task, setTask] = useState<Task | null>(null);
+  /**
+   * ARCHI -- Rolling Dynamic Planning / Weekly-Template To-Do Tasks
+   * cross-cutting fix: the EFFECTIVE isTodoItem status for TODAY's
+   * occurrence of `task` above. A recurring To-Do's own `isTodoItem`
+   * field stays `true` forever on the template (Dynamic Planning's
+   * conversion never mutates it -- only today's TaskOccurrenceOverride
+   * gets `materializedAsFixedToday: true`), so every BEHAVIORAL read in
+   * this screen (split-progress triggering, the duration-selection
+   * redirect, the memory-reminder branch, and critically the
+   * DynamicPlanningTaskLiveEntry render gate below) must read THIS
+   * field, never `task.isTodoItem` directly -- otherwise a materialized
+   * occurrence would still be treated as a To-Do and, worst of all,
+   * would never get its own Dynamic Planning entry, silently breaking
+   * the chaining requirement for every recurring-To-Do-derived fixed
+   * task.
+   */
+  const [effectiveIsTodoItem, setEffectiveIsTodoItem] = useState(false);
   /**
    * Flexible Daily Routine task, integration fix: `task` state above is
    * today's EFFECTIVE occurrence (template + today's override merged)
@@ -452,6 +475,7 @@ export default function ActiveTaskScreen({
           : loadedTask;
       rawTaskRef.current = loadedTask;
       setTask(effectiveTask);
+      setEffectiveIsTodoItem(!!loadedTask && loadedTask.isTodoItem && !isRecurringMaterializedAsFixedToday(loadedTask, todayLocal, overrides));
       const matchingRun = loadedRun && loadedRun.taskId === taskId ? loadedRun : null;
       // Stage J: a persisted "rest" run restores into restRun, never timerRun -- the single storage slot is disambiguated by its own kind field, so app-restart mid-rest resumes the REST timer, not the main one.
       const restMatch = matchingRun && matchingRun.kind === "rest" ? matchingRun : null;
@@ -592,7 +616,7 @@ export default function ActiveTaskScreen({
     // the last segment (see its own doc) -- checking it here would
     // never distinguish "last segment" from "mid-split" at the exact
     // moment both effects fire.
-    if (task && task.isTodoItem && splitProgress && splitProgress.taskId === task.id) {
+    if (task && effectiveIsTodoItem && splitProgress && splitProgress.taskId === task.id) {
       const hasNextSegment = currentSplitSegment(advanceTaskSplitProgress(splitProgress)) !== null;
       if (hasNextSegment) return;
     }
@@ -606,7 +630,7 @@ export default function ActiveTaskScreen({
     // every OTHER task's natural timer end now enters the continuation
     // loop instead of auto-completing, exactly as the spec requires.
     const stageActive = !!(stageProgress && task && stageProgress.taskId === task.id);
-    const splitActive = !!(task && task.isTodoItem && splitProgress && splitProgress.taskId === task.id);
+    const splitActive = !!(task && effectiveIsTodoItem && splitProgress && splitProgress.taskId === task.id);
     if (task && !stageActive && !splitActive && continuationHandledForRunId.current !== timerRun.runId) {
       continuationHandledForRunId.current = timerRun.runId;
       void handleTimerNaturalEndForContinuationLoop(statusNow.elapsedSeconds);
@@ -832,7 +856,7 @@ export default function ActiveTaskScreen({
   // the real, completely unmodified handleComplete() path exactly like
   // an ordinary (non-split) task.
   useEffect(() => {
-    if (!task || !task.isTodoItem || !splitProgress || splitProgress.taskId !== task.id) return;
+    if (!task || !effectiveIsTodoItem || !splitProgress || splitProgress.taskId !== task.id) return;
     if (isTaskSplitProgressComplete(splitProgress)) return;
     const endedRun = restRun ?? timerRun;
     if (!endedRun) return;
@@ -1079,7 +1103,7 @@ export default function ActiveTaskScreen({
     // already persisted there) -- checking both avoids a redirect loop.
     // A non-To-Do task's own start path below is completely untouched.
     const hasPendingSplitPlan = splitProgress !== null && splitProgress.taskId === task.id && !isTaskSplitProgressComplete(splitProgress);
-    if (task.isTodoItem && splitMinutes === null && !hasPendingSplitPlan) {
+    if (effectiveIsTodoItem && splitMinutes === null && !hasPendingSplitPlan) {
       router.push({ pathname: "/tasks/[id]/duration", params: { id: task.id } });
       return;
     }
@@ -1145,7 +1169,7 @@ export default function ActiveTaskScreen({
     // "5 minutes before" moment can ever be resolved for it), the
     // reminder is shown immediately instead, right when the task
     // itself starts.
-    if (task.isTodoItem && !task.scheduledTime && task.linkedArcGymMemoryExerciseIds.length > 0) {
+    if (effectiveIsTodoItem && !task.scheduledTime && task.linkedArcGymMemoryExerciseIds.length > 0) {
       void displayTaskMemoryReminderForTask(task.id);
     } else {
       void recomputeTaskMemoryReminderNotification();
@@ -1255,7 +1279,7 @@ export default function ActiveTaskScreen({
     // duration -- ONLY for a To-Do item, ONLY when splitMinutes was
     // actually passed (an ordinary scheduled task's own start is
     // completely unaffected, since neither condition holds for it).
-    const isTodoSplit = task.isTodoItem && splitMinutes !== null;
+    const isTodoSplit = effectiveIsTodoItem && splitMinutes !== null;
     // ARCHI -- To-Do Bank + Duration/Split Selection + Home/Entry "Cubes"
     // task, section 3/4: "עבודה מחולקת" -- the duration-selection screen
     // already persisted a fresh TaskSplitProgress (activeSegmentIndex 0)
@@ -1263,7 +1287,7 @@ export default function ActiveTaskScreen({
     // starts ONLY that first segment's own duration -- every LATER
     // segment is started by the segment-advance effect above, never by
     // this function again.
-    const pendingSplitSegment = task.isTodoItem && splitProgress && splitProgress.taskId === task.id ? currentSplitSegment(splitProgress) : null;
+    const pendingSplitSegment = effectiveIsTodoItem && splitProgress && splitProgress.taskId === task.id ? currentSplitSegment(splitProgress) : null;
     const durationMinutes = firstStage
       ? firstStage.durationMinutes
       : pendingSplitSegment
@@ -2384,7 +2408,7 @@ export default function ActiveTaskScreen({
                 has no "gap after it" of its own until it is itself
                 confirmed into a fixed slot, so this is only ever shown
                 for a genuinely fixed (non-To-Do) task. */}
-            {!task.isTodoItem && <DynamicPlanningTaskLiveEntry taskId={task.id} />}
+            {!effectiveIsTodoItem && <DynamicPlanningTaskLiveEntry taskId={task.id} />}
 
             {/*
               Proactive Support During Task LIVE task: live toggle for

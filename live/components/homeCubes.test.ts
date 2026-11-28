@@ -63,8 +63,9 @@ test("required: the cube's 'המשימה הבאה' row is resolved through the E
   assert.ok(!fnBody.includes("next: state.next,"), "must never fall back to the plain next-FIXED-entry calculation once `current` is non-null");
 });
 
-test("required: HomeCubes.tsx's 'המשימה הבאה' row tags a To-Do item shown there with '(To-Do)', the same disambiguation the woven day list already gives To-Do entries, so two similarly-named tasks (one fixed, one a To-Do suggestion) are never shown as plain, indistinguishable text", () => {
-  assert.ok(homeCubes.includes('data.next.task.isTodoItem ? " (To-Do)" : ""'));
+test("required: HomeCubes.tsx's 'המשימה הבאה' row tags a To-Do item shown there with '(To-Do)', the same disambiguation the woven day list already gives To-Do entries, so two similarly-named tasks (one fixed, one a To-Do suggestion) are never shown as plain, indistinguishable text -- reading data.next's own EFFECTIVE isTodoItem field, never task.isTodoItem directly, so a recurring To-Do materialized as today's fixed anchor is never mislabeled", () => {
+  assert.ok(homeCubes.includes('data.next.isTodoItem ? " (To-Do)" : ""'));
+  assert.ok(!homeCubes.includes("data.next.task.isTodoItem"), "must read the effective field on NextScheduledTaskDisplay, never the raw Task field");
 });
 
 test("required: a scheduled/overdue 'current' entry always wins over a To-Do suggestion for display -- the suggestion is only surfaced when current is null", () => {

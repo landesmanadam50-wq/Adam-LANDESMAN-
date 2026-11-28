@@ -43,7 +43,7 @@ import { TIME_PLANNING_DEFAULT_DURATION_MINUTES } from "../arc/tasks.ts";
 import { todayLocalDateString } from "../program/dateUtils.ts";
 import { resolveTodaysScheduledPlan } from "./dailyPlan.ts";
 import { ALARM_FOREGROUND_SERVICE_TYPES, ensureNotifeePermissionAsync, ensureTaskNotStartedChannelAsync, SILENT_DELIVERY_CHANNEL_ID, TASK_NOT_STARTED_CHANNEL_ID } from "./alarmChannel.ts";
-import { loadFreeTimeWindowDismissals, loadTasks, saveFreeTimeWindowDismissals } from "./storage.ts";
+import { loadFreeTimeWindowDismissals, loadTaskOccurrenceOverrides, loadTasks, saveFreeTimeWindowDismissals } from "./storage.ts";
 
 export const DYNAMIC_PLANNING_NOTIFICATION_ID = "archi-dynamic-planning-notification";
 const DYNAMIC_PLANNING_ARM_ID = "archi-dynamic-planning-arm";
@@ -217,12 +217,17 @@ export async function recomputeDynamicPlanningNotification(now: Date = new Date(
     return;
   }
 
-  const [scheduled, tasks, dismissals] = await Promise.all([resolveTodaysScheduledPlan(now), loadTasks(), loadFreeTimeWindowDismissals()]);
+  const [scheduled, tasks, dismissals, overrides] = await Promise.all([
+    resolveTodaysScheduledPlan(now),
+    loadTasks(),
+    loadFreeTimeWindowDismissals(),
+    loadTaskOccurrenceOverrides(),
+  ]);
   const dateLocal = todayLocalDateString(now);
   const prunedDismissals = pruneFreeTimeWindowDismissals(dismissals, dateLocal);
   if (prunedDismissals.length !== dismissals.length) await saveFreeTimeWindowDismissals(prunedDismissals);
 
-  const todoEntries = resolveTodoList(tasks, dateLocal);
+  const todoEntries = resolveTodoList(tasks, overrides, dateLocal, now);
   const decisions = resolveDynamicPlanningActions(scheduled, todoEntries).filter(
     (decision) => !isFreeTimeWindowDismissed(prunedDismissals, dateLocal, decision.window!)
   );
