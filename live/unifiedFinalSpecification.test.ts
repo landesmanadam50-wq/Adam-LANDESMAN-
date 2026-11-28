@@ -29,6 +29,8 @@ import {
   advance,
   completeFreeBreathingIntro,
   confirmActionReadinessCheck,
+  confirmArousalClassification,
+  setArousalModeManually,
   setCognitiveSelection,
   setGoalType,
   setUrgeText,
@@ -110,6 +112,11 @@ test("6. Emotion selection is skipped ONLY for the new combined-shortcut entry p
   // ("continue") reaches natural_breathing exactly as before.
   assert.equal(combined.currentStep, "action_readiness_check", "skipped straight past emotion");
   combined = confirmActionReadinessCheck(combined, 9, 1, 8, NOW);
+  // ARCHI -- Adaptive ARC Method & Action Readiness task:
+  // "arousal_classification" now sits right after action_readiness_check,
+  // before natural_breathing.
+  assert.equal(combined.currentStep, "arousal_classification");
+  combined = confirmArousalClassification(setArousalModeManually(combined, "energetic"), NOW);
   assert.equal(combined.currentStep, "natural_breathing");
 
   let ordinary: NewArcLiveSessionState = { ...fresh(), currentStep: "cognitive_selector" };
@@ -142,7 +149,13 @@ test("7. Existing mood shortcuts (😟/🙂) remain unchanged on the shared Feel
 test("8-9. ARCHI -- Adaptive Task Execution & Emotional Persistence task, section 1: action_selection/mini_action_selection are removed entirely from the step order -- regulation advances directly into encoding, and mini_acceptance_transition directly into mini_encoding", () => {
   const regIndex = NEW_ARC_LIVE_STEP_ORDER.indexOf("regulation");
   const encodingIndex = NEW_ARC_LIVE_STEP_ORDER.indexOf("encoding");
-  assert.equal(encodingIndex, regIndex + 1, "encoding must sit directly after regulation, with no action_selection step between them");
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: exactly one
+  // step now legitimately sits between them -- Mechanism 2's own
+  // dedicated "pre_encoding_readiness_check" screen (calming path
+  // only; the energetic path walks straight past it) -- never
+  // "action_selection," which remains entirely absent.
+  assert.equal(encodingIndex, regIndex + 2, "encoding must sit directly after the new pre_encoding_readiness_check step, which itself sits directly after regulation -- never action_selection");
+  assert.equal(NEW_ARC_LIVE_STEP_ORDER[regIndex + 1], "pre_encoding_readiness_check");
   assert.ok(!NEW_ARC_LIVE_STEP_ORDER.includes("action_selection"), "action_selection is absent from the active Full ARC order");
 
   const transitionIndex = NEW_ARC_MINI_STEP_ORDER.indexOf("mini_acceptance_transition");

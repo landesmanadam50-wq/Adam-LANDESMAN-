@@ -26,7 +26,7 @@
  * before moving to the next top-level step.
  */
 
-import { STANDALONE_ARC_TASK_ID, createNewArcLiveSessionState } from "./newArcLiveTypes.ts";
+import { ARC_GENERAL_READINESS_THRESHOLD, ARC_PRE_ENCODING_AROUSAL_THRESHOLD, STANDALONE_ARC_TASK_ID, createNewArcLiveSessionState } from "./newArcLiveTypes.ts";
 import type { ArcInvocationMode, EmotionSelection, NewArcLiveGoalType, NewArcLiveSessionState, NewArcLiveStepId, SuggestedBodySensationOption } from "./newArcLiveTypes.ts";
 import type { BodyRegion } from "./bodyRegionRoles.ts";
 import type { BodyScanRegion } from "./bodyScanRegions.ts";
@@ -45,7 +45,7 @@ import {
 } from "./bodyScanSelection.ts";
 import type { BodyScanHeavinessSelection, BodyScanHeavinessState, BodyScanOpeningSelection, BodyScanSide } from "./bodyScanSelection.ts";
 import { cycleSupportiveOnlyOpeningBilateral, filterMovementEligibleSelections, isBodyRegionMovementEligible } from "./bodyRegionMovements.ts";
-import { resolveSupportiveFeeling } from "./supportiveFeelingMapping.ts";
+import { resolveEmotionArousalHint, resolveSupportiveFeeling } from "./supportiveFeelingMapping.ts";
 import type { SupportiveFeelingMapping } from "./supportiveFeelingMapping.ts";
 // Three-levels-of-acceptance task: reused UNCHANGED from the existing,
 // independent ARC Thought engine -- never a second, parallel type.
@@ -259,6 +259,14 @@ export const NEW_ARC_LIVE_STEP_ORDER: NewArcLiveStepId[] = [
   // presence stages. Permanently unreachable for "shortened" (see
   // SHORTENED_ARC_SKIPPED_STEPS below).
   "action_readiness_check",
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: right after
+  // the pre-existing entry gate above, before the Presence steps --
+  // deliberately kept on its OTHER side rather than right after
+  // "emotion," so the pre-existing gate's own neighbors stay completely
+  // unaffected by this task. Resolves arousalMode once (always
+  // overridable afterward); permanently unreachable for "shortened"/
+  // "plannedMini" -- see isStepReachable.
+  "arousal_classification",
   // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
   // task: both only reachable when arcPracticeDepth === "short" (see
   // isStepReachable below) -- "quick_presence" shared by both tracks,
@@ -336,6 +344,13 @@ export const NEW_ARC_LIVE_STEP_ORDER: NewArcLiveStepId[] = [
   // case, and setSelectedAction itself all stay for historical-data
   // safety (migrateLegacyNewArcLiveStep below) -- simply never reached
   // by any new session any more.
+  //
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: Mechanism
+  // 2's own dedicated, SEPARATE pre-Encoding readiness/arousal screen --
+  // right here, between "regulation" and "encoding," reachable only on
+  // the calming path (isStepReachable). The energetic path walks
+  // straight past it, exactly as it always has.
+  "pre_encoding_readiness_check",
   "encoding",
   // Part 2B ("נקודת מיקוד") / Part 5 ("ENCODING MUST LEAD DIRECTLY TO
   // ACTION"): "focus_color" is removed from Presence (the point color
@@ -449,13 +464,19 @@ export function migrateLegacyNewArcLiveStep(state: NewArcLiveSessionState): NewA
   if (state.currentStep === "body_scan_closedness") {
     return { ...state, currentStep: resolveFirstReachableAfter("body_scan_closedness", state), subIndex: 0 };
   }
-  // ARCHI -- Full ARC Body Flow Redesign task: a session saved
-  // mid-flight exactly on "dwelling" predates this task -- that step is
-  // now permanently unreachable (isStepReachable above), so forward-
-  // migrate past it to whatever is now reachable next (Acceptance Part
-  // 1, in the current order). No data is lost: bodyScanContractionRegions
-  // itself is untouched, simply unread by "dwelling" going forward.
-  if (state.currentStep === "dwelling") {
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: "dwelling" is
+  // REVIVED for the upgraded "פחות טוב" tracks at full depth (see
+  // isStepReachable above), so this forward-migration must now be
+  // CONDITIONAL -- it only fires for a session where dwelling is
+  // genuinely unreachable (a "shortened"/"plannedMini"/short-depth
+  // session, or one saved mid-flight from before the Full ARC Body Flow
+  // Redesign task even existed). A session legitimately paused on
+  // "dwelling" under the new feature (full-depth "פחות טוב") must stay
+  // there untouched on every reload -- missing this condition would
+  // silently bounce it forward every time the app backgrounds/
+  // foregrounds. No data is ever lost either way:
+  // bodyScanContractionRegions itself is untouched regardless.
+  if (state.currentStep === "dwelling" && !isStepReachable("dwelling", state)) {
     return { ...state, currentStep: resolveFirstReachableAfter("dwelling", state), subIndex: 0 };
   }
   // Part 2B ("נקודת מיקוד"): a session saved mid-flight exactly on
@@ -743,6 +764,15 @@ const SHORTENED_ARC_SKIPPED_STEPS = new Set<NewArcLiveStepId>([
   // every reader below already treats as "no outcome decided," never
   // inventing one.
   "action_readiness_check",
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: the new
+  // arousal-classification and dedicated pre-Encoding readiness screens
+  // are both exclusively part of the upgraded "פחות טוב" tracks -- a
+  // shortened session never sees either, same reasoning as
+  // "action_readiness_check" right above (also defense-in-depth,
+  // alongside each step's own explicit arcInvocationMode/arousalMode
+  // check in isStepReachable).
+  "arousal_classification",
+  "pre_encoding_readiness_check",
   // Part 6.3 ("AUTOMATIC PRESENCE MUST BE FIRST"): "natural_breathing"
   // and "body_scan" (right below) are deliberately REMOVED from this
   // skip set -- Shortened ARC's own new sequence is "Presence ->
@@ -834,6 +864,13 @@ const DIRECT_ACTION_SKIPPED_STEPS = new Set<NewArcLiveStepId>([
   "acceptance",
   "acceptance_part_two",
   "regulation",
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: same
+  // defense-in-depth reasoning as every other body/regulation step
+  // above -- the direct-action fast lane never does arousal
+  // classification or any body/regulation work at all, so neither new
+  // screen is ever shown either.
+  "arousal_classification",
+  "pre_encoding_readiness_check",
   "encoding",
   // ARCHI -- Body-Sensation Discovery & Four-Component Learning task:
   // the direct-action fast lane never does body work at all, so a
@@ -876,6 +913,14 @@ const SHORT_DEPTH_SKIPPED_STEPS = new Set<NewArcLiveStepId>([
   "body_scan_opening_region",
   "acceptance_part_two",
   "regulation",
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: Mechanism 2's
+  // own dedicated screen has no insertion point in either track's
+  // short-depth sequence (which never reaches "regulation" in the first
+  // place) -- "arousal_classification" is deliberately NOT listed here,
+  // since Encoding's own wording still needs an arousal mode regardless
+  // of depth (see isStepReachable's own explicit, depth-independent
+  // check for it).
+  "pre_encoding_readiness_check",
 ]);
 
 function isStepReachable(step: NewArcLiveStepId, state: NewArcLiveSessionState): boolean {
@@ -1079,17 +1124,53 @@ function isStepReachable(step: NewArcLiveStepId, state: NewArcLiveSessionState):
   // a thought was also selected (the two are now fully independent
   // sequential branches, "Urge -> Thought -> Interpretation").
   if (step === "interpretation_acceptance") return !!state.interpretationText && state.interpretationText.trim().length > 0;
-  // ARCHI -- Full ARC Body Flow Redesign task: "dwelling" is now
-  // permanently unreachable, for every mode -- required test 5,
-  // "Acceptance Part 1 immediately follows Screen One," with the old
-  // data-gated dwell step removed from between them entirely (Part 1's
-  // own mantra already covers "attend to and accept the contraction").
-  // The step id, its own copy content, and bodyScanContractionRegions
-  // itself all stay fully intact (never deleted) -- simply never
-  // reached by any session any more; see migrateLegacyNewArcLiveStep
-  // below for the one-time forward migration a session saved
-  // mid-flight there needs.
-  if (step === "dwelling") return false;
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: right after
+  // "action_readiness_check," before the Presence steps -- the one
+  // screen that resolves arousalMode for the upgraded "פחות טוב" tracks.
+  // Never reachable for "shortened" (also in SHORTENED_ARC_SKIPPED_STEPS,
+  // defense in depth) or "plannedMini" (never added to
+  // NEW_ARC_MINI_STEP_ORDER at all, so this check is never even
+  // consulted for that mode -- kept explicit here anyway, matching this
+  // file's own "double-gate important branches" convention, e.g.
+  // body_scan_opening_region's explicit arcInvocationMode check above
+  // despite also living in a mode-specific set elsewhere).
+  if (step === "arousal_classification") {
+    return state.arcInvocationMode === "spontaneous" || state.arcInvocationMode === "plannedFull";
+  }
+  // ARCHI -- Adaptive ARC Method & Action Readiness task, Mechanism 2:
+  // the DEDICATED pre-Encoding readiness/arousal check -- a genuinely
+  // separate screen, reachable ONLY on the calming path. The energetic
+  // path never reaches this at all (resolveEncodingMantra's own
+  // resolvedEncodingArousal is already seeded "energetic" the moment
+  // arousalMode becomes "energetic" -- see initializeArousalClassification
+  // below -- so Encoding never needs this screen to decide anything
+  // there).
+  if (step === "pre_encoding_readiness_check") return state.arousalMode === "calming";
+  // ARCHI -- Adaptive ARC Method & Action Readiness task (user-confirmed
+  // architectural reversal of part of the Full ARC Body Flow Redesign
+  // task below): "dwelling" is REVIVED, but ONLY for the upgraded "פחות
+  // טוב" tracks at full depth -- right after "body_scan_contraction,"
+  // before Acceptance Part 1, exactly its old position. Still
+  // permanently unreachable for "shortened"/"plannedMini" (both already
+  // excluded via SHORTENED_ARC_SKIPPED_STEPS / never being in
+  // NEW_ARC_MINI_STEP_ORDER at all) and for short-depth "פחות טוב"
+  // sessions (SHORT_DEPTH_SKIPPED_STEPS already lists "dwelling" too).
+  // A session saved mid-flight on "dwelling" from BEFORE this task
+  // (i.e. one for which this condition is false) is still
+  // forward-migrated past it exactly as before -- see
+  // migrateLegacyNewArcLiveStep's own narrowed condition below, which
+  // now reads this same function rather than assuming unconditional
+  // unreachability.
+  //
+  // ARCHI -- Full ARC Body Flow Redesign task (superseded above, for
+  // these two tracks only): this step used to be permanently
+  // unreachable for every mode ("Acceptance Part 1 immediately follows
+  // Screen One"). The step id, its own copy content, and
+  // bodyScanContractionRegions itself all stayed fully intact the whole
+  // time -- never deleted, simply (until now) never reached.
+  if (step === "dwelling") {
+    return (state.arcInvocationMode === "spontaneous" || state.arcInvocationMode === "plannedFull") && state.arcPracticeDepth !== "short";
+  }
   // ARCHI -- Simplify the "פחות טוב" body-flow and remove the separate
   // closure-selection screen task: "באילו אזורים בגוף אתה מרגיש
   // סגירות?" is now permanently unreachable -- the one remaining
@@ -1219,7 +1300,33 @@ export function resolveProgress(state: NewArcLiveSessionState): { position: numb
 
 export function advance(state: NewArcLiveSessionState, now: string): NewArcLiveSessionState {
   const { step, subIndex } = resolveNextStep(state);
-  return { ...state, currentStep: step, subIndex, currentStepEnteredAt: now };
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: the ordinary
+  // completion path's own "stage at which the exercise ended" write --
+  // the step the session was actually ON right before landing on
+  // "complete" (almost always "encoding," or "sensation_effect_check"
+  // when that extra step was reached). Only when still null: an early
+  // finish via chooseGoToActionFromReadinessCheck already set this
+  // explicitly, via bailToComplete, which never goes through this
+  // function at all -- that write is never overwritten here.
+  const endedAtStep = step === "complete" && state.endedAtStep === null ? state.currentStep : state.endedAtStep;
+  const next = { ...state, currentStep: step, subIndex, currentStepEnteredAt: now, endedAtStep };
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: the one
+  // place "arousal_classification" is auto-initialized -- the instant
+  // it's actually reached, before the trainee ever sees it, so the
+  // screen can immediately show either the explicit question or the
+  // already-resolved result. Only when genuinely fresh (arousalMode
+  // null AND not already mid-question) -- a session merely passing
+  // back through this step after answering, or after goBack() without
+  // answering, is left completely untouched; setEmotionSelection's own
+  // "changed" branch above is what resets both fields back to this
+  // fresh state after a genuine emotion change, so this naturally
+  // re-runs then too. Never runs for a step this isn't -- the generic
+  // "move forward" transition for every other step is completely
+  // unaffected.
+  if (next.currentStep === "arousal_classification" && next.arousalMode === null && !next.pendingArousalQuestion) {
+    return initializeArousalClassification(next);
+  }
+  return next;
 }
 
 export function goBack(state: NewArcLiveSessionState, now: string): NewArcLiveSessionState {
@@ -1349,7 +1456,24 @@ export function setEmotion(
   customEmotionText: string | null,
   now: string
 ): NewArcLiveSessionState {
-  return advance({ ...state, selectedEmotion, customEmotionText: selectedEmotion === "other" ? (customEmotionText?.trim() || null) : null }, now);
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: same
+  // arousal-invalidation rule as setEmotionSelection below -- a changed
+  // emotion here must also invalidate any already-resolved arousal
+  // classification, so advance()'s own re-initialization (when
+  // "arousal_classification" is next reached) is never left stale.
+  const changed = state.selectedEmotion !== selectedEmotion;
+  return advance(
+    {
+      ...state,
+      selectedEmotion,
+      customEmotionText: selectedEmotion === "other" ? (customEmotionText?.trim() || null) : null,
+      arousalMode: changed ? null : state.arousalMode,
+      arousalAutoClassified: changed ? null : state.arousalAutoClassified,
+      pendingArousalQuestion: changed ? false : state.pendingArousalQuestion,
+      resolvedEncodingArousal: changed ? null : state.resolvedEncodingArousal,
+    },
+    now
+  );
 }
 
 /**
@@ -1381,7 +1505,79 @@ export function setEmotionSelection(state: NewArcLiveSessionState, selectedEmoti
     customEmotionText: normalizedCustomText,
     selectedSupportiveFeeling: changed ? null : state.selectedSupportiveFeeling,
     customSupportiveFeelingText: changed ? null : state.customSupportiveFeelingText,
+    // ARCHI -- Adaptive ARC Method & Action Readiness task: a changed
+    // emotion invalidates any already-resolved arousal classification
+    // (auto OR manual/override) -- "the automatic classification must
+    // always update for the new emotion," same clearing rule
+    // selectedSupportiveFeeling above already follows. advance() below
+    // re-runs initializeArousalClassification the next time
+    // "arousal_classification" is (re-)entered, exactly as if this
+    // were a brand-new session.
+    arousalMode: changed ? null : state.arousalMode,
+    arousalAutoClassified: changed ? null : state.arousalAutoClassified,
+    pendingArousalQuestion: changed ? false : state.pendingArousalQuestion,
+    resolvedEncodingArousal: changed ? null : state.resolvedEncodingArousal,
   };
+}
+
+/**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task: called once,
+ * the first time "arousal_classification" is actually entered (never
+ * re-derived automatically afterward -- see setArousalModeManually
+ * below for every later change, whether an explicit answer to the
+ * "ask" case or an override of an auto result). Resolves the current
+ * emotion's automatic arousal hint (arc/supportiveFeelingMapping.ts):
+ * "low"/"high" seed arousalMode directly with arousalAutoClassified
+ * true; "ask" (fear/frustration/overwhelm/free-text "other"/no emotion
+ * at all) leaves arousalMode null and raises pendingArousalQuestion so
+ * the screen shows the explicit question instead of a result to
+ * confirm. The moment arousalMode becomes "energetic" here,
+ * resolvedEncodingArousal is ALSO seeded "energetic" right away --
+ * satisfying "no dedicated readiness/arousal check gates encoding type
+ * on the energetic path" without Mechanism 2 (pre_encoding_readiness_check,
+ * calming-path-only) ever needing to run for that path.
+ */
+export function initializeArousalClassification(state: NewArcLiveSessionState): NewArcLiveSessionState {
+  const hint = resolveEmotionArousalHint(state.selectedEmotion, state.customEmotionText);
+  if (hint === "ask") {
+    return { ...state, arousalMode: null, arousalAutoClassified: null, pendingArousalQuestion: true };
+  }
+  const arousalMode: NewArcLiveSessionState["arousalMode"] = hint === "low" ? "energetic" : "calming";
+  return {
+    ...state,
+    arousalMode,
+    arousalAutoClassified: true,
+    pendingArousalQuestion: false,
+    resolvedEncodingArousal: arousalMode === "energetic" ? "energetic" : state.resolvedEncodingArousal,
+  };
+}
+
+/**
+ * The trainee's own explicit answer to "האם אתה מרגיש עוררות גבוהה או
+ * עוררות נמוכה?" (the "ask" sub-case), OR an override of an
+ * already-auto-classified result -- both land here, both always set
+ * arousalAutoClassified false (manual), per the spec's own explicit
+ * "track auto vs. manual separately" requirement -- "same emotion can
+ * manifest with different arousal in different people/situations."
+ * Never advances on its own, same "commit without advancing" convention
+ * as setEmotionSelection above; confirmArousalClassification below is
+ * the screen's own separate "המשך." Seeds resolvedEncodingArousal
+ * "energetic" the same way initializeArousalClassification does, the
+ * moment this manual choice is "energetic" too.
+ */
+export function setArousalModeManually(state: NewArcLiveSessionState, arousalMode: "energetic" | "calming"): NewArcLiveSessionState {
+  return {
+    ...state,
+    arousalMode,
+    arousalAutoClassified: false,
+    pendingArousalQuestion: false,
+    resolvedEncodingArousal: arousalMode === "energetic" ? "energetic" : state.resolvedEncodingArousal,
+  };
+}
+
+/** "arousal_classification"'s own "המשך" -- requires arousalMode already resolved by one of the two functions above (the screen itself disables this until then). */
+export function confirmArousalClassification(state: NewArcLiveSessionState, now: string): NewArcLiveSessionState {
+  return advance(state, now);
 }
 
 /**
@@ -2093,6 +2289,104 @@ export function confirmActionReadinessCheck(
 export function confirmTimeAvailableRating(state: NewArcLiveSessionState, timeAvailableRating: number, now: string): NewArcLiveSessionState {
   const clampedTime = Math.max(0, Math.min(10, Math.round(timeAvailableRating)));
   return advance({ ...state, timeAvailableRating: clampedTime, arcPracticeDepth: clampedTime >= 6 ? "full" : "short" }, now);
+}
+
+/**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task, Mechanism 1 --
+ * the general, EMBEDDED "עד כמה אתה מרגיש מוכן לבצע את הפעולה?" 0-10
+ * check. Called from any of the 8 host steps the moment the trainee
+ * taps a chip -- upserts by step (never a second entry for the same
+ * step if they change their mind), and never advances/navigates on its
+ * own: rating alone, with no follow-up tap on "עבור לפעולה"/"המשך
+ * בתרגיל ARC," NEVER changes currentStep, satisfying "never
+ * auto-transition to action without the trainee's own explicit,
+ * separate choice." readinessReachedAtStep is set only the FIRST time a
+ * rating anywhere reaches the threshold -- never overwritten afterward,
+ * matching "prevent duplicate transitions."
+ */
+export function recordGeneralReadinessRating(state: NewArcLiveSessionState, step: NewArcLiveStepId, rating: number, now: string): NewArcLiveSessionState {
+  const clamped = Math.max(0, Math.min(10, Math.round(rating)));
+  const nextRatings = state.generalReadinessRatings.filter((entry) => entry.step !== step);
+  nextRatings.push({ step, rating: clamped, recordedAt: now });
+  return {
+    ...state,
+    generalReadinessRatings: nextRatings,
+    readinessReachedAtStep: clamped >= ARC_GENERAL_READINESS_THRESHOLD && state.readinessReachedAtStep === null ? step : state.readinessReachedAtStep,
+  };
+}
+
+/**
+ * The trainee's own explicit "עבור לפעולה" tap, shown only once a
+ * Mechanism-1 rating on the current step reached the threshold --
+ * reuses bailToComplete below UNCHANGED (the exact same automatic
+ * completion path Encoding's own ordinary finish uses: insight/belief
+ * saving, generateDraftsIfSpontaneous, returnToTask, all inherited for
+ * free), so "preserve task/timer state via the existing mechanism" and
+ * "early finish via readiness = successful completion, never
+ * abandonment" both hold without any new, parallel completion logic.
+ * Records which step this was (continueVsActionChoice/endedAtStep) --
+ * never touches resolvedEncodingArousal/preEncodingReadinessRating/
+ * preEncodingArousalRating, Mechanism 2's own strictly separate fields.
+ */
+export function chooseGoToActionFromReadinessCheck(state: NewArcLiveSessionState, step: NewArcLiveStepId, now: string): NewArcLiveSessionState {
+  return bailToComplete({ ...state, continueVsActionChoice: "action", endedAtStep: step }, now);
+}
+
+/**
+ * The trainee's own explicit "המשך בתרגיל ARC" tap, shown alongside
+ * "עבור לפעולה" once a Mechanism-1 rating reached the threshold --
+ * records the choice, then advances exactly as if no choice screen had
+ * appeared at all: track/emotions/mantra/regions/every other field on
+ * the session stay completely untouched.
+ */
+export function chooseContinueFromReadinessCheck(state: NewArcLiveSessionState, now: string): NewArcLiveSessionState {
+  return advance({ ...state, continueVsActionChoice: "continue" }, now);
+}
+
+/**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task, Mechanism 2 --
+ * the DEDICATED pre-Encoding screen's own FIRST question ("עד כמה אתה
+ * מרגיש מוכן לבצע את הפעולה כרגע?"). A >=6 rating resolves
+ * resolvedEncodingArousal straight to "calming" (gentle calming
+ * encoding, preserving the readiness already built) with no further
+ * question; a <=5 rating leaves it null/unresolved -- the screen itself
+ * then reveals the second, conditional arousal question
+ * (recordPreEncodingArousalRating below) rather than letting "המשך"
+ * proceed. Strictly separate from Mechanism 1 above: never touches
+ * continueVsActionChoice/readinessReachedAtStep/endedAtStep, and is
+ * never itself able to end the exercise early (bailToComplete is never
+ * called from here) -- its only job is choosing encoding type.
+ */
+export function recordPreEncodingReadinessRating(state: NewArcLiveSessionState, rating: number): NewArcLiveSessionState {
+  const clamped = Math.max(0, Math.min(10, Math.round(rating)));
+  return {
+    ...state,
+    preEncodingReadinessRating: clamped,
+    resolvedEncodingArousal: clamped >= ARC_GENERAL_READINESS_THRESHOLD ? "calming" : null,
+  };
+}
+
+/**
+ * Mechanism 2's own SECOND, conditional question ("מהי רמת העוררות שלך
+ * כרגע?") -- only ever shown/called when preEncodingReadinessRating
+ * came back <=5. Resolves resolvedEncodingArousal once and for all:
+ * >=6 arousal -> "calming" (deepen the relaxation already under way);
+ * <=5 arousal -> "energetic" (a small, gentle opening instead,
+ * explicitly to prevent over-calming that would tire the trainee and
+ * hinder the very action they are trying to reach).
+ */
+export function recordPreEncodingArousalRating(state: NewArcLiveSessionState, rating: number): NewArcLiveSessionState {
+  const clamped = Math.max(0, Math.min(10, Math.round(rating)));
+  return {
+    ...state,
+    preEncodingArousalRating: clamped,
+    resolvedEncodingArousal: clamped >= ARC_PRE_ENCODING_AROUSAL_THRESHOLD ? "calming" : "energetic",
+  };
+}
+
+/** "pre_encoding_readiness_check"'s own "המשך" -- requires resolvedEncodingArousal already resolved by one of the two functions above (the screen itself disables this until then). */
+export function confirmPreEncodingReadinessCheck(state: NewArcLiveSessionState, now: string): NewArcLiveSessionState {
+  return advance(state, now);
 }
 
 /** Part A: records the emotional action actually performed (preset label or free text) -- only ever called while on the "emotional_action" step, which is itself unreachable for the Task track. */

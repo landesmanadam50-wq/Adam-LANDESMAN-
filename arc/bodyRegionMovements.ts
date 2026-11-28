@@ -502,6 +502,71 @@ export const BODY_MOVEMENT_SET_INSTRUCTIONS: Record<BodyMovementSetId, { accepta
   },
 };
 
+/**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task: the calming
+ * path's own parallel per-region instruction table -- same shape, same
+ * 10 movement sets, same body-animation mechanism (never a second,
+ * competing region/animation system) -- but gradual MUSCLE RELAXATION
+ * instead of gradual opening/stabilization, matching the calming path's
+ * central physical guidance at every one of the three stages this
+ * applies to. Selected via resolveMovementInstructionsForStage's own
+ * new, optional `arousalMode` parameter below -- callers that omit it
+ * (every pre-existing call site) keep reading BODY_MOVEMENT_SET_INSTRUCTIONS
+ * exactly as before, byte-for-byte unaffected.
+ */
+export const BODY_MOVEMENT_SET_RELAXATION_INSTRUCTIONS: Record<BodyMovementSetId, { acceptance: string; regulation: string; encoding: string }> = {
+  back: {
+    acceptance: "אני מרפה בהדרגה את שרירי הגב.",
+    regulation: "אני מעמיק בעדינות את הרפיית הגב.",
+    encoding: "אני שומר על גב רפוי ונינוח.",
+  },
+  shoulders: {
+    acceptance: "אני מרפה בהדרגה את הכתפיים.",
+    regulation: "אני מעמיק בעדינות את הרפיית הכתפיים.",
+    encoding: "אני שומר על כתפיים רפויות ונינוחות.",
+  },
+  headNeck: {
+    acceptance: "אני מרפה בהדרגה את הראש והצוואר.",
+    regulation: "אני מעמיק בעדינות את הרפיית הצוואר.",
+    encoding: "אני שומר על ראש וצוואר רפויים ונינוחים.",
+  },
+  armsStraighten: {
+    acceptance: "אני מרפה בהדרגה את הזרועות.",
+    regulation: "אני מעמיק בעדינות את הרפיית הזרועות.",
+    encoding: "אני שומר על זרועות רפויות ונינוחות.",
+  },
+  handsOpen: {
+    acceptance: "אני מרפה בהדרגה את כפות הידיים.",
+    regulation: "אני מעמיק בעדינות את הרפיית הידיים.",
+    encoding: "אני שומר על ידיים רפויות ונינוחות.",
+  },
+  legsStraighten: {
+    acceptance: "אני מרפה בהדרגה את הרגליים.",
+    regulation: "אני מעמיק בעדינות את הרפיית הרגליים.",
+    encoding: "אני שומר על רגליים רפויות ונינוחות.",
+  },
+  legsOpen: {
+    acceptance: "אני מרפה בהדרגה את עמידת הרגליים.",
+    regulation: "אני מעמיק בעדינות את הרפיית הרגליים.",
+    encoding: "אני שומר על עמידה רפויה ונינוחה.",
+  },
+  palmsOpen: {
+    acceptance: "אני מרפה בהדרגה את האצבעות.",
+    regulation: "אני מעמיק בעדינות את הרפיית האצבעות.",
+    encoding: "אני שומר על כף יד רפויה ונינוחה.",
+  },
+  feetOpen: {
+    acceptance: "אני מרפה בהדרגה את כפות הרגליים.",
+    regulation: "אני מעמיק בעדינות את הרפיית כפות הרגליים.",
+    encoding: "אני שומר על כפות רגליים רפויות ונינוחות.",
+  },
+  chestExpand: {
+    acceptance: "אני מרפה בהדרגה את בית החזה.",
+    regulation: "אני מעמיק בעדינות את הרפיית בית החזה.",
+    encoding: "אני שומר על בית חזה רפוי ונינוח.",
+  },
+};
+
 /** Which of the 10 movement sets the given region belongs to -- null for a region that isn't movement-eligible at all (never silently falls into some default set). */
 export function resolveBodyMovementSetForRegion(region: BodyScanRegion): BodyMovementSetId | null {
   for (const set of BODY_MOVEMENT_SETS) {
@@ -539,9 +604,22 @@ export function resolveBodyMovementSetForRegion(region: BodyScanRegion): BodyMov
  * resolveBodyMantraShapeAppearance already uses for the identical
  * reason -- so it keeps contributing at every stage, unaffected.
  */
+/**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task: the optional
+ * 4th parameter, `arousalMode`, is the ONLY change to this function --
+ * "calming" reads BODY_MOVEMENT_SET_RELAXATION_INSTRUCTIONS above
+ * instead of the default opening/stabilization table; every other
+ * value ("energetic", null, or simply omitted) reads the exact same
+ * default table every pre-existing call site already reads, so the
+ * one actual call site in the codebase (live/components/ArcBodyMantraCircle.tsx,
+ * which doesn't pass this argument at all) is byte-for-byte unaffected.
+ * Region selection, stage gating, and the Part-2-shares-Part-1-gentleness
+ * rule right below are all completely untouched.
+ */
 export function resolveMovementInstructionsForStage(
   stage: string,
-  openingRegions: readonly { region: BodyScanRegion; side: BodyScanSide; role?: BodyScanOpeningRole }[]
+  openingRegions: readonly { region: BodyScanRegion; side: BodyScanSide; role?: BodyScanOpeningRole }[],
+  arousalMode: "energetic" | "calming" | null = null
 ): string[] {
   if (stage !== "acceptance" && stage !== "acceptance_part_two" && stage !== "regulation" && stage !== "encoding") return [];
   const setIds = new Set<BodyMovementSetId>();
@@ -555,5 +633,6 @@ export function resolveMovementInstructionsForStage(
   // "acceptance" tier -- the two are the same gentleness level,
   // Regulation/Encoding's own deeper wording stays untouched.
   const instructionStage = stage === "acceptance_part_two" ? "acceptance" : stage;
-  return [...setIds].map((setId) => BODY_MOVEMENT_SET_INSTRUCTIONS[setId][instructionStage]);
+  const table = arousalMode === "calming" ? BODY_MOVEMENT_SET_RELAXATION_INSTRUCTIONS : BODY_MOVEMENT_SET_INSTRUCTIONS;
+  return [...setIds].map((setId) => table[setId][instructionStage]);
 }

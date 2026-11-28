@@ -77,7 +77,8 @@ test("2. Earlier contraction data is still preserved -- leaving body_scan_contra
 test("3. A previously contracted region does NOT appear automatically as green -- no region is ever preselected on entering body_scan_opening_region, regardless of earlier Red history", () => {
   let state = fullSession();
   state = toggleBodyScanContractionRegion(state, "scanShoulders", "left");
-  state = advance(state, NOW); // -> dwelling
+  state = advance(state, NOW); // -> dwelling (revived for this full-depth "פחות טוב" session)
+  state = advance(state, NOW); // -> acceptance (Part 1)
   state = advance(state, NOW); // -> body_scan_opening_region
   assert.equal(state.currentStep, "body_scan_opening_region");
   assert.deepEqual(state.openingBodyScanRegions, [], "nothing is ever preselected, regardless of earlier Red history");
@@ -92,7 +93,8 @@ test("3. A previously contracted region does NOT appear automatically as green -
 test("4. Tapping a previously-contracted region selects green; tapping a never-contracted region selects blue directly -- the earlier Red selection decides the tap's RESULT, never which regions can be tapped", () => {
   let state = fullSession();
   state = toggleBodyScanContractionRegion(state, "scanShoulders", "left"); // only this one is contracted (Red)
-  state = advance(state, NOW); // -> dwelling
+  state = advance(state, NOW); // -> dwelling (revived for this full-depth "פחות טוב" session)
+  state = advance(state, NOW); // -> acceptance (Part 1)
   state = advance(state, NOW); // -> body_scan_opening_region
   state = toggleOpeningBodyScanRegion(state, "scanShoulders", "left"); // previously Red -> green
   state = toggleOpeningBodyScanRegion(state, "scanAbdomen", null); // never Red -> blue directly
@@ -109,7 +111,8 @@ test("4. Tapping a previously-contracted region selects green; tapping a never-c
 test("5. The trainee's very first tap on a never-contracted region lands directly on Dark Blue; the very first tap on a previously-Red region lands on green instead, and a second tap on it deselects (never promotes to blue)", () => {
   let state = fullSession();
   state = toggleBodyScanContractionRegion(state, "scanShoulders", "left");
-  state = advance(state, NOW); // -> dwelling
+  state = advance(state, NOW); // -> dwelling (revived for this full-depth "פחות טוב" session)
+  state = advance(state, NOW); // -> acceptance (Part 1)
   state = advance(state, NOW); // -> body_scan_opening_region (body_scan_closedness skipped)
   assert.equal(state.currentStep, "body_scan_opening_region");
   assert.deepEqual(state.openingBodyScanRegions, [], "nothing is colored at rest, before any tap on this screen");
@@ -130,10 +133,14 @@ test("5. The trainee's very first tap on a never-contracted region lands directl
 // tapped at all" assertion.
 test("6. Non-contracted regions never become green, but remain fully tappable on body_scan_opening_region -- selecting blue directly, never blocked", () => {
   let state = fullSession();
-  // Nothing at all marked contracted. dwelling/body_scan_closedness are
-  // both permanently unreachable -- Acceptance Part 1 comes first, then
-  // body_scan_opening_region (Screen Two, Blue-only) right after it.
+  // Nothing at all marked contracted. dwelling is revived for this
+  // full-depth "פחות טוב" session (regardless of contraction data);
+  // body_scan_closedness stays permanently unreachable -- Acceptance
+  // Part 1 comes right after Dwelling, then body_scan_opening_region
+  // (Screen Two, Blue-only) right after that.
   state = advance(state, NOW);
+  assert.equal(state.currentStep, "dwelling");
+  state = advance(state, NOW); // dwelling is exactly one page, user-paced
   assert.equal(state.currentStep, "acceptance");
   state = advance(state, NOW); // acceptance is exactly one page
   assert.equal(state.currentStep, "body_scan_opening_region");
@@ -150,7 +157,9 @@ test("7. The rest of the Full ARC flow remains intact -- Presence, Contraction s
   state = { ...state, currentStep: "body_scan_contraction" };
   state = toggleBodyScanContractionRegion(state, "scanShoulders", "left");
   state = advance(state, NOW);
-  assert.equal(state.currentStep, "acceptance", "Acceptance Part 1 is reached right after Contraction selection -- dwelling/body_scan_closedness are both permanently unreachable now");
+  assert.equal(state.currentStep, "dwelling", "dwelling is revived right after Contraction selection for this full-depth \"פחות טוב\" session -- body_scan_closedness stays permanently unreachable");
+  state = advance(state, NOW); // dwelling is exactly one page, user-paced
+  assert.equal(state.currentStep, "acceptance", "Acceptance Part 1 is reached right after Dwelling");
   state = advance(state, NOW); // acceptance (Part 1) is exactly one page
   assert.equal(state.currentStep, "body_scan_opening_region");
   state = toggleOpeningBodyScanRegion(state, "scanShoulders", "left");

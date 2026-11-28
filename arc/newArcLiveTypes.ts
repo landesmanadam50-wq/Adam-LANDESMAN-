@@ -102,6 +102,44 @@ export const STANDALONE_ARC_TASK_ID = "__standalone__";
  */
 export type ArcInvocationMode = "spontaneous" | "plannedFull" | "plannedMini" | "shortened";
 
+/**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task: the two central,
+ * future-changeable thresholds the whole feature is built on. Mechanism 1
+ * (the general, embedded "how ready do you feel to act?" check, every
+ * arousal path) uses ARC_GENERAL_READINESS_THRESHOLD for its own 0-10
+ * rating; Mechanism 2 (the dedicated, calming-path-only, pre-Encoding
+ * screen) reuses the SAME threshold for its own first question, then
+ * ARC_PRE_ENCODING_AROUSAL_THRESHOLD for its own second, conditional
+ * arousal question. Deliberately distinct from confirmActionReadinessCheck's
+ * own pre-existing, unrelated entry-level gate (arc/newArcLiveSteps.ts),
+ * which keeps its own separate, hardcoded threshold of 5 -- never touched
+ * by this feature.
+ */
+export const ARC_GENERAL_READINESS_THRESHOLD = 6;
+export const ARC_PRE_ENCODING_AROUSAL_THRESHOLD = 6;
+
+/**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task: which of the two
+ * regulation sub-paths a "פחות טוב" (spontaneous/plannedFull) session
+ * walks -- "energetic" (low-arousal emotions: gradual opening/activation)
+ * or "calming" (high-arousal emotions: gradual muscle relaxation). Always
+ * null for "shortened"/"plannedMini" sessions, which never reach the new
+ * "arousal_classification" step at all -- see isStepReachable in
+ * arc/newArcLiveSteps.ts.
+ */
+export type ArousalMode = "energetic" | "calming" | null;
+
+/**
+ * The FINAL, once-resolved encoding-type decision -- "energetic" for
+ * every energetic-path session (set the moment arousalMode itself becomes
+ * "energetic," never gated by any further check there) or, for a
+ * calming-path session that continues to Encoding, whichever of the two
+ * Mechanism-2 ("pre_encoding_readiness_check") sub-questions resolves it.
+ * Null only before either of those has happened yet (e.g. a calming-path
+ * session still mid-Regulation).
+ */
+export type EncodingArousalKind = "energetic" | "calming" | null;
+
 export const PREDEFINED_EMOTION_OPTIONS = [
   "fear",
   "frustration",
@@ -275,6 +313,14 @@ export type NewArcLiveStepId =
   // arc/newArcLiveSteps.ts) -- "do not add it to the Shortened pathway
   // on its own."
   | "action_readiness_check"
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: right after
+  // "action_readiness_check," before the Presence steps -- resolves
+  // arousalMode (automatically, from the current emotion's arousal hint
+  // in arc/supportiveFeelingMapping.ts, or by asking the trainee
+  // explicitly for fear/frustration/overwhelm/custom-text/no-emotion),
+  // always overridable. Reachable only for "spontaneous"/"plannedFull"
+  // (never "shortened"/"plannedMini") -- see isStepReachable.
+  | "arousal_classification"
   // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
   // task: "סבבה" (shortened) has no action_readiness_check at all, so
   // it asks the SAME free-time 0-10 rating on this standalone screen
@@ -362,6 +408,15 @@ export type NewArcLiveStepId =
   // "acceptance" and "acceptance_part_two" share the same "קבלה" title).
   | "acceptance_part_two"
   | "regulation"
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: Mechanism 2 --
+  // the DEDICATED pre-Encoding readiness check, fully independent from
+  // Mechanism 1's own embedded per-stage checks. A genuinely separate
+  // screen (never embedded alongside a body-mantra circle), reachable
+  // ONLY when arousalMode === "calming" -- the energetic path never
+  // reaches this at all, going straight from "regulation" to "encoding."
+  // See isStepReachable and confirmPreEncodingReadinessCheck in
+  // arc/newArcLiveSteps.ts.
+  | "pre_encoding_readiness_check"
   // ARCHI -- Unified Final Specification task: "Action Selection must
   // occur immediately AFTER Regulation and BEFORE Encoding" -- sits
   // between the two for every mode that reaches them (Full, Shortened,
@@ -1043,6 +1098,83 @@ export interface NewArcLiveSessionState {
    */
   arcSavingTriggerIdForNewOption: string | null;
 
+  /**
+   * ARCHI -- Adaptive ARC Method & Action Readiness task: which
+   * regulation sub-path this "פחות טוב" session walks -- resolved once by
+   * "arousal_classification" (initializeArousalClassification /
+   * setArousalModeManually, arc/newArcLiveSteps.ts), always overridable
+   * afterward via the same setter. Null until that step resolves it, and
+   * for every "shortened"/"plannedMini" session, and for every session
+   * saved before this field existed (data/storage.ts's own backfill) --
+   * every arousal-aware branch in arc/newArcLiveCopy.ts treats null
+   * exactly like "energetic" (the only behavior that ever existed before
+   * this task), never a third state to special-case.
+   */
+  arousalMode: ArousalMode;
+  /**
+   * true = the system's own automatic emotion->arousal table resolved
+   * this; false = the trainee answered the explicit "עוררות גבוהה/נמוכה"
+   * question themselves, OR overrode an automatic result. Null until
+   * arousalMode itself is resolved. Tracked separately so future
+   * method-improvement analysis can distinguish the two, per the spec's
+   * own explicit requirement -- never inferred after the fact.
+   */
+  arousalAutoClassified: boolean | null;
+  /**
+   * true only while "arousal_classification" is showing the trainee the
+   * explicit question (the current emotion's arousal hint resolved to
+   * "ask" -- fear, frustration, overwhelm, free-text "other," or no
+   * emotion at all) and no answer/override has been given yet. False
+   * once arousalMode is resolved, by either path.
+   */
+  pendingArousalQuestion: boolean;
+
+  /**
+   * ARCHI -- Adaptive ARC Method & Action Readiness task, Mechanism 1 --
+   * the general, embedded "עד כמה אתה מרגיש מוכן לבצע את הפעולה?" 0-10
+   * check, one entry per host step the trainee actually answered
+   * (upserted by step, never duplicated for the same step -- see
+   * recordGeneralReadinessRating). Deliberately a SEPARATE record from
+   * Mechanism 2's own preEncodingReadinessRating/preEncodingArousalRating
+   * below -- the two mechanisms must never be merged, in state or
+   * anywhere else. Empty for every "shortened"/"plannedMini" session
+   * (Mechanism 1's host steps are never reached there) and for every
+   * session saved before this field existed.
+   */
+  generalReadinessRatings: { step: NewArcLiveStepId; rating: number; recordedAt: string }[];
+  /** The first host step, if any, where a Mechanism-1 rating reached ARC_GENERAL_READINESS_THRESHOLD -- null until that happens, and never recomputed/overwritten afterward (one routing moment per session, matching "prevent duplicate transitions"). */
+  readinessReachedAtStep: NewArcLiveStepId | null;
+  /** The trainee's own explicit second tap after a >=6 Mechanism-1 rating -- "action" (עבור לפעולה, via chooseGoToActionFromReadinessCheck) or "continue" (המשך בתרגיל ARC, via chooseContinueFromReadinessCheck). Null until that tap happens -- a rating alone, with no follow-up tap, NEVER sets this and never navigates anywhere, satisfying "never auto-transition to action without the trainee's own explicit, separate choice." */
+  continueVsActionChoice: "action" | "continue" | null;
+  /** The step this session actually ended on -- set once, whether via Mechanism 1's early "עבור לפעולה" finish (chooseGoToActionFromReadinessCheck) or the ordinary Encoding->complete path (the completeConsumedRef effect itself, live/NewArcLiveScreen.tsx). Null until the session actually completes. */
+  endedAtStep: NewArcLiveStepId | null;
+
+  /**
+   * ARCHI -- Adaptive ARC Method & Action Readiness task, Mechanism 2 --
+   * the DEDICATED pre-Encoding readiness check (calming path only, its
+   * own separate "pre_encoding_readiness_check" screen). Strictly
+   * independent from Mechanism 1 above: this field is never written by
+   * any Mechanism-1 setter, and chooseGoToActionFromReadinessCheck/
+   * chooseContinueFromReadinessCheck never touch it. Null until the
+   * dedicated screen's first question is answered (recordPreEncodingReadinessRating).
+   */
+  preEncodingReadinessRating: number | null;
+  /** The dedicated screen's SECOND, conditional question ("מהי רמת העוררות שלך כרגע?") -- only ever asked/answered when preEncodingReadinessRating <= 5. Null when never asked (either because the first rating was >=6, or this isn't the calming path, or encoding was never reached). */
+  preEncodingArousalRating: number | null;
+  /**
+   * The final, once-resolved encoding-type decision. Set to "energetic"
+   * unconditionally the moment arousalMode itself becomes "energetic"
+   * (so the energetic path never needs Mechanism 2 at all -- "no
+   * dedicated readiness/arousal check gates encoding type on this
+   * path"). For the calming path, set by Mechanism 2: a >=6 first rating
+   * resolves straight to "calming"; a <=5 first rating resolves only
+   * once the second (arousal) rating is answered -- "calming" if that
+   * arousal rating is >=6, "energetic" if <=5 (preventing over-calming
+   * that would tire the trainee and hinder action). Never recomputed
+   * afterward. Null only before any of this has happened yet.
+   */
+  resolvedEncodingArousal: EncodingArousalKind;
+
   currentStep: NewArcLiveStepId;
   subIndex: number;
   currentStepEnteredAt: string;
@@ -1152,6 +1284,16 @@ export function createNewArcLiveSessionState(
     arcSavingBodyOptionId: null,
     arcSavingExerciseId: null,
     arcSavingTriggerIdForNewOption: null,
+    arousalMode: null,
+    arousalAutoClassified: null,
+    pendingArousalQuestion: false,
+    generalReadinessRatings: [],
+    readinessReachedAtStep: null,
+    continueVsActionChoice: null,
+    endedAtStep: null,
+    preEncodingReadinessRating: null,
+    preEncodingArousalRating: null,
+    resolvedEncodingArousal: null,
     currentStep: "goal_select",
     subIndex: 0,
     currentStepEnteredAt: now,

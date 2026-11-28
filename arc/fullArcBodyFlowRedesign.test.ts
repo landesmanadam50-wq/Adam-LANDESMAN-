@@ -74,10 +74,15 @@ test("4. a movement-ineligible region (e.g. forehead) cycles Red -> deselect on 
   assert.equal(resolveBodyScanOpeningRole(state.openingBodyScanRegions, "forehead", null), "none");
 });
 
-// 5. Acceptance Part 1 immediately follows Screen One.
-test("5. Acceptance Part 1 ('acceptance') immediately follows body_scan_contraction, with nothing in between (dwelling/body_scan_closedness are both permanently unreachable; full step-order proof lives in arc/newArcLiveSteps.test.ts)", () => {
+// 5. Acceptance Part 1 immediately follows Screen One (via the revived Dwelling).
+test("5. Acceptance Part 1 ('acceptance') follows body_scan_contraction via the revived Dwelling (body_scan_closedness stays permanently unreachable; full step-order proof lives in arc/newArcLiveSteps.test.ts)", () => {
   let state: NewArcLiveSessionState = { ...fresh(), currentStep: "body_scan_contraction" };
   state = cycleBodyScanContractionAndGreen(state, "scanShoulders", "left");
+  state = advance(state, NOW);
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: dwelling is
+  // revived right after body_scan_contraction for this full-depth
+  // "פחות טוב" session.
+  assert.equal(state.currentStep, "dwelling");
   state = advance(state, NOW);
   assert.equal(state.currentStep, "acceptance");
 });

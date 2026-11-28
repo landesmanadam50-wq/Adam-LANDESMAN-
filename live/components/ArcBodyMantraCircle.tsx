@@ -190,6 +190,19 @@ export interface ArcBodyMantraCircleProps {
    */
   belowCircleLines?: readonly string[];
   onAdvance: () => void;
+  /**
+   * ARCHI -- Adaptive ARC Method & Action Readiness task: the ONLY new
+   * prop this component gains -- forwarded verbatim into
+   * resolveMovementInstructionsForStage's own new, optional 4th
+   * parameter below, so "calming" reads the gradual-muscle-relaxation
+   * instruction table instead of the default opening/stabilization one.
+   * Never controls layout, color, region selection, or stage logic --
+   * every body-animation/region-selection mechanism in this component
+   * stays completely untouched. Omitted (or null) at every call site
+   * that isn't one of the two new arousal-aware tracks, so this
+   * component's behavior there is byte-for-byte unaffected.
+   */
+  arousalMode?: "energetic" | "calming" | null;
 }
 
 export default function ArcBodyMantraCircle({
@@ -202,6 +215,7 @@ export default function ArcBodyMantraCircle({
   openingRegions,
   belowCircleLines = [],
   onAdvance,
+  arousalMode = null,
 }: ArcBodyMantraCircleProps) {
   const resolvedCircleOutlineColor = circleOutlineColor ?? presenceColor;
   // ARCHI -- Consolidated Implementation Request, Part 8.2: the
@@ -268,7 +282,7 @@ export default function ArcBodyMantraCircle({
   // only -- resolveMovementInstructionsForStage itself returns [] for
   // every other stage (including Dwelling and every Presence page),
   // so this is the one gate this component needs.
-  const movementInstructions = resolveMovementInstructionsForStage(stage, openingRegions);
+  const movementInstructions = resolveMovementInstructionsForStage(stage, openingRegions, arousalMode);
 
   // Requirement 2 ("only one advance should happen per tap" / "prevent
   // double navigation"): at most one onAdvance call fires for this

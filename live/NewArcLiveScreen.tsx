@@ -10,7 +10,14 @@ import { BODY_SCAN_CLOSEDNESS_INFO, BODY_SCAN_CONTRACTION_INFO, BODY_SCAN_HEAVIN
 import type { BodyScanRegion } from "../arc/bodyScanRegions.ts";
 import { canPromoteToSupportiveOpening, MAX_SUPPORTIVE_OPENING_SELECTIONS, resolveBodyScanContractionState, resolveBodyScanHeavinessState, resolveBodyScanOpeningRole, resolveNextOpeningRole } from "../arc/bodyScanSelection.ts";
 import type { BodyScanSide } from "../arc/bodyScanSelection.ts";
-import { getStepContent, resolveEncodingMantra, resolveSelectedEmotionText } from "../arc/newArcLiveCopy.ts";
+import {
+  AROUSAL_HIGH_OPTION_LABEL,
+  AROUSAL_LOW_OPTION_LABEL,
+  GENERAL_READINESS_QUESTION,
+  getStepContent,
+  resolveEncodingMantra,
+  resolveSelectedEmotionText,
+} from "../arc/newArcLiveCopy.ts";
 import { resolveFocusColorHex } from "../arc/focusColorPalette.ts";
 import { DEFAULT_ARC_APPEARANCE_SETTINGS } from "../arc/arcAppearanceSettings.ts";
 import type { ArcAppearanceSettings } from "../arc/arcAppearanceSettings.ts";
@@ -28,6 +35,7 @@ import { toSilhouetteRegionKeys } from "./components/BodySilhouetteMap.tsx";
 import ArcBodyMantraCircle from "./components/ArcBodyMantraCircle.tsx";
 import type { ArcBodyMantraStage } from "./components/ArcBodyMantraCircle.tsx";
 import FreeBreathingIntro from "./components/FreeBreathingIntro.tsx";
+import ZeroToTenChipRow from "./components/ZeroToTenChipRow.tsx";
 
 /** "Red: current contraction or unpleasant tension." */
 const CONTRACTION_SELECTED_COLOR = "#D32F2F";
@@ -218,7 +226,7 @@ import {
   SUPPORTIVE_SENSATION_OPTIONS,
 } from "../arc/newArcLiveTypes.ts";
 import type { ArcInvocationMode, ArcSessionRequest, EmotionSelection, NewArcLiveSessionState, SuggestedBodySensationOption } from "../arc/newArcLiveTypes.ts";
-import { STANDALONE_ARC_TASK_ID, createNewArcLiveSessionState, describeArcSessionConfig, sessionMatchesRequest } from "../arc/newArcLiveTypes.ts";
+import { ARC_GENERAL_READINESS_THRESHOLD, STANDALONE_ARC_TASK_ID, createNewArcLiveSessionState, describeArcSessionConfig, sessionMatchesRequest } from "../arc/newArcLiveTypes.ts";
 import { listSupportiveFeelingAlternatives, resolveSupportiveFeeling } from "../arc/supportiveFeelingMapping.ts";
 import type { SupportiveFeelingMapping } from "../arc/supportiveFeelingMapping.ts";
 import type { Task } from "../arc/tasks.ts";
@@ -284,6 +292,15 @@ import {
   setBodySensationUsageId,
   confirmSensationEffectCheck,
   bailToComplete,
+  initializeArousalClassification,
+  setArousalModeManually,
+  confirmArousalClassification,
+  recordGeneralReadinessRating,
+  chooseGoToActionFromReadinessCheck,
+  chooseContinueFromReadinessCheck,
+  recordPreEncodingReadinessRating,
+  recordPreEncodingArousalRating,
+  confirmPreEncodingReadinessCheck,
 } from "../arc/newArcLiveSteps.ts";
 import { resolveBodySensationContextKeys, recordBodySensationDiscovery, resolveSuggestedBodySensations } from "../arc/supportiveBodySensation.ts";
 import { resolveTimeConstrainedOptions } from "../arc/practiceTimeFallback.ts";
@@ -1722,6 +1739,41 @@ export default function NewArcLiveScreen({
     );
   }
 
+  /**
+   * ARCHI -- Adaptive ARC Method & Action Readiness task, Mechanism 1 --
+   * the general, EMBEDDED readiness check, rendered as a sibling UI
+   * section below whichever of the 8 host steps is current -- never
+   * replacing the practice screen's own mantra/body-animation/dot/
+   * instructions (those render completely unchanged above this).
+   * `prepareContinue` lets one specific host step (currently only
+   * "body_scan", which must also set presenceStepsCompleted) run its
+   * own extra state change before the generic "continue" transition --
+   * every other call site omits it and gets the plain, unmodified
+   * session.
+   */
+  function renderGeneralReadinessCheck(step: NewArcLiveSessionState["currentStep"], prepareContinue?: (state: NewArcLiveSessionState) => NewArcLiveSessionState) {
+    const existingRating = session!.generalReadinessRatings.find((entry) => entry.step === step)?.rating ?? null;
+    return (
+      <View style={styles.generalReadinessSection}>
+        <Text style={styles.primary}>{GENERAL_READINESS_QUESTION}</Text>
+        <ZeroToTenChipRow value={existingRating} onChange={(value) => commit(recordGeneralReadinessRating(session!, step, value, now))} keyPrefix={`general-readiness-${step}`} />
+        {existingRating !== null && existingRating >= ARC_GENERAL_READINESS_THRESHOLD && (
+          <View style={styles.generalReadinessChoiceRow}>
+            <Pressable style={styles.primaryButton} onPress={() => commit(chooseGoToActionFromReadinessCheck(session!, step, now))}>
+              <Text style={styles.primaryButtonText}>עבור לפעולה</Text>
+            </Pressable>
+            <Pressable
+              style={styles.secondaryButton}
+              onPress={() => commit(chooseContinueFromReadinessCheck(prepareContinue ? prepareContinue(session!) : session!, now))}
+            >
+              <Text style={styles.secondaryButtonText}>המשך בתרגיל ARC</Text>
+            </Pressable>
+          </View>
+        )}
+      </View>
+    );
+  }
+
   function renderBody() {
     switch (session!.currentStep) {
       // ARCHI -- Free Breathing Intro & Persistent Very Pale Blue
@@ -1916,17 +1968,20 @@ export default function NewArcLiveScreen({
       // stage, never multiple taps through removed sub-screens.
       case "stop_and_accept_urge":
         return (
-          <ArcBodyMantraCircle
-            stage="urge_acceptance"
-            mantra={content.primary}
-            belowCircleLines={content.supporting}
-            presenceColor={presenceColorHex}
-            circleOutlineColor={circleColorHex}
-            contractionRegions={[]}
-            closureRegions={[]}
-            openingRegions={[]}
-            onAdvance={() => commit(advance(session!, now))}
-          />
+          <View>
+            <ArcBodyMantraCircle
+              stage="urge_acceptance"
+              mantra={content.primary}
+              belowCircleLines={content.supporting}
+              presenceColor={presenceColorHex}
+              circleOutlineColor={circleColorHex}
+              contractionRegions={[]}
+              closureRegions={[]}
+              openingRegions={[]}
+              onAdvance={() => commit(advance(session!, now))}
+            />
+            {renderGeneralReadinessCheck("stop_and_accept_urge")}
+          </View>
         );
 
       // Requirement 4: now ALWAYS reachable, capturing ONLY the
@@ -2007,7 +2062,6 @@ export default function NewArcLiveScreen({
       // are answered -- "after confirming both ratings," never one
       // alone).
       case "action_readiness_check": {
-        const ratingValues = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
         // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth
         // Tracks task: a third rating, timeAvailableDraft, added to
         // this same screen -- all three must be answered before
@@ -2015,41 +2069,11 @@ export default function NewArcLiveScreen({
         const allAnswered = unpleasantIntensityDraft !== null && actionReadinessDraft !== null && timeAvailableDraft !== null;
         return (
           <View>
-            <View style={styles.chipRow}>
-              {ratingValues.map((value) => (
-                <Pressable
-                  key={`unpleasant-${value}`}
-                  style={[styles.optionRow, unpleasantIntensityDraft === value && styles.chipSelected]}
-                  onPress={() => setUnpleasantIntensityDraft(value)}
-                >
-                  <Text style={[styles.optionText, unpleasantIntensityDraft === value && styles.chipTextSelected]}>{value}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <ZeroToTenChipRow value={unpleasantIntensityDraft} onChange={setUnpleasantIntensityDraft} keyPrefix="unpleasant" />
             <Text style={styles.primary}>{content.supporting[0]}</Text>
-            <View style={styles.chipRow}>
-              {ratingValues.map((value) => (
-                <Pressable
-                  key={`readiness-${value}`}
-                  style={[styles.optionRow, actionReadinessDraft === value && styles.chipSelected]}
-                  onPress={() => setActionReadinessDraft(value)}
-                >
-                  <Text style={[styles.optionText, actionReadinessDraft === value && styles.chipTextSelected]}>{value}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <ZeroToTenChipRow value={actionReadinessDraft} onChange={setActionReadinessDraft} keyPrefix="readiness" />
             <Text style={styles.primary}>{content.supporting[1]}</Text>
-            <View style={styles.chipRow}>
-              {ratingValues.map((value) => (
-                <Pressable
-                  key={`time-${value}`}
-                  style={[styles.optionRow, timeAvailableDraft === value && styles.chipSelected]}
-                  onPress={() => setTimeAvailableDraft(value)}
-                >
-                  <Text style={[styles.optionText, timeAvailableDraft === value && styles.chipTextSelected]}>{value}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <ZeroToTenChipRow value={timeAvailableDraft} onChange={setTimeAvailableDraft} keyPrefix="time" />
             <Pressable
               style={[styles.primaryButton, !allAnswered && styles.disabledButton]}
               disabled={!allAnswered}
@@ -2061,24 +2085,45 @@ export default function NewArcLiveScreen({
         );
       }
 
+      // ARCHI -- Adaptive ARC Method & Action Readiness task: resolves
+      // arousalMode once this step is first entered (initializeArousalClassification),
+      // then shows either the explicit question (pendingArousalQuestion)
+      // or a light confirmation of the already-resolved result -- EITHER
+      // way, both override chips stay visible and tappable (setArousalModeManually),
+      // satisfying "the user must always be able to override/change the
+      // automatic classification." "המשך" is disabled only until
+      // arousalMode is resolved by one tap or the other.
+      case "arousal_classification": {
+        const isCalmingSelected = session!.arousalMode === "calming";
+        const isEnergeticSelected = session!.arousalMode === "energetic";
+        return (
+          <View>
+            <View style={styles.chipColumn}>
+              <Pressable style={[styles.optionRow, isCalmingSelected && styles.chipSelected]} onPress={() => commit(setArousalModeManually(session!, "calming"))}>
+                <Text style={[styles.optionText, isCalmingSelected && styles.chipTextSelected]}>{AROUSAL_HIGH_OPTION_LABEL}</Text>
+              </Pressable>
+              <Pressable style={[styles.optionRow, isEnergeticSelected && styles.chipSelected]} onPress={() => commit(setArousalModeManually(session!, "energetic"))}>
+                <Text style={[styles.optionText, isEnergeticSelected && styles.chipTextSelected]}>{AROUSAL_LOW_OPTION_LABEL}</Text>
+              </Pressable>
+            </View>
+            <Pressable
+              style={[styles.primaryButton, session!.arousalMode === null && styles.disabledButton]}
+              disabled={session!.arousalMode === null}
+              onPress={() => session!.arousalMode !== null && commit(confirmArousalClassification(session!, now))}
+            >
+              <Text style={styles.primaryButtonText}>המשך</Text>
+            </Pressable>
+          </View>
+        );
+      }
+
       // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
       // task: "סבבה" (shortened)'s own standalone equivalent of the
       // third rating above -- same single 0-10 chip row.
       case "time_available_check": {
-        const ratingValues = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
         return (
           <View>
-            <View style={styles.chipRow}>
-              {ratingValues.map((value) => (
-                <Pressable
-                  key={`time-${value}`}
-                  style={[styles.optionRow, timeAvailableDraft === value && styles.chipSelected]}
-                  onPress={() => setTimeAvailableDraft(value)}
-                >
-                  <Text style={[styles.optionText, timeAvailableDraft === value && styles.chipTextSelected]}>{value}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <ZeroToTenChipRow value={timeAvailableDraft} onChange={setTimeAvailableDraft} keyPrefix="time" />
             <Pressable
               style={[styles.primaryButton, timeAvailableDraft === null && styles.disabledButton]}
               disabled={timeAvailableDraft === null}
@@ -2097,16 +2142,19 @@ export default function NewArcLiveScreen({
       // (above) suppresses the generic header for this case too.
       case "quick_presence":
         return (
-          <ArcBodyMantraCircle
-            stage="quick_presence"
-            mantra={content.primary}
-            presenceColor={presenceColorHex}
-            circleOutlineColor={circleColorHex}
-            contractionRegions={session!.bodyScanContractionRegions}
-            closureRegions={resolveClosureRegions(session!)}
-            openingRegions={session!.openingBodyScanRegions}
-            onAdvance={() => commit(advance(session!, now))}
-          />
+          <View>
+            <ArcBodyMantraCircle
+              stage="quick_presence"
+              mantra={content.primary}
+              presenceColor={presenceColorHex}
+              circleOutlineColor={circleColorHex}
+              contractionRegions={session!.bodyScanContractionRegions}
+              closureRegions={resolveClosureRegions(session!)}
+              openingRegions={session!.openingBodyScanRegions}
+              onAdvance={() => commit(advance(session!, now))}
+            />
+            {renderGeneralReadinessCheck("quick_presence")}
+          </View>
         );
 
       // "פחות טוב" short depth only -- the single RED/BLUE body-marking
@@ -2172,16 +2220,19 @@ export default function NewArcLiveScreen({
         // "thought_acceptance" never shows it). Tapping the circle IS
         // "continue" here.
         return (
-          <ArcBodyMantraCircle
-            stage="thought_acceptance"
-            mantra={content.primary}
-            presenceColor={presenceColorHex}
-            circleOutlineColor={circleColorHex}
-            contractionRegions={[]}
-            closureRegions={[]}
-            openingRegions={[]}
-            onAdvance={() => commit(advance(session!, now))}
-          />
+          <View>
+            <ArcBodyMantraCircle
+              stage="thought_acceptance"
+              mantra={content.primary}
+              presenceColor={presenceColorHex}
+              circleOutlineColor={circleColorHex}
+              contractionRegions={[]}
+              closureRegions={[]}
+              openingRegions={[]}
+              onAdvance={() => commit(advance(session!, now))}
+            />
+            {renderGeneralReadinessCheck("reality_acceptance")}
+          </View>
         );
 
       // Requirement 6: captures ONLY the interpretation -- reachable
@@ -2210,16 +2261,19 @@ export default function NewArcLiveScreen({
       // cognitive-acceptance stages above.
       case "interpretation_acceptance":
         return (
-          <ArcBodyMantraCircle
-            stage="interpretation_acceptance"
-            mantra={content.primary}
-            presenceColor={presenceColorHex}
-            circleOutlineColor={circleColorHex}
-            contractionRegions={[]}
-            closureRegions={[]}
-            openingRegions={[]}
-            onAdvance={() => commit(advance(session!, now))}
-          />
+          <View>
+            <ArcBodyMantraCircle
+              stage="interpretation_acceptance"
+              mantra={content.primary}
+              presenceColor={presenceColorHex}
+              circleOutlineColor={circleColorHex}
+              contractionRegions={[]}
+              closureRegions={[]}
+              openingRegions={[]}
+              onAdvance={() => commit(advance(session!, now))}
+            />
+            {renderGeneralReadinessCheck("interpretation_acceptance")}
+          </View>
         );
 
       case "focus_color":
@@ -2856,16 +2910,19 @@ export default function NewArcLiveScreen({
 
       case "body_scan":
         return (
-          <ArcBodyMantraCircle
-            stage="body_scan"
-            mantra={content.primary}
-            presenceColor={presenceColorHex}
-            circleOutlineColor={circleColorHex}
-            contractionRegions={session!.bodyScanContractionRegions}
-            closureRegions={resolveClosureRegions(session!)}
-            openingRegions={session!.openingBodyScanRegions}
-            onAdvance={() => commit(completePresenceSteps(session!, now))}
-          />
+          <View>
+            <ArcBodyMantraCircle
+              stage="body_scan"
+              mantra={content.primary}
+              presenceColor={presenceColorHex}
+              circleOutlineColor={circleColorHex}
+              contractionRegions={session!.bodyScanContractionRegions}
+              closureRegions={resolveClosureRegions(session!)}
+              openingRegions={session!.openingBodyScanRegions}
+              onAdvance={() => commit(completePresenceSteps(session!, now))}
+            />
+            {renderGeneralReadinessCheck("body_scan", (s) => ({ ...s, presenceStepsCompleted: true }))}
+          </View>
         );
 
       // Final ARC Flow & Body Animation task, requirement 4 ("ONE
@@ -2883,30 +2940,38 @@ export default function NewArcLiveScreen({
       // selections, verbatim -- never invented here.
       case "dwelling":
         return (
-          <ArcBodyMantraCircle
-            stage="dwelling"
-            mantra={content.primary}
-            presenceColor={presenceColorHex}
-            circleOutlineColor={circleColorHex}
-            contractionRegions={session!.bodyScanContractionRegions}
-            closureRegions={resolveClosureRegions(session!)}
-            openingRegions={session!.openingBodyScanRegions}
-            onAdvance={() => commit(advance(session!, now))}
-          />
+          <View>
+            <ArcBodyMantraCircle
+              stage="dwelling"
+              mantra={content.primary}
+              presenceColor={presenceColorHex}
+              circleOutlineColor={circleColorHex}
+              contractionRegions={session!.bodyScanContractionRegions}
+              closureRegions={resolveClosureRegions(session!)}
+              openingRegions={session!.openingBodyScanRegions}
+              arousalMode={session!.arousalMode}
+              onAdvance={() => commit(advance(session!, now))}
+            />
+            {renderGeneralReadinessCheck("dwelling")}
+          </View>
         );
 
       case "acceptance":
         return (
-          <ArcBodyMantraCircle
-            stage="acceptance"
-            mantra={content.primary}
-            presenceColor={presenceColorHex}
-            circleOutlineColor={circleColorHex}
-            contractionRegions={session!.bodyScanContractionRegions}
-            closureRegions={resolveClosureRegions(session!)}
-            openingRegions={session!.openingBodyScanRegions}
-            onAdvance={() => commit(advance(session!, now))}
-          />
+          <View>
+            <ArcBodyMantraCircle
+              stage="acceptance"
+              mantra={content.primary}
+              presenceColor={presenceColorHex}
+              circleOutlineColor={circleColorHex}
+              contractionRegions={session!.bodyScanContractionRegions}
+              closureRegions={resolveClosureRegions(session!)}
+              openingRegions={session!.openingBodyScanRegions}
+              arousalMode={session!.arousalMode}
+              onAdvance={() => commit(advance(session!, now))}
+            />
+            {renderGeneralReadinessCheck("acceptance")}
+          </View>
         );
 
       // ARCHI -- Full ARC Body Flow Redesign task: Acceptance Part 2,
@@ -2914,16 +2979,20 @@ export default function NewArcLiveScreen({
       // circle component, its own distinct ArcBodyMantraStage.
       case "acceptance_part_two":
         return (
-          <ArcBodyMantraCircle
-            stage="acceptance_part_two"
-            mantra={content.primary}
-            presenceColor={presenceColorHex}
-            circleOutlineColor={circleColorHex}
-            contractionRegions={session!.bodyScanContractionRegions}
-            closureRegions={resolveClosureRegions(session!)}
-            openingRegions={session!.openingBodyScanRegions}
-            onAdvance={() => commit(advance(session!, now))}
-          />
+          <View>
+            <ArcBodyMantraCircle
+              stage="acceptance_part_two"
+              mantra={content.primary}
+              presenceColor={presenceColorHex}
+              circleOutlineColor={circleColorHex}
+              contractionRegions={session!.bodyScanContractionRegions}
+              closureRegions={resolveClosureRegions(session!)}
+              openingRegions={session!.openingBodyScanRegions}
+              arousalMode={session!.arousalMode}
+              onAdvance={() => commit(advance(session!, now))}
+            />
+            {renderGeneralReadinessCheck("acceptance_part_two")}
+          </View>
         );
 
       case "regulation": {
@@ -2946,6 +3015,7 @@ export default function NewArcLiveScreen({
               contractionRegions={session!.bodyScanContractionRegions}
               closureRegions={resolveClosureRegions(session!)}
               openingRegions={session!.openingBodyScanRegions}
+              arousalMode={session!.arousalMode}
               onAdvance={() => {
                 if (session!.arcGymSituationId) commit(advance(session!, now));
               }}
@@ -2955,6 +3025,47 @@ export default function NewArcLiveScreen({
                 <Text style={styles.primaryButtonText}>המשך</Text>
               </Pressable>
             )}
+            {renderGeneralReadinessCheck("regulation")}
+          </View>
+        );
+      }
+
+      // ARCHI -- Adaptive ARC Method & Action Readiness task, Mechanism
+      // 2: the DEDICATED pre-Encoding screen -- a genuinely SEPARATE
+      // screen (no circle/mantra/body animation at all, unlike
+      // Mechanism 1's embedded checks above), reachable only on the
+      // calming path. The second, conditional arousal question only
+      // reveals once the first rating actually came back below the
+      // threshold -- "המשך" stays disabled until resolvedEncodingArousal
+      // is actually resolved by one question or the other.
+      case "pre_encoding_readiness_check": {
+        const needsArousalQuestion = session!.preEncodingReadinessRating !== null && session!.preEncodingReadinessRating < ARC_GENERAL_READINESS_THRESHOLD;
+        const canContinue = session!.resolvedEncodingArousal !== null;
+        return (
+          <View>
+            <Text style={styles.primary}>{content.primary}</Text>
+            <ZeroToTenChipRow
+              value={session!.preEncodingReadinessRating}
+              onChange={(value) => commit(recordPreEncodingReadinessRating(session!, value))}
+              keyPrefix="pre-encoding-readiness"
+            />
+            {needsArousalQuestion && (
+              <View>
+                <Text style={styles.primary}>{content.supporting[0]}</Text>
+                <ZeroToTenChipRow
+                  value={session!.preEncodingArousalRating}
+                  onChange={(value) => commit(recordPreEncodingArousalRating(session!, value))}
+                  keyPrefix="pre-encoding-arousal"
+                />
+              </View>
+            )}
+            <Pressable
+              style={[styles.primaryButton, !canContinue && styles.disabledButton]}
+              disabled={!canContinue}
+              onPress={() => canContinue && commit(confirmPreEncodingReadinessCheck(session!, now))}
+            >
+              <Text style={styles.primaryButtonText}>המשך</Text>
+            </Pressable>
           </View>
         );
       }
@@ -2981,6 +3092,7 @@ export default function NewArcLiveScreen({
             contractionRegions={session!.bodyScanContractionRegions}
             closureRegions={resolveClosureRegions(session!)}
             openingRegions={session!.openingBodyScanRegions}
+            arousalMode={session!.arousalMode}
             onAdvance={() => commit(setMiniEncoding(session!, resolveEncodingMantra(session!), session!.miniBeliefText ?? "", now))}
           />
         );
@@ -3718,6 +3830,11 @@ const styles = StyleSheet.create({
   primaryButtonText: { color: "#fff", fontWeight: "600", fontSize: 16 },
   secondaryButton: { borderWidth: 1, borderColor: "#0a7ea4", paddingVertical: 12, borderRadius: 10, alignItems: "center" },
   secondaryButtonText: { color: "#0a7ea4", fontSize: 15 },
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: Mechanism 1's
+  // own sibling section, rendered below the practice screen's own
+  // mantra/body-animation -- never replacing it.
+  generalReadinessSection: { marginTop: 24, borderTopWidth: 1, borderTopColor: "#e0e0e0", paddingTop: 16 },
+  generalReadinessChoiceRow: { gap: 10, marginTop: 12 },
   positiveMemoryCard: { backgroundColor: "#FFF8E1", borderRadius: 14, padding: 20, marginTop: 12 },
   positiveMemoryPrompt: { fontSize: 17, fontWeight: "700", textAlign: "right", color: "#333", marginBottom: 10 },
   positiveMemoryFeeling: { fontSize: 15, fontWeight: "600", textAlign: "right", color: "#8A6D00", marginBottom: 6 },

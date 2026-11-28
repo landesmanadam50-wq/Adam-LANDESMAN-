@@ -54,6 +54,30 @@ export interface NewArcLiveStepContent {
 
 export { BODY_REGIONS, BODY_REGION_LABELS, FOCUS_COLOR_OPTIONS, SUPPORTIVE_SENSATION_OPTIONS, PREDEFINED_EMOTION_OPTIONS, EMOTION_OPTION_LABELS, EMOTIONAL_ACTION_PRESETS };
 
+/**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task, Mechanism 1 --
+ * the general, EMBEDDED readiness question's own fixed text, rendered
+ * by live/NewArcLiveScreen.tsx as a sibling UI section below whichever
+ * of the 8 host steps is current -- deliberately kept SEPARATE from
+ * getStepContent's own per-step primary/supporting (never folded into
+ * any one step's content), so none of the many existing tests asserting
+ * exact per-step copy are disturbed, and so the SAME question renders
+ * identically regardless of which host step it's attached to.
+ */
+export const GENERAL_READINESS_QUESTION = "עד כמה אתה מרגיש מוכן לבצע את הפעולה?";
+
+/**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task: the two
+ * high/low arousal answer labels, user-specified verbatim -- exported
+ * so live/NewArcLiveScreen.tsx's own always-available override UI
+ * (shown whether or not "arousal_classification" is currently asking
+ * the explicit question) and getArousalClassificationContent's own
+ * "supporting" array below both read the exact same single source,
+ * never two independently-typed copies of this text.
+ */
+export const AROUSAL_HIGH_OPTION_LABEL = "עוררות גבוהה – אני מרגיש דריכות, מתח, לחץ או אי-שקט";
+export const AROUSAL_LOW_OPTION_LABEL = "עוררות נמוכה – אני מרגיש כבדות, קיפאון, סגירות או חוסר אנרגיה";
+
 /** Up to 3 movement presets for the chosen supportive area, same "no more than three visible at once" cap the task's own Step 9 asks for -- a caller offering "view more" passes a larger limit explicitly. */
 export function resolveSupportiveMovementSuggestions(area: BodyRegion, limit = 3): string[] {
   return resolveBodyRegionMovementPresets(area).slice(0, limit);
@@ -291,6 +315,13 @@ export function getStepContent(state: NewArcLiveSessionState): NewArcLiveStepCon
         primary: "עד כמה התחושה הלא נעימה חזקה כרגע?",
         supporting: ["עד כמה אתה מרגיש מוכן לפעולה כרגע?", "כמה זמן פנוי יש לך לתרגול כרגע?"],
       };
+
+    // ARCHI -- Adaptive ARC Method & Action Readiness task: resolves
+    // which of the two regulation sub-paths (energetic/calming) this
+    // session walks -- see getArousalClassificationContent below for
+    // the exact pending-question vs. already-resolved wording.
+    case "arousal_classification":
+      return getArousalClassificationContent(state);
 
     // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
     // task: "סבבה" (shortened) has no action_readiness_check at all, so
@@ -543,7 +574,7 @@ export function getStepContent(state: NewArcLiveSessionState): NewArcLiveStepCon
       // dwellSeconds is set, so Continue is enabled immediately and
       // there is no auto-advance -- the trainee stays exactly as long
       // as they need.
-      return { title: "שהייה", primary: "אני נוכח, ונשאר בתחושה הקיימת בגוף.", supporting: [] };
+      return getDwellingContent(state);
 
     case "supportive_area_select": {
       // ARCHI -- Unified 7-Part Update task, Part 6.4 ("REPLACE
@@ -592,12 +623,12 @@ export function getStepContent(state: NewArcLiveSessionState): NewArcLiveStepCon
       };
 
     case "acceptance":
-      return getAcceptanceContent();
+      return getAcceptanceContent(state);
 
     // ARCHI -- Full ARC Body Flow Redesign task: Acceptance Part 2 --
     // right after the new Blue-only supportive-region selection screen.
     case "acceptance_part_two":
-      return getAcceptancePartTwoContent();
+      return getAcceptancePartTwoContent(state);
 
     // ARCHI -- Show Action Selection ON the Regulation Screen task:
     // "regulation" is now always exactly one sub-screen (subIndex 0),
@@ -607,6 +638,20 @@ export function getStepContent(state: NewArcLiveSessionState): NewArcLiveStepCon
     // second content page.
     case "regulation":
       return getRegulationContent(state);
+
+    // ARCHI -- Adaptive ARC Method & Action Readiness task, Mechanism 2:
+    // the DEDICATED pre-Encoding readiness/arousal screen -- a genuinely
+    // separate screen (calming path only), never embedded alongside a
+    // body-mantra circle. live/NewArcLiveScreen.tsx's own render case
+    // reads "primary" as the first question and supporting[0] as the
+    // conditional second (arousal) question, same two-tier convention as
+    // "action_readiness_check" above.
+    case "pre_encoding_readiness_check":
+      return {
+        title: "מוכנות לקראת הקידוד",
+        primary: "עד כמה אתה מרגיש מוכן לבצע את הפעולה כרגע?",
+        supporting: ["מהי רמת העוררות שלך כרגע?"],
+      };
 
     // ARCHI -- Unified Final Specification task, section 2 ("Action
     // Selection must occur immediately AFTER Regulation and BEFORE
@@ -952,7 +997,21 @@ function getUrgeAcceptanceContent(): NewArcLiveStepContent {
  * circle via live/components/ArcBodyMantraCircle.tsx's own
  * resolveMovementInstructionsForStage -- never duplicated here as text.
  */
-function getAcceptanceContent(): NewArcLiveStepContent {
+/**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task: Acceptance Part
+ * 1's own calming-path wording -- explicit, gradual muscle-relaxation
+ * instructions for the contracted area itself (the only area identified
+ * at this point in the sequence; the supportive/Blue area is chosen
+ * only right after this stage, exactly as the energetic/default wording
+ * above already assumes). Deliberately distinct from Dwelling's own
+ * calming wording right above (getDwellingContent) -- Dwelling only
+ * STAYS with the sensation, never attempting to change it; Acceptance
+ * is the first stage that actually introduces gentle relaxation.
+ */
+function getAcceptanceContent(state: NewArcLiveSessionState): NewArcLiveStepContent {
+  if (state.arousalMode === "calming") {
+    return { title: "קבלה", primary: "אני שוהה ומקבל את הכיווץ, ומתחיל לשחרר בהדרגה ובעדינות את המתח באזור הזה.", supporting: [] };
+  }
   return { title: "קבלה", primary: "אני שוהה ומקבל את הכיווץ.", supporting: [] };
 }
 
@@ -973,7 +1032,20 @@ function getAcceptanceContent(): NewArcLiveStepContent {
  * region-specific opening instructions render below the circle exactly
  * like Part 1's Green ones did, via the same shared mechanism.
  */
-function getAcceptancePartTwoContent(): NewArcLiveStepContent {
+/**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task: Acceptance Part
+ * 2's own calming-path wording -- the spec's own explicit requirement
+ * that this stage name gradual muscle relaxation for BOTH the
+ * contracted area AND the newly-chosen supportive area together
+ * (never only one of them), accepting the contraction via the mantra
+ * mechanism while attention also goes to the supportive sensation --
+ * still never forced, matching the energetic/default wording's own
+ * "need not disappear"/gentle framing.
+ */
+function getAcceptancePartTwoContent(state: NewArcLiveSessionState): NewArcLiveStepContent {
+  if (state.arousalMode === "calming") {
+    return { title: "קבלה", primary: "אני שם לב גם לכיווץ וגם לתמיכה, ומאפשר לשרירים בשני האזורים האלה להירפות בהדרגה ובעדינות.", supporting: [] };
+  }
   return { title: "קבלה", primary: "אני שם לב גם לכיווץ וגם לתמיכה, ומתחיל לפתוח ולייצב בעדינות את אזורי התמיכה.", supporting: [] };
 }
 
@@ -1026,7 +1098,58 @@ function getRegulationContent(state: NewArcLiveSessionState): NewArcLiveStepCont
   // the longer wording. "סבבה" (the branch right above this one) is
   // explicitly NOT touched -- its own separate, unrelated mantra text
   // stays exactly as it already was.
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: the calming
+  // path's own Regulation wording -- further gradual relaxation of the
+  // supportive area ONLY (never continuing proactive work on the
+  // contracted area here, matching the spec's own explicit stage-by-
+  // stage rule). The general readiness check (Mechanism 1) renders as
+  // its own sibling UI below this content in live/NewArcLiveScreen.tsx
+  // -- never part of this text itself, and this is deliberately the
+  // one screen where that check must be reachable so the trainee can
+  // finish the exercise here.
+  if (state.arousalMode === "calming") {
+    return { title: "ויסות", primary: "אני ממשיך להרפות בהדרגה ובעדינות את אזור התמיכה, ושם לב לתחושת הרוגע שמתרחבת בו.", supporting: [] };
+  }
   return { title: "ויסות", primary: "אני מקבל את הכיווץ ושם לב יותר לתמיכה", supporting: [] };
+}
+
+/**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task: Dwelling's own
+ * wording, by arousal path -- "staying with the sensation as it is,
+ * without trying to change it yet" (the user's own explicit distinction
+ * from Acceptance, which consciously ACCEPTS the sensation, and from
+ * Regulation, which actually performs the regulation). The energetic/
+ * null (legacy) branch is the EXACT original fixed mantra, unchanged --
+ * every session that existed before this task only ever saw this one
+ * line. The calming branch is deliberately worded to never pre-empt
+ * Acceptance's own first mention of relaxation right after it.
+ */
+function getDwellingContent(state: NewArcLiveSessionState): NewArcLiveStepContent {
+  if (state.arousalMode === "calming") {
+    return { title: "שהייה", primary: "אני נוכח, ונשאר בתחושה המכווצת כמו שהיא, בלי לנסות לשנות אותה עדיין.", supporting: [] };
+  }
+  return { title: "שהייה", primary: "אני נוכח, ונשאר בתחושה הקיימת בגוף.", supporting: [] };
+}
+
+/**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task: "arousal_
+ * classification"'s own content -- the explicit question (fear/
+ * frustration/overwhelm/free-text "other"/no emotion identified at
+ * all), using the user's own exact phrasing for the two answers, or --
+ * once arousalMode is already resolved (automatically or manually) -- a
+ * light "does this feel right?" confirmation, since the trainee can
+ * always override it via the same two-choice UI live/NewArcLiveScreen.tsx
+ * renders alongside this content.
+ */
+function getArousalClassificationContent(state: NewArcLiveSessionState): NewArcLiveStepContent {
+  if (state.pendingArousalQuestion) {
+    return {
+      title: "סוג העוררות",
+      primary: "האם אתה מרגיש עוררות גבוהה או עוררות נמוכה?",
+      supporting: [AROUSAL_HIGH_OPTION_LABEL, AROUSAL_LOW_OPTION_LABEL],
+    };
+  }
+  return { title: "סוג העוררות", primary: "זה מרגיש נכון? אפשר לשנות בכל שלב.", supporting: [] };
 }
 
 /**
@@ -1149,6 +1272,43 @@ function resolveShortenedBodyBasedMantra(state: NewArcLiveSessionState): string 
 }
 
 /**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task: the calming
+ * path's own Encoding mantra -- reached whenever Mechanism 2 (the
+ * dedicated pre-Encoding screen) resolves resolvedEncodingArousal to
+ * "calming," whether from its own first question (>=6, "gentle calming
+ * encoding, preserving the readiness already built") or its second,
+ * conditional arousal question (>=6, "deepen the relaxation, calm
+ * spreading through the body") -- both collapse to this one text,
+ * since the DECISION of which encoding type to use is the part that
+ * must stay independent between the two sub-cases, not necessarily the
+ * exact wording. Still folds in the trainee's own chosen mantra
+ * (resolveDesiredFeelingPhrase), same continuity-of-mantra convention
+ * every other stage already follows.
+ */
+function resolveCalmingEncodingMantra(state: NewArcLiveSessionState): string {
+  const { mantra } = resolveDesiredFeelingPhrase(state);
+  const core = "אני נוכח. אני ממשיך להרפות בהדרגה ובעדינות את אזור התמיכה, ומרגיש את הרוגע מתפשט אצלי בכל הגוף.";
+  return mantra ? `${core} ${mantra}` : core;
+}
+
+/**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task: the one
+ * sub-case where the calming path resolves to an ENERGETIC encoding
+ * (Mechanism 2's own first rating <=5 AND its second, arousal rating
+ * also <=5) -- "explicitly to prevent over-calming that would tire the
+ * trainee and hinder action." Deliberately distinct from the plain
+ * energetic PATH's own default Encoding wording (resolveEncodingMantra's
+ * final fallback below, untouched) -- this one is a small, gentle
+ * opening after what was otherwise a calming session, never the full
+ * "feeling spreading through the whole body" clause that path uses.
+ * Ends with the spec's own EXACT required mantra, verbatim: "אני מרגיש
+ * יותר אנרגיה."
+ */
+function resolveCalmingPathEnergeticEncodingMantra(): string {
+  return "אני נוכח. אני פותח בעדינות ובמידה קלה את אזור התמיכה, ומחזק את האנרגיה שתומכת בפעולה. אני מרגיש יותר אנרגיה.";
+}
+
+/**
  * ARCHI -- Universal ARC Routing, Emotion Identification & Android
  * Shortcuts task, requirement 9 ("ENCODING AND ACTION IMAGERY"), as
  * superseded by the Unified Final Specification task's own section 5
@@ -1194,11 +1354,23 @@ export function resolveEncodingMantra(state: NewArcLiveSessionState): string {
   // branch below since the two are mutually exclusive tracks. The
   // usual action-visualization clause (resolved further down) still
   // appends after it, exactly like every other branch here.
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: the two new
+  // arousal-aware branches sit HERE, checked AFTER the pre-existing
+  // short-depth/shortened branches above (both byte-for-byte untouched
+  // -- neither ever sets arousalMode, so they can never reach these new
+  // branches) and BEFORE the final, pre-existing default below --
+  // "energetic" (the true energetic path, OR null for every legacy
+  // session) always falls through to that unchanged default, exactly
+  // as it always behaved.
   const presenceAndFeeling =
     state.arcInvocationMode !== "shortened" && state.arcPracticeDepth === "short"
       ? "אני מקבל את הכיווץ עובר לתמיכה"
       : state.arcInvocationMode === "shortened" && !resolveFinalSupportiveFeeling(state)
       ? resolveShortenedBodyBasedMantra(state)
+      : state.arousalMode === "calming" && state.resolvedEncodingArousal === "calming"
+      ? resolveCalmingEncodingMantra(state)
+      : state.arousalMode === "calming" && state.resolvedEncodingArousal === "energetic"
+      ? resolveCalmingPathEnergeticEncodingMantra()
       : (() => {
           const { phrase, mantra } = resolveDesiredFeelingPhrase(state);
           return mantra ? `אני נוכח. ${phrase} מתפשטת אצלי בכל הגוף. ${mantra}` : `אני נוכח. ${phrase} מתפשטת אצלי בכל הגוף`;

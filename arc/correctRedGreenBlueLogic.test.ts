@@ -37,9 +37,14 @@ function reachOpeningRegion(contractedRegions: Array<{ region: Parameters<typeof
   for (const { region, side } of contractedRegions) {
     state = toggleBodyScanContractionRegion(state, region, side);
   }
-  state = advance(state, NOW); // -> dwelling (or straight to body_scan_opening_region if nothing contracted)
-  if (state.currentStep !== "body_scan_opening_region") {
-    state = advance(state, NOW); // -> body_scan_opening_region
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: "dwelling" is
+  // revived right after body_scan_contraction for this full-depth
+  // "פחות טוב" session, and still followed by Acceptance Part 1 before
+  // body_scan_opening_region (Screen Two) -- walk forward generically
+  // until actually there, rather than assuming a fixed number of
+  // screens in between.
+  while (state.currentStep !== "body_scan_opening_region") {
+    state = advance(state, NOW);
   }
   return state;
 }

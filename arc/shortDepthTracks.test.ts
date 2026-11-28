@@ -5,9 +5,11 @@ import {
   advance,
   completeFreeBreathingIntro,
   confirmActionReadinessCheck,
+  confirmArousalClassification,
   confirmTimeAvailableRating,
   cycleShortBodyMarking,
   resolveStepOrder,
+  setArousalModeManually,
   setGoalType,
   toggleOpeningBodyScanRegion,
 } from "./newArcLiveSteps.ts";
@@ -37,8 +39,14 @@ test("'פחות טוב' full depth: action_readiness_check(continue, time>=6) wa
   let state: NewArcLiveSessionState = { ...createNewArcLiveSessionState("t1", "x", "y", NOW, "plannedFull"), currentStep: "action_readiness_check" };
   state = confirmActionReadinessCheck(state, 8, 3, 8, NOW);
   assert.equal(state.arcPracticeDepth, "full");
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: "arousal_
+  // classification" now sits right after action_readiness_check,
+  // before natural_breathing -- resolved here exactly like the
+  // trainee's own override tap followed by "המשך".
+  assert.equal(state.currentStep, "arousal_classification");
+  state = confirmArousalClassification(setArousalModeManually(state, "energetic"), NOW);
   assert.equal(state.currentStep, "natural_breathing");
-  for (let i = 0; i < 6; i++) state = advance(state, NOW); // center_attention, visual_field, sound_awareness, body_scan, body_scan_contraction, acceptance
+  for (let i = 0; i < 7; i++) state = advance(state, NOW); // center_attention, visual_field, sound_awareness, body_scan, body_scan_contraction, dwelling, acceptance
   assert.equal(state.currentStep, "acceptance");
 });
 
@@ -50,6 +58,12 @@ test("'פחות טוב' short depth: action_readiness_check(continue, time<=5) w
   assert.equal(state.actionReadinessOutcome, "continue");
   assert.equal(state.arcInvocationMode, "plannedFull", "continue never touches arcInvocationMode -- still 'פחות טוב'");
   assert.equal(state.arcPracticeDepth, "short");
+  // ARCHI -- Adaptive ARC Method & Action Readiness task:
+  // "arousal_classification" is reachable regardless of depth --
+  // Encoding's own wording still needs an arousal mode even on the
+  // short-depth track -- so it sits here too, before quick_presence.
+  assert.equal(state.currentStep, "arousal_classification");
+  state = confirmArousalClassification(setArousalModeManually(state, "energetic"), NOW);
   assert.equal(state.currentStep, "quick_presence");
   state = advance(state, NOW);
   assert.equal(state.currentStep, "short_body_marking");

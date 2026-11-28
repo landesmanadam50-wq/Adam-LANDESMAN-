@@ -89,17 +89,23 @@ test("the trainee can stay on dwelling for as long as they want: there is no tim
 // selection), and dwelling's own gate now reads the new, finer
 // bodyScanContractionRegions field instead of the old, coarse
 // unpleasantBodyArea.
-// ARCHI -- Full ARC Body Flow Redesign task: "dwelling" is now
+// ARCHI -- Full ARC Body Flow Redesign task: "dwelling" was made
 // permanently unreachable outright ("Acceptance Part 1 immediately
 // follows Screen One [body_scan_contraction]," with nothing in
-// between) -- its own isStepReachable gate no longer reads
-// bodyScanContractionRegions (or anything else) at all, it simply
-// returns false unconditionally. The step id, its own copy/setters,
-// and a dedicated forward-migration for a session saved mid-flight on
-// it all stay fully intact (see migrateLegacyNewArcLiveStep), just
-// never reached by any new session.
-test("'dwelling's own isStepReachable gate is now permanently false -- Acceptance Part 1 follows body_scan_contraction directly, with no contraction-data-based gate any more", () => {
-  assert.match(steps, /if \(step === "dwelling"\) return false;/);
+// between).
+//
+// ARCHI -- Adaptive ARC Method & Action Readiness task (user-confirmed
+// reversal, for the upgraded "פחות טוב" tracks only): "dwelling" is
+// REVIVED, right after "body_scan_contraction" -- reachable for
+// "spontaneous"/"plannedFull" at full depth, still permanently
+// unreachable for "shortened"/"plannedMini"/short-depth. The old
+// contraction-DATA-gated rule ("reachable only once something was
+// marked contracted") is still gone, not merely re-worded -- this is a
+// mode/depth gate only, never a data gate; "Acceptance Part 1" still
+// follows it directly (via body_scan_closedness, still permanently
+// unreachable), with nothing else in between.
+test("'dwelling's own isStepReachable gate is now a mode/depth check -- reachable for full-depth \"spontaneous\"/\"plannedFull,\" still permanently unreachable for \"shortened\"/\"plannedMini\"/short-depth, and never gated on contraction data again", () => {
+  assert.match(steps, /if \(step === "dwelling"\) \{\s*\n\s*return \(state\.arcInvocationMode === "spontaneous" \|\| state\.arcInvocationMode === "plannedFull"\) && state\.arcPracticeDepth !== "short";\s*\n\s*\}/);
   assert.ok(!steps.includes('if (step === "dwelling") return state.bodyScanContractionRegions.length > 0;'), "the old data-gated reachability rule must be gone, not merely re-worded");
   assert.ok(!steps.includes('if (step === "unpleasant_area_select" || step === "dwelling") return state.unpleasantBodyArea !== null;'));
 });

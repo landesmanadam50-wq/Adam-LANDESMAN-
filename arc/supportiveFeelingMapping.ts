@@ -88,3 +88,52 @@ export function listSupportiveFeelingAlternatives(excludeFeeling?: string | null
   }
   return alternatives;
 }
+
+/**
+ * ARCHI -- Adaptive ARC Method & Action Readiness task: the automatic
+ * current-emotion -> arousal-type table "arousal_classification" uses to
+ * seed arousalMode before ever asking the trainee anything. "low"/"high"
+ * are the two cases with a confident default (still always overridable --
+ * see setArousalModeManually, arc/newArcLiveSteps.ts); "ask" means the
+ * emotion is genuinely ambiguous (or doesn't exist as a predefined option
+ * at all) and the trainee is always asked explicitly instead of guessed
+ * at -- "fear," "frustration" and "overwhelm" are deliberately "ask" here
+ * (user-confirmed: frustration/overwhelm can manifest as either high or
+ * low arousal depending on the person/situation, exactly like fear).
+ * Every one of the nine predefined emotions gets exactly one entry, same
+ * completeness guarantee as EMOTION_SUPPORTIVE_FEELING_TABLE above --
+ * "all emotions currently in the app must be mapped." Emotions with no
+ * predefined slot at all (e.g. guilt, apathy, lack of energy, despair,
+ * rage, irritability, restlessness, impulsiveness) only ever reach the
+ * app via customEmotionText/"other," which resolveEmotionArousalHint
+ * below already resolves to "ask" unconditionally -- never a guess at an
+ * emotion the trainee typed in their own words.
+ */
+export type EmotionArousalHint = "low" | "high" | "ask";
+
+const EMOTION_AROUSAL_TABLE: Record<Exclude<EmotionSelection, "other">, EmotionArousalHint> = {
+  sadness: "low",
+  shame: "low",
+  lack_of_motivation: "low",
+  tiredness: "low",
+  boredom: "low",
+  anger: "high",
+  fear: "ask",
+  frustration: "ask",
+  overwhelm: "ask",
+};
+
+/**
+ * Resolves the trainee's own CURRENT emotion to its automatic arousal
+ * hint -- "ask" (never a guess) for "other"/free-typed custom text, and
+ * for no emotion identified at all (skipEmotionSelection sessions, or any
+ * session that simply hasn't reached "emotion" yet). Called once by
+ * initializeArousalClassification (arc/newArcLiveSteps.ts) when
+ * "arousal_classification" is first entered; never re-derived
+ * automatically afterward -- the trainee's own explicit answer or
+ * override always wins from that point on.
+ */
+export function resolveEmotionArousalHint(selectedEmotion: EmotionSelection | null, customEmotionText: string | null): EmotionArousalHint {
+  if (!selectedEmotion || selectedEmotion === "other") return "ask";
+  return EMOTION_AROUSAL_TABLE[selectedEmotion];
+}

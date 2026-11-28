@@ -275,10 +275,15 @@ test("13. saved sessions remain compatible: confirmBodyScanClosedness auto-carri
 // never marked contracted at all still reaches it and remains fully
 // tappable there (selecting blue directly), per this task's own
 // correction.
-test("13b (further corrected). Acceptance Part 1 immediately follows Screen One, and a region never marked contracted still reaches the later body_scan_opening_region directly -- it is unconditionally reachable, never falling through to supportive_area_select, and the region remains fully tappable there", () => {
+test("13b (further corrected). Acceptance Part 1 immediately follows Screen One (via the revived Dwelling), and a region never marked contracted still reaches the later body_scan_opening_region directly -- it is unconditionally reachable, never falling through to supportive_area_select, and the region remains fully tappable there", () => {
   let state: NewArcLiveSessionState = { ...fresh(), goalType: "action", currentStep: "body_scan_contraction" };
   state = advance(state, NOW);
-  assert.equal(state.currentStep, "acceptance", "Acceptance Part 1 immediately follows Screen One -- nothing (dwelling/closedness) sits between them any more");
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: dwelling is
+  // revived right after Screen One for this full-depth "פחות טוב"
+  // session -- body_scan_closedness still stays permanently unreachable.
+  assert.equal(state.currentStep, "dwelling", "dwelling is revived right after Screen One");
+  state = advance(state, NOW);
+  assert.equal(state.currentStep, "acceptance", "Acceptance Part 1 follows Dwelling directly -- body_scan_closedness still never sits between them");
   state = advance(state, NOW);
   assert.deepEqual(state.openingBodyScanRegions, [], "nothing was ever contracted, so nothing is ever preselected");
   assert.equal(state.currentStep, "body_scan_opening_region", "body_scan_opening_region is unconditionally reachable now, regardless of contraction data");

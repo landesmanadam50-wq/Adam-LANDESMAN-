@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { advance, confirmActionReadinessCheck, resolveNextStep } from "./newArcLiveSteps.ts";
+import { advance, confirmActionReadinessCheck, confirmArousalClassification, resolveNextStep } from "./newArcLiveSteps.ts";
 import { createNewArcLiveSessionState } from "./newArcLiveTypes.ts";
 import type { NewArcLiveSessionState } from "./newArcLiveTypes.ts";
 
@@ -87,17 +87,29 @@ test("Full ARC, continue: unpleasant=5 (boundary, 5 IS >= 5)/readiness=10 -- sti
   const state = confirmActionReadinessCheck(freshFull(), 5, 10, 8, NOW);
   assert.equal(state.actionReadinessOutcome, "continue");
   assert.equal(state.arcInvocationMode, "plannedFull", "continue never touches arcInvocationMode");
-  assert.equal(state.currentStep, "natural_breathing", "ordinary Full ARC Presence step, exactly as this session would have reached anyway");
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: "continue"
+  // now lands on "arousal_classification" first (right after the
+  // pre-existing entry gate, before the Presence steps) -- a fresh
+  // session has no emotion selected yet, so the automatic hint is
+  // "ask," leaving arousalMode unresolved until the trainee answers.
+  assert.equal(state.currentStep, "arousal_classification", "the new arousal-classification step, right after the pre-existing entry gate");
+  assert.equal(state.arousalMode, null);
+  assert.equal(state.pendingArousalQuestion, true);
 });
 
 test("Full ARC, continue: unpleasant=10/readiness=0 -- strong sensation and low readiness both point the same way", () => {
   const state = confirmActionReadinessCheck(freshFull(), 10, 0, 8, NOW);
   assert.equal(state.actionReadinessOutcome, "continue");
-  assert.equal(state.currentStep, "natural_breathing");
+  assert.equal(state.currentStep, "arousal_classification");
 });
 
 test("Full ARC, continue: resuming the ordinary walk afterward reaches the full remaining sequence (body awareness, acceptance, regulation, encoding) exactly as any Full ARC session would", () => {
   let state = confirmActionReadinessCheck(freshFull(), 8, 1, 8, NOW);
+  assert.equal(state.currentStep, "arousal_classification");
+  // Resolve the arousal question (energetic path) before the ordinary
+  // walk can proceed -- same as the trainee's own real tap on the
+  // low-arousal chip followed by "המשך".
+  state = confirmArousalClassification({ ...state, arousalMode: "energetic", arousalAutoClassified: false, pendingArousalQuestion: false }, NOW);
   assert.equal(state.currentStep, "natural_breathing");
   for (let i = 0; i < 4; i++) state = advance(state, NOW); // center_attention, visual_field, sound_awareness, body_scan
   assert.equal(state.currentStep, "body_scan");

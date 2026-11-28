@@ -247,9 +247,12 @@ test("every one of the nine ArcBodyMantraCircle usages in live/NewArcLiveScreen.
 
 // --- Final ARC Body Redesign & Flow Fixes task, requirement 5 ("SHOW MOVEMENT INSTRUCTIONS BELOW THE CIRCLE") ---
 
-test("ArcBodyMantraCircle computes its movement-instructions list via resolveMovementInstructionsForStage(stage, openingRegions) -- the one shared gate that already returns [] outside Acceptance/Regulation/Encoding, never a locally re-derived stage check", () => {
+test("ArcBodyMantraCircle computes its movement-instructions list via resolveMovementInstructionsForStage(stage, openingRegions, arousalMode) -- the one shared gate that already returns [] outside Acceptance/Regulation/Encoding, never a locally re-derived stage check", () => {
   assert.match(circleSource, /import \{ resolveMovementInstructionsForStage \} from "\.\.\/\.\.\/arc\/bodyRegionMovements\.ts";/);
-  assert.match(circleSource, /const movementInstructions = resolveMovementInstructionsForStage\(stage, openingRegions\);/);
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: the ONE new
+  // optional 3rd argument -- forwarded verbatim from this component's
+  // own new, optional arousalMode prop, defaulted to null.
+  assert.match(circleSource, /const movementInstructions = resolveMovementInstructionsForStage\(stage, openingRegions, arousalMode\);/);
 });
 
 test("the movement-instructions block renders AFTER (outside) the closing </Pressable> tag -- it is a plain sibling, never inside the circle's own tap-to-advance touch surface", () => {

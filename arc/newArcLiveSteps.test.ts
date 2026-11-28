@@ -6,6 +6,8 @@ import {
   NEW_ARC_MINI_STEP_ORDER,
   advance,
   bailToComplete,
+  confirmArousalClassification,
+  setArousalModeManually,
   completeFreeBreathingIntro,
   completePresenceSteps,
   completeSession,
@@ -366,9 +368,16 @@ test("leaving body_scan_contraction never auto-carries anything into openingBody
   // depends on contraction data to be reachable, and dwelling/
   // body_scan_closedness are both now permanently unreachable --
   // Acceptance Part 1 immediately follows body_scan_contraction.
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: "dwelling" is
+  // now REVIVED right after body_scan_contraction for this full-depth
+  // "פחות טוב" session (user-confirmed reversal of part of the Full ARC
+  // Body Flow Redesign task below) -- body_scan_closedness stays
+  // permanently unreachable; Acceptance Part 1 now follows Dwelling.
   const noContraction: NewArcLiveSessionState = { ...fresh(), currentStep: "body_scan_contraction" };
   let state = advance(noContraction, NOW);
-  assert.equal(state.currentStep, "acceptance", "ARCHI -- Full ARC Body Flow Redesign task: Acceptance Part 1 immediately follows Screen One, with nothing (dwelling/closedness) in between");
+  assert.equal(state.currentStep, "dwelling", "dwelling is revived right after Screen One, before body_scan_closedness (still permanently unreachable)");
+  state = advance(state, NOW);
+  assert.equal(state.currentStep, "acceptance", "Acceptance Part 1 follows Dwelling directly, with nothing (body_scan_closedness) in between");
   state = advance(state, NOW);
   assert.equal(state.currentStep, "body_scan_opening_region", "body_scan_opening_region is reached right after Acceptance Part 1 -- it no longer needs any contraction data to be reachable");
   assert.deepEqual(state.openingBodyScanRegions, [], "nothing is ever auto-carried in, regardless of contraction data");
@@ -379,7 +388,9 @@ test("leaving body_scan_contraction never auto-carries anything into openingBody
     bodyScanContractionRegions: [{ region: "scanShoulders", side: "left" }],
   };
   state = advance(withContraction, NOW);
-  assert.equal(state.currentStep, "acceptance", "dwelling/body_scan_closedness are both permanently unreachable now, regardless of contraction data -- Acceptance Part 1 follows directly");
+  assert.equal(state.currentStep, "dwelling", "dwelling is revived right after Screen One, regardless of contraction data");
+  state = advance(state, NOW);
+  assert.equal(state.currentStep, "acceptance", "body_scan_closedness stays permanently unreachable -- Acceptance Part 1 follows Dwelling directly");
   assert.deepEqual(state.openingBodyScanRegions, [], "leaving body_scan_contraction never writes openingBodyScanRegions -- the Red selection is remembered only in bodyScanContractionRegions");
   state = advance(state, NOW);
   assert.equal(state.currentStep, "body_scan_opening_region", "body_scan_opening_region (Screen Two) follows Acceptance Part 1 directly");
@@ -387,15 +398,17 @@ test("leaving body_scan_contraction never auto-carries anything into openingBody
   assert.deepEqual(state.bodyScanContractionRegions, [{ region: "scanShoulders", side: "left" }], "the earlier Red contraction selection remains intact, untouched, for the engine to consult when the trainee taps");
 
   // A region that was contracted but is NOT movement-eligible (e.g.
-  // "eyes") still reaches the exact same Acceptance Part 1 ->
-  // body_scan_opening_region sequence -- movement eligibility never
-  // gated either step's reachability at all.
+  // "eyes") still reaches the exact same Dwelling -> Acceptance Part 1
+  // -> body_scan_opening_region sequence -- movement eligibility never
+  // gated any of these steps' reachability at all.
   const nonEligibleContraction: NewArcLiveSessionState = {
     ...fresh(),
     currentStep: "body_scan_contraction",
     bodyScanContractionRegions: [{ region: "eyes", side: "left" }],
   };
   let nonEligibleState = advance(nonEligibleContraction, NOW);
+  assert.equal(nonEligibleState.currentStep, "dwelling", "dwelling's own reachability never depended on movement eligibility either");
+  nonEligibleState = advance(nonEligibleState, NOW);
   assert.equal(nonEligibleState.currentStep, "acceptance", "Acceptance Part 1's own reachability never depended on movement eligibility either");
   nonEligibleState = advance(nonEligibleState, NOW);
   assert.equal(nonEligibleState.currentStep, "body_scan_opening_region", "body_scan_opening_region's own reachability no longer depends on any contracted region being movement-eligible, or existing at all");
@@ -450,11 +463,14 @@ test("openingBodyScanRegions, once the trainee taps a previously-Red region gree
     bodyScanContractionRegions: [{ region: "scanShoulders", side: "left" }],
   };
   // ARCHI -- Full ARC Body Flow Redesign task: leaving
-  // body_scan_contraction never writes openingBodyScanRegions any more
-  // -- dwelling is now permanently unreachable, so Acceptance Part 1
-  // follows directly, still completely empty; the trainee only writes
-  // anything once actually tapping on body_scan_opening_region (Screen
-  // Two), which now follows Acceptance Part 1.
+  // body_scan_contraction never writes openingBodyScanRegions any more.
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: "dwelling" is
+  // revived right after it for this full-depth "פחות טוב" session, still
+  // completely empty; Acceptance Part 1 follows Dwelling. The trainee
+  // only writes anything once actually tapping on body_scan_opening_region
+  // (Screen Two), which follows Acceptance Part 1.
+  state = advance(state, NOW);
+  assert.equal(state.currentStep, "dwelling");
   state = advance(state, NOW);
   assert.equal(state.currentStep, "acceptance");
   assert.deepEqual(state.openingBodyScanRegions, []);
@@ -498,12 +514,16 @@ test("Fix All Confirmed ARC Android Bugs task, requirement 2: visual_field / sou
   assert.equal(state.currentStep, "body_scan_contraction");
   assert.equal(state.presenceStepsCompleted, true);
   state = advance(state, NOW);
-  // ARCHI -- Full ARC Body Flow Redesign task: dwelling and
-  // body_scan_closedness are both permanently unreachable now, and
-  // Acceptance Part 1 immediately follows body_scan_contraction
-  // (Screen One), before body_scan_opening_region (Screen Two, Blue-only)
-  // is ever reached.
-  assert.equal(state.currentStep, "acceptance", "dwelling/body_scan_closedness must be skipped; Acceptance Part 1 follows body_scan_contraction directly");
+  // ARCHI -- Adaptive ARC Method & Action Readiness task (user-confirmed
+  // reversal, for the upgraded "פחות טוב" tracks only, of part of the
+  // Full ARC Body Flow Redesign task's own decision below): "dwelling"
+  // is REVIVED, right after body_scan_contraction -- body_scan_closedness
+  // stays permanently unreachable. Acceptance Part 1 now follows
+  // Dwelling directly, before body_scan_opening_region (Screen Two,
+  // Blue-only) is ever reached.
+  assert.equal(state.currentStep, "dwelling", "dwelling is revived right after body_scan_contraction for this full-depth \"פחות טוב\" session");
+  state = advance(state, NOW); // dwelling is exactly one page, user-paced
+  assert.equal(state.currentStep, "acceptance", "body_scan_closedness stays skipped; Acceptance Part 1 follows Dwelling directly");
   state = advance(state, NOW); // acceptance is exactly one page
   assert.equal(state.currentStep, "body_scan_opening_region", "body_scan_opening_region (Screen Two) is reached right after Acceptance Part 1, unconditionally");
   assert.deepEqual(state.openingBodyScanRegions, [], "still nothing preselected -- every eligible region is tappable here regardless of there being zero Red history at all");
@@ -1127,6 +1147,13 @@ test("test 7: urge, thought, and interpretation together walk the full Urge -> T
   assert.equal(state.currentStep, "action_readiness_check");
   state = confirmActionReadinessCheck(state, 8, 2, 8, NOW);
   assert.equal(state.actionReadinessOutcome, "continue");
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: "fear"'s own
+  // automatic arousal hint is "ask" (never auto-classified) -- resolved
+  // here exactly like the trainee's own explicit answer, before
+  // Presence can be reached.
+  assert.equal(state.currentStep, "arousal_classification");
+  assert.equal(state.pendingArousalQuestion, true);
+  state = confirmArousalClassification(setArousalModeManually(state, "calming"), NOW);
   assert.equal(state.currentStep, "natural_breathing", "Presence comes last");
 });
 
@@ -1385,19 +1412,38 @@ test("migrateLegacyNewArcLiveStep is a no-op for every ordinary, non-removed, al
   }
 });
 
-// ARCHI -- Full ARC Body Flow Redesign task: a session saved mid-flight
-// exactly on "dwelling" predates this task -- that step is now
-// permanently unreachable, so it must forward-migrate to the next
-// reachable step (Acceptance Part 1), preserving its own already-saved
-// contraction data untouched.
-test("migrateLegacyNewArcLiveStep forward-migrates a session parked on the now-removed dwelling straight to acceptance (Part 1), preserving contraction data", () => {
-  const legacy: NewArcLiveSessionState = {
+// ARCHI -- Adaptive ARC Method & Action Readiness task (user-confirmed
+// reversal, for the upgraded "פחות טוב" tracks only, of the Full ARC
+// Body Flow Redesign task's own decision): a session genuinely parked
+// on "dwelling" under "plannedFull"/"spontaneous" at full depth now
+// MUST NOT migrate away -- dwelling is reachable for it, so this is no
+// longer a legacy/removed-step situation at all. Only a session where
+// dwelling is genuinely unreachable (e.g. "shortened," predating even
+// the step's original introduction) still forward-migrates, straight to
+// "acceptance" (Part 1), preserving its own already-saved contraction
+// data untouched -- the critical fix this task's own plan called for.
+test("migrateLegacyNewArcLiveStep leaves a session genuinely parked on 'dwelling' untouched for a full-depth \"פחות טוב\" session (dwelling is reachable there now), but still forward-migrates a 'shortened' session (where dwelling stays permanently unreachable) straight to acceptance (Part 1), preserving contraction data", () => {
+  const stillDwelling: NewArcLiveSessionState = {
     ...fresh(),
     currentStep: "dwelling",
     bodyScanContractionRegions: [{ region: "scanChest", side: null }],
   };
-  const migrated = migrateLegacyNewArcLiveStep(legacy);
-  assert.equal(migrated.currentStep, "acceptance");
+  const notMigrated = migrateLegacyNewArcLiveStep(stillDwelling);
+  assert.equal(notMigrated.currentStep, "dwelling", "dwelling is reachable for this session -- must stay exactly where it was, never bounced forward on reload");
+
+  const legacyShortened: NewArcLiveSessionState = {
+    ...fresh(),
+    arcInvocationMode: "shortened",
+    currentStep: "dwelling",
+    bodyScanContractionRegions: [{ region: "scanChest", side: null }],
+  };
+  const migrated = migrateLegacyNewArcLiveStep(legacyShortened);
+  // "shortened" skips body_scan_closedness (always unreachable),
+  // "acceptance"/"acceptance_part_two" (SHORTENED_ARC_SKIPPED_STEPS),
+  // and body_scan_opening_region (its own explicit arcInvocationMode
+  // check) -- landing on "supportive_area_select," the first step
+  // actually reachable for this mode.
+  assert.equal(migrated.currentStep, "supportive_area_select", "dwelling stays permanently unreachable for \"shortened\" -- forward-migrates to the first step that mode can actually reach");
   assert.deepEqual(migrated.bodyScanContractionRegions, [{ region: "scanChest", side: null }], "the earlier Red contraction data survives the migration untouched");
 });
 
@@ -1554,6 +1600,12 @@ test("skipEmotionSelection: after every selected cognitive protocol completes, e
   // natural_breathing exactly as this test's own title still expects.
   assert.equal(state.currentStep, "action_readiness_check", "emotion is unreachable for this session -- the walk lands straight on the next real step");
   state = confirmActionReadinessCheck(state, 9, 1, 8, NOW);
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: "arousal_
+  // classification" now sits right after action_readiness_check,
+  // before natural_breathing -- resolved here exactly like the
+  // trainee's own override tap followed by "המשך".
+  assert.equal(state.currentStep, "arousal_classification");
+  state = confirmArousalClassification(setArousalModeManually(state, "energetic"), NOW);
   assert.equal(state.currentStep, "natural_breathing");
 });
 
@@ -1562,6 +1614,8 @@ test("skipEmotionSelection: zero cognitive selections still reaches emotion-skip
   state = setCognitiveSelection(state, { thought: false, interpretation: false, urge: false }, NOW);
   assert.equal(state.currentStep, "action_readiness_check", "no cognitive protocol selected and emotion skipped -- the trainee lands on the next real step with no empty screens in between");
   state = confirmActionReadinessCheck(state, 9, 1, 8, NOW);
+  assert.equal(state.currentStep, "arousal_classification");
+  state = confirmArousalClassification(setArousalModeManually(state, "energetic"), NOW);
   assert.equal(state.currentStep, "natural_breathing");
 });
 
@@ -1586,10 +1640,12 @@ test("every other existing Full ARC entry point (לא נעים/סבבה/direct t
 
 // --- ARC Saving, Trigger Management & Quick-Action Buttons task ---
 
-test("arcSavingBodyOptionId/arcSavingExerciseId: a trigger-activated session walks straight from body_scan to acceptance, skipping body_scan_contraction entirely -- the trainee never re-selects contraction regions a saved option already answered", () => {
+test("arcSavingBodyOptionId/arcSavingExerciseId: a trigger-activated session walks straight from body_scan to dwelling (then acceptance), skipping body_scan_contraction entirely -- the trainee never re-selects contraction regions a saved option already answered, but can still dwell in the pre-filled sensation (ARCHI -- Adaptive ARC Method & Action Readiness task: dwelling is revived for this full-depth \"פחות טוב\" session, reachability untouched by arcSaving's own skip, which only ever concerned the SELECTION screens)", () => {
   const withOption: NewArcLiveSessionState = { ...fresh(), currentStep: "body_scan", arcSavingBodyOptionId: "option-1" };
   const { step } = resolveNextStep(withOption);
-  assert.equal(step, "acceptance");
+  assert.equal(step, "dwelling");
+  const { step: afterDwelling } = resolveNextStep({ ...withOption, currentStep: "dwelling", subIndex: 0 });
+  assert.equal(afterDwelling, "acceptance");
 });
 
 test("arcSavingBodyOptionId/arcSavingExerciseId: from acceptance, body_scan_opening_region and supportive_area_select are both skipped -- the walk lands on acceptance_part_two, never re-asking for the opening/support region a saved option already answered", () => {
@@ -1601,7 +1657,7 @@ test("arcSavingBodyOptionId/arcSavingExerciseId: from acceptance, body_scan_open
 test("arcSavingExerciseId has the exact same skip effect as arcSavingBodyOptionId -- 'תרגל שוב' on a standalone saved exercise skips body-region re-selection the same way a trigger's body option does", () => {
   const withExercise: NewArcLiveSessionState = { ...fresh(), currentStep: "body_scan", arcSavingExerciseId: "exercise-1" };
   const { step } = resolveNextStep(withExercise);
-  assert.equal(step, "acceptance");
+  assert.equal(step, "dwelling");
 });
 
 test("arcSaving skip has ZERO effect once past the skipped region-selection screens -- regulation and every step after it are reached exactly like any other Full ARC session (the trainee can still see/adjust the pre-filled sensation/movement there)", () => {

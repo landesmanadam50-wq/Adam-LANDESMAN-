@@ -971,5 +971,9 @@ test("natural_breathing, center_attention, visual_field, sound_awareness, and bo
   for (const step of ["natural_breathing", "center_attention", "visual_field", "sound_awareness"]) {
     assert.ok(screen.includes(`case "${step}":`), `a dedicated render case for "${step}" must exist`);
   }
-  assert.match(screen, /case "body_scan":\s*\n\s*return \(\s*\n\s*<ArcBodyMantraCircle/);
+  // ARCHI -- Adaptive ARC Method & Action Readiness task: "body_scan"
+  // now wraps the circle in a <View> so Mechanism 1's own general
+  // readiness check can render as a sibling section below it -- the
+  // circle itself is still the immediate first child, never replaced.
+  assert.match(screen, /case "body_scan":\s*\n\s*return \(\s*\n\s*<View>\s*\n\s*<ArcBodyMantraCircle/);
 });

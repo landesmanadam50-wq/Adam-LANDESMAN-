@@ -179,15 +179,18 @@ test("8. Full ARC's own contraction selection/behavior is completely unaffected 
   assert.equal(resolveBodyScanOpeningRole(state.openingBodyScanRegions, "scanAbdomen", null), "none", "contraction still has no role concept in Full ARC either");
 
   // Full ARC's own Blue-only selection screen (body_scan_opening_region)
-  // is still reachable there -- untouched by this task. ARCHI -- Full
-  // ARC Body Flow Redesign task: dwelling/body_scan_closedness are both
-  // now permanently unreachable, and Acceptance Part 1 ("acceptance")
-  // sits directly after body_scan_contraction, with body_scan_opening_region
-  // (Screen Two) only reached after it.
+  // is still reachable there -- untouched by this task. ARCHI --
+  // Adaptive ARC Method & Action Readiness task: dwelling is revived
+  // right after body_scan_contraction for this full-depth "פחות טוב"
+  // session (body_scan_closedness stays permanently unreachable), and
+  // Acceptance Part 1 ("acceptance") follows Dwelling, with
+  // body_scan_opening_region (Screen Two) only reached after that.
   let contractionState: NewArcLiveSessionState = { ...fullSession(), currentStep: "body_scan_contraction" };
   contractionState = toggleBodyScanContractionRegion(contractionState, "scanShoulders", "left");
   contractionState = advance(contractionState, NOW);
-  assert.equal(contractionState.currentStep, "acceptance", "Acceptance Part 1 is reached right after body_scan_contraction -- dwelling/body_scan_closedness are both permanently unreachable now");
+  assert.equal(contractionState.currentStep, "dwelling", "dwelling is revived right after body_scan_contraction for this full-depth \"פחות טוב\" session");
+  contractionState = advance(contractionState, NOW);
+  assert.equal(contractionState.currentStep, "acceptance", "Acceptance Part 1 is reached right after Dwelling -- body_scan_closedness is permanently unreachable");
   contractionState = advance(contractionState, NOW);
   assert.equal(contractionState.currentStep, "body_scan_opening_region", "Full ARC's own Blue-only screen must still be reached right after Acceptance Part 1");
 });

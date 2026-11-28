@@ -2616,6 +2616,27 @@ export async function loadNewArcLiveSession(): Promise<NewArcLiveSessionState | 
     // session created after this task always walks through
     // "free_breathing" normally and sets this itself.
     freeBreathingIntroShown: parsed.freeBreathingIntroShown ?? false,
+    // ARCHI -- Adaptive ARC Method & Action Readiness task: a session
+    // saved before this task existed never resolved an arousal path at
+    // all (null, same as a "shortened"/"plannedMini" session that never
+    // reaches "arousal_classification"), never captured either
+    // readiness mechanism's own ratings (empty/null, same as never
+    // having answered), and never ended on a dedicated-pre-Encoding or
+    // early-finish path -- every arousal-aware branch in
+    // arc/newArcLiveCopy.ts already treats these exact defaults
+    // identically to "the only behavior that ever existed before this
+    // task," so no further migration is needed beyond this field-level
+    // backfill. Same ?? convention as every field above.
+    arousalMode: parsed.arousalMode ?? null,
+    arousalAutoClassified: parsed.arousalAutoClassified ?? null,
+    pendingArousalQuestion: parsed.pendingArousalQuestion ?? false,
+    generalReadinessRatings: parsed.generalReadinessRatings ?? [],
+    readinessReachedAtStep: parsed.readinessReachedAtStep ?? null,
+    continueVsActionChoice: parsed.continueVsActionChoice ?? null,
+    endedAtStep: parsed.endedAtStep ?? null,
+    preEncodingReadinessRating: parsed.preEncodingReadinessRating ?? null,
+    preEncodingArousalRating: parsed.preEncodingArousalRating ?? null,
+    resolvedEncodingArousal: parsed.resolvedEncodingArousal ?? null,
   };
   // ARC LIVE Body Scan and Protocol Restructuring task, section 9 /
   // Final ARC Flow & Body Animation task: a session persisted while
