@@ -37,6 +37,10 @@ export default function TaskArc() {
     arcFocusPracticeId,
     arcGymMemoryExerciseId,
     arcPerspectiveId,
+    emotionTrackId,
+    emotionInterfererId,
+    motivationTrackId,
+    motivationDifficultyId,
     arcSavingBodyOptionId,
     arcSavingExerciseId,
     arcSavingTriggerIdForNewOption,
@@ -61,6 +65,10 @@ export default function TaskArc() {
     arcFocusPracticeId?: string;
     arcGymMemoryExerciseId?: string;
     arcPerspectiveId?: string;
+    emotionTrackId?: string;
+    emotionInterfererId?: string;
+    motivationTrackId?: string;
+    motivationDifficultyId?: string;
     arcSavingBodyOptionId?: string;
     arcSavingExerciseId?: string;
     arcSavingTriggerIdForNewOption?: string;
@@ -78,6 +86,10 @@ export default function TaskArc() {
       arcFocusPracticeId={arcFocusPracticeId ?? null}
       arcGymMemoryExerciseId={arcGymMemoryExerciseId ?? null}
       arcPerspectiveId={arcPerspectiveId ?? null}
+      emotionTrackId={emotionTrackId ?? null}
+      emotionInterfererId={emotionInterfererId ?? null}
+      motivationTrackId={motivationTrackId ?? null}
+      motivationDifficultyId={motivationDifficultyId ?? null}
       arcSavingBodyOptionId={arcSavingBodyOptionId ?? null}
       arcSavingExerciseId={arcSavingExerciseId ?? null}
       arcSavingTriggerIdForNewOption={arcSavingTriggerIdForNewOption ?? null}

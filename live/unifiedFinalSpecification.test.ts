@@ -266,9 +266,10 @@ test("35. Current/next task info remains accurate -- the existing next-task row 
   assert.ok(overlayKt.includes("nextTaskInfoView") || overlayKt.includes("nextTaskActionView"));
 });
 
-test("36. The original Android home-screen widget (3 mood smileys) remains intact", () => {
-  const widgetDir = readSource("modules/floating-timer-overlay/android/src/main/java/expo/modules/floatingtimeroverlay/OverlayService.kt");
-  assert.ok(widgetDir.includes("moodLessGoodTextView") && widgetDir.includes("moodOkTextView") && widgetDir.includes("moodDirectTextView"), "the three existing mood buttons are untouched");
+test("36. ARC Emotion / ARC Motivation Phase 1 task: the floating overlay's own mood row is now 'ישר למשימה' only -- 'פחות טוב'/'סבבה' are superseded by the always-visible ARC Feel/ARC Act pills, never a second, parallel dispatch", () => {
+  const overlay = readSource("modules/floating-timer-overlay/android/src/main/java/expo/modules/floatingtimeroverlay/OverlayService.kt");
+  assert.ok(!overlay.includes("moodLessGoodTextView") && !overlay.includes("moodOkTextView"), "the two superseded mood buttons are gone");
+  assert.ok(overlay.includes("moodDirectTextView") && overlay.includes("arcFeelButtonTextView") && overlay.includes("arcActButtonTextView"));
 });
 
 test("37. The task timer is not stopped when the overlay is hidden -- handleToggleFloatingOverlay never touches task-timer storage", () => {

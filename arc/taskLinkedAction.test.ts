@@ -29,6 +29,7 @@ test("linkedActionKindNeedsItem is true only for the kinds whose module has more
   assert.equal(linkedActionKindNeedsItem("arc_video"), true);
   assert.equal(linkedActionKindNeedsItem("arc_writing"), true);
   assert.equal(linkedActionKindNeedsItem("arc_book"), true);
+  assert.equal(linkedActionKindNeedsItem("motivation_track"), true);
   for (const kind of ["none", "arc_creativity", "arc_diary", "arc_questions_write", "arc_questions_explore", "write_insight", "organize_insights", "write_positive_event"] as const) {
     assert.equal(linkedActionKindNeedsItem(kind), false, `${kind} must not require a specific item`);
   }
@@ -73,4 +74,16 @@ test("resolveLinkedActionStaticRoute resolves every quick-capture-style kind wit
 
 test("resolveLinkedActionStaticRoute resolves organize_insights with no returnToTaskId -- InsightsCollectionScreen doesn't accept that param today", () => {
   assert.deepEqual(resolveLinkedActionStaticRoute(createTaskLinkedAction("organize_insights"), "task-1"), { pathname: "/insights", params: {} });
+});
+
+// ARC Emotion / ARC Motivation Phase 1 task.
+test("resolveLinkedActionStaticRoute resolves motivation_track with an itemId straight to that track's own screen, carrying taskId for the eventual return-to-task", () => {
+  assert.deepEqual(resolveLinkedActionStaticRoute(createTaskLinkedAction("motivation_track", "track-1"), "task-1"), {
+    pathname: "/arc-motivation/[id]",
+    params: { id: "track-1", taskId: "task-1" },
+  });
+});
+
+test("resolveLinkedActionStaticRoute resolves motivation_track with no itemId to ARC Motivation's home list (pick or create), still carrying taskId", () => {
+  assert.deepEqual(resolveLinkedActionStaticRoute(createTaskLinkedAction("motivation_track"), "task-1"), { pathname: "/arc-motivation", params: { taskId: "task-1" } });
 });

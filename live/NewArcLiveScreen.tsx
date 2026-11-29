@@ -357,6 +357,11 @@ import {
   upsertArcSavedExerciseEntry,
   upsertArcSavedBodyOptionEntry,
 } from "../data/storage.ts";
+import { loadEmotionTracks } from "../data/emotionTrackStorage.ts";
+import { resolveEmotionTrackStepPreferences } from "../arc/emotionTrack.ts";
+import { loadMotivationTracks } from "../data/motivationTrackStorage.ts";
+import { resolveMotivationTrackStepPreferences } from "../arc/motivationTrack.ts";
+import { resolveStepPreference } from "../arc/stepPreferences.ts";
 import { advanceArcPerspectiveFromMoodCheckIn } from "../arc/arcPerspective.ts";
 import {
   applyArcBodyProtocolSnapshotToSession,
@@ -446,6 +451,10 @@ export default function NewArcLiveScreen({
   arcSavingBodyOptionId = null,
   arcSavingExerciseId = null,
   arcSavingTriggerIdForNewOption = null,
+  emotionTrackId = null,
+  emotionInterfererId = null,
+  motivationTrackId = null,
+  motivationDifficultyId = null,
   morningFlowCheckIn = false,
   returnToReplan = false,
 }: {
@@ -469,6 +478,14 @@ export default function NewArcLiveScreen({
   arcSavingExerciseId?: string | null;
   /** ARC Saving task: non-null only for the "בחירת אזורי גוף מחדש" path (build/ArcSavingActivateScreen.tsx) -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.arcSavingTriggerIdForNewOption. Never pre-fills anything. */
   arcSavingTriggerIdForNewOption?: string | null;
+  /** ARC Emotion / ARC Motivation Phase 1 task: non-null only when this session was started from a personal arc/emotionTrack.ts EmotionTrack's own "משהו מפריע לי"/"אני רוצה לחזק רגש חיובי" screen -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.emotionTrackId. Never forces taskId to the standalone sentinel -- same shape as arcPerspectiveId. */
+  emotionTrackId?: string | null;
+  /** The specific interfering emotion chosen within emotionTrackId above -- null on the track's strengthen-the-positive side. */
+  emotionInterfererId?: string | null;
+  /** Same rationale as emotionTrackId above, for arc/motivationTrack.ts's MotivationTrack. */
+  motivationTrackId?: string | null;
+  /** The specific difficulty type chosen within motivationTrackId above -- null on the track's strengthen-motivation side. */
+  motivationDifficultyId?: string | null;
   /** Morning Flow Simplification task: true only when this session was started from live/DailyStartupSequenceOverlay.tsx's own "checkin" step -- a pure navigation hint (never persisted on the session itself, unlike arcGymSituationId above) read only by returnToTask() below. */
   morningFlowCheckIn?: boolean;
   /** ARCHI -- Replan Time task: true only when this session was started from live/ReplanTimeScreen.tsx's own 3-smiley check-in -- a pure navigation hint (never persisted on the session itself, same shape as morningFlowCheckIn above) read only by returnToTask() below, which checks it FIRST (before morningFlowCheckIn) so the trainee always lands back on the Replan screen, never Home. */
@@ -667,7 +684,10 @@ export default function NewArcLiveScreen({
       loadArcSavedBodyOptions(),
       loadArcSavedExercises(),
       loadSupportiveBodySensationUsages(),
-    ]).then(([task, existing, items, beliefs, arcGymSituations, internalActionRun, taskTimerRun, arcSavedBodyOptions, arcSavedExercises, bodySensationUsages]) => {
+      loadEmotionTracks(),
+      loadMotivationTracks(),
+    ]).then(
+      ([task, existing, items, beliefs, arcGymSituations, internalActionRun, taskTimerRun, arcSavedBodyOptions, arcSavedExercises, bodySensationUsages, emotionTracks, motivationTracks]) => {
       if (!task) return;
       setInternalActionRun(internalActionRun);
       setTaskLinkedArcGymSituationId(task.linkedArcGymSituationId ?? null);
@@ -696,6 +716,21 @@ export default function NewArcLiveScreen({
       // already-resolved text baked onto the session itself.
       const arcGymSituation = arcGymSituationId ? arcGymSituations.find((candidate) => candidate.id === arcGymSituationId) ?? null : null;
       const arcGymVisualizationText = arcGymSituation ? resolveArcGymActionVisualization(arcGymSituation) : null;
+      // ARC Emotion / ARC Motivation Phase 1 task: resolved ONCE here
+      // (the IO layer), mirroring arcGymVisualizationText above -- at
+      // most one of emotionTrackId/motivationTrackId is ever set (the
+      // caller, data/emotionalCheckInRouting.ts's openFullArc/
+      // openShortenedArc, never sets both). A deleted-in-the-meantime
+      // track falls back to null stepPreferences -- the trainee simply
+      // gets every optional step, same as any ordinary session, never a
+      // crash or invented configuration.
+      const emotionTrack = emotionTrackId ? emotionTracks.find((candidate) => candidate.id === emotionTrackId) ?? null : null;
+      const motivationTrack = motivationTrackId ? motivationTracks.find((candidate) => candidate.id === motivationTrackId) ?? null : null;
+      const resolvedStepPreferences = emotionTrack
+        ? resolveEmotionTrackStepPreferences(emotionTrack, emotionInterfererId)
+        : motivationTrack
+          ? resolveMotivationTrackStepPreferences(motivationTrack, motivationDifficultyId)
+          : null;
       // ARC Saving task: resolved ONCE here (the IO layer), mirroring
       // arcGymSituation above -- exactly one of the two is ever non-null
       // (the caller, build/ArcSavingActivateScreen.tsx/ArcSavingScreen.tsx,
@@ -725,6 +760,10 @@ export default function NewArcLiveScreen({
             arcFocusPracticeId: null,
             arcGymMemoryExerciseId: null,
             arcPerspectiveId: null,
+            emotionTrackId: null,
+            emotionInterfererId: null,
+            motivationTrackId: null,
+            motivationDifficultyId: null,
             arcSavingBodyOptionId: null,
             arcSavingExerciseId: null,
             arcSavingTriggerIdForNewOption: null,
@@ -736,6 +775,10 @@ export default function NewArcLiveScreen({
             arcFocusPracticeId,
             arcGymMemoryExerciseId,
             arcPerspectiveId,
+            emotionTrackId,
+            emotionInterfererId,
+            motivationTrackId,
+            motivationDifficultyId,
             arcSavingBodyOptionId,
             arcSavingExerciseId,
             arcSavingTriggerIdForNewOption,
@@ -796,6 +839,17 @@ export default function NewArcLiveScreen({
         // the exact right in-progress ArcPerspectiveSession once this
         // preliminary ARC finishes.
         const withArcPerspective = arcPerspectiveId ? { ...withArcGymMemory, arcPerspectiveId } : withArcGymMemory;
+        // ARC Emotion / ARC Motivation Phase 1 task: the id AND the
+        // already-resolved stepPreferences (computed once above, from
+        // the track's own data) are both stamped here, unconditionally
+        // -- same "no goalType/Encoding-content change from the id
+        // alone" shape as arcFocusPracticeId/arcGymMemoryExerciseId
+        // above. At most one of emotionTrackId/motivationTrackId is
+        // ever set.
+        const withEmotionTrack = emotionTrackId ? { ...withArcPerspective, emotionTrackId, emotionInterfererId, stepPreferences: resolvedStepPreferences } : withArcPerspective;
+        const withMotivationTrack = motivationTrackId
+          ? { ...withEmotionTrack, motivationTrackId, motivationDifficultyId, stepPreferences: resolvedStepPreferences }
+          : withEmotionTrack;
         // ARC Saving task: the id is stamped unconditionally (same as
         // every parallel field above, for returnToTask() to find its way
         // back), and -- unlike those -- the body/sensation/regulation
@@ -807,12 +861,12 @@ export default function NewArcLiveScreen({
         // ordinary, un-pre-filled body-selection steps instead, never a
         // crash or a silently invented snapshot.
         const withArcSavingId = arcSavingBodyOptionId
-          ? { ...withArcPerspective, arcSavingBodyOptionId }
+          ? { ...withMotivationTrack, arcSavingBodyOptionId }
           : arcSavingExerciseId
-            ? { ...withArcPerspective, arcSavingExerciseId }
+            ? { ...withMotivationTrack, arcSavingExerciseId }
             : arcSavingTriggerIdForNewOption
-              ? { ...withArcPerspective, arcSavingTriggerIdForNewOption }
-              : withArcPerspective;
+              ? { ...withMotivationTrack, arcSavingTriggerIdForNewOption }
+              : withMotivationTrack;
         const withArcSaving = arcSavingSnapshot ? applyArcBodyProtocolSnapshotToSession(withArcSavingId, arcSavingSnapshot) : withArcSavingId;
         return { ...withArcSaving, isActiveTaskLiveOrigin };
       };
@@ -867,6 +921,10 @@ export default function NewArcLiveScreen({
             arcFocusPracticeId: existingUnfinished.arcFocusPracticeId,
             arcGymMemoryExerciseId: existingUnfinished.arcGymMemoryExerciseId,
             arcPerspectiveId: existingUnfinished.arcPerspectiveId,
+            emotionTrackId: existingUnfinished.emotionTrackId,
+            emotionInterfererId: existingUnfinished.emotionInterfererId,
+            motivationTrackId: existingUnfinished.motivationTrackId,
+            motivationDifficultyId: existingUnfinished.motivationDifficultyId,
             arcSavingBodyOptionId: existingUnfinished.arcSavingBodyOptionId,
             arcSavingExerciseId: existingUnfinished.arcSavingExerciseId,
             arcSavingTriggerIdForNewOption: existingUnfinished.arcSavingTriggerIdForNewOption,
@@ -886,6 +944,10 @@ export default function NewArcLiveScreen({
     arcFocusPracticeId,
     arcGymMemoryExerciseId,
     arcPerspectiveId,
+    emotionTrackId,
+    emotionInterfererId,
+    motivationTrackId,
+    motivationDifficultyId,
     arcSavingBodyOptionId,
     arcSavingExerciseId,
     arcSavingTriggerIdForNewOption,
@@ -1910,16 +1972,30 @@ export default function NewArcLiveScreen({
       // wording: "המשך עם הרגש בלבד" when nothing is checked, "המשך
       // לתרגיל" once at least one box is checked.
       case "cognitive_selector": {
-        const anySelected = cogSelectThought || cogSelectInterpretation || cogSelectUrge;
+        // ARC Emotion / ARC Motivation Phase 1 task: a personal track
+        // that disabled thought/interpretation acceptance (arc/stepPreferences.ts)
+        // must never offer that checkbox in the first place -- isStepReachable's
+        // own guard (arc/newArcLiveSteps.ts) would skip the resulting
+        // step anyway, but showing a checkbox that leads nowhere would
+        // be confusing, not just safely skipped. null stepPreferences
+        // (every existing, track-less session) always resolves to
+        // "show it," so this is a no-op for today's behavior.
+        const showThoughtOption = resolveStepPreference(session?.stepPreferences, "thoughtAcceptance");
+        const showInterpretationOption = resolveStepPreference(session?.stepPreferences, "interpretationAcceptance");
+        const anySelected = (showThoughtOption && cogSelectThought) || (showInterpretationOption && cogSelectInterpretation) || cogSelectUrge;
         return (
           <View>
             <View style={styles.chipColumn}>
-              <Pressable style={styles.optionRow} onPress={() => setCogSelectThought((value) => !value)}>
-                <Text style={styles.optionText}>{cogSelectThought ? "☑" : "☐"} מחשבה</Text>
-              </Pressable>
-              <Pressable style={styles.optionRow} onPress={() => setCogSelectInterpretation((value) => !value)}>
-                <Text style={styles.optionText}>{cogSelectInterpretation ? "☑" : "☐"} פרשנות</Text>
-              </Pressable>
+              {showThoughtOption && (
+                <Pressable style={styles.optionRow} onPress={() => setCogSelectThought((value) => !value)}>
+                  <Text style={styles.optionText}>{cogSelectThought ? "☑" : "☐"} מחשבה</Text>
+                </Pressable>
+              )}
+              {showInterpretationOption && (
+                <Pressable style={styles.optionRow} onPress={() => setCogSelectInterpretation((value) => !value)}>
+                  <Text style={styles.optionText}>{cogSelectInterpretation ? "☑" : "☐"} פרשנות</Text>
+                </Pressable>
+              )}
               <Pressable style={styles.optionRow} onPress={() => setCogSelectUrge((value) => !value)}>
                 <Text style={styles.optionText}>{cogSelectUrge ? "☑" : "☐"} דחף</Text>
               </Pressable>
@@ -1927,7 +2003,13 @@ export default function NewArcLiveScreen({
             <Pressable
               style={styles.primaryButton}
               onPress={() =>
-                commit(setCognitiveSelection(session!, { thought: cogSelectThought, interpretation: cogSelectInterpretation, urge: cogSelectUrge }, now))
+                commit(
+                  setCognitiveSelection(
+                    session!,
+                    { thought: showThoughtOption && cogSelectThought, interpretation: showInterpretationOption && cogSelectInterpretation, urge: cogSelectUrge },
+                    now
+                  )
+                )
               }
             >
               <Text style={styles.primaryButtonText}>{anySelected ? "המשך לתרגיל" : "המשך עם הרגש בלבד"}</Text>
@@ -2273,6 +2355,27 @@ export default function NewArcLiveScreen({
               onAdvance={() => commit(advance(session!, now))}
             />
             {renderGeneralReadinessCheck("interpretation_acceptance")}
+          </View>
+        );
+
+      // ARC Emotion / ARC Motivation Phase 1 task: a single, lightweight
+      // screen -- deliberately plain text + continue, never
+      // ArcBodyMantraCircle (which would require extending the shared
+      // arc/arcBodyMantraCircleLogic.ts stage tables that ARC Addiction
+      // also depends on, for a step whose whole point is staying a
+      // quick, optional add-on, never a new body-animation stage).
+      case "outside_view":
+        return (
+          <View>
+            <Text style={styles.optionText}>{content.primary}</Text>
+            {content.supporting.map((line) => (
+              <Text key={line} style={styles.optionText}>
+                {line}
+              </Text>
+            ))}
+            <Pressable style={styles.primaryButton} onPress={() => commit(advance(session!, now))}>
+              <Text style={styles.primaryButtonText}>המשך</Text>
+            </Pressable>
           </View>
         );
 

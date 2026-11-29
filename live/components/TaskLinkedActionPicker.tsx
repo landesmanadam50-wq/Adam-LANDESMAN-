@@ -9,6 +9,8 @@ import type { ArcLearningTopic } from "../../arc/arcLearningTopic.ts";
 import type { ArcFocusExercise } from "../../arc/arcFocusExercise.ts";
 import type { ArcWritingText, ArcBookChapter } from "../../arc/arcWriting.ts";
 import { loadArcBookChapters, loadArcBooks, loadArcFocusExercises, loadArcGymSituations, loadArcLearningTopics, loadArcWritingTexts } from "../../data/storage.ts";
+import type { MotivationTrack } from "../../arc/motivationTrack.ts";
+import { loadMotivationTracks } from "../../data/motivationTrackStorage.ts";
 
 /**
  * live/components/TaskLinkedActionPicker.tsx
@@ -39,6 +41,7 @@ const KIND_LABELS: Record<TaskLinkedActionKind, string> = {
   write_insight: "כתיבת תובנה",
   organize_insights: "שיוך תובנות לנושא",
   write_positive_event: "כתיבת אירוע חיובי",
+  motivation_track: "ARC Motivation",
 };
 
 const KIND_ORDER: TaskLinkedActionKind[] = [
@@ -56,6 +59,7 @@ const KIND_ORDER: TaskLinkedActionKind[] = [
   "write_insight",
   "organize_insights",
   "write_positive_event",
+  "motivation_track",
 ];
 
 interface PickerItem {
@@ -70,19 +74,27 @@ export default function TaskLinkedActionPicker({ value, onChange }: { value: Tas
   const [writingTexts, setWritingTexts] = useState<ArcWritingText[]>([]);
   const [bookChapters, setBookChapters] = useState<ArcBookChapter[]>([]);
   const [bookNames, setBookNames] = useState<Record<string, string>>({});
+  const [motivationTracks, setMotivationTracks] = useState<MotivationTrack[]>([]);
 
   useFocusEffect(
     useCallback(() => {
-      Promise.all([loadArcGymSituations(), loadArcLearningTopics(), loadArcFocusExercises(), loadArcWritingTexts(), loadArcBooks(), loadArcBookChapters()]).then(
-        ([loadedSituations, loadedTopics, loadedFocus, loadedTexts, loadedBooks, loadedChapters]) => {
-          setSituations(loadedSituations);
-          setTopics(loadedTopics);
-          setFocusExercises(loadedFocus);
-          setWritingTexts(loadedTexts);
-          setBookChapters(loadedChapters);
-          setBookNames(Object.fromEntries(loadedBooks.map((book) => [book.id, book.name])));
-        }
-      );
+      Promise.all([
+        loadArcGymSituations(),
+        loadArcLearningTopics(),
+        loadArcFocusExercises(),
+        loadArcWritingTexts(),
+        loadArcBooks(),
+        loadArcBookChapters(),
+        loadMotivationTracks(),
+      ]).then(([loadedSituations, loadedTopics, loadedFocus, loadedTexts, loadedBooks, loadedChapters, loadedMotivationTracks]) => {
+        setSituations(loadedSituations);
+        setTopics(loadedTopics);
+        setFocusExercises(loadedFocus);
+        setWritingTexts(loadedTexts);
+        setBookChapters(loadedChapters);
+        setBookNames(Object.fromEntries(loadedBooks.map((book) => [book.id, book.name])));
+        setMotivationTracks(loadedMotivationTracks);
+      });
     }, [])
   );
 
@@ -100,7 +112,7 @@ export default function TaskLinkedActionPicker({ value, onChange }: { value: Tas
     onChange(createTaskLinkedAction(kind, itemId));
   }
 
-  const items: PickerItem[] = resolveItemsForKind(kind, situations, topics, focusExercises, writingTexts, bookChapters, bookNames);
+  const items: PickerItem[] = resolveItemsForKind(kind, situations, topics, focusExercises, writingTexts, bookChapters, bookNames, motivationTracks);
 
   return (
     <View style={styles.block}>
@@ -140,7 +152,8 @@ function resolveItemsForKind(
   focusExercises: ArcFocusExercise[],
   writingTexts: ArcWritingText[],
   bookChapters: ArcBookChapter[],
-  bookNames: Record<string, string>
+  bookNames: Record<string, string>,
+  motivationTracks: MotivationTrack[]
 ): PickerItem[] {
   switch (kind) {
     case "arc_behaviour":
@@ -155,6 +168,8 @@ function resolveItemsForKind(
       return writingTexts.filter((text) => text.kind === "video_script").map((text) => ({ id: text.id, label: text.title }));
     case "arc_book":
       return bookChapters.map((chapter) => ({ id: chapter.id, label: `${bookNames[chapter.bookId] ?? ""} -- ${chapter.name}` }));
+    case "motivation_track":
+      return motivationTracks.map((track) => ({ id: track.id, label: track.name }));
     default:
       return [];
   }

@@ -480,16 +480,17 @@ test("isPointInsideView walks up from the target to the root view, summing each 
   assert.ok(fnBody.includes("return x >= left && x <= left + target.width && y >= top && y <= top + target.height"));
 });
 
-test("the mood row's 3 buttons, the next-task section's 2 views, and the standalone insight view are all hit-tested at ACTION_DOWN via isPointInsideView, and dispatched in the documented priority order at ACTION_UP -- complete > the 3 moods > next-task > insight > (fallback) Task LIVE; Part 11 removed the old 'arc' step from this priority chain along with the button itself", () => {
+test("the mood row's remaining button, the next-task section's 2 views, and the standalone insight view are all hit-tested at ACTION_DOWN via isPointInsideView, and dispatched in the documented priority order at ACTION_UP -- complete > ARC Feel/Act > moodDirect > next-task > insight > (fallback) Task LIVE; Part 11 removed the old 'arc' step from this priority chain along with the button itself; ARC Emotion / ARC Motivation Phase 1 task removed the old moodLessGood/moodOk hit-tests the same way, superseded by the always-visible ARC Feel/Act pills", () => {
   const fnIndex = serviceKt.indexOf("private fun attachDragAndTapHandling(");
   const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
-  for (const target of ["moodLessGoodView", "moodOkView", "moodDirectView", "nextTaskActionView", "insightView"]) {
+  for (const target of ["moodDirectView", "nextTaskActionView", "insightView", "arcFeelButtonView", "arcActButtonView"]) {
     assert.ok(fnBody.includes(`isPointInsideView(view, ${target}, event.x, event.y)`), `missing hit-test for ${target}`);
   }
   assert.ok(!fnBody.includes("downOnArcButton"), "the old ARC hit-test/dispatch state is gone");
+  assert.ok(!fnBody.includes("downOnMoodLessGood") && !fnBody.includes("downOnMoodOk"), "the old moodLessGood/moodOk hit-test/dispatch state is gone");
   const upIndex = fnBody.indexOf("MotionEvent.ACTION_UP -> {");
   const upBody = fnBody.slice(upIndex, fnBody.indexOf("MotionEvent.ACTION_CANCEL", upIndex));
-  const order = ["downOnCompleteButton", "downOnMoodLessGood", "downOnMoodOk", "downOnMoodDirect", "downOnNextTaskAction", "downOnInsight", "openTaskLive()"];
+  const order = ["downOnArcFeel", "downOnArcAct", "downOnCompleteButton", "downOnMoodDirect", "downOnNextTaskAction", "downOnInsight", "openTaskLive()"];
   let lastIndex = -1;
   for (const token of order) {
     const idx = upBody.indexOf(token);
@@ -509,17 +510,16 @@ test("each of the 3 new tap targets (mood row, 'עבור למשימה הבאה',
   }
 });
 
-test("scenario 4 ('פחות טוב' opens the Mini/Full ARC choice) + scenario 7 ('סבבה' opens Shortened ARC directly, never the Mini/Full choice): openCheckIn reuses the EXACT SAME archi://check-in?choice=... deep link + shared dispatcher the Android widget already uses, never a second decision layer, debounced the same way openArcForTask already is", () => {
+test("scenario 7 ('😄 ישר למשימה' opens the next-task choice directly): openCheckIn reuses the EXACT SAME archi://check-in?choice=... deep link + shared dispatcher the Android widget already uses, never a second decision layer, debounced the same way openArcForTask already is. ARC Emotion / ARC Motivation Phase 1 task: the old moodLessGoodView/moodOkView taps ('פחות טוב'/'סבבה') are gone from here -- superseded by openArcFeel/openArcAct's own direct, parameter-free deep links (see live/arcUrgeButton.test.ts-style coverage for those) -- openCheckIn itself stays generic/reusable, simply no longer called with those two choice strings from this dispatch chain.", () => {
   const fnIndex = serviceKt.indexOf("private fun openCheckIn(");
   const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("if (now - lastMoodTapAtMs < MOOD_TAP_DEBOUNCE_MS) return"));
   assert.ok(fnBody.includes("lastMoodTapAtMs = now"));
   assert.ok(fnBody.includes('Uri.parse("archi://check-in?choice=$choice")'));
-  // The 3 mood buttons dispatch their own distinct choice through this one function, never 3 separate implementations.
   const upIndex = serviceKt.indexOf("MotionEvent.ACTION_UP -> {");
   const upBody = serviceKt.slice(upIndex, serviceKt.indexOf("MotionEvent.ACTION_CANCEL", upIndex));
-  assert.ok(upBody.includes('openCheckIn("full_arc")'));
-  assert.ok(upBody.includes('openCheckIn("shortened_arc")'));
+  assert.ok(!upBody.includes('openCheckIn("full_arc")'), "full_arc is no longer dispatched from the mood row -- openArcFeel supersedes it");
+  assert.ok(!upBody.includes('openCheckIn("shortened_arc")'), "shortened_arc is no longer dispatched from the mood row -- openArcFeel supersedes it");
   assert.ok(upBody.includes('openCheckIn("next_task")'));
 });
 
@@ -676,22 +676,21 @@ test("critical requirement: the overlay's own WindowManager flags (FLAG_NOT_FOCU
   assert.ok(fnBody.includes("WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS"));
 });
 
-test("the mood row has exactly the 3 required buttons in order (😟 פחות טוב, 🙂 סבבה, 😄 ישר למשימה), and the next-task section has exactly the info line + the 'עבור למשימה הבאה' action, each wired to its own field", () => {
+test("ARC Emotion / ARC Motivation Phase 1 task: the mood row now has exactly the one remaining button (😄 ישר למשימה) -- 😟 פחות טוב/🙂 סבבה are removed, superseded by the always-visible ARC Feel/ARC Act pills -- and the next-task section still has exactly the info line + the 'עבור למשימה הבאה' action, each wired to its own field", () => {
   const fnIndex = serviceKt.indexOf("private fun ensureOverlayAdded()");
   const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
-  assert.ok(fnBody.includes('text = "😟 פחות טוב"'));
-  assert.ok(fnBody.includes('text = "🙂 סבבה"'));
+  assert.ok(!fnBody.includes('text = "😟 פחות טוב"'), "the old mood-row 'פחות טוב' button text is gone");
+  assert.ok(!fnBody.includes('text = "🙂 סבבה"'), "the old mood-row 'סבבה' button text is gone");
   assert.ok(fnBody.includes('text = "😄 ישר למשימה"'));
   assert.ok(fnBody.includes('text = "עבור למשימה הבאה"'));
-  const moodRowIndex = fnBody.indexOf("addView(moodLessGoodTextView)");
-  assert.ok(moodRowIndex < fnBody.indexOf("addView(moodOkTextView)"));
-  assert.ok(fnBody.indexOf("addView(moodOkTextView)") < fnBody.indexOf("addView(moodDirectTextView)"));
+  assert.ok(fnBody.includes('text = "ARC Feel"'));
+  assert.ok(fnBody.includes('text = "ARC Act"'));
 });
 
 test("every new view field is nulled out on removal (removeOverlayIfAdded) and in the ensureOverlayAdded catch block -- never a stale/dangling reference left behind after a permission revoke mid-setup or a legitimate teardown", () => {
   const removeFnIndex = serviceKt.indexOf("private fun removeOverlayIfAdded()");
   const removeFnBody = serviceKt.slice(removeFnIndex, serviceKt.indexOf("\n  }", removeFnIndex));
-  for (const field of ["currentTaskRowView", "moodLessGoodView", "moodOkView", "moodDirectToTaskView", "nextTaskInfoView", "nextTaskActionView", "insightView"]) {
+  for (const field of ["currentTaskRowView", "moodDirectToTaskView", "nextTaskInfoView", "nextTaskActionView", "insightView", "arcFeelButtonView", "arcActButtonView"]) {
     assert.ok(removeFnBody.includes(`${field} = null`), `removeOverlayIfAdded must null out ${field}`);
   }
 });

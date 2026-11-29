@@ -192,6 +192,11 @@ class OverlayService : Service() {
     // shortcut distinct from every other row's own translucent/solid-
     // green styling.
     private const val URGE_ARC_BACKGROUND = "#FFD32F2F"
+    // ARC Emotion / ARC Motivation Phase 1 task: two more always-visible
+    // pillRow buttons, same solid/opaque convention as URGE_ARC_BACKGROUND
+    // above -- blue for ARC Feel, green for ARC Act.
+    private const val ARC_FEEL_BACKGROUND = "#FF1565C0"
+    private const val ARC_ACT_BACKGROUND = "#FF2E7D32"
     // Section 7's own "רקע ירוק מלא ואחיד" requirement: the ONE shared
     // solid (fully opaque, never translucent like every other row's own
     // #CC... background) green hex for all four quick-action buttons --
@@ -225,8 +230,13 @@ class OverlayService : Service() {
   // SAME outer container alongside the pre-existing current-task row
   // above -- never a second, independently-positioned overlay view.
   private var currentTaskRowView: View? = null
-  private var moodLessGoodView: TextView? = null
-  private var moodOkView: TextView? = null
+  // ARC Emotion / ARC Motivation Phase 1 task: the old moodLessGoodView
+  // (😟 פחות טוב) and moodOkView (🙂 סבבה) fields are removed here --
+  // superseded by the always-visible arcFeelButtonView below, same
+  // "remove the superseded row, keep everything else" convention this
+  // file already used when the old standalone ARC button was removed
+  // (openArcForTask, kept but unreachable). moodDirectToTaskView (😄)
+  // and urgeView (🧠) are unaffected.
   private var moodDirectToTaskView: TextView? = null
   // ARCHI -- Two Additions to the Existing Floating Cube task.
   private var urgeView: TextView? = null
@@ -263,6 +273,11 @@ class OverlayService : Service() {
   // ARC Urge task: always visible beside pillView (both collapsed and
   // expanded) -- never toggled by setCollapsed(), unlike pillView itself.
   private var urgeArcButtonView: TextView? = null
+  // ARC Emotion / ARC Motivation Phase 1 task: two more always-visible
+  // pillRow siblings, same convention as urgeArcButtonView above --
+  // blue (ARC Feel -> ARC Emotion) and green (ARC Act -> ARC Motivation).
+  private var arcFeelButtonView: TextView? = null
+  private var arcActButtonView: TextView? = null
   private var expandedContentView: View? = null
   private var collapseButtonView: TextView? = null
   private var overlayParams: WindowManager.LayoutParams? = null
@@ -277,6 +292,8 @@ class OverlayService : Service() {
   private var lastAddTaskTapAtMs: Long = 0L
   private var lastArcSavingOpenAtMs: Long = 0L
   private var lastUrgeArcTapAtMs: Long = 0L
+  private var lastArcFeelTapAtMs: Long = 0L
+  private var lastArcActTapAtMs: Long = 0L
 
   private var taskId: String = ""
   private var title: String = ""
@@ -494,6 +511,53 @@ class OverlayService : Service() {
     lastUrgeArcTapAtMs = now
     val uri = if (taskId.isEmpty()) "archi://arc-addiction" else "archi://arc-addiction?returnToTaskId=$taskId"
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
+      setPackage(packageName)
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+      startActivity(intent)
+    } catch (_: Exception) {
+      // No matching activity -- nothing more this side can do.
+    }
+  }
+
+  /**
+   * ARC Emotion / ARC Motivation Phase 1 task: opens ARC Emotion's own
+   * EXISTING home/track-list screen (build/ArcEmotionHomeScreen.tsx)
+   * directly -- same shape as openArcAddictionUrge above (debounced
+   * Intent.ACTION_VIEW deep link, no task-timer field ever touched).
+   * UNLIKE openArcAddictionUrge, no returnToTaskId param is passed --
+   * the active-task resolution happens entirely in JS (same
+   * resolveHomeCheckInTaskId() every other "פחות טוב"/"סבבה" entry
+   * point already uses), so this stays a single, parameter-free deep
+   * link.
+   */
+  private fun openArcFeel() {
+    val now = System.currentTimeMillis()
+    if (now - lastArcFeelTapAtMs < URGE_ARC_OPEN_DEBOUNCE_MS) return
+    lastArcFeelTapAtMs = now
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("archi://arc-emotion")).apply {
+      setPackage(packageName)
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+      startActivity(intent)
+    } catch (_: Exception) {
+      // No matching activity -- nothing more this side can do.
+    }
+  }
+
+  /**
+   * Same shape as openArcFeel above, for ARC Motivation's own home
+   * screen (build/ArcMotivationHomeScreen.tsx) -- which itself resolves
+   * the active task and auto-detects its linked motivation track, if
+   * any (see that screen's own doc comment).
+   */
+  private fun openArcAct() {
+    val now = System.currentTimeMillis()
+    if (now - lastArcActTapAtMs < URGE_ARC_OPEN_DEBOUNCE_MS) return
+    lastArcActTapAtMs = now
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("archi://arc-motivation")).apply {
       setPackage(packageName)
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
@@ -867,25 +931,15 @@ class OverlayService : Service() {
         addView(completeView)
       }
 
-      // --- Unified panel, sections 2+3+5+8: the mood row -- "😟 פחות
-      // טוב" and "🙂 סבבה" always present; "😄 ישר למשימה" only while
-      // idle (toggled in renderNow()). Tapping any of the three reuses
-      // the EXACT SAME archi://check-in?choice=... deep link the
-      // Android Home Screen Widget's own PendingIntents already use
-      // (app/check-in.tsx -> data/emotionalCheckInRouting.ts's shared
-      // handleEmotionalCheckInChoice) -- never a second decision layer.
-      val moodLessGoodTextView = TextView(this).apply {
-        text = "😟 פחות טוב"
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        setPadding(10, 8, 10, 8)
-      }
-      val moodOkTextView = TextView(this).apply {
-        text = "🙂 סבבה"
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        setPadding(10, 8, 10, 8)
-      }
+      // --- Unified panel, sections 2+3+5+8: the mood row. ARC Emotion /
+      // ARC Motivation Phase 1 task: "😟 פחות טוב"/"🙂 סבבה" are removed
+      // from here -- superseded by the always-visible blue ARC Feel
+      // pill (pillRow below), which now opens ARC Emotion's own
+      // home/track-list screen instead of this row's old direct
+      // archi://check-in?choice=full_arc|shortened_arc dispatch. "😄
+      // ישר למשימה" is unaffected (only while idle, toggled in
+      // renderNow()), still reusing the exact same archi://check-in
+      // deep link.
       val moodDirectTextView = TextView(this).apply {
         text = "😄 ישר למשימה"
         setTextColor(Color.WHITE)
@@ -895,8 +949,6 @@ class OverlayService : Service() {
       val moodRow = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         setBackgroundColor(Color.parseColor("#CC0A7EA4"))
-        addView(moodLessGoodTextView)
-        addView(moodOkTextView)
         addView(moodDirectTextView)
       }
 
@@ -1099,10 +1151,35 @@ class OverlayService : Service() {
         setPadding(14, 8, 14, 8)
         setBackgroundColor(Color.parseColor(URGE_ARC_BACKGROUND))
       }
+      // ARC Emotion / ARC Motivation Phase 1 task: two more always-
+      // visible pills beside ARC Urge above -- same "never toggles with
+      // collapsed/expanded, reachable even outside the app" shape.
+      // ARC Feel opens ARC Emotion's own home/track-list screen
+      // (openArcFeel); ARC Act opens ARC Motivation's, which itself
+      // auto-detects the current task's own linked track
+      // (build/ArcMotivationHomeScreen.tsx) -- neither ever reads or
+      // writes any task-timer field, so the task timer keeps running
+      // independently exactly like ARC Urge already does.
+      val arcFeelButtonTextView = TextView(this).apply {
+        text = "ARC Feel"
+        setTextColor(Color.WHITE)
+        textSize = 12f
+        setPadding(14, 8, 14, 8)
+        setBackgroundColor(Color.parseColor(ARC_FEEL_BACKGROUND))
+      }
+      val arcActButtonTextView = TextView(this).apply {
+        text = "ARC Act"
+        setTextColor(Color.WHITE)
+        textSize = 12f
+        setPadding(14, 8, 14, 8)
+        setBackgroundColor(Color.parseColor(ARC_ACT_BACKGROUND))
+      }
       val pillRow = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         addView(pillTextView)
+        addView(arcFeelButtonTextView)
+        addView(arcActButtonTextView)
         addView(urgeArcButtonTextView)
       }
 
@@ -1171,8 +1248,6 @@ class OverlayService : Service() {
       attachDragAndTapHandling(
         container,
         completeView,
-        moodLessGoodTextView,
-        moodOkTextView,
         moodDirectTextView,
         nextTaskActionTextView,
         insightTextView,
@@ -1185,6 +1260,8 @@ class OverlayService : Service() {
         arcSavingTextView,
         secondaryView,
         urgeArcButtonTextView,
+        arcFeelButtonTextView,
+        arcActButtonTextView,
         params
       )
 
@@ -1194,8 +1271,6 @@ class OverlayService : Service() {
       nextActionTextView = nextActionView
       completeButtonView = completeView
       currentTaskRowView = currentTaskRow
-      moodLessGoodView = moodLessGoodTextView
-      moodOkView = moodOkTextView
       moodDirectToTaskView = moodDirectTextView
       urgeView = urgeTextView
       nextTaskInfoView = nextTaskInfoTextView
@@ -1207,6 +1282,8 @@ class OverlayService : Service() {
       arcSavingView = arcSavingTextView
       pillView = pillTextView
       urgeArcButtonView = urgeArcButtonTextView
+      arcFeelButtonView = arcFeelButtonTextView
+      arcActButtonView = arcActButtonTextView
       expandedContentView = expandedContent
       collapseButtonView = collapseButtonTextView
       secondaryTextView = secondaryView
@@ -1231,8 +1308,6 @@ class OverlayService : Service() {
       nextActionTextView = null
       completeButtonView = null
       currentTaskRowView = null
-      moodLessGoodView = null
-      moodOkView = null
       moodDirectToTaskView = null
       urgeView = null
       nextTaskInfoView = null
@@ -1244,6 +1319,8 @@ class OverlayService : Service() {
       arcSavingView = null
       pillView = null
       urgeArcButtonView = null
+      arcFeelButtonView = null
+      arcActButtonView = null
       expandedContentView = null
       collapseButtonView = null
       overlayParams = null
@@ -1303,8 +1380,6 @@ class OverlayService : Service() {
   private fun attachDragAndTapHandling(
     view: View,
     completeView: View,
-    moodLessGoodView: View,
-    moodOkView: View,
     moodDirectView: View,
     nextTaskActionView: View,
     insightView: View,
@@ -1317,6 +1392,8 @@ class OverlayService : Service() {
     arcSavingView: View,
     secondaryView: View,
     urgeArcButtonView: View,
+    arcFeelButtonView: View,
+    arcActButtonView: View,
     params: WindowManager.LayoutParams
   ) {
     var initialX = 0
@@ -1325,8 +1402,6 @@ class OverlayService : Service() {
     var initialTouchY = 0f
     var moved = false
     var downOnCompleteButton = false
-    var downOnMoodLessGood = false
-    var downOnMoodOk = false
     var downOnMoodDirect = false
     var downOnNextTaskAction = false
     var downOnInsight = false
@@ -1339,6 +1414,8 @@ class OverlayService : Service() {
     var downOnArcSaving = false
     var downOnSecondary = false
     var downOnUrgeArc = false
+    var downOnArcFeel = false
+    var downOnArcAct = false
 
     view.setOnTouchListener { _, event ->
       val wm = windowManager ?: return@setOnTouchListener false
@@ -1350,8 +1427,6 @@ class OverlayService : Service() {
           initialTouchY = event.rawY
           moved = false
           downOnCompleteButton = isPointInsideView(view, completeView, event.x, event.y)
-          downOnMoodLessGood = isPointInsideView(view, moodLessGoodView, event.x, event.y)
-          downOnMoodOk = isPointInsideView(view, moodOkView, event.x, event.y)
           downOnMoodDirect = isPointInsideView(view, moodDirectView, event.x, event.y)
           downOnNextTaskAction = isPointInsideView(view, nextTaskActionView, event.x, event.y)
           downOnInsight = isPointInsideView(view, insightView, event.x, event.y)
@@ -1364,6 +1439,8 @@ class OverlayService : Service() {
           downOnArcSaving = isPointInsideView(view, arcSavingView, event.x, event.y)
           downOnSecondary = isPointInsideView(view, secondaryView, event.x, event.y)
           downOnUrgeArc = isPointInsideView(view, urgeArcButtonView, event.x, event.y)
+          downOnArcFeel = isPointInsideView(view, arcFeelButtonView, event.x, event.y)
+          downOnArcAct = isPointInsideView(view, arcActButtonView, event.x, event.y)
           true
         }
         MotionEvent.ACTION_MOVE -> {
@@ -1402,6 +1479,13 @@ class OverlayService : Service() {
             // above -- the button is visible while collapsed too, so its
             // own tap must be checked before the collapsed->expand rule.
             openArcAddictionUrge()
+          } else if (downOnArcFeel) {
+            // ARC Emotion / ARC Motivation Phase 1 task: same precedent
+            // as downOnUrgeArc right above -- ARC Feel/ARC Act are also
+            // pillRow siblings, visible while collapsed too.
+            openArcFeel()
+          } else if (downOnArcAct) {
+            openArcAct()
           } else if (collapsed) {
             // ARCHI -- Collapsible and Expandable Modes task: "Tapping
             // the pill expands the floating cube" -- while collapsed,
@@ -1413,10 +1497,6 @@ class OverlayService : Service() {
             setCollapsed(true)
           } else if (downOnCompleteButton) {
             completeStageForTask()
-          } else if (downOnMoodLessGood) {
-            openCheckIn("full_arc")
-          } else if (downOnMoodOk) {
-            openCheckIn("shortened_arc")
           } else if (downOnMoodDirect) {
             openCheckIn("next_task")
           } else if (downOnUrge) {
@@ -1790,8 +1870,6 @@ class OverlayService : Service() {
     nextActionTextView = null
     completeButtonView = null
     currentTaskRowView = null
-    moodLessGoodView = null
-    moodOkView = null
     moodDirectToTaskView = null
     urgeView = null
     nextTaskInfoView = null
@@ -1803,6 +1881,8 @@ class OverlayService : Service() {
     arcSavingView = null
     pillView = null
     urgeArcButtonView = null
+    arcFeelButtonView = null
+    arcActButtonView = null
     expandedContentView = null
     collapseButtonView = null
     secondaryTextView = null

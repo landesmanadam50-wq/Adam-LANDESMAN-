@@ -266,9 +266,9 @@ test("body_scan_opening_region (Screen Two) restricts selectableRegions to resol
 
 test("the screen resumes an existing persisted session only when its own taskId matches and it isn't already completed -- never resuming a finished or a different task's session", () => {
   const reloadIndex = screen.indexOf("const reload = useCallback");
-  // BodySensation task: widened (10500 -> 11200) to fit the new
-  // bodySensationContextKeys/bodySensationSuggestions resolution reload() grew.
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 11200);
+  // ARC Emotion / ARC Motivation Phase 1 task: widened (11200 -> 13200)
+  // to fit the new emotion/motivation track resolution reload() grew.
+  const reloadBody = screen.slice(reloadIndex, reloadIndex + 13200);
   assert.ok(reloadBody.includes("existing.taskId === taskId"));
   assert.ok(reloadBody.includes("!existing.completedAt"));
 });
@@ -375,7 +375,7 @@ test("the dwell timer only ever delays enabling Continue -- it never auto-advanc
 test("the screen accepts an optional plannedArcId prop, defaulting to null for every ad-hoc entry point (mid-task buttons, end-of-timer choice)", () => {
   assert.match(
     screen,
-    /plannedArcId = null,\s*autoStartAfter = false,\s*arcGymSituationId = null,\s*arcFocusPracticeId = null,\s*arcGymMemoryExerciseId = null,\s*arcPerspectiveId = null,\s*arcSavingBodyOptionId = null,\s*arcSavingExerciseId = null,\s*arcSavingTriggerIdForNewOption = null,\s*morningFlowCheckIn = false,\s*returnToReplan = false,?\s*\}:\s*\{\s*taskId: string;\s*startMode\?: ArcInvocationMode;[\s\S]*?skipEmotionSelection\?: boolean;\s*plannedArcId\?: string \| null;\s*autoStartAfter\?: boolean;/
+    /plannedArcId = null,\s*autoStartAfter = false,\s*arcGymSituationId = null,\s*arcFocusPracticeId = null,\s*arcGymMemoryExerciseId = null,\s*arcPerspectiveId = null,\s*arcSavingBodyOptionId = null,\s*arcSavingExerciseId = null,\s*arcSavingTriggerIdForNewOption = null,\s*emotionTrackId = null,\s*emotionInterfererId = null,\s*motivationTrackId = null,\s*motivationDifficultyId = null,\s*morningFlowCheckIn = false,\s*returnToReplan = false,?\s*\}:\s*\{\s*taskId: string;\s*startMode\?: ArcInvocationMode;[\s\S]*?skipEmotionSelection\?: boolean;\s*plannedArcId\?: string \| null;\s*autoStartAfter\?: boolean;/
   );
 });
 
@@ -397,9 +397,9 @@ test("the screen accepts an optional autoStartAfter prop, defaulting to false fo
 
 test("reload() resolves what's requested from plannedArcId (looking the draft up by id, never inventing one for a since-deleted draft) BEFORE comparing it against any existing unfinished session", () => {
   const reloadIndex = screen.indexOf("const reload = useCallback");
-  // BodySensation task: widened (10500 -> 11200) to fit the new
-  // bodySensationContextKeys/bodySensationSuggestions resolution reload() grew.
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 11200);
+  // ARC Emotion / ARC Motivation Phase 1 task: widened (11200 -> 13200)
+  // to fit the new emotion/motivation track resolution reload() grew.
+  const reloadBody = screen.slice(reloadIndex, reloadIndex + 13200);
   assert.ok(reloadBody.includes("const requestedItem = plannedArcId ? plannedArcsById.get(plannedArcId) ?? null : null;"));
   const requestedItemIndex = reloadBody.indexOf("const requestedItem");
   const existingUnfinishedIndex = reloadBody.indexOf("const existingUnfinished");
@@ -408,9 +408,9 @@ test("reload() resolves what's requested from plannedArcId (looking the draft up
 
 test("reload(): no existing unfinished session -- starts and persists a fresh one immediately, exactly as before this fix", () => {
   const reloadIndex = screen.indexOf("const reload = useCallback");
-  // BodySensation task: widened (10700 -> 11400) to fit the new
-  // bodySensationContextKeys/bodySensationSuggestions resolution reload() grew.
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 11400);
+  // ARC Emotion / ARC Motivation Phase 1 task: widened (11400 -> 13400)
+  // to fit the new emotion/motivation track resolution reload() grew.
+  const reloadBody = screen.slice(reloadIndex, reloadIndex + 13400);
   const branchIndex = reloadBody.indexOf("if (!existingUnfinished) {");
   const branchBody = reloadBody.slice(branchIndex, branchIndex + 200);
   assert.ok(branchBody.includes("setSession(fresh)"));
@@ -419,9 +419,9 @@ test("reload(): no existing unfinished session -- starts and persists a fresh on
 
 test("reload(): an existing unfinished session of the SAME type and configuration (sessionMatchesRequest) is resumed silently -- never overwritten, never surfaced as a conflict", () => {
   const reloadIndex = screen.indexOf("const reload = useCallback");
-  // BodySensation task: widened (12300 -> 13000) to fit the new
-  // bodySensationContextKeys/bodySensationSuggestions resolution reload() grew.
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 13000);
+  // ARC Emotion / ARC Motivation Phase 1 task: widened (13000 -> 15200)
+  // to fit the new emotion/motivation track resolution reload() grew.
+  const reloadBody = screen.slice(reloadIndex, reloadIndex + 15200);
   const branchIndex = reloadBody.indexOf("if (sessionMatchesRequest(existingUnfinished, request)) {");
   const branchBody = reloadBody.slice(branchIndex, branchIndex + 350);
   // BodySensation task: the resumed session is now spread with a fresh
@@ -433,14 +433,15 @@ test("reload(): an existing unfinished session of the SAME type and configuratio
 
 test("reload(): an existing unfinished session of a DIFFERENT type/configuration sets conflict state instead of silently resuming or discarding it (requirements 3/4)", () => {
   const reloadIndex = screen.indexOf("const reload = useCallback");
-  // BodySensation task: widened (14300 -> 15000) to fit the new
-  // bodySensationContextKeys/bodySensationSuggestions resolution reload() grew.
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 15000);
+  // ARC Emotion / ARC Motivation Phase 1 task: widened (15000 -> 16700)
+  // to fit the new emotion/motivation track resolution reload() grew.
+  const reloadBody = screen.slice(reloadIndex, reloadIndex + 16700);
   assert.ok(reloadBody.includes("setConflict({"));
   const conflictBlockIndex = reloadBody.indexOf("setConflict({");
-  // ARC Saving, Trigger Management & Quick-Action Buttons task: widened
-  // (750 -> 950) since the conflict block itself grew slightly.
-  const conflictBlockBody = reloadBody.slice(conflictBlockIndex, conflictBlockIndex + 950);
+  // ARC Emotion / ARC Motivation Phase 1 task: widened (950 -> 1250)
+  // since the conflict block's own existingLabel request object now
+  // also carries the new emotion/motivation track fields.
+  const conflictBlockBody = reloadBody.slice(conflictBlockIndex, conflictBlockIndex + 1250);
   assert.ok(conflictBlockBody.includes("existing: existingUnfinished"));
   assert.ok(conflictBlockBody.includes("existingLabel:"));
   assert.ok(conflictBlockBody.includes("requestedLabel"));

@@ -394,6 +394,22 @@ export function getStepContent(state: NewArcLiveSessionState): NewArcLiveStepCon
     case "interpretation_acceptance":
       return { title: "קבלת הפרשנות", primary: INTERPRETATION_ACCEPTANCE_LINE, supporting: [] };
 
+    // ARC Emotion / ARC Motivation Phase 1 task: a single, lightweight
+    // "outside/third-person view" step -- only reachable when a
+    // personal track's stepPreferences explicitly turns it on (see
+    // isStepReachable in arc/newArcLiveSteps.ts). Adapted as ONE short
+    // screen from the existing, separate arc/arcPerspective.ts flow's
+    // own "perspective_shift"/"new_interpretation" prompts
+    // (live/components/ArcPerspectiveFlow.tsx) -- never that flow's
+    // multi-screen journey itself, so the physical practice sequence
+    // here is never interrupted.
+    case "outside_view":
+      return {
+        title: "הסתכלות מהצד",
+        primary: "דמיין שאתה מביט באירוע מהצד, כמו צופה מבחוץ -- לא מתוכו.",
+        supporting: ["שים לב איך הדברים נראים כשיש מרחק ונקודת מבט חדשה."],
+      };
+
     // Fix All Confirmed ARC Android Bugs task, requirement 2 ("Presence
     // Mantras Inside the Circle"): these five Presence steps are now
     // each exactly one fixed first-person mantra, rendered INSIDE

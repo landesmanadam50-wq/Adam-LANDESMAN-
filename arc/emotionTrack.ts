@@ -1,0 +1,181 @@
+/**
+ * arc/emotionTrack.ts
+ *
+ * ARC Emotion -- the pure data model for a user's personal emotional
+ * "tracks" (e.g. calm, confidence, joy, self-acceptance, love,
+ * patience). A track pre-configures a target positive emotion plus one
+ * or more interfering/unpleasant emotions, each with its own body
+ * sensations and its own optional-step preferences (arc/stepPreferences.ts).
+ *
+ * This is a pure, storage-free, React-free module (persistence lives in
+ * data/emotionTrackStorage.ts) so it is unit-tested directly, following
+ * the exact same split arc/arcAddiction.ts already uses.
+ *
+ * A track never runs its own regulation engine: entering it only
+ * threads emotionTrackId/emotionInterfererId onto the EXISTING
+ * arc/newArcLiveSteps.ts session (same mechanism ARC GYM's
+ * arcGymSituationId already uses) -- see data/emotionalCheckInRouting.ts.
+ */
+
+import { normalizeStepPreferences, type StepPreferences } from "./stepPreferences.ts";
+import { normalizeTrackBodySensations, type TrackBodySensation } from "./trackBodySensation.ts";
+
+export type { TrackBodySensation } from "./trackBodySensation.ts";
+
+// ---------------------------------------------------------------------------
+// Shapes
+// ---------------------------------------------------------------------------
+
+export interface InterferingEmotionConfig {
+  id: string;
+  /** The interfering/unpleasant emotion's own label, e.g. "חרדה". */
+  label: string;
+  bodySensations: TrackBodySensation[];
+  /** null => inherit the track-level default (all steps included); set => this interferer's own combination. */
+  stepPreferences: StepPreferences | null;
+}
+
+export interface EmotionTrack {
+  id: string;
+  name: string;
+  /** The positive emotion this track cultivates, e.g. "רוגע". */
+  targetPositiveEmotion: string;
+  interferingEmotions: InterferingEmotionConfig[];
+  supportiveBodySensations: TrackBodySensation[];
+  customMantras: string[];
+  /** Track-level default step preferences, used when an interferer has none of its own. null => every optional step included. */
+  stepPreferences: StepPreferences | null;
+  archived: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Ids
+// ---------------------------------------------------------------------------
+
+export function generateEmotionTrackId(): string {
+  return `emotion-track-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function generateInterferingEmotionId(): string {
+  return `emotion-interferer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Create / update
+// ---------------------------------------------------------------------------
+
+export function createEmotionTrack(
+  id: string,
+  fields: {
+    name: string;
+    targetPositiveEmotion?: string;
+    interferingEmotions?: InterferingEmotionConfig[];
+    supportiveBodySensations?: TrackBodySensation[];
+    customMantras?: string[];
+  },
+  now: string
+): EmotionTrack {
+  return {
+    id,
+    name: fields.name.trim(),
+    targetPositiveEmotion: (fields.targetPositiveEmotion ?? "").trim(),
+    interferingEmotions: fields.interferingEmotions ?? [],
+    supportiveBodySensations: fields.supportiveBodySensations ?? [],
+    customMantras: (fields.customMantras ?? []).map((text) => text.trim()).filter((text) => text.length > 0),
+    stepPreferences: null,
+    archived: false,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function createInterferingEmotion(id: string, label: string, bodySensations: TrackBodySensation[] = []): InterferingEmotionConfig {
+  return { id, label: label.trim(), bodySensations, stepPreferences: null };
+}
+
+export interface EmotionTrackValidation {
+  valid: boolean;
+  errors: string[];
+}
+
+export function validateEmotionTrack(track: Pick<EmotionTrack, "name">): EmotionTrackValidation {
+  const errors: string[] = [];
+  if (track.name.trim().length === 0) errors.push("יש לתת שם למסלול.");
+  return { valid: errors.length === 0, errors };
+}
+
+export function updateEmotionTrack(track: EmotionTrack, patch: Partial<Omit<EmotionTrack, "id" | "createdAt">>, now: string): EmotionTrack {
+  const merged: EmotionTrack = { ...track, ...patch, id: track.id, createdAt: track.createdAt, updatedAt: now };
+  return normalizeEmotionTrack(merged);
+}
+
+/** Resolves which step preferences apply for a given interferer: its own override if set, else the track-level default (both may be null => full step set). */
+export function resolveEmotionTrackStepPreferences(track: EmotionTrack, interfererId: string | null): StepPreferences | null {
+  if (interfererId) {
+    const interferer = track.interferingEmotions.find((entry) => entry.id === interfererId);
+    if (interferer?.stepPreferences) return interferer.stepPreferences;
+  }
+  return track.stepPreferences;
+}
+
+// ---------------------------------------------------------------------------
+// Normalization
+// ---------------------------------------------------------------------------
+
+function normalizeStepPreferencesOrNull(raw: unknown): StepPreferences | null {
+  if (!raw || typeof raw !== "object") return null;
+  const normalized = normalizeStepPreferences(raw);
+  return Object.keys(normalized).length > 0 ? normalized : null;
+}
+
+function normalizeInterferingEmotion(raw: unknown): InterferingEmotionConfig | null {
+  const value = (raw ?? {}) as Partial<InterferingEmotionConfig>;
+  if (typeof value.label !== "string" || value.label.trim().length === 0) return null;
+  return {
+    id: typeof value.id === "string" && value.id.length > 0 ? value.id : generateInterferingEmotionId(),
+    label: value.label.trim(),
+    bodySensations: normalizeTrackBodySensations(value.bodySensations),
+    stepPreferences: normalizeStepPreferencesOrNull(value.stepPreferences),
+  };
+}
+
+/** Defensive normalization applied on every load -- a damaged or older record never crashes the route. */
+export function normalizeEmotionTrack(raw: EmotionTrack): EmotionTrack {
+  const value = (raw ?? {}) as Partial<EmotionTrack>;
+  const now = new Date(0).toISOString();
+  const interferingEmotions = Array.isArray(value.interferingEmotions)
+    ? value.interferingEmotions.map(normalizeInterferingEmotion).filter((entry): entry is InterferingEmotionConfig => entry !== null)
+    : [];
+  return {
+    id: typeof value.id === "string" && value.id.length > 0 ? value.id : generateEmotionTrackId(),
+    name: typeof value.name === "string" ? value.name.trim() : "",
+    targetPositiveEmotion: typeof value.targetPositiveEmotion === "string" ? value.targetPositiveEmotion.trim() : "",
+    interferingEmotions,
+    supportiveBodySensations: normalizeTrackBodySensations(value.supportiveBodySensations),
+    customMantras: Array.isArray(value.customMantras)
+      ? value.customMantras.filter((text): text is string => typeof text === "string" && text.trim().length > 0).map((text) => text.trim())
+      : [],
+    stepPreferences: normalizeStepPreferencesOrNull(value.stepPreferences),
+    archived: value.archived === true,
+    createdAt: typeof value.createdAt === "string" ? value.createdAt : now,
+    updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : now,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// List helpers
+// ---------------------------------------------------------------------------
+
+export function upsertEmotionTrackInList(tracks: readonly EmotionTrack[], track: EmotionTrack): EmotionTrack[] {
+  const index = tracks.findIndex((existing) => existing.id === track.id);
+  if (index === -1) return [...tracks, track];
+  const next = [...tracks];
+  next[index] = track;
+  return next;
+}
+
+export function deleteEmotionTrackFromList(tracks: readonly EmotionTrack[], id: string): EmotionTrack[] {
+  return tracks.filter((track) => track.id !== id);
+}

@@ -23,6 +23,8 @@ import type { BodyScanRegion } from "./bodyScanRegions.ts";
 import type { BodyScanContractionSelection, BodyScanHeavinessSelection, BodyScanOpeningSelection, BodyScanSide } from "./bodyScanSelection.ts";
 /** ARCHI -- Combined Emotion & Supportive Feeling Selection task: the shape of an explicitly-chosen supportive feeling (feeling + quality + mantra together, never just the feeling word alone -- a feeling word alone would be ambiguous whenever two emotions share it, e.g. fear/shame both -> ביטחון with different quality/mantra). Type-only import; arc/supportiveFeelingMapping.ts itself only ever imports EmotionSelection (also type-only) back from this file, so this is never a runtime circular dependency. */
 import type { SupportiveFeelingMapping } from "./supportiveFeelingMapping.ts";
+/** ARC Emotion / ARC Motivation Phase 1 task: the additive, optional-step-only configuration a personal track may stamp onto a session -- see stepPreferences below. Type-only import; arc/stepPreferences.ts has no dependency back on this file. */
+import type { StepPreferences } from "./stepPreferences.ts";
 /** Three-levels-of-acceptance task: reused UNCHANGED from the existing, independent ARC Thought engine (arc/thoughtLive.ts) -- "past"/"present"/"future", same three values, never a second, parallel type for the identical concept. */
 import type { ThoughtTimeOrientation } from "./types.ts";
 import { todayLocalDateString } from "../program/dateUtils.ts";
@@ -289,6 +291,22 @@ export type NewArcLiveStepId =
   // AFTER reality_acceptance (Thought's own acceptance) when both are
   // selected, matching the required order exactly.
   | "interpretation_acceptance"
+  // ARC Emotion / ARC Motivation Phase 1 task: a single, lightweight
+  // "outside/third-person view" step (הסתכלות מהצד) -- one of the
+  // optional steps a personal track's arc/stepPreferences.ts can
+  // individually enable, sitting right after interpretation_acceptance
+  // (the last of the three cognitive-branch acceptance moments) and
+  // before "emotion", same position in the sequence as its sibling
+  // optional steps. This is NOT the separate, multi-screen
+  // arc/arcPerspective.ts flow -- it is one quick step reusing that
+  // file's own perspective-shift prompt as a single screen, so the
+  // existing physical practice sequence is never interrupted by a
+  // detour into a different journey. Only reachable when a track
+  // explicitly turns it on (see isStepReachable in
+  // arc/newArcLiveSteps.ts) -- never reachable for any untracked
+  // session, so this is a pure addition with zero effect on existing
+  // "פחות טוב"/"סבבה" behavior.
+  | "outside_view"
   // Requirement 4 ("EMOTION IDENTIFICATION -- ALWAYS INCLUDED"): a
   // dedicated "איזה רגש אני מרגיש עכשיו?" step, now ALWAYS reachable
   // (Full, Shortened, AND Mini ARC alike -- never conditionally skipped
@@ -1055,6 +1073,54 @@ export interface NewArcLiveSessionState {
   arcPerspectiveId: string | null;
 
   /**
+   * ARC Emotion / ARC Motivation Phase 1 task: references the
+   * arc/emotionTrack.ts EmotionTrack this session was started from (its
+   * "משהו מפריע לי"/"אני רוצה לחזק רגש חיובי" screen) -- null for every
+   * session not launched from a personal Emotion track. Same parallel-
+   * field convention as arcGymSituationId/arcPerspectiveId above: never
+   * forces taskId to the standalone sentinel -- the caller
+   * (data/emotionalCheckInRouting.ts's openFullArc/openShortenedArc)
+   * already resolved the real-or-standalone taskId itself, exactly as
+   * every ordinary "פחות טוב"/"סבבה" entry point always has.
+   */
+  emotionTrackId: string | null;
+  /**
+   * The specific interfering emotion (arc/emotionTrack.ts's
+   * InterferingEmotionConfig.id) chosen on the "משהו מפריע לי" screen --
+   * null when the session is the track's "אני רוצה לחזק רגש חיובי"
+   * (strengthen-the-positive) side, or when emotionTrackId itself is
+   * null.
+   */
+  emotionInterfererId: string | null;
+  /**
+   * Same rationale as emotionTrackId above, for arc/motivationTrack.ts's
+   * MotivationTrack -- null for every session not launched from a
+   * personal Motivation track.
+   */
+  motivationTrackId: string | null;
+  /**
+   * The specific difficulty type (arc/motivationTrack.ts's
+   * MotivationDifficultyConfig.id) chosen on the "קשה לי לפעול" screen --
+   * null when the session is the track's "אני רוצה לחזק מוטיבציה" side,
+   * or when motivationTrackId itself is null.
+   */
+  motivationDifficultyId: string | null;
+  /**
+   * The ALREADY-RESOLVED optional-step configuration for this session
+   * (arc/stepPreferences.ts), looked up ONCE by the IO layer --
+   * live/NewArcLiveScreen.tsx's reload() -- from whichever of
+   * emotionTrackId/emotionInterfererId or motivationTrackId/
+   * motivationDifficultyId is set, via
+   * resolveEmotionTrackStepPreferences/resolveMotivationTrackStepPreferences.
+   * null for every ordinary, track-less session (the Home/widget/
+   * notification "פחות טוב"/"סבבה" entry points included) -- isStepReachable's
+   * own guard clauses (arc/newArcLiveSteps.ts) treat null, and a null
+   * individual key within a present object, as "include every optional
+   * step," which is exactly today's full, unconfigured behavior.
+   */
+  stepPreferences: StepPreferences | null;
+
+  /**
    * ARC Saving, Trigger Management & Quick-Action Buttons task: set when
    * this session was launched from a trigger's own chosen
    * ArcSavedBodyOption (build/ArcSavingActivateScreen.tsx) -- the body/
@@ -1281,6 +1347,11 @@ export function createNewArcLiveSessionState(
     arcFocusPracticeId: null,
     arcGymMemoryExerciseId: null,
     arcPerspectiveId: null,
+    emotionTrackId: null,
+    emotionInterfererId: null,
+    motivationTrackId: null,
+    motivationDifficultyId: null,
+    stepPreferences: null,
     arcSavingBodyOptionId: null,
     arcSavingExerciseId: null,
     arcSavingTriggerIdForNewOption: null,
@@ -1351,6 +1422,14 @@ export interface ArcSessionRequest {
   arcGymMemoryExerciseId: string | null;
   /** ARC Perspective task: same rationale as arcGymSituationId above, applied to ARC Perspective's own preliminary check-in ARC -- without this, two different ArcPerspectiveSessions requested one after another would otherwise compare equal and silently resume the wrong one. null for every non-ARC-Perspective request. */
   arcPerspectiveId: string | null;
+  /** Same rationale as arcGymSituationId above, applied to arc/emotionTrack.ts's EmotionTrack -- without this, two different tracks (or the same track's two "interferer" choices) requested one after another would otherwise compare equal and silently resume the wrong one. null for every non-ARC-Emotion request. */
+  emotionTrackId: string | null;
+  /** Same rationale, for the specific interfering emotion chosen within emotionTrackId. null when the request is the track's strengthen-the-positive side, or when emotionTrackId itself is null. */
+  emotionInterfererId: string | null;
+  /** Same rationale as emotionTrackId above, applied to arc/motivationTrack.ts's MotivationTrack. null for every non-ARC-Motivation request. */
+  motivationTrackId: string | null;
+  /** Same rationale, for the specific difficulty type chosen within motivationTrackId. null when the request is the track's strengthen-motivation side, or when motivationTrackId itself is null. */
+  motivationDifficultyId: string | null;
   /** ARC Saving task: same rationale as arcGymSituationId above, applied to a trigger-driven preliminary check-in ARC -- without this, two different ArcSavedBodyOption activations requested one after another would otherwise compare equal and silently resume the wrong one. null for every non-ARC-Saving request. */
   arcSavingBodyOptionId: string | null;
   /** Same rationale, for "תרגל שוב" on a standalone ArcSavedExercise. null for every other request. */
@@ -1379,6 +1458,10 @@ export function sessionMatchesRequest(session: NewArcLiveSessionState, request: 
     session.arcFocusPracticeId === request.arcFocusPracticeId &&
     session.arcGymMemoryExerciseId === request.arcGymMemoryExerciseId &&
     session.arcPerspectiveId === request.arcPerspectiveId &&
+    session.emotionTrackId === request.emotionTrackId &&
+    session.emotionInterfererId === request.emotionInterfererId &&
+    session.motivationTrackId === request.motivationTrackId &&
+    session.motivationDifficultyId === request.motivationDifficultyId &&
     session.arcSavingBodyOptionId === request.arcSavingBodyOptionId &&
     session.arcSavingExerciseId === request.arcSavingExerciseId &&
     session.arcSavingTriggerIdForNewOption === request.arcSavingTriggerIdForNewOption
@@ -1390,6 +1473,8 @@ export function describeArcSessionConfig(request: ArcSessionRequest, plannedArcN
   if (request.arcSavingBodyOptionId || request.arcSavingExerciseId || request.arcSavingTriggerIdForNewOption)
     return request.arcInvocationMode === "shortened" ? "ARC מקוצר מתוך ARC Saving" : "ARC מלא מתוך ARC Saving";
   if (request.arcPerspectiveId) return request.arcInvocationMode === "shortened" ? "ARC מקוצר לפני שינוי פרספקטיבה" : "ARC מלא לפני שינוי פרספקטיבה";
+  if (request.emotionTrackId) return request.arcInvocationMode === "shortened" ? "ARC Emotion -- חיזוק רגש חיובי" : "ARC Emotion -- משהו מפריע לי";
+  if (request.motivationTrackId) return request.arcInvocationMode === "shortened" ? "ARC Motivation -- חיזוק מוטיבציה" : "ARC Motivation -- קשה לי לפעול";
   if (request.arcFocusPracticeId) return request.arcInvocationMode === "shortened" ? "ARC מקוצר לפני ARC Focus" : "ARC מלא לפני ARC Focus";
   if (request.arcGymMemoryExerciseId) return request.arcInvocationMode === "shortened" ? "ARC מקוצר לפני תרגיל זיכרון" : "ARC מלא לפני תרגיל זיכרון";
   if (request.arcGymSituationId) return request.arcInvocationMode === "shortened" ? "אימון ARC GYM (ARC מקוצר)" : "אימון ARC GYM (ARC מלא)";

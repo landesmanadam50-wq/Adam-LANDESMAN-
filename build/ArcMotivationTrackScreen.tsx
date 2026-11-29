@@ -1,0 +1,228 @@
+/**
+ * build/ArcMotivationTrackScreen.tsx (route: /arc-motivation/[id], id === "new" for a fresh draft)
+ *
+ * ARC Motivation -- Phase 1: mirrors build/ArcEmotionTrackScreen.tsx's
+ * own edit + two-option-entry pattern. "קשה לי לפעול" (-> the EXISTING
+ * "פחות טוב" mechanism, via openFullArc, for accepting the difficulty/
+ * regulating/building the capability to act) and "אני רוצה לחזק
+ * מוטיבציה" (-> the EXISTING "סבבה" mechanism, via openShortenedArc).
+ *
+ * taskId (when known -- forwarded from ArcMotivationHomeScreen's own
+ * active-task auto-detect, or from a task-linked-action route) offers
+ * a one-tap "link this track to the current task" action, writing into
+ * arc/motivationTrack.ts's own linkedTaskIds -- the plan's required
+ * "linkable from fixed tasks and To-Do items" (the reverse direction --
+ * picking a track FROM a task's own editor -- is
+ * live/components/TaskLinkedActionPicker.tsx, unchanged by this file).
+ */
+
+import { useCallback, useState } from "react";
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+
+import type { MotivationDifficultyConfig, MotivationTrack } from "../arc/motivationTrack.ts";
+import {
+  createMotivationDifficulty,
+  createMotivationTrack,
+  generateMotivationTrackId,
+  isTaskLinkedToMotivationTrack,
+  linkTaskToMotivationTrack,
+  updateMotivationTrack,
+  validateMotivationTrack,
+} from "../arc/motivationTrack.ts";
+import { getMotivationTrack, upsertMotivationTrack } from "../data/motivationTrackStorage.ts";
+import type { OptionalStepKey, StepPreferences } from "../arc/stepPreferences.ts";
+import { OPTIONAL_STEP_KEYS, resolveStepPreference, setStepPreference } from "../arc/stepPreferences.ts";
+import { openFullArc, openShortenedArc } from "../data/emotionalCheckInRouting.ts";
+import { arcAddictionStyles as styles } from "../live/components/arcAddictionStyles.ts";
+
+const OPTIONAL_STEP_LABELS: Record<OptionalStepKey, string> = {
+  thoughtAcceptance: "קבלת מחשבה",
+  interpretationAcceptance: "קבלת פרשנות",
+  outsideView: "הסתכלות מהצד",
+};
+
+function StepPreferencesEditor({ prefs, onChange }: { prefs: StepPreferences | null; onChange: (next: StepPreferences) => void }) {
+  return (
+    <View style={styles.row}>
+      {OPTIONAL_STEP_KEYS.map((key) => {
+        const included = resolveStepPreference(prefs, key);
+        return (
+          <Pressable key={key} style={[styles.chip, included && styles.chipSelected]} onPress={() => onChange(setStepPreference(prefs, key, !included))}>
+            <Text style={[styles.chipText, included && styles.chipTextSelected]}>{OPTIONAL_STEP_LABELS[key]}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export default function ArcMotivationTrackScreen() {
+  const { id, taskId } = useLocalSearchParams<{ id: string; taskId?: string }>();
+  const isNew = id === "new";
+  const resolvedTaskId = typeof taskId === "string" && taskId.length > 0 ? taskId : null;
+
+  const [track, setTrack] = useState<MotivationTrack | null>(null);
+  const [newActionDraft, setNewActionDraft] = useState("");
+  const [newDifficultyDraft, setNewDifficultyDraft] = useState("");
+  const [difficultyChoice, setDifficultyChoice] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (isNew) {
+        setTrack((current) => current ?? createMotivationTrack(generateMotivationTrackId(), { name: "", linkedTaskIds: resolvedTaskId ? [resolvedTaskId] : [] }, new Date().toISOString()));
+        return;
+      }
+      getMotivationTrack(id).then((loaded) => setTrack(loaded));
+    }, [id, isNew, resolvedTaskId])
+  );
+
+  if (!track) return <SafeAreaView style={styles.safeArea} />;
+
+  function patch(fields: Partial<MotivationTrack>) {
+    setTrack((current) => (current ? updateMotivationTrack(current, fields, current.updatedAt) : current));
+  }
+
+  async function ensureSaved(): Promise<string | null> {
+    if (!track) return null;
+    const validation = validateMotivationTrack(track);
+    if (!validation.valid) {
+      Alert.alert("שם חסר", validation.errors[0]);
+      return null;
+    }
+    setSaving(true);
+    try {
+      await upsertMotivationTrack(track);
+      if (isNew) router.replace({ pathname: "/arc-motivation/[id]", params: { id: track.id } });
+      return track.id;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function addAction() {
+    const text = newActionDraft.trim();
+    if (!text) return;
+    patch({ supportiveActions: [...track!.supportiveActions, text] });
+    setNewActionDraft("");
+  }
+
+  function removeAction(text: string) {
+    patch({ supportiveActions: track!.supportiveActions.filter((entry) => entry !== text) });
+  }
+
+  function addDifficulty() {
+    const label = newDifficultyDraft.trim();
+    if (!label) return;
+    const difficulty = createMotivationDifficulty(`${track!.id}-difficulty-${Date.now().toString(36)}`, label);
+    patch({ difficulties: [...track!.difficulties, difficulty] });
+    setNewDifficultyDraft("");
+  }
+
+  function removeDifficulty(difficultyId: string) {
+    patch({ difficulties: track!.difficulties.filter((entry) => entry.id !== difficultyId) });
+  }
+
+  function updateDifficulty(difficultyId: string, patchFields: Partial<MotivationDifficultyConfig>) {
+    patch({ difficulties: track!.difficulties.map((entry) => (entry.id === difficultyId ? { ...entry, ...patchFields } : entry)) });
+  }
+
+  async function linkCurrentTask() {
+    if (!resolvedTaskId) return;
+    patch({ linkedTaskIds: linkTaskToMotivationTrack(track!, resolvedTaskId).linkedTaskIds });
+    await ensureSaved();
+  }
+
+  async function startHardToAct(difficultyId: string) {
+    const savedId = await ensureSaved();
+    if (!savedId) return;
+    await openFullArc(resolvedTaskId, { motivationTrackId: savedId, motivationDifficultyId: difficultyId });
+  }
+
+  async function startStrengthenMotivation() {
+    const savedId = await ensureSaved();
+    if (!savedId) return;
+    await openShortenedArc(resolvedTaskId, { motivationTrackId: savedId });
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.title}>{isNew ? "מסלול מוטיבציה חדש" : track.name || "מסלול מוטיבציה"}</Text>
+
+        <Text style={styles.sectionTitle}>פרטי המסלול</Text>
+        <TextInput style={styles.input} value={track.name} onChangeText={(text) => patch({ name: text })} textAlign="right" placeholder="שם המסלול, לדוגמה: פעילות גופנית" />
+
+        {!!resolvedTaskId &&
+          (isTaskLinkedToMotivationTrack(track, resolvedTaskId) ? (
+            <Text style={styles.cardRow}>מסלול זה מקושר למשימה הנוכחית.</Text>
+          ) : (
+            <Pressable style={styles.linkButton} onPress={() => void linkCurrentTask()}>
+              <Text style={styles.linkButtonText}>+ קישור מסלול זה למשימה הנוכחית</Text>
+            </Pressable>
+          ))}
+
+        <Text style={styles.sectionTitle}>פעולות תומכות</Text>
+        <View style={styles.row}>
+          {track.supportiveActions.map((action) => (
+            <Pressable key={action} style={[styles.chip, styles.chipSelected]} onPress={() => removeAction(action)}>
+              <Text style={styles.chipTextSelected}>{`${action} ✕`}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <View style={styles.row}>
+          <TextInput style={[styles.input, { flex: 1 }]} value={newActionDraft} onChangeText={setNewActionDraft} textAlign="right" placeholder="הוספת פעולה תומכת" />
+          <Pressable style={styles.linkButton} onPress={addAction}>
+            <Text style={styles.linkButtonText}>+ הוספה</Text>
+          </Pressable>
+        </View>
+
+        <Text style={styles.sectionTitle}>שלבים אופציונליים -- ברירת מחדל למסלול</Text>
+        <StepPreferencesEditor prefs={track.stepPreferences} onChange={(next) => patch({ stepPreferences: next })} />
+
+        <Text style={styles.sectionTitle}>סוגי קושי</Text>
+        {track.difficulties.map((difficulty) => (
+          <View key={difficulty.id} style={styles.card}>
+            <Text style={styles.cardTitle}>{difficulty.label}</Text>
+            <StepPreferencesEditor prefs={difficulty.stepPreferences} onChange={(next) => updateDifficulty(difficulty.id, { stepPreferences: next })} />
+            <Pressable style={styles.linkButton} onPress={() => removeDifficulty(difficulty.id)}>
+              <Text style={[styles.linkButtonText, styles.dangerText]}>הסרת סוג קושי</Text>
+            </Pressable>
+          </View>
+        ))}
+        <View style={styles.row}>
+          <TextInput style={[styles.input, { flex: 1 }]} value={newDifficultyDraft} onChangeText={setNewDifficultyDraft} textAlign="right" placeholder="הוספת סוג קושי, לדוגמה: קושי להתחיל" />
+          <Pressable style={styles.linkButton} onPress={addDifficulty}>
+            <Text style={styles.linkButtonText}>+ הוספה</Text>
+          </Pressable>
+        </View>
+
+        <Pressable style={[styles.secondaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void ensureSaved()}>
+          <Text style={styles.secondaryButtonText}>שמירת המסלול</Text>
+        </Pressable>
+
+        <Text style={styles.sectionTitle}>תרגול</Text>
+        {track.difficulties.length === 0 ? (
+          <Text style={styles.body}>הוסף סוג קושי למעלה כדי להתחיל "קשה לי לפעול".</Text>
+        ) : difficultyChoice ? (
+          <View style={styles.row}>
+            {track.difficulties.map((difficulty) => (
+              <Pressable key={difficulty.id} style={styles.chip} disabled={saving} onPress={() => void startHardToAct(difficulty.id)}>
+                <Text style={styles.chipText}>{difficulty.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : (
+          <Pressable style={[styles.button, saving && styles.disabled]} disabled={saving} onPress={() => setDifficultyChoice(true)}>
+            <Text style={styles.buttonText}>קשה לי לפעול</Text>
+          </Pressable>
+        )}
+        <Pressable style={[styles.button, saving && styles.disabled]} disabled={saving} onPress={() => void startStrengthenMotivation()}>
+          <Text style={styles.buttonText}>אני רוצה לחזק מוטיבציה</Text>
+        </Pressable>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}

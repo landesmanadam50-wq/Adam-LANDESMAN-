@@ -233,3 +233,57 @@ test("handleArcSavingCheckInChoice only forwards whichever of the 3 ARC Saving f
   assert.ok(fnBody.includes("if (options.arcSavingExerciseId) navOptions.arcSavingExerciseId = options.arcSavingExerciseId;"));
   assert.ok(fnBody.includes("if (options.arcSavingTriggerIdForNewOption) navOptions.arcSavingTriggerIdForNewOption = options.arcSavingTriggerIdForNewOption;"));
 });
+
+// ARC Emotion / ARC Motivation Phase 1 task: confirmed product decision
+// -- ARC Feel and every legacy "פחות טוב"/"סבבה" entry point now always
+// land on ARC Emotion's own home/track-list screen first, never a
+// track-less generic session.
+
+test("hasSpecializedTarget treats every pre-existing sibling id AND the two new track ids as 'specialized' -- the exact set that must bypass the ARC Emotion home redirect", () => {
+  const fnIndex = module_.indexOf("function hasSpecializedTarget(");
+  const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
+  for (const field of [
+    "arcGymSituationId",
+    "arcGymMemoryExerciseId",
+    "arcFocusPracticeId",
+    "arcPerspectiveId",
+    "arcSavingBodyOptionId",
+    "arcSavingExerciseId",
+    "arcSavingTriggerIdForNewOption",
+    "emotionTrackId",
+    "motivationTrackId",
+  ]) {
+    assert.ok(fnBody.includes(`options.${field}`), `hasSpecializedTarget must check options.${field}`);
+  }
+});
+
+test("openFullArc/openShortenedArc both check hasSpecializedTarget FIRST and redirect to ARC Emotion home before resolving any id/building /tasks/[id]/arc params -- a plain check-in never starts a track-less session any more", () => {
+  for (const fnName of ["openFullArc", "openShortenedArc"]) {
+    const fnIndex = module_.indexOf(`export async function ${fnName}(`);
+    const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
+    const guardIndex = fnBody.indexOf("if (!hasSpecializedTarget(options)) {");
+    const idIndex = fnBody.indexOf("const id =");
+    assert.ok(guardIndex !== -1 && idIndex !== -1 && guardIndex < idIndex, `${fnName} must check hasSpecializedTarget before resolving id`);
+    assert.ok(fnBody.slice(guardIndex, idIndex).includes("navigateToArcEmotionHome(taskId, options);"));
+  }
+});
+
+test("navigateToArcEmotionHome forwards taskId/returnToReplan/morningFlowCheckIn and targets /arc-emotion -- the exact navigation hints every redirected caller (Home, widget, notifications, Postponement, Replan, morning flow) already relies on", () => {
+  const fnIndex = module_.indexOf("function navigateToArcEmotionHome(");
+  const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
+  assert.ok(fnBody.includes("if (taskId) params.taskId = taskId;"));
+  assert.ok(fnBody.includes("if (options.returnToReplan) params.returnToReplan"));
+  assert.ok(fnBody.includes("if (options.morningFlowCheckIn) params.morningFlowCheckIn"));
+  assert.ok(fnBody.includes('navigateTo({ pathname: "/arc-emotion", params }, options);'));
+});
+
+test("openFullArc/openShortenedArc both thread emotionTrackId/emotionInterfererId/motivationTrackId/motivationDifficultyId through to their own params when a track screen's own call sets one of them (never forcing the standalone sentinel on their own)", () => {
+  for (const fnName of ["openFullArc", "openShortenedArc"]) {
+    const fnIndex = module_.indexOf(`export async function ${fnName}(`);
+    const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
+    assert.ok(fnBody.includes("if (options.emotionTrackId) params.emotionTrackId = options.emotionTrackId;"));
+    assert.ok(fnBody.includes("if (options.emotionInterfererId) params.emotionInterfererId = options.emotionInterfererId;"));
+    assert.ok(fnBody.includes("if (options.motivationTrackId) params.motivationTrackId = options.motivationTrackId;"));
+    assert.ok(fnBody.includes("if (options.motivationDifficultyId) params.motivationDifficultyId = options.motivationDifficultyId;"));
+  }
+});

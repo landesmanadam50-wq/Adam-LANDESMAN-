@@ -101,7 +101,10 @@ test("required test 8: handleArcFocusCheckInChoice routes 😟/🙂 through the 
 
 test("required test 9: openFullArc/openShortenedArc thread arcFocusPracticeId as a sibling param WITHOUT forcing the standalone sentinel (unlike arcGymSituationId's own override)", () => {
   const fnIndex = emotionalCheckInRouting.indexOf("export async function openFullArc");
-  const fnBody = emotionalCheckInRouting.slice(fnIndex, fnIndex + 650);
+  // ARC Emotion / ARC Motivation Phase 1 task: widened (650 -> 950) for
+  // the new hasSpecializedTarget redirect check + emotion/motivation
+  // track params openFullArc gained.
+  const fnBody = emotionalCheckInRouting.slice(fnIndex, fnIndex + 950);
   assert.ok(fnBody.includes("options.arcGymSituationId || options.arcGymMemoryExerciseId ? STANDALONE_ARC_TASK_ID : taskId"));
   assert.ok(fnBody.includes("if (options.arcFocusPracticeId) params.arcFocusPracticeId = options.arcFocusPracticeId;"));
   assert.ok(!fnBody.includes("options.arcFocusPracticeId ? STANDALONE_ARC_TASK_ID"), "arcFocusPracticeId must never force the standalone id the way arcGymSituationId does");

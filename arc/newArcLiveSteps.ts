@@ -27,6 +27,7 @@
  */
 
 import { ARC_GENERAL_READINESS_THRESHOLD, ARC_PRE_ENCODING_AROUSAL_THRESHOLD, STANDALONE_ARC_TASK_ID, createNewArcLiveSessionState } from "./newArcLiveTypes.ts";
+import { resolveStepPreference } from "./stepPreferences.ts";
 import type { ArcInvocationMode, EmotionSelection, NewArcLiveGoalType, NewArcLiveSessionState, NewArcLiveStepId, SuggestedBodySensationOption } from "./newArcLiveTypes.ts";
 import type { BodyRegion } from "./bodyRegionRoles.ts";
 import type { BodyScanRegion } from "./bodyScanRegions.ts";
@@ -252,6 +253,11 @@ export const NEW_ARC_LIVE_STEP_ORDER: NewArcLiveStepId[] = [
   "reality_acceptance",
   "interpretation",
   "interpretation_acceptance",
+  // ARC Emotion / ARC Motivation Phase 1 task: see this step's own doc
+  // on NewArcLiveStepId in arc/newArcLiveTypes.ts -- its own
+  // isStepReachable rule below (resolveStepPreference-gated) is what
+  // keeps it unreachable for every existing, track-less session.
+  "outside_view",
   "emotion",
   // ARCHI -- Action-Readiness Check ("בדיקת מוכנות לפעולה") task: right
   // after "emotion," before "natural_breathing" -- i.e. immediately
@@ -746,6 +752,12 @@ const SHORTENED_ARC_SKIPPED_STEPS = new Set<NewArcLiveStepId>([
   "urge",
   "thought",
   "interpretation",
+  // ARC Emotion / ARC Motivation Phase 1 task: same family as
+  // "thought"/"interpretation" right above -- a shortened session never
+  // sees any cognitive-branch step, regardless of a personal track's
+  // own stepPreferences (defense in depth, alongside this step's own
+  // resolveStepPreference-gated rule in isStepReachable).
+  "outside_view",
   // ARCHI -- Unified 7-Part Update task, Part 6.2 ("REMOVE
   // CURRENT-EMOTION SELECTION" -- Shortened ARC only): a deliberate
   // REVERSAL, for this one mode only, of the earlier Universal ARC
@@ -1098,8 +1110,18 @@ function isStepReachable(step: NewArcLiveStepId, state: NewArcLiveSessionState):
   // always reachable the same way it always was, Mini ARC's own
   // brevity design).
   if (step === "urge") return state.selectedCognitiveUrge;
-  if (step === "thought") return state.selectedCognitiveThought;
-  if (step === "interpretation") return state.selectedCognitiveInterpretation;
+  // ARC Emotion / ARC Motivation Phase 1 task: thought/interpretation
+  // acceptance are two of the optional steps a personal track's
+  // arc/stepPreferences.ts can individually disable -- added here as an
+  // extra `&&` clause alongside each step's own pre-existing live-
+  // checkbox gate, never replacing it. resolveStepPreference treats a
+  // null stepPreferences (every existing, track-less session) as
+  // "included," so this is a no-op for every session that predates
+  // this task. The "cognitive_selector" screen itself (live/NewArcLiveScreen.tsx)
+  // is filtered the same way, so a disabled step's checkbox is never
+  // offered in the first place.
+  if (step === "thought") return state.selectedCognitiveThought && resolveStepPreference(state.stepPreferences, "thoughtAcceptance");
+  if (step === "interpretation") return state.selectedCognitiveInterpretation && resolveStepPreference(state.stepPreferences, "interpretationAcceptance");
   // Urge-stop task, requirement 1's own closing line: "אם לא הוזן דחף,
   // ממשיכים בפרוטוקול הרגיל ללא שלב עצירה נוסף" -- gated by the one
   // real field, never a separate "did I skip this" flag.
@@ -1124,6 +1146,17 @@ function isStepReachable(step: NewArcLiveStepId, state: NewArcLiveSessionState):
   // a thought was also selected (the two are now fully independent
   // sequential branches, "Urge -> Thought -> Interpretation").
   if (step === "interpretation_acceptance") return !!state.interpretationText && state.interpretationText.trim().length > 0;
+  // ARC Emotion / ARC Motivation Phase 1 task: UNLIKE thought/
+  // interpretation above (existing, default-ON steps that a track can
+  // opt OUT of -- resolveStepPreference's "missing key => included"
+  // default is exactly right for those), this is a brand-new step with
+  // no pre-existing behavior to preserve, so it must default to OFF and
+  // require an EXPLICIT opt-in -- a plain `=== true` check, deliberately
+  // not routed through resolveStepPreference's "default included"
+  // semantics. Also excluded for "shortened" via SHORTENED_ARC_SKIPPED_STEPS
+  // above (defense in depth), same convention as every other
+  // cognitive-branch step.
+  if (step === "outside_view") return state.stepPreferences?.outsideView === true;
   // ARCHI -- Adaptive ARC Method & Action Readiness task: right after
   // "action_readiness_check," before the Presence steps -- the one
   // screen that resolves arousalMode for the upgraded "פחות טוב" tracks.
