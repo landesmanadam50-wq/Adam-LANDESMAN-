@@ -48,6 +48,22 @@ export interface ArcResultExercise {
    * exercise record, never combined.
    */
   parentBehaviourSituationId: string | null;
+  /**
+   * ARC Emotion / ARC Motivation Phase 2 task: same role as
+   * ArcGymSituation.ownerTrackKind/ownerTrackId (arc/arcGym.ts) -- a
+   * purely additional tag marking this exercise as owned by (listed
+   * inside) a specific personal EmotionTrack/MotivationTrack screen,
+   * never a second storage location or creation mechanism. null for
+   * every pre-existing exercise and every exercise created directly
+   * from ARC GYM's own "תרגילי הצלחה" list -- byte-for-byte today's
+   * behavior until a track tags one via setArcResultExerciseOwnerTrack
+   * below. Independent of parentBehaviourSituationId above: a
+   * track-owned Result may still be paired to a Behaviour situation (or
+   * linked to tasks), exactly as any other Result can.
+   */
+  ownerTrackKind: "emotion" | "motivation" | null;
+  /** EmotionTrack.id or MotivationTrack.id (per ownerTrackKind above) -- null exactly when ownerTrackKind is null. */
+  ownerTrackId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -73,6 +89,8 @@ export function createArcResultExercise(
     linkedTaskIds: [],
     linkedGoalIds: [],
     parentBehaviourSituationId: null,
+    ownerTrackKind: null,
+    ownerTrackId: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -107,10 +125,13 @@ export function deleteArcResultExerciseFromList(exercises: ArcResultExercise[], 
 
 /** ARC Gym + ARC Goal Integration task: backfills linkedGoalIds/parentBehaviourSituationId for an exercise saved before those fields existed -- their true pre-existing "none" state, never invented. Called once per record by data/storage.ts's own loadArcResultExercises, same convention as normalizePurposeManifest. */
 export function normalizeArcResultExercise(exercise: ArcResultExercise): ArcResultExercise {
+  const ownerTrackKind = exercise.ownerTrackKind === "emotion" || exercise.ownerTrackKind === "motivation" ? exercise.ownerTrackKind : null;
   return {
     ...exercise,
     linkedGoalIds: Array.isArray(exercise.linkedGoalIds) ? exercise.linkedGoalIds : [],
     parentBehaviourSituationId: typeof exercise.parentBehaviourSituationId === "string" ? exercise.parentBehaviourSituationId : null,
+    ownerTrackKind,
+    ownerTrackId: ownerTrackKind !== null && typeof exercise.ownerTrackId === "string" ? exercise.ownerTrackId : null,
   };
 }
 
@@ -185,4 +206,21 @@ export function resolveArcResultsForTask(exercises: ArcResultExercise[], taskId:
 /** Section 3/4's own step 3-4 gate: whether the suggestion should ever be shown at all for this task -- the one boolean every suggestion entry point checks before navigating anywhere. */
 export function hasLinkedArcResult(exercises: ArcResultExercise[], taskId: string): boolean {
   return resolveArcResultsForTask(exercises, taskId).length > 0;
+}
+
+/**
+ * ARC Emotion / ARC Motivation Phase 2 task: tags (or re-tags) an
+ * exercise as owned by a specific personal track -- an unconditional
+ * setter, same shape as pairArcResultWithBehaviour above. Never
+ * required: an exercise created from ARC GYM's own top-level "תרגילי
+ * הצלחה" list simply never calls this, and stays ownerTrackKind/Id null
+ * forever.
+ */
+export function setArcResultExerciseOwnerTrack(exercise: ArcResultExercise, trackKind: "emotion" | "motivation", trackId: string, now: string): ArcResultExercise {
+  return { ...exercise, ownerTrackKind: trackKind, ownerTrackId: trackId, updatedAt: now };
+}
+
+/** The ONE resolver every track screen's own "ARC Success" section calls to list its exercises -- never a second, independently-filtered lookup. */
+export function listArcResultExercisesForTrack(exercises: ArcResultExercise[], trackKind: "emotion" | "motivation", trackId: string): ArcResultExercise[] {
+  return exercises.filter((exercise) => exercise.ownerTrackKind === trackKind && exercise.ownerTrackId === trackId);
 }

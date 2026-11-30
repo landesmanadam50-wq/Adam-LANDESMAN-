@@ -35,6 +35,11 @@ import { getMotivationTrack, upsertMotivationTrack } from "../data/motivationTra
 import type { OptionalStepKey, StepPreferences } from "../arc/stepPreferences.ts";
 import { OPTIONAL_STEP_KEYS, resolveStepPreference, setStepPreference } from "../arc/stepPreferences.ts";
 import { openFullArc, openShortenedArc } from "../data/emotionalCheckInRouting.ts";
+import { listArcGymSituationsForTrack } from "../arc/arcGym.ts";
+import type { ArcGymSituation } from "../arc/arcGym.ts";
+import { listArcResultExercisesForTrack } from "../arc/arcResult.ts";
+import type { ArcResultExercise } from "../arc/arcResult.ts";
+import { loadArcGymSituations, loadArcResultExercises } from "../data/storage.ts";
 import { arcAddictionStyles as styles } from "../live/components/arcAddictionStyles.ts";
 
 const OPTIONAL_STEP_LABELS: Record<OptionalStepKey, string> = {
@@ -68,6 +73,8 @@ export default function ArcMotivationTrackScreen() {
   const [newDifficultyDraft, setNewDifficultyDraft] = useState("");
   const [difficultyChoice, setDifficultyChoice] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [behaviourSituations, setBehaviourSituations] = useState<ArcGymSituation[]>([]);
+  const [successExercises, setSuccessExercises] = useState<ArcResultExercise[]>([]);
 
   useFocusEffect(
     useCallback(() => {
@@ -76,6 +83,10 @@ export default function ArcMotivationTrackScreen() {
         return;
       }
       getMotivationTrack(id).then((loaded) => setTrack(loaded));
+      Promise.all([loadArcGymSituations(), loadArcResultExercises()]).then(([situations, exercises]) => {
+        setBehaviourSituations(listArcGymSituationsForTrack(situations, "motivation", id));
+        setSuccessExercises(listArcResultExercisesForTrack(exercises, "motivation", id));
+      });
     }, [id, isNew, resolvedTaskId])
   );
 
@@ -141,6 +152,22 @@ export default function ArcMotivationTrackScreen() {
     await openFullArc(resolvedTaskId, { motivationTrackId: savedId, motivationDifficultyId: difficultyId });
   }
 
+  async function openBehaviourForTrack() {
+    const savedId = await ensureSaved();
+    if (!savedId) return;
+    router.push({ pathname: "/arc-gym/for-track/[trackKind]/[trackId]", params: { trackKind: "motivation", trackId: savedId } });
+  }
+
+  async function createSuccessExercise() {
+    const savedId = await ensureSaved();
+    if (!savedId) return;
+    router.push({ pathname: "/arc-gym/result/[id]/edit", params: { id: "new", ownerTrackKind: "motivation", ownerTrackId: savedId } });
+  }
+
+  function openSuccessExercise(exercise: ArcResultExercise) {
+    router.push({ pathname: "/arc-gym/result/[id]", params: { id: exercise.id } });
+  }
+
   async function startStrengthenMotivation() {
     const savedId = await ensureSaved();
     if (!savedId) return;
@@ -201,6 +228,34 @@ export default function ArcMotivationTrackScreen() {
 
         <Pressable style={[styles.secondaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void ensureSaved()}>
           <Text style={styles.secondaryButtonText}>שמירת המסלול</Text>
+        </Pressable>
+
+        <Text style={styles.sectionTitle}>תרגילי ARC Behaviour</Text>
+        {behaviourSituations.length === 0 ? (
+          <Text style={styles.body}>עדיין לא נוספו תרגילי ARC Behaviour למסלול הזה.</Text>
+        ) : (
+          behaviourSituations.map((situation) => (
+            <Pressable key={situation.id} style={styles.card} onPress={() => router.push({ pathname: "/arc-gym/situation/[id]", params: { id: situation.id } })}>
+              <Text style={styles.cardTitle}>{situation.behaviorText || "(ללא תיאור)"}</Text>
+            </Pressable>
+          ))
+        )}
+        <Pressable style={[styles.secondaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void openBehaviourForTrack()}>
+          <Text style={styles.secondaryButtonText}>ניהול תרגילי ARC Behaviour</Text>
+        </Pressable>
+
+        <Text style={styles.sectionTitle}>תרגילי ARC Success</Text>
+        {successExercises.length === 0 ? (
+          <Text style={styles.body}>עדיין לא נוספו תרגילי ARC Success למסלול הזה.</Text>
+        ) : (
+          successExercises.map((exercise) => (
+            <Pressable key={exercise.id} style={styles.card} onPress={() => openSuccessExercise(exercise)}>
+              <Text style={styles.cardTitle}>{exercise.focusPoint || "(ללא כותרת)"}</Text>
+            </Pressable>
+          ))
+        )}
+        <Pressable style={[styles.secondaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void createSuccessExercise()}>
+          <Text style={styles.secondaryButtonText}>+ תרגיל הצלחה חדש</Text>
         </Pressable>
 
         <Text style={styles.sectionTitle}>תרגול</Text>

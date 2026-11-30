@@ -47,6 +47,8 @@ export interface MotivationTrack {
   mantras: string[];
   /** Track-level default step preferences, used when a difficulty has none of its own. null => every optional step included. */
   stepPreferences: StepPreferences | null;
+  /** ARC Emotion / ARC Motivation Phase 2 task: same role as EmotionTrack.ownedManifestId (arc/emotionTrack.ts) -- this track's own, dedicated PurposeManifest, created lazily. null for every track that has never defined a new behavior directly from the track. */
+  ownedManifestId: string | null;
   archived: boolean;
   createdAt: string;
   updatedAt: string;
@@ -97,6 +99,7 @@ export function createMotivationTrack(
     supportiveActions: trimStringList(fields.supportiveActions),
     mantras: trimStringList(fields.mantras),
     stepPreferences: null,
+    ownedManifestId: null,
     archived: false,
     createdAt: now,
     updatedAt: now,
@@ -180,6 +183,7 @@ export function normalizeMotivationTrack(raw: MotivationTrack): MotivationTrack 
     supportiveActions: normalizeStringList(value.supportiveActions),
     mantras: normalizeStringList(value.mantras),
     stepPreferences: normalizeStepPreferencesOrNull(value.stepPreferences),
+    ownedManifestId: typeof value.ownedManifestId === "string" ? value.ownedManifestId : null,
     archived: value.archived === true,
     createdAt: typeof value.createdAt === "string" ? value.createdAt : now,
     updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : now,

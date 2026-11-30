@@ -187,6 +187,24 @@ export interface ArcGymSituation {
    * whenever linkedArcPerspectiveSessionId is null.
    */
   arcPerspectiveNewInterpretation: string | null;
+  /**
+   * ARC Emotion / ARC Motivation Phase 2 task: non-null when this
+   * situation was created from (and is listed inside) a personal
+   * EmotionTrack/MotivationTrack screen rather than from ARC GYM's own
+   * top-level behavior list -- a purely additional TAG, never a second
+   * storage location or a second creation mechanism: the situation
+   * still requires a real (manifestId, behaviorId) pair exactly as
+   * before, is still created/edited through the SAME
+   * createArcGymSituation/updateArcGymSituation/ArcGymSituationEditorScreen,
+   * and still appears in ARC GYM's own behavior list regardless of this
+   * tag. null for every pre-existing situation and every situation
+   * created directly from ARC GYM -- byte-for-byte today's behavior
+   * until a track actually tags one via setArcGymSituationOwnerTrack
+   * below.
+   */
+  ownerTrackKind: "emotion" | "motivation" | null;
+  /** EmotionTrack.id or MotivationTrack.id (per ownerTrackKind above) -- null exactly when ownerTrackKind is null. */
+  ownerTrackId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -217,6 +235,8 @@ export function createArcGymSituation(
     linkedGoalIds: [],
     linkedArcPerspectiveSessionId: null,
     arcPerspectiveNewInterpretation: null,
+    ownerTrackKind: null,
+    ownerTrackId: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -224,11 +244,14 @@ export function createArcGymSituation(
 
 /** ARC Gym + ARC Goal Integration task / ARC Perspective task: backfills linkedGoalIds/linkedArcPerspectiveSessionId/arcPerspectiveNewInterpretation for a situation saved before those fields existed -- their true pre-existing "none" state, never invented. Called once per record by data/storage.ts's own loadArcGymSituations, same convention as normalizePurposeManifest. */
 export function normalizeArcGymSituation(situation: ArcGymSituation): ArcGymSituation {
+  const ownerTrackKind = situation.ownerTrackKind === "emotion" || situation.ownerTrackKind === "motivation" ? situation.ownerTrackKind : null;
   return {
     ...situation,
     linkedGoalIds: Array.isArray(situation.linkedGoalIds) ? situation.linkedGoalIds : [],
     linkedArcPerspectiveSessionId: typeof situation.linkedArcPerspectiveSessionId === "string" ? situation.linkedArcPerspectiveSessionId : null,
     arcPerspectiveNewInterpretation: typeof situation.arcPerspectiveNewInterpretation === "string" ? situation.arcPerspectiveNewInterpretation : null,
+    ownerTrackKind,
+    ownerTrackId: ownerTrackKind !== null && typeof situation.ownerTrackId === "string" ? situation.ownerTrackId : null,
   };
 }
 
@@ -288,6 +311,23 @@ export function upsertArcGymSituationInList(situations: ArcGymSituation[], situa
 
 export function listArcGymSituationsForBehavior(situations: ArcGymSituation[], manifestId: string, behaviorId: string): ArcGymSituation[] {
   return situations.filter((situation) => situation.manifestId === manifestId && situation.behaviorId === behaviorId);
+}
+
+/**
+ * ARC Emotion / ARC Motivation Phase 2 task: tags (or re-tags) a
+ * situation as owned by a specific personal track -- an unconditional
+ * setter, same shape as linkArcPerspectiveToArcGymSituation above.
+ * Never required: a situation created from ARC GYM's own top-level
+ * behavior list simply never calls this, and stays ownerTrackKind/Id
+ * null forever.
+ */
+export function setArcGymSituationOwnerTrack(situation: ArcGymSituation, trackKind: "emotion" | "motivation", trackId: string, now: string): ArcGymSituation {
+  return { ...situation, ownerTrackKind: trackKind, ownerTrackId: trackId, updatedAt: now };
+}
+
+/** The ONE resolver every track screen's own "ARC Behaviour" section calls to list its situations -- never a second, independently-filtered lookup. */
+export function listArcGymSituationsForTrack(situations: ArcGymSituation[], trackKind: "emotion" | "motivation", trackId: string): ArcGymSituation[] {
+  return situations.filter((situation) => situation.ownerTrackKind === trackKind && situation.ownerTrackId === trackId);
 }
 
 // --- The ONE shared personalized action-visualization resolver (requirement 7) ---

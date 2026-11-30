@@ -28,7 +28,23 @@ test("createMotivationTrack: trims strings, starts with no difficulties/links an
   assert.deepEqual(t.difficulties, []);
   assert.deepEqual(t.supportiveActions, ["לשתות מים"]);
   assert.equal(t.stepPreferences, null);
+  assert.equal(t.ownedManifestId, null);
   assert.equal(t.archived, false);
+});
+
+// --- ARC Emotion / ARC Motivation Phase 2 task: ownedManifestId ---
+
+test("updateMotivationTrack can set ownedManifestId via the generic patch -- no dedicated setter needed", () => {
+  const original = track();
+  const updated = updateMotivationTrack(original, { ownedManifestId: "purpose-manifest-1" }, "2026-11-29T12:00:00.000Z");
+  assert.equal(updated.ownedManifestId, "purpose-manifest-1");
+});
+
+test("normalizeMotivationTrack backfills ownedManifestId to null when missing, and preserves a real one unchanged", () => {
+  const legacy = normalizeMotivationTrack({ name: "עבודה" } as unknown as MotivationTrack);
+  assert.equal(legacy.ownedManifestId, null);
+  const withOwned = normalizeMotivationTrack({ ...track(), ownedManifestId: "purpose-manifest-1" });
+  assert.equal(withOwned.ownedManifestId, "purpose-manifest-1");
 });
 
 test("validateMotivationTrack: requires a non-blank name", () => {

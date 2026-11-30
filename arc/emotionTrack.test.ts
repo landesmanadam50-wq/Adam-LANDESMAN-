@@ -24,9 +24,25 @@ test("createEmotionTrack: trims name/positive emotion, starts with no interferer
   assert.equal(t.targetPositiveEmotion, "שמחה");
   assert.deepEqual(t.interferingEmotions, []);
   assert.equal(t.stepPreferences, null);
+  assert.equal(t.ownedManifestId, null);
   assert.equal(t.archived, false);
   assert.equal(t.createdAt, NOW);
   assert.equal(t.updatedAt, NOW);
+});
+
+// --- ARC Emotion / ARC Motivation Phase 2 task: ownedManifestId ---
+
+test("updateEmotionTrack can set ownedManifestId via the generic patch -- no dedicated setter needed", () => {
+  const original = track();
+  const updated = updateEmotionTrack(original, { ownedManifestId: "purpose-manifest-1" }, "2026-11-29T11:00:00.000Z");
+  assert.equal(updated.ownedManifestId, "purpose-manifest-1");
+});
+
+test("normalizeEmotionTrack backfills ownedManifestId to null when missing, and preserves a real one unchanged", () => {
+  const legacy = normalizeEmotionTrack({ name: "רוגע" } as unknown as EmotionTrack);
+  assert.equal(legacy.ownedManifestId, null);
+  const withOwned = normalizeEmotionTrack({ ...track(), ownedManifestId: "purpose-manifest-1" });
+  assert.equal(withOwned.ownedManifestId, "purpose-manifest-1");
 });
 
 test("createEmotionTrack: filters out blank mantras and trims the rest", () => {

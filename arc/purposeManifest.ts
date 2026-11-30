@@ -88,6 +88,21 @@ export interface PurposeManifest {
    * pool exactly as before.
    */
   ownerArcGymGoalId: string | null;
+  /**
+   * ARC Emotion / ARC Motivation Phase 2 task: non-null when this
+   * Manifest is the one, dedicated PurposeManifest owned by a specific
+   * EmotionTrack (arc/emotionTrack.ts) -- created lazily, the first
+   * time that track's trainee defines a new behavior directly from the
+   * track, never shared with another track. Same exclusion-from-the-
+   * random-popup-pool treatment as ownerArcGymGoalId above (see
+   * resolveEligibleManifests), for the exact same reason: it's
+   * intentionally viewed only from inside its own track screen. Mutually
+   * exclusive with ownerMotivationTrackId below and with
+   * ownerArcGymGoalId above -- a manifest has at most one owner.
+   */
+  ownerEmotionTrackId: string | null;
+  /** Same role as ownerEmotionTrackId above, for a MotivationTrack (arc/motivationTrack.ts) instead. */
+  ownerMotivationTrackId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -120,6 +135,8 @@ export function createEmptyPurposeManifest(id: string, now: string): PurposeMani
     focusPointColor: "",
     futureBodyMovement: "",
     ownerArcGymGoalId: null,
+    ownerEmotionTrackId: null,
+    ownerMotivationTrackId: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -143,6 +160,8 @@ export function normalizePurposeManifest(raw: PurposeManifest): PurposeManifest 
     focusPointColor: typeof raw.focusPointColor === "string" ? raw.focusPointColor : "",
     futureBodyMovement: typeof raw.futureBodyMovement === "string" ? raw.futureBodyMovement : "",
     ownerArcGymGoalId: typeof raw.ownerArcGymGoalId === "string" ? raw.ownerArcGymGoalId : null,
+    ownerEmotionTrackId: typeof raw.ownerEmotionTrackId === "string" ? raw.ownerEmotionTrackId : null,
+    ownerMotivationTrackId: typeof raw.ownerMotivationTrackId === "string" ? raw.ownerMotivationTrackId : null,
   };
 }
 
@@ -215,9 +234,42 @@ export function isPurposeManifestComplete(manifest: PurposeManifest): boolean {
  * -- it is intentionally viewed only from inside its own ArcGymGoal
  * screen, never surfaced as a random daily popup. Every pre-existing,
  * ordinary manifest keeps rotating exactly as before.
+ *
+ * ARC Emotion / ARC Motivation Phase 2 task: a track-owned manifest
+ * (ownerEmotionTrackId/ownerMotivationTrackId set) is excluded the same
+ * way, for the same reason -- it's intentionally viewed only from
+ * inside its own track screen.
  */
 export function resolveEligibleManifests(manifests: PurposeManifest[]): PurposeManifest[] {
-  return manifests.filter((manifest) => manifest.ownerArcGymGoalId === null && isPurposeManifestComplete(manifest));
+  return manifests.filter(
+    (manifest) =>
+      manifest.ownerArcGymGoalId === null &&
+      manifest.ownerEmotionTrackId === null &&
+      manifest.ownerMotivationTrackId === null &&
+      isPurposeManifestComplete(manifest)
+  );
+}
+
+/**
+ * ARC Emotion / ARC Motivation Phase 2 task: "define a new behavior
+ * directly from the track" never invents a 4th behavior slot --
+ * PurposeManifest.behaviors is always exactly three. This finds the
+ * first still-blank slot (an empty description, the exact same "not
+ * set yet" test isPurposeManifestComplete already uses) to fill, or
+ * null when all three are already taken -- the caller's own signal to
+ * create a SECOND track-owned manifest instead (resolveOrCreateTrackManifestId
+ * in data/storage.ts), never to silently overwrite an existing one.
+ */
+export function findEmptyBehaviorSlotIndex(manifest: Pick<PurposeManifest, "behaviors">): number | null {
+  const index = manifest.behaviors.findIndex((behavior) => !behavior.description.trim());
+  return index === -1 ? null : index;
+}
+
+/** Fills one behavior slot (by index, 0/1/2) with the trainee's own description+reason -- the ONE place a track's "define a new behavior" flow writes into a Manifest, reusing this exact same shape rather than a second, parallel behavior-creation mechanism. */
+export function setManifestBehavior(manifest: PurposeManifest, index: 0 | 1 | 2, description: string, reason: string, now: string): PurposeManifest {
+  const behaviors = [...manifest.behaviors] as [FutureBehavior, FutureBehavior, FutureBehavior];
+  behaviors[index] = { ...behaviors[index], description: description.trim(), reason: reason.trim() };
+  return { ...manifest, behaviors, updatedAt: now };
 }
 
 export function upsertPurposeManifestInList(manifests: PurposeManifest[], manifest: PurposeManifest): PurposeManifest[] {

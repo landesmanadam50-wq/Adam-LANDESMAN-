@@ -45,6 +45,17 @@ export interface EmotionTrack {
   customMantras: string[];
   /** Track-level default step preferences, used when an interferer has none of its own. null => every optional step included. */
   stepPreferences: StepPreferences | null;
+  /**
+   * ARC Emotion / ARC Motivation Phase 2 task: the id of this track's
+   * own, dedicated PurposeManifest (arc/purposeManifest.ts's own
+   * ownerEmotionTrackId points back here) -- created lazily the first
+   * time this track's trainee defines a new behavior directly from the
+   * track, rather than picking an existing one from the Manifest. null
+   * for every track that has never done so (the common case), which is
+   * byte-for-byte today's behavior: nothing about ARC Behaviour
+   * practice changes until a track actually uses this new capability.
+   */
+  ownedManifestId: string | null;
   archived: boolean;
   createdAt: string;
   updatedAt: string;
@@ -85,6 +96,7 @@ export function createEmotionTrack(
     supportiveBodySensations: fields.supportiveBodySensations ?? [],
     customMantras: (fields.customMantras ?? []).map((text) => text.trim()).filter((text) => text.length > 0),
     stepPreferences: null,
+    ownedManifestId: null,
     archived: false,
     createdAt: now,
     updatedAt: now,
@@ -158,6 +170,7 @@ export function normalizeEmotionTrack(raw: EmotionTrack): EmotionTrack {
       ? value.customMantras.filter((text): text is string => typeof text === "string" && text.trim().length > 0).map((text) => text.trim())
       : [],
     stepPreferences: normalizeStepPreferencesOrNull(value.stepPreferences),
+    ownedManifestId: typeof value.ownedManifestId === "string" ? value.ownedManifestId : null,
     archived: value.archived === true,
     createdAt: typeof value.createdAt === "string" ? value.createdAt : now,
     updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : now,

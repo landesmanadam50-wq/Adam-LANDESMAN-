@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 
-import { createArcGymSituation, findFutureBehavior, generateArcGymSituationId, updateArcGymSituation } from "../arc/arcGym.ts";
+import { createArcGymSituation, findFutureBehavior, generateArcGymSituationId, setArcGymSituationOwnerTrack, updateArcGymSituation } from "../arc/arcGym.ts";
 import type { ArcGymSituation } from "../arc/arcGym.ts";
 import { loadArcGymSituations, loadPurposeManifests, upsertArcGymSituationEntry } from "../data/storage.ts";
 
@@ -19,15 +19,26 @@ import { loadArcGymSituations, loadPurposeManifests, upsertArcGymSituationEntry 
  * specific action exists. Also the one place requirement 4's/9's own
  * "allow the user to edit the desired action/situation later" is
  * satisfied -- the SAME form, for both creating and editing.
+ *
+ * ARC Emotion / ARC Motivation Phase 2 task: ownerTrackKind/ownerTrackId
+ * (only meaningful together with isNew) tag a BRAND NEW situation as
+ * owned by a personal track the moment it's created, via
+ * setArcGymSituationOwnerTrack -- see arc/arcGym.ts's own module doc
+ * for why this never changes manifestId/behaviorId's own requirement.
+ * Editing an existing situation never touches ownership either way.
  */
 export default function ArcGymSituationEditorScreen({
   id,
   behaviorId = null,
   manifestId = null,
+  ownerTrackKind = null,
+  ownerTrackId = null,
 }: {
   id: string;
   behaviorId?: string | null;
   manifestId?: string | null;
+  ownerTrackKind?: "emotion" | "motivation" | null;
+  ownerTrackId?: string | null;
 }) {
   const isNew = id === "new";
   const [existing, setExisting] = useState<ArcGymSituation | null>(null);
@@ -69,10 +80,13 @@ export default function ArcGymSituationEditorScreen({
     if (validationErrors.length > 0) return;
 
     const now = new Date().toISOString();
-    const saved =
-      existing !== null
-        ? updateArcGymSituation(existing, { situationDescription, trigger, desiredAction, visualizationDetails }, now)
-        : createArcGymSituation(generateArcGymSituationId(), manifestId!, behaviorId!, behaviorText, situationDescription, trigger, desiredAction, now);
+    let saved: ArcGymSituation;
+    if (existing !== null) {
+      saved = updateArcGymSituation(existing, { situationDescription, trigger, desiredAction, visualizationDetails }, now);
+    } else {
+      saved = createArcGymSituation(generateArcGymSituationId(), manifestId!, behaviorId!, behaviorText, situationDescription, trigger, desiredAction, now);
+      if (ownerTrackKind && ownerTrackId) saved = setArcGymSituationOwnerTrack(saved, ownerTrackKind, ownerTrackId, now);
+    }
     await upsertArcGymSituationEntry(saved);
     router.replace({ pathname: "/arc-gym/situation/[id]", params: { id: saved.id } });
   }

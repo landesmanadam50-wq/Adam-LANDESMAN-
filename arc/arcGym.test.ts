@@ -23,10 +23,12 @@ import {
   linkArcPerspectiveToArcGymSituation,
   listArcGymRemindersForExercise,
   listArcGymSituationsForBehavior,
+  listArcGymSituationsForTrack,
   listArcGymTrainingRecordsForMemoryExercise,
   listArcGymTrainingRecordsForSituation,
   normalizeArcGymSituation,
   recordArcGymMemoryFromSession,
+  setArcGymSituationOwnerTrack,
   unlinkArcPerspectiveFromArcGymSituation,
   resolveArcGymActionVisualization,
   resolveArcGymBehaviorOptions,
@@ -471,4 +473,43 @@ test("re-linking a situation to a DIFFERENT ArcPerspectiveSession overwrites the
   situation = linkArcPerspectiveToArcGymSituation(situation, "perspective-2", "פרשנות שנייה", LATER);
   assert.equal(situation.linkedArcPerspectiveSessionId, "perspective-2");
   assert.equal(situation.arcPerspectiveNewInterpretation, "פרשנות שנייה");
+});
+
+// --- ARC Emotion / ARC Motivation Phase 2 task: owner-track tagging ---
+
+test("createArcGymSituation/normalizeArcGymSituation default ownerTrackKind/ownerTrackId to null -- a situation created from ARC GYM's own behavior list is never tagged as track-owned", () => {
+  const created = createArcGymSituation("s1", "m1", "b1", "התנהגות", "סיטואציה", "טריגר", "פעולה", NOW);
+  assert.equal(created.ownerTrackKind, null);
+  assert.equal(created.ownerTrackId, null);
+  const legacy = { ...created, ownerTrackKind: undefined, ownerTrackId: undefined } as unknown as Parameters<typeof normalizeArcGymSituation>[0];
+  assert.deepEqual(normalizeArcGymSituation(legacy), created);
+});
+
+test("normalizeArcGymSituation treats an invalid/unknown ownerTrackKind as null (and clears ownerTrackId along with it), never passing through a corrupted value", () => {
+  const created = createArcGymSituation("s1", "m1", "b1", "התנהגות", "סיטואציה", "טריגר", "פעולה", NOW);
+  const corrupted = { ...created, ownerTrackKind: "not-a-real-kind", ownerTrackId: "some-id" } as unknown as Parameters<typeof normalizeArcGymSituation>[0];
+  const normalized = normalizeArcGymSituation(corrupted);
+  assert.equal(normalized.ownerTrackKind, null);
+  assert.equal(normalized.ownerTrackId, null);
+});
+
+test("setArcGymSituationOwnerTrack tags a situation with a track kind+id and bumps updatedAt, never touching any other field (manifestId/behaviorId untouched -- still the SAME real Manifest reference)", () => {
+  const situation = createArcGymSituation("s1", "m1", "b1", "התנהגות", "סיטואציה", "טריגר", "פעולה", NOW);
+  const tagged = setArcGymSituationOwnerTrack(situation, "emotion", "emotion-track-1", LATER);
+  assert.equal(tagged.ownerTrackKind, "emotion");
+  assert.equal(tagged.ownerTrackId, "emotion-track-1");
+  assert.equal(tagged.updatedAt, LATER);
+  assert.equal(tagged.manifestId, "m1");
+  assert.equal(tagged.behaviorId, "b1");
+});
+
+test("listArcGymSituationsForTrack returns only situations tagged for that exact (trackKind, trackId) pair, never leaking an untagged situation or one tagged for a different track/kind", () => {
+  const untagged = createArcGymSituation("s1", "m1", "b1", "א", "סיטואציה", "", "פעולה", NOW);
+  const forEmotionTrack1 = setArcGymSituationOwnerTrack(createArcGymSituation("s2", "m1", "b1", "ב", "סיטואציה", "", "פעולה", NOW), "emotion", "track-1", NOW);
+  const forEmotionTrack2 = setArcGymSituationOwnerTrack(createArcGymSituation("s3", "m1", "b1", "ג", "סיטואציה", "", "פעולה", NOW), "emotion", "track-2", NOW);
+  const forMotivationTrack1 = setArcGymSituationOwnerTrack(createArcGymSituation("s4", "m1", "b1", "ד", "סיטואציה", "", "פעולה", NOW), "motivation", "track-1", NOW);
+  const all = [untagged, forEmotionTrack1, forEmotionTrack2, forMotivationTrack1];
+  assert.deepEqual(listArcGymSituationsForTrack(all, "emotion", "track-1").map((s) => s.id), ["s2"]);
+  assert.deepEqual(listArcGymSituationsForTrack(all, "motivation", "track-1").map((s) => s.id), ["s4"]);
+  assert.deepEqual(listArcGymSituationsForTrack(all, "emotion", "track-99"), []);
 });

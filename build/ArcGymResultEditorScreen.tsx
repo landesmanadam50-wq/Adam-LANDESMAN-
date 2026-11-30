@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 
-import { createArcResultExercise, generateArcResultExerciseId, updateArcResultExercise } from "../arc/arcResult.ts";
+import { createArcResultExercise, generateArcResultExerciseId, setArcResultExerciseOwnerTrack, updateArcResultExercise } from "../arc/arcResult.ts";
 import type { ArcResultExercise } from "../arc/arcResult.ts";
 import { deleteArcResultExerciseEntry, loadArcResultExercises, upsertArcResultExerciseEntry } from "../data/storage.ts";
 
@@ -19,8 +19,14 @@ import { deleteArcResultExerciseEntry, loadArcResultExercises, upsertArcResultEx
  * step on the detail screen (build/ArcGymResultDetailScreen.tsx), not
  * here -- creating/editing the exercise's own content never forces the
  * trainee to also pick tasks in the same step.
+ *
+ * ARC Emotion / ARC Motivation Phase 2 task: ownerTrackKind/ownerTrackId
+ * (only meaningful together with isNew) tag a BRAND NEW exercise as
+ * owned by a personal track the moment it's created, via
+ * setArcResultExerciseOwnerTrack -- same convention as
+ * build/ArcGymSituationEditorScreen.tsx's own ownerTrackKind/ownerTrackId.
  */
-export default function ArcGymResultEditorScreen({ id }: { id: string }) {
+export default function ArcGymResultEditorScreen({ id, ownerTrackKind = null, ownerTrackId = null }: { id: string; ownerTrackKind?: "emotion" | "motivation" | null; ownerTrackId?: string | null }) {
   const isNew = id === "new";
   const [existing, setExisting] = useState<ArcResultExercise | null>(null);
   const [focusPoint, setFocusPoint] = useState("");
@@ -62,9 +68,13 @@ export default function ArcGymResultEditorScreen({ id }: { id: string }) {
 
     const now = new Date().toISOString();
     const patch = { focusPoint, successVisualization, successMantra, supportiveBodyLanguage };
-    const saved = existing !== null
-      ? updateArcResultExercise(existing, patch, now)
-      : createArcResultExercise(generateArcResultExerciseId(), focusPoint, successVisualization, successMantra, supportiveBodyLanguage, now);
+    let saved: ArcResultExercise;
+    if (existing !== null) {
+      saved = updateArcResultExercise(existing, patch, now);
+    } else {
+      saved = createArcResultExercise(generateArcResultExerciseId(), focusPoint, successVisualization, successMantra, supportiveBodyLanguage, now);
+      if (ownerTrackKind && ownerTrackId) saved = setArcResultExerciseOwnerTrack(saved, ownerTrackKind, ownerTrackId, now);
+    }
     await upsertArcResultExerciseEntry(saved);
     router.replace({ pathname: "/arc-gym/result/[id]", params: { id: saved.id } });
   }

@@ -7,7 +7,10 @@ import {
   generateArcResultExerciseId,
   hasLinkedArcResult,
   linkTaskToArcResult,
+  listArcResultExercisesForTrack,
+  normalizeArcResultExercise,
   resolveArcResultsForTask,
+  setArcResultExerciseOwnerTrack,
   unlinkTaskFromArcResult,
   updateArcResultExercise,
   upsertArcResultExerciseInList,
@@ -121,4 +124,43 @@ test("required test 11 (multiple linked results are selectable only after choosi
   const r2 = linkTaskToArcResult(makeExercise("r2"), "task-1", NOW);
   const resolved = resolveArcResultsForTask([r1, r2], "task-1");
   assert.equal(resolved.length, 2);
+});
+
+// --- ARC Emotion / ARC Motivation Phase 2 task: owner-track tagging ---
+
+test("createArcResultExercise defaults ownerTrackKind/ownerTrackId to null -- an exercise created from ARC GYM's own list is never tagged as track-owned", () => {
+  const exercise = makeExercise("r1");
+  assert.equal(exercise.ownerTrackKind, null);
+  assert.equal(exercise.ownerTrackId, null);
+});
+
+test("normalizeArcResultExercise backfills ownerTrackKind/ownerTrackId to null when missing, and treats an invalid/unknown kind as null too (clearing ownerTrackId along with it)", () => {
+  const exercise = makeExercise("r1");
+  const legacy = { ...exercise, ownerTrackKind: undefined, ownerTrackId: undefined } as unknown as Parameters<typeof normalizeArcResultExercise>[0];
+  assert.deepEqual(normalizeArcResultExercise(legacy), exercise);
+  const corrupted = { ...exercise, ownerTrackKind: "not-a-real-kind", ownerTrackId: "some-id" } as unknown as Parameters<typeof normalizeArcResultExercise>[0];
+  const normalized = normalizeArcResultExercise(corrupted);
+  assert.equal(normalized.ownerTrackKind, null);
+  assert.equal(normalized.ownerTrackId, null);
+});
+
+test("setArcResultExerciseOwnerTrack tags an exercise with a track kind+id and bumps updatedAt, never touching linkedTaskIds/parentBehaviourSituationId", () => {
+  const exercise = linkTaskToArcResult(makeExercise("r1"), "task-1", NOW);
+  const tagged = setArcResultExerciseOwnerTrack(exercise, "motivation", "motivation-track-1", LATER);
+  assert.equal(tagged.ownerTrackKind, "motivation");
+  assert.equal(tagged.ownerTrackId, "motivation-track-1");
+  assert.equal(tagged.updatedAt, LATER);
+  assert.deepEqual(tagged.linkedTaskIds, ["task-1"]);
+  assert.equal(tagged.parentBehaviourSituationId, null);
+});
+
+test("listArcResultExercisesForTrack returns only exercises tagged for that exact (trackKind, trackId) pair, never leaking an untagged exercise or one tagged for a different track/kind", () => {
+  const untagged = makeExercise("r1");
+  const forEmotionTrack1 = setArcResultExerciseOwnerTrack(makeExercise("r2"), "emotion", "track-1", NOW);
+  const forEmotionTrack2 = setArcResultExerciseOwnerTrack(makeExercise("r3"), "emotion", "track-2", NOW);
+  const forMotivationTrack1 = setArcResultExerciseOwnerTrack(makeExercise("r4"), "motivation", "track-1", NOW);
+  const all = [untagged, forEmotionTrack1, forEmotionTrack2, forMotivationTrack1];
+  assert.deepEqual(listArcResultExercisesForTrack(all, "emotion", "track-1").map((e) => e.id), ["r2"]);
+  assert.deepEqual(listArcResultExercisesForTrack(all, "motivation", "track-1").map((e) => e.id), ["r4"]);
+  assert.deepEqual(listArcResultExercisesForTrack(all, "emotion", "track-99"), []);
 });

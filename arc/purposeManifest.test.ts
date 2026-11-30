@@ -8,6 +8,7 @@ import {
   emptyDailyStartupSequenceState,
   emptyPurposeManifestRotationState,
   extractMantraSuffix,
+  findEmptyBehaviorSlotIndex,
   FOCUS_POINT_COLORS,
   FUTURE_MANTRA_PREFIX,
   generateFutureBehaviorId,
@@ -23,6 +24,7 @@ import {
   resolveFocusPointColor,
   resolveNextBehaviorIndexForManifest,
   selectRandomManifestId,
+  setManifestBehavior,
   upsertPurposeManifestInList,
   type PurposeManifest,
 } from "./purposeManifest.ts";
@@ -150,6 +152,53 @@ test("resolveEligibleManifests keeps only complete manifests, preserving order, 
   const incomplete = createEmptyPurposeManifest("m2", NOW);
   const eligible = resolveEligibleManifests([incomplete, complete]);
   assert.deepEqual(eligible.map((m) => m.id), ["m1"]);
+});
+
+// --- ARC Emotion / ARC Motivation Phase 2 task: ownerEmotionTrackId/ownerMotivationTrackId ---
+
+test("createEmptyPurposeManifest defaults ownerEmotionTrackId and ownerMotivationTrackId to null, same as ownerArcGymGoalId", () => {
+  const manifest = createEmptyPurposeManifest("m1", NOW);
+  assert.equal(manifest.ownerArcGymGoalId, null);
+  assert.equal(manifest.ownerEmotionTrackId, null);
+  assert.equal(manifest.ownerMotivationTrackId, null);
+});
+
+test("normalizePurposeManifest backfills ownerEmotionTrackId/ownerMotivationTrackId to null for a manifest saved before those fields existed, never inventing a value", () => {
+  const legacy = { ...completeManifest("m1") } as PurposeManifest;
+  delete (legacy as unknown as Record<string, unknown>).ownerEmotionTrackId;
+  delete (legacy as unknown as Record<string, unknown>).ownerMotivationTrackId;
+  const normalized = normalizePurposeManifest(legacy);
+  assert.equal(normalized.ownerEmotionTrackId, null);
+  assert.equal(normalized.ownerMotivationTrackId, null);
+});
+
+test("resolveEligibleManifests excludes a track-owned manifest (ownerEmotionTrackId or ownerMotivationTrackId set) regardless of completeness, same treatment as a goal-owned one", () => {
+  const emotionOwned = { ...completeManifest("m1"), ownerEmotionTrackId: "emotion-track-1" };
+  const motivationOwned = { ...completeManifest("m2"), ownerMotivationTrackId: "motivation-track-1" };
+  const ordinary = completeManifest("m3");
+  const eligible = resolveEligibleManifests([emotionOwned, motivationOwned, ordinary]);
+  assert.deepEqual(eligible.map((m) => m.id), ["m3"]);
+});
+
+test("findEmptyBehaviorSlotIndex finds the first blank behavior slot, or null when all three are filled", () => {
+  const manifest = createEmptyPurposeManifest("m1", NOW);
+  assert.equal(findEmptyBehaviorSlotIndex(manifest), 0);
+  const firstFilled = setManifestBehavior(manifest, 0, "התנהגות א", "סיבה", NOW);
+  assert.equal(findEmptyBehaviorSlotIndex(firstFilled), 1);
+  const allFilled = setManifestBehavior(setManifestBehavior(firstFilled, 1, "ב", "סיבה ב", NOW), 2, "ג", "סיבה ג", NOW);
+  assert.equal(findEmptyBehaviorSlotIndex(allFilled), null);
+});
+
+test("setManifestBehavior fills only the targeted slot (trimmed), leaving the other two behaviors and every other manifest field untouched", () => {
+  const manifest = createEmptyPurposeManifest("m1", NOW);
+  const updated = setManifestBehavior(manifest, 1, "  התנהגות חדשה  ", "  כי זה חשוב  ", "2026-02-01T00:00:00.000Z");
+  assert.equal(updated.behaviors[1].description, "התנהגות חדשה");
+  assert.equal(updated.behaviors[1].reason, "כי זה חשוב");
+  assert.equal(updated.behaviors[0].description, "");
+  assert.equal(updated.behaviors[2].description, "");
+  assert.equal(updated.behaviors[1].id, manifest.behaviors[1].id, "the slot's own id is preserved, never regenerated");
+  assert.equal(updated.updatedAt, "2026-02-01T00:00:00.000Z");
+  assert.equal(updated.id, manifest.id);
 });
 
 test("upsertPurposeManifestInList inserts a new manifest and updates an existing one by id without touching any other manifest", () => {

@@ -133,6 +133,11 @@ export default function RootLayout() {
         <Stack.Screen name="arc-gym/behavior/[behaviorId]" options={{ title: "התנהגות" }} />
         <Stack.Screen name="arc-gym/situation/[id]" options={{ title: "סיטואציה" }} />
         <Stack.Screen name="arc-gym/situation/[id]/edit" options={{ title: "עריכת סיטואציה" }} />
+        {/* ARC Emotion / ARC Motivation Phase 2 task: lets a personal track
+            list/pick/create its own ARC Behaviour practice without leaving
+            the track -- see build/ArcBehaviourForTrackScreen.tsx's own
+            module doc. */}
+        <Stack.Screen name="arc-gym/for-track/[trackKind]/[trackId]" options={{ title: "תרגילי ARC Behaviour" }} />
         <Stack.Screen name="arc-gym/train/[id]" options={{ title: "אימון ARC GYM" }} />
         <Stack.Screen name="arc-gym/visualize-only/[id]" options={{ title: "דימיון הפעולה" }} />
         {/* ARCHI -- Unified Development Specification task, Part 1 ("ARC
