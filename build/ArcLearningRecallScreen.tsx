@@ -9,6 +9,7 @@ import type { ArcLearningTopic } from "../arc/arcLearningTopic.ts";
 import {
   advanceArcLearningRecallSessionProgress,
   createArcLearningRecallSessionProgress,
+  isArcLearningRecallSessionProgressComplete,
   resolveCurrentArcLearningRecallInsightId,
   resolveDueArcLearningInsightIds,
 } from "../arc/arcLearningReview.ts";
@@ -97,8 +98,18 @@ export default function ArcLearningRecallScreen({ taskId, topicId }: { taskId?: 
   useFocusEffect(
     useCallback(() => {
       (async () => {
+        // Recall caching bug fix: a saved progress object is only ever
+        // resumed when it genuinely still has insights left to go
+        // (isArcLearningRecallSessionProgressComplete false) -- an empty
+        // queue (insightIds: [], saved the very first time this screen
+        // opened with nothing due yet) or an already-exhausted one must
+        // never be mistaken for "resume this." Without this check, that
+        // stale object sits in storage forever (finishInsightAndAdvance,
+        // the only code that clears it, never runs because there is no
+        // current insight to rate), permanently hiding every insight
+        // added/marked ready-to-learn afterward.
         const existing = await loadArcLearningRecallSessionProgress();
-        if (existing) {
+        if (existing && !isArcLearningRecallSessionProgressComplete(existing)) {
           setProgress(existing);
           await loadCurrent(existing);
           setLoaded(true);

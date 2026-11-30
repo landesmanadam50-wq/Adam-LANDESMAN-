@@ -73,10 +73,10 @@ test("ArcLearningRecallScreen: with a taskId, finishing the queue routes back to
   assert.ok(emptyStateBody.includes('taskId ? router.replace({ pathname: "/tasks/[id]", params: { id: taskId } }) : router.replace("/arc-learning")'));
 });
 
-test("ArcLearningRecallScreen: a topicId filters which insights are eligible when building a FRESH queue (section 7's per-block topic scoping), but an existing in-progress queue is always resumed as-is regardless of topicId", () => {
+test("ArcLearningRecallScreen: a topicId filters which insights are eligible when building a FRESH queue (section 7's per-block topic scoping), but an existing, still-in-progress queue is resumed as-is regardless of topicId", () => {
   const effectIndex = learningRecall.indexOf("useFocusEffect(");
-  const effectBody = learningRecall.slice(effectIndex, effectIndex + 900);
-  const existingCheckIndex = effectBody.indexOf("if (existing) {");
+  const effectBody = learningRecall.slice(effectIndex, effectIndex + 1300);
+  const existingCheckIndex = effectBody.indexOf("if (existing && !isArcLearningRecallSessionProgressComplete(existing)) {");
   const filterIndex = effectBody.indexOf("topicId ? allInsights.filter((insight) => insight.topicId === topicId) : allInsights");
   assert.ok(existingCheckIndex !== -1 && filterIndex !== -1 && existingCheckIndex < filterIndex, "the resume-existing check must come before the fresh-queue topic filter");
 });

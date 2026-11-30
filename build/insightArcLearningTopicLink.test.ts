@@ -68,6 +68,33 @@ test("the linked-insights section is appended via ListFooterComponent, never a s
   assert.ok(topicDetail.includes("ListFooterComponent"));
 });
 
+// --- ARC Learning insights-not-learnable bug: linking an insight to a
+// topic never by itself created a learnable ArcLearningInsight -- the
+// trainee had to separately find it again on the UNRELATED Insight
+// Collection screen and tap its own "התחל ללמוד" there. The exact same
+// promotion action is now reachable directly from this topic's own
+// "תובנות מקושרות" section. ---
+
+test("ArcLearningTopicDetailScreen's 'תובנות מקושרות' section offers 'התחל ללמוד' for every linked ArcInsight not yet promoted, using the EXACT SAME promotion call (createArcLearningInsightFromArcInsight + upsertArcLearningInsightEntry) build/InsightsCollectionScreen.tsx's own handleStartLearning already uses -- never a second, duplicated promotion path", () => {
+  assert.ok(topicDetail.includes("createArcLearningInsightFromArcInsight(generateArcLearningInsightId(), collectionInsight.id, collectionInsight.text, now)"));
+  assert.ok(topicDetail.includes("await upsertArcLearningInsightEntry(learningInsight)"));
+  assert.ok(topicDetail.includes('router.push({ pathname: "/arc-learning/insight/[id]/edit", params: { id: learningInsight.id } })'));
+});
+
+test("an already-promoted linked insight (one with a matching ArcLearningInsight.sourceArcInsightId) shows a badge instead of the button -- never offering to promote the same ArcInsight twice", () => {
+  assert.ok(topicDetail.includes("allLearningInsights.find((candidate) => candidate.sourceArcInsightId === arcInsightId)?.id ?? null"));
+  const renderIndex = topicDetail.indexOf("linkedCollectionInsights.map((collectionInsight)");
+  const renderBody = topicDetail.slice(renderIndex, renderIndex + 950);
+  assert.ok(renderBody.includes("promotedId ?"));
+  assert.ok(renderBody.includes("בלמידה פעילה"));
+  assert.ok(renderBody.includes("התחל ללמוד"));
+});
+
+test("the screen reloads (topics/ArcLearningInsights/ArcInsights) through one shared reload() function, so promoting an insight refreshes both the main learnable-insights list and the linked-insights badges without a manual page refresh", () => {
+  assert.ok(topicDetail.includes("const reload = useCallback("));
+  assert.ok(topicDetail.includes("useFocusEffect(useCallback(() => void reload(), [reload]))"));
+});
+
 // --- Requirement 6: persistence across app close/reopen ---
 
 test("6. loadArcInsights backfills arcLearningTopicIds to [] for a pre-existing record saved before this field existed -- never a crash, never an invented link", () => {

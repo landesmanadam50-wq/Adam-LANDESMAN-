@@ -24,16 +24,23 @@ test("the route is registered", () => {
   assert.ok(layout.includes('name="arc-learning/recall"'));
 });
 
-test("on focus, resumes an existing in-progress recall queue if one is saved, never silently discarding it by rebuilding a fresh one", () => {
+test("on focus, resumes an existing in-progress recall queue if one is saved and genuinely still has insights left to go, never silently discarding it by rebuilding a fresh one", () => {
   const effectIndex = screen.indexOf("useFocusEffect(");
-  const effectBody = screen.slice(effectIndex, effectIndex + 900);
+  const effectBody = screen.slice(effectIndex, effectIndex + 1100);
   assert.ok(effectBody.includes("const existing = await loadArcLearningRecallSessionProgress();"));
-  assert.ok(effectBody.includes("if (existing) {"));
+  assert.ok(effectBody.includes("if (existing && !isArcLearningRecallSessionProgressComplete(existing)) {"));
+});
+
+test("recall caching bug fix: an empty or already-exhausted saved queue (isArcLearningRecallSessionProgressComplete true) is never resumed -- it falls through to recomputing resolveDueArcLearningInsightIds fresh, so newly-added/ready insights are never permanently hidden behind a stale cached queue", () => {
+  const effectIndex = screen.indexOf("useFocusEffect(");
+  const effectBody = screen.slice(effectIndex, effectIndex + 1100);
+  assert.ok(effectBody.includes("isArcLearningRecallSessionProgressComplete(existing)"));
+  assert.ok(!effectBody.includes("if (existing) {"), "must never treat ANY saved object as resumable regardless of whether it still has insights left");
 });
 
 test("with no in-progress queue, builds a fresh one from resolveDueArcLearningInsightIds -- 'the spaced repetition algorithm decides which insights are due' (section 9's own core principle)", () => {
   const effectIndex = screen.indexOf("useFocusEffect(");
-  const effectBody = screen.slice(effectIndex, effectIndex + 1400);
+  const effectBody = screen.slice(effectIndex, effectIndex + 1800);
   assert.ok(effectBody.includes("resolveDueArcLearningInsightIds(insights, schedules, new Date())"));
   assert.ok(effectBody.includes("await saveArcLearningRecallSessionProgress(fresh);"));
 });
