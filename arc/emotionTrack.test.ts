@@ -103,6 +103,39 @@ test("normalizeEmotionTrack: fills missing fields, drops malformed interferers/s
   assert.equal(normalized.archived, false);
 });
 
+// --- ARC Emotion / ARC Motivation personal-track settings task: real
+// contraction/heaviness/opening region fields (arc/bodyScanSelection.ts),
+// additive alongside the legacy TrackBodySensation-based fields. ---
+
+test("createEmotionTrack defaults supportiveOpeningRegions to []; createInterferingEmotion defaults contractionRegions/heavinessRegions to []", () => {
+  const t = createEmotionTrack("t1", { name: "רוגע" }, NOW);
+  assert.deepEqual(t.supportiveOpeningRegions, []);
+  const i = createInterferingEmotion("i1", "חרדה");
+  assert.deepEqual(i.contractionRegions, []);
+  assert.deepEqual(i.heavinessRegions, []);
+});
+
+test("createEmotionTrack/createInterferingEmotion accept real region selections verbatim", () => {
+  const t = createEmotionTrack("t1", { name: "רוגע", supportiveOpeningRegions: [{ region: "scanChest", side: "left", role: "opening_and_supportive" }] }, NOW);
+  assert.deepEqual(t.supportiveOpeningRegions, [{ region: "scanChest", side: "left", role: "opening_and_supportive" }]);
+  const i = createInterferingEmotion("i1", "חרדה", [], [{ region: "palms", side: null }], [{ region: "feet", side: "right", state: "closedness" }]);
+  assert.deepEqual(i.contractionRegions, [{ region: "palms", side: null }]);
+  assert.deepEqual(i.heavinessRegions, [{ region: "feet", side: "right", state: "closedness" }]);
+});
+
+test("normalizeEmotionTrack backfills supportiveOpeningRegions to [] when missing, drops malformed entries, and normalizes each interferer's own contractionRegions/heavinessRegions", () => {
+  const legacy = normalizeEmotionTrack({ name: "רוגע" } as unknown as EmotionTrack);
+  assert.deepEqual(legacy.supportiveOpeningRegions, []);
+  const normalized = normalizeEmotionTrack({
+    name: "רוגע",
+    supportiveOpeningRegions: [{ region: "scanChest", side: "left", role: "opening" }, { region: "bad", role: "opening" }],
+    interferingEmotions: [{ id: "i1", label: "חרדה", contractionRegions: [{ region: "palms", side: null }], heavinessRegions: [{ region: "bad", state: "heaviness" }] }],
+  } as unknown as EmotionTrack);
+  assert.deepEqual(normalized.supportiveOpeningRegions, [{ region: "scanChest", side: "left", role: "opening" }]);
+  assert.deepEqual(normalized.interferingEmotions[0].contractionRegions, [{ region: "palms", side: null }]);
+  assert.deepEqual(normalized.interferingEmotions[0].heavinessRegions, []);
+});
+
 test("upsertEmotionTrackInList / deleteEmotionTrackFromList", () => {
   const a = track({ id: "a" });
   const b = track({ id: "b" });

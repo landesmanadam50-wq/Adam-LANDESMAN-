@@ -266,11 +266,38 @@ test("body_scan_opening_region (Screen Two) restricts selectableRegions to resol
 
 test("the screen resumes an existing persisted session only when its own taskId matches and it isn't already completed -- never resuming a finished or a different task's session", () => {
   const reloadIndex = screen.indexOf("const reload = useCallback");
-  // ARC Emotion / ARC Motivation Phase 1 task: widened (11200 -> 13200)
-  // to fit the new emotion/motivation track resolution reload() grew.
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 13200);
+  // ARC Emotion / ARC Motivation personal-track settings task: widened (13200 -> 16200)
+  // to fit the new auto-load (body regions/positive emotion/mantra) resolution reload() grew.
+  const reloadBody = screen.slice(reloadIndex, reloadIndex + 21500);
   assert.ok(reloadBody.includes("existing.taskId === taskId"));
   assert.ok(reloadBody.includes("!existing.completedAt"));
+});
+
+// --- ARC Emotion / ARC Motivation personal-track settings task,
+// requirement 2: the screen actually calls resolveTrackAutoLoad and
+// spreads its result onto the freshly built session -- not just that
+// the data model/pure resolver exists (arc/trackAutoLoad.test.ts covers
+// that in isolation), but that THIS screen wires it in. ---
+
+test("reload() resolves trackAutoLoad once via the shared pure resolver, and stamps every one of its fields onto the session unconditionally once a track id is set", () => {
+  const reloadIndex = screen.indexOf("const reload = useCallback");
+  const reloadBody = screen.slice(reloadIndex, reloadIndex + 21500);
+  assert.ok(reloadBody.includes("resolveTrackAutoLoad(emotionTrack, emotionInterfererId, motivationTrack, motivationDifficultyId)"));
+  const withTrackAutoLoadIndex = reloadBody.indexOf("const withTrackAutoLoad");
+  const withTrackAutoLoadBody = reloadBody.slice(withTrackAutoLoadIndex, withTrackAutoLoadIndex + 700);
+  assert.ok(withTrackAutoLoadBody.includes("bodyScanContractionRegions: trackAutoLoad.contractionRegions"));
+  assert.ok(withTrackAutoLoadBody.includes("bodyScanHeavinessRegions: trackAutoLoad.heavinessRegions"));
+  assert.ok(withTrackAutoLoadBody.includes("openingBodyScanRegions: trackAutoLoad.openingRegions"));
+  assert.ok(withTrackAutoLoadBody.includes("customSupportiveFeelingText: trackAutoLoad.positiveEmotionText"));
+  assert.ok(withTrackAutoLoadBody.includes("selectedSupportiveFeeling: { feeling: trackAutoLoad.positiveEmotionText, quality: trackAutoLoad.positiveEmotionText, mantra: trackAutoLoad.mantraText }"));
+});
+
+test("reload()'s own trackAutoLoad spread only overrides selectedSupportiveFeeling/customSupportiveFeelingText when a positive emotion was actually defined -- a blank positiveEmotionText leaves them completely untouched, never inventing a supportive feeling", () => {
+  const reloadIndex = screen.indexOf("const reload = useCallback");
+  const reloadBody = screen.slice(reloadIndex, reloadIndex + 21500);
+  const withTrackAutoLoadIndex = reloadBody.indexOf("const withTrackAutoLoad");
+  const withTrackAutoLoadBody = reloadBody.slice(withTrackAutoLoadIndex, withTrackAutoLoadIndex + 700);
+  assert.match(withTrackAutoLoadBody, /\.\.\.\(trackAutoLoad\.positiveEmotionText\s*\?\s*\{/);
 });
 
 test("every state change is persisted immediately via the shared commit() helper -- never only kept in local React state", () => {
@@ -397,9 +424,9 @@ test("the screen accepts an optional autoStartAfter prop, defaulting to false fo
 
 test("reload() resolves what's requested from plannedArcId (looking the draft up by id, never inventing one for a since-deleted draft) BEFORE comparing it against any existing unfinished session", () => {
   const reloadIndex = screen.indexOf("const reload = useCallback");
-  // ARC Emotion / ARC Motivation Phase 1 task: widened (11200 -> 13200)
-  // to fit the new emotion/motivation track resolution reload() grew.
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 13200);
+  // ARC Emotion / ARC Motivation personal-track settings task: widened
+  // (13200 -> 16200) to fit the new auto-load resolution reload() grew.
+  const reloadBody = screen.slice(reloadIndex, reloadIndex + 21500);
   assert.ok(reloadBody.includes("const requestedItem = plannedArcId ? plannedArcsById.get(plannedArcId) ?? null : null;"));
   const requestedItemIndex = reloadBody.indexOf("const requestedItem");
   const existingUnfinishedIndex = reloadBody.indexOf("const existingUnfinished");
@@ -408,9 +435,9 @@ test("reload() resolves what's requested from plannedArcId (looking the draft up
 
 test("reload(): no existing unfinished session -- starts and persists a fresh one immediately, exactly as before this fix", () => {
   const reloadIndex = screen.indexOf("const reload = useCallback");
-  // ARC Emotion / ARC Motivation Phase 1 task: widened (11400 -> 13400)
-  // to fit the new emotion/motivation track resolution reload() grew.
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 13400);
+  // ARC Emotion / ARC Motivation personal-track settings task: widened
+  // (13400 -> 16400) to fit the new auto-load resolution reload() grew.
+  const reloadBody = screen.slice(reloadIndex, reloadIndex + 21500);
   const branchIndex = reloadBody.indexOf("if (!existingUnfinished) {");
   const branchBody = reloadBody.slice(branchIndex, branchIndex + 200);
   assert.ok(branchBody.includes("setSession(fresh)"));
@@ -419,9 +446,9 @@ test("reload(): no existing unfinished session -- starts and persists a fresh on
 
 test("reload(): an existing unfinished session of the SAME type and configuration (sessionMatchesRequest) is resumed silently -- never overwritten, never surfaced as a conflict", () => {
   const reloadIndex = screen.indexOf("const reload = useCallback");
-  // ARC Emotion / ARC Motivation Phase 1 task: widened (13000 -> 15200)
-  // to fit the new emotion/motivation track resolution reload() grew.
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 15200);
+  // ARC Emotion / ARC Motivation personal-track settings task: widened
+  // (15200 -> 18200) to fit the new auto-load resolution reload() grew.
+  const reloadBody = screen.slice(reloadIndex, reloadIndex + 21500);
   const branchIndex = reloadBody.indexOf("if (sessionMatchesRequest(existingUnfinished, request)) {");
   const branchBody = reloadBody.slice(branchIndex, branchIndex + 350);
   // BodySensation task: the resumed session is now spread with a fresh
@@ -433,9 +460,9 @@ test("reload(): an existing unfinished session of the SAME type and configuratio
 
 test("reload(): an existing unfinished session of a DIFFERENT type/configuration sets conflict state instead of silently resuming or discarding it (requirements 3/4)", () => {
   const reloadIndex = screen.indexOf("const reload = useCallback");
-  // ARC Emotion / ARC Motivation Phase 1 task: widened (15000 -> 16700)
-  // to fit the new emotion/motivation track resolution reload() grew.
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 16700);
+  // ARC Emotion / ARC Motivation personal-track settings task: widened
+  // (16700 -> 19700) to fit the new auto-load resolution reload() grew.
+  const reloadBody = screen.slice(reloadIndex, reloadIndex + 21500);
   assert.ok(reloadBody.includes("setConflict({"));
   const conflictBlockIndex = reloadBody.indexOf("setConflict({");
   // ARC Emotion / ARC Motivation Phase 1 task: widened (950 -> 1250)

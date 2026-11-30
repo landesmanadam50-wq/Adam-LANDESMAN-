@@ -23,6 +23,7 @@
  */
 
 import type { BodyScanRegion } from "./bodyScanRegions.ts";
+import { BODY_SCAN_ALL_REGIONS } from "./bodyScanRegions.ts";
 
 export type BodyScanSide = "left" | "right" | null;
 
@@ -314,4 +315,55 @@ export function cycleSupportiveOnlyOpening(
 ): BodyScanOpeningSelection[] {
   if (resolveBodyScanContractionState(contractionSelections, region, side) === "contraction") return openingSelections;
   return cycleBodyScanOpeningRole(openingSelections, region, side, false);
+}
+
+// ---------------------------------------------------------------------------
+// Defensive normalization (ARC Emotion / ARC Motivation personal-track
+// settings task): the one place that validates a persisted region/side/
+// state/role combination loaded from storage, shared by arc/emotionTrack.ts
+// and arc/motivationTrack.ts so neither reimplements the same checks for
+// their own per-interferer/per-difficulty and track-level region arrays.
+// ---------------------------------------------------------------------------
+
+function isBodyScanRegionValue(value: unknown): value is BodyScanRegion {
+  return typeof value === "string" && (BODY_SCAN_ALL_REGIONS as string[]).includes(value);
+}
+
+function normalizeBodyScanSideValue(value: unknown): BodyScanSide {
+  return value === "left" || value === "right" ? value : null;
+}
+
+export function normalizeBodyScanContractionSelections(raw: unknown): BodyScanContractionSelection[] {
+  if (!Array.isArray(raw)) return [];
+  const result: BodyScanContractionSelection[] = [];
+  for (const entry of raw) {
+    const value = (entry ?? {}) as Partial<BodyScanContractionSelection>;
+    if (!isBodyScanRegionValue(value.region)) continue;
+    result.push({ region: value.region, side: normalizeBodyScanSideValue(value.side) });
+  }
+  return result;
+}
+
+export function normalizeBodyScanHeavinessSelections(raw: unknown): BodyScanHeavinessSelection[] {
+  if (!Array.isArray(raw)) return [];
+  const result: BodyScanHeavinessSelection[] = [];
+  for (const entry of raw) {
+    const value = (entry ?? {}) as Partial<BodyScanHeavinessSelection>;
+    if (!isBodyScanRegionValue(value.region)) continue;
+    if (value.state !== "heaviness" && value.state !== "closedness" && value.state !== "heaviness_and_closedness") continue;
+    result.push({ region: value.region, side: normalizeBodyScanSideValue(value.side), state: value.state });
+  }
+  return result;
+}
+
+export function normalizeBodyScanOpeningSelections(raw: unknown): BodyScanOpeningSelection[] {
+  if (!Array.isArray(raw)) return [];
+  const result: BodyScanOpeningSelection[] = [];
+  for (const entry of raw) {
+    const value = (entry ?? {}) as Partial<BodyScanOpeningSelection>;
+    if (!isBodyScanRegionValue(value.region)) continue;
+    if (value.role !== "opening" && value.role !== "opening_and_supportive") continue;
+    result.push({ region: value.region, side: normalizeBodyScanSideValue(value.side), role: value.role });
+  }
+  return result;
 }

@@ -41,6 +41,8 @@ import { listArcResultExercisesForTrack } from "../arc/arcResult.ts";
 import type { ArcResultExercise } from "../arc/arcResult.ts";
 import { loadArcGymSituations, loadArcResultExercises } from "../data/storage.ts";
 import { arcAddictionStyles as styles } from "../live/components/arcAddictionStyles.ts";
+import CollapsibleSection from "./components/CollapsibleSection.tsx";
+import { InterfererBodyRegionPicker, SupportiveOpeningRegionPicker } from "./components/TrackBodyRegionPicker.tsx";
 
 const OPTIONAL_STEP_LABELS: Record<OptionalStepKey, string> = {
   thoughtAcceptance: "קבלת מחשבה",
@@ -70,6 +72,8 @@ export default function ArcMotivationTrackScreen() {
 
   const [track, setTrack] = useState<MotivationTrack | null>(null);
   const [newActionDraft, setNewActionDraft] = useState("");
+  const [newSupportiveEmotionDraft, setNewSupportiveEmotionDraft] = useState("");
+  const [newMantraDraft, setNewMantraDraft] = useState("");
   const [newDifficultyDraft, setNewDifficultyDraft] = useState("");
   const [difficultyChoice, setDifficultyChoice] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -122,6 +126,20 @@ export default function ArcMotivationTrackScreen() {
 
   function removeAction(text: string) {
     patch({ supportiveActions: track!.supportiveActions.filter((entry) => entry !== text) });
+  }
+
+  function addSupportiveEmotion() {
+    const label = newSupportiveEmotionDraft.trim();
+    if (!label) return;
+    patch({ supportiveEmotionLabels: [...track!.supportiveEmotionLabels, label] });
+    setNewSupportiveEmotionDraft("");
+  }
+
+  function addMantra() {
+    const text = newMantraDraft.trim();
+    if (!text) return;
+    patch({ mantras: [...track!.mantras, text] });
+    setNewMantraDraft("");
   }
 
   function addDifficulty() {
@@ -179,84 +197,133 @@ export default function ArcMotivationTrackScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>{isNew ? "מסלול מוטיבציה חדש" : track.name || "מסלול מוטיבציה"}</Text>
 
-        <Text style={styles.sectionTitle}>פרטי המסלול</Text>
-        <TextInput style={styles.input} value={track.name} onChangeText={(text) => patch({ name: text })} textAlign="right" placeholder="שם המסלול, לדוגמה: פעילות גופנית" />
+        <CollapsibleSection title="פרטי המסלול" defaultOpen>
+          <TextInput style={styles.input} value={track.name} onChangeText={(text) => patch({ name: text })} textAlign="right" placeholder="שם המסלול, לדוגמה: פעילות גופנית" />
+          {!!resolvedTaskId &&
+            (isTaskLinkedToMotivationTrack(track, resolvedTaskId) ? (
+              <Text style={styles.cardRow}>מסלול זה מקושר למשימה הנוכחית.</Text>
+            ) : (
+              <Pressable style={styles.linkButton} onPress={() => void linkCurrentTask()}>
+                <Text style={styles.linkButtonText}>+ קישור מסלול זה למשימה הנוכחית</Text>
+              </Pressable>
+            ))}
+        </CollapsibleSection>
 
-        {!!resolvedTaskId &&
-          (isTaskLinkedToMotivationTrack(track, resolvedTaskId) ? (
-            <Text style={styles.cardRow}>מסלול זה מקושר למשימה הנוכחית.</Text>
-          ) : (
-            <Pressable style={styles.linkButton} onPress={() => void linkCurrentTask()}>
-              <Text style={styles.linkButtonText}>+ קישור מסלול זה למשימה הנוכחית</Text>
-            </Pressable>
-          ))}
-
-        <Text style={styles.sectionTitle}>פעולות תומכות</Text>
-        <View style={styles.row}>
-          {track.supportiveActions.map((action) => (
-            <Pressable key={action} style={[styles.chip, styles.chipSelected]} onPress={() => removeAction(action)}>
-              <Text style={styles.chipTextSelected}>{`${action} ✕`}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <View style={styles.row}>
-          <TextInput style={[styles.input, { flex: 1 }]} value={newActionDraft} onChangeText={setNewActionDraft} textAlign="right" placeholder="הוספת פעולה תומכת" />
-          <Pressable style={styles.linkButton} onPress={addAction}>
-            <Text style={styles.linkButtonText}>+ הוספה</Text>
-          </Pressable>
-        </View>
-
-        <Text style={styles.sectionTitle}>שלבים אופציונליים -- ברירת מחדל למסלול</Text>
-        <StepPreferencesEditor prefs={track.stepPreferences} onChange={(next) => patch({ stepPreferences: next })} />
-
-        <Text style={styles.sectionTitle}>סוגי קושי</Text>
-        {track.difficulties.map((difficulty) => (
-          <View key={difficulty.id} style={styles.card}>
-            <Text style={styles.cardTitle}>{difficulty.label}</Text>
-            <StepPreferencesEditor prefs={difficulty.stepPreferences} onChange={(next) => updateDifficulty(difficulty.id, { stepPreferences: next })} />
-            <Pressable style={styles.linkButton} onPress={() => removeDifficulty(difficulty.id)}>
-              <Text style={[styles.linkButtonText, styles.dangerText]}>הסרת סוג קושי</Text>
+        <CollapsibleSection title="רגש חיובי ותחושות תומכות">
+          <Text style={styles.cardRow}>רגשות תומכים</Text>
+          <View style={styles.row}>
+            {track.supportiveEmotionLabels.map((label) => (
+              <Pressable key={label} style={[styles.chip, styles.chipSelected]} onPress={() => patch({ supportiveEmotionLabels: track.supportiveEmotionLabels.filter((entry) => entry !== label) })}>
+                <Text style={styles.chipTextSelected}>{`${label} ✕`}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.row}>
+            <TextInput
+              style={[styles.input, { flex: 1 }]}
+              value={newSupportiveEmotionDraft}
+              onChangeText={setNewSupportiveEmotionDraft}
+              textAlign="right"
+              placeholder="הוספת רגש תומך, לדוגמה: גאווה"
+            />
+            <Pressable style={styles.linkButton} onPress={addSupportiveEmotion}>
+              <Text style={styles.linkButtonText}>+ הוספה</Text>
             </Pressable>
           </View>
-        ))}
-        <View style={styles.row}>
-          <TextInput style={[styles.input, { flex: 1 }]} value={newDifficultyDraft} onChangeText={setNewDifficultyDraft} textAlign="right" placeholder="הוספת סוג קושי, לדוגמה: קושי להתחיל" />
-          <Pressable style={styles.linkButton} onPress={addDifficulty}>
-            <Text style={styles.linkButtonText}>+ הוספה</Text>
-          </Pressable>
-        </View>
+          <SupportiveOpeningRegionPicker openingRegions={track.supportiveOpeningRegions} onChange={(next) => patch({ supportiveOpeningRegions: next })} />
+          <Text style={styles.cardRow}>פעולות תומכות</Text>
+          <View style={styles.row}>
+            {track.supportiveActions.map((action) => (
+              <Pressable key={action} style={[styles.chip, styles.chipSelected]} onPress={() => removeAction(action)}>
+                <Text style={styles.chipTextSelected}>{`${action} ✕`}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.row}>
+            <TextInput style={[styles.input, { flex: 1 }]} value={newActionDraft} onChangeText={setNewActionDraft} textAlign="right" placeholder="הוספת פעולה תומכת" />
+            <Pressable style={styles.linkButton} onPress={addAction}>
+              <Text style={styles.linkButtonText}>+ הוספה</Text>
+            </Pressable>
+          </View>
+        </CollapsibleSection>
+
+        <CollapsibleSection title="סוגי קושי">
+          {track.difficulties.map((difficulty) => (
+            <View key={difficulty.id} style={styles.card}>
+              <Text style={styles.cardTitle}>{difficulty.label}</Text>
+              <InterfererBodyRegionPicker
+                contractionRegions={difficulty.contractionRegions}
+                heavinessRegions={difficulty.heavinessRegions}
+                onContractionChange={(next) => updateDifficulty(difficulty.id, { contractionRegions: next })}
+                onHeavinessChange={(next) => updateDifficulty(difficulty.id, { heavinessRegions: next })}
+              />
+              <StepPreferencesEditor prefs={difficulty.stepPreferences} onChange={(next) => updateDifficulty(difficulty.id, { stepPreferences: next })} />
+              <Pressable style={styles.linkButton} onPress={() => removeDifficulty(difficulty.id)}>
+                <Text style={[styles.linkButtonText, styles.dangerText]}>הסרת סוג קושי</Text>
+              </Pressable>
+            </View>
+          ))}
+          <View style={styles.row}>
+            <TextInput style={[styles.input, { flex: 1 }]} value={newDifficultyDraft} onChangeText={setNewDifficultyDraft} textAlign="right" placeholder="הוספת סוג קושי, לדוגמה: קושי להתחיל" />
+            <Pressable style={styles.linkButton} onPress={addDifficulty}>
+              <Text style={styles.linkButtonText}>+ הוספה</Text>
+            </Pressable>
+          </View>
+        </CollapsibleSection>
+
+        <CollapsibleSection title="מנטרות מותאמות">
+          <View style={styles.row}>
+            {track.mantras.map((mantra) => (
+              <Pressable key={mantra} style={[styles.chip, styles.chipSelected]} onPress={() => patch({ mantras: track.mantras.filter((entry) => entry !== mantra) })}>
+                <Text style={styles.chipTextSelected}>{`${mantra} ✕`}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.row}>
+            <TextInput style={[styles.input, { flex: 1 }]} value={newMantraDraft} onChangeText={setNewMantraDraft} textAlign="right" placeholder="הוספת מנטרה" />
+            <Pressable style={styles.linkButton} onPress={addMantra}>
+              <Text style={styles.linkButtonText}>+ הוספה</Text>
+            </Pressable>
+          </View>
+        </CollapsibleSection>
+
+        <CollapsibleSection title="שלבים אופציונליים -- ברירת מחדל למסלול">
+          <StepPreferencesEditor prefs={track.stepPreferences} onChange={(next) => patch({ stepPreferences: next })} />
+        </CollapsibleSection>
 
         <Pressable style={[styles.secondaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void ensureSaved()}>
           <Text style={styles.secondaryButtonText}>שמירת המסלול</Text>
         </Pressable>
 
-        <Text style={styles.sectionTitle}>תרגילי ARC Behaviour</Text>
-        {behaviourSituations.length === 0 ? (
-          <Text style={styles.body}>עדיין לא נוספו תרגילי ARC Behaviour למסלול הזה.</Text>
-        ) : (
-          behaviourSituations.map((situation) => (
-            <Pressable key={situation.id} style={styles.card} onPress={() => router.push({ pathname: "/arc-gym/situation/[id]", params: { id: situation.id } })}>
-              <Text style={styles.cardTitle}>{situation.behaviorText || "(ללא תיאור)"}</Text>
-            </Pressable>
-          ))
-        )}
-        <Pressable style={[styles.secondaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void openBehaviourForTrack()}>
-          <Text style={styles.secondaryButtonText}>ניהול תרגילי ARC Behaviour</Text>
-        </Pressable>
+        <CollapsibleSection title="תרגילי ARC Behaviour">
+          {behaviourSituations.length === 0 ? (
+            <Text style={styles.body}>עדיין לא נוספו תרגילי ARC Behaviour למסלול הזה.</Text>
+          ) : (
+            behaviourSituations.map((situation) => (
+              <Pressable key={situation.id} style={styles.card} onPress={() => router.push({ pathname: "/arc-gym/situation/[id]", params: { id: situation.id } })}>
+                <Text style={styles.cardTitle}>{situation.behaviorText || "(ללא תיאור)"}</Text>
+              </Pressable>
+            ))
+          )}
+          <Pressable style={[styles.secondaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void openBehaviourForTrack()}>
+            <Text style={styles.secondaryButtonText}>ניהול תרגילי ARC Behaviour</Text>
+          </Pressable>
+        </CollapsibleSection>
 
-        <Text style={styles.sectionTitle}>תרגילי ARC Success</Text>
-        {successExercises.length === 0 ? (
-          <Text style={styles.body}>עדיין לא נוספו תרגילי ARC Success למסלול הזה.</Text>
-        ) : (
-          successExercises.map((exercise) => (
-            <Pressable key={exercise.id} style={styles.card} onPress={() => openSuccessExercise(exercise)}>
-              <Text style={styles.cardTitle}>{exercise.focusPoint || "(ללא כותרת)"}</Text>
-            </Pressable>
-          ))
-        )}
-        <Pressable style={[styles.secondaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void createSuccessExercise()}>
-          <Text style={styles.secondaryButtonText}>+ תרגיל הצלחה חדש</Text>
-        </Pressable>
+        <CollapsibleSection title="תרגילי ARC Success">
+          {successExercises.length === 0 ? (
+            <Text style={styles.body}>עדיין לא נוספו תרגילי ARC Success למסלול הזה.</Text>
+          ) : (
+            successExercises.map((exercise) => (
+              <Pressable key={exercise.id} style={styles.card} onPress={() => openSuccessExercise(exercise)}>
+                <Text style={styles.cardTitle}>{exercise.focusPoint || "(ללא כותרת)"}</Text>
+              </Pressable>
+            ))
+          )}
+          <Pressable style={[styles.secondaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void createSuccessExercise()}>
+            <Text style={styles.secondaryButtonText}>+ תרגיל הצלחה חדש</Text>
+          </Pressable>
+        </CollapsibleSection>
 
         <Text style={styles.sectionTitle}>תרגול</Text>
         {track.difficulties.length === 0 ? (

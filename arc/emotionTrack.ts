@@ -17,6 +17,14 @@
  * arcGymSituationId already uses) -- see data/emotionalCheckInRouting.ts.
  */
 
+import {
+  normalizeBodyScanContractionSelections,
+  normalizeBodyScanHeavinessSelections,
+  normalizeBodyScanOpeningSelections,
+  type BodyScanContractionSelection,
+  type BodyScanHeavinessSelection,
+  type BodyScanOpeningSelection,
+} from "./bodyScanSelection.ts";
 import { normalizeStepPreferences, type StepPreferences } from "./stepPreferences.ts";
 import { normalizeTrackBodySensations, type TrackBodySensation } from "./trackBodySensation.ts";
 
@@ -30,7 +38,19 @@ export interface InterferingEmotionConfig {
   id: string;
   /** The interfering/unpleasant emotion's own label, e.g. "חרדה". */
   label: string;
+  /** @deprecated superseded by contractionRegions/heavinessRegions below -- kept for backward compatibility, no UI writes it any more. */
   bodySensations: TrackBodySensation[];
+  /**
+   * ARC Emotion / ARC Motivation personal-track settings task: this
+   * interfering emotion's OWN contraction regions, using the exact same
+   * BodyScanContractionSelection shape (arc/bodyScanSelection.ts) the
+   * live engine's own body_scan_contraction step and ARC Addiction's
+   * profile editor already use -- the real, reusable body-animation
+   * infrastructure, never a new one.
+   */
+  contractionRegions: BodyScanContractionSelection[];
+  /** Same rationale as contractionRegions above, for this interferer's own heaviness/closedness regions (the real tri-state BodyScanHeavinessSelection). */
+  heavinessRegions: BodyScanHeavinessSelection[];
   /** null => inherit the track-level default (all steps included); set => this interferer's own combination. */
   stepPreferences: StepPreferences | null;
 }
@@ -41,7 +61,18 @@ export interface EmotionTrack {
   /** The positive emotion this track cultivates, e.g. "רוגע". */
   targetPositiveEmotion: string;
   interferingEmotions: InterferingEmotionConfig[];
+  /** @deprecated superseded by supportiveOpeningRegions below -- kept for backward compatibility, no UI writes it any more. */
   supportiveBodySensations: TrackBodySensation[];
+  /**
+   * ARC Emotion / ARC Motivation personal-track settings task: the
+   * positive emotion's own supportive/opening body regions, using the
+   * exact same BodyScanOpeningSelection shape (arc/bodyScanSelection.ts)
+   * the live engine's own supportive_area_select/body_scan_opening_region
+   * steps already use. Doubles as the ARC Feel progressive-training
+   * timer's own target posture (see feelHoldInitialDurationSeconds and
+   * friends below) -- one field, two consumers, never duplicated.
+   */
+  supportiveOpeningRegions: BodyScanOpeningSelection[];
   customMantras: string[];
   /** Track-level default step preferences, used when an interferer has none of its own. null => every optional step included. */
   stepPreferences: StepPreferences | null;
@@ -84,6 +115,7 @@ export function createEmotionTrack(
     targetPositiveEmotion?: string;
     interferingEmotions?: InterferingEmotionConfig[];
     supportiveBodySensations?: TrackBodySensation[];
+    supportiveOpeningRegions?: BodyScanOpeningSelection[];
     customMantras?: string[];
   },
   now: string
@@ -94,6 +126,7 @@ export function createEmotionTrack(
     targetPositiveEmotion: (fields.targetPositiveEmotion ?? "").trim(),
     interferingEmotions: fields.interferingEmotions ?? [],
     supportiveBodySensations: fields.supportiveBodySensations ?? [],
+    supportiveOpeningRegions: fields.supportiveOpeningRegions ?? [],
     customMantras: (fields.customMantras ?? []).map((text) => text.trim()).filter((text) => text.length > 0),
     stepPreferences: null,
     ownedManifestId: null,
@@ -103,8 +136,14 @@ export function createEmotionTrack(
   };
 }
 
-export function createInterferingEmotion(id: string, label: string, bodySensations: TrackBodySensation[] = []): InterferingEmotionConfig {
-  return { id, label: label.trim(), bodySensations, stepPreferences: null };
+export function createInterferingEmotion(
+  id: string,
+  label: string,
+  bodySensations: TrackBodySensation[] = [],
+  contractionRegions: BodyScanContractionSelection[] = [],
+  heavinessRegions: BodyScanHeavinessSelection[] = []
+): InterferingEmotionConfig {
+  return { id, label: label.trim(), bodySensations, contractionRegions, heavinessRegions, stepPreferences: null };
 }
 
 export interface EmotionTrackValidation {
@@ -149,6 +188,8 @@ function normalizeInterferingEmotion(raw: unknown): InterferingEmotionConfig | n
     id: typeof value.id === "string" && value.id.length > 0 ? value.id : generateInterferingEmotionId(),
     label: value.label.trim(),
     bodySensations: normalizeTrackBodySensations(value.bodySensations),
+    contractionRegions: normalizeBodyScanContractionSelections(value.contractionRegions),
+    heavinessRegions: normalizeBodyScanHeavinessSelections(value.heavinessRegions),
     stepPreferences: normalizeStepPreferencesOrNull(value.stepPreferences),
   };
 }
@@ -166,6 +207,7 @@ export function normalizeEmotionTrack(raw: EmotionTrack): EmotionTrack {
     targetPositiveEmotion: typeof value.targetPositiveEmotion === "string" ? value.targetPositiveEmotion.trim() : "",
     interferingEmotions,
     supportiveBodySensations: normalizeTrackBodySensations(value.supportiveBodySensations),
+    supportiveOpeningRegions: normalizeBodyScanOpeningSelections(value.supportiveOpeningRegions),
     customMantras: Array.isArray(value.customMantras)
       ? value.customMantras.filter((text): text is string => typeof text === "string" && text.trim().length > 0).map((text) => text.trim())
       : [],

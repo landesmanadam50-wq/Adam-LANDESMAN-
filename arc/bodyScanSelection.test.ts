@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  normalizeBodyScanContractionSelections,
+  normalizeBodyScanHeavinessSelections,
+  normalizeBodyScanOpeningSelections,
   resolveBodyScanContractionState,
   resolveBodyScanHeavinessState,
   setBodyScanHeavinessState,
@@ -126,4 +129,58 @@ test("toggleBodyScanHeaviness/toggleBodyScanClosedness never touch any OTHER (re
   selections = toggleBodyScanHeaviness(selections, "palms", "right");
   assert.equal(resolveBodyScanHeavinessState(selections, "feet", "left"), "closedness", "an unrelated slot must never be affected");
   assert.equal(resolveBodyScanHeavinessState(selections, "palms", "right"), "heaviness");
+});
+
+// --- ARC Emotion / ARC Motivation personal-track settings task: the
+// shared defensive normalizers arc/emotionTrack.ts and
+// arc/motivationTrack.ts both reuse for their own per-interferer/
+// per-difficulty and track-level region arrays. ---
+
+test("normalizeBodyScanContractionSelections drops entries with an invalid/missing region, keeps valid ones, defaults a missing side to null", () => {
+  const result = normalizeBodyScanContractionSelections([
+    { region: "scanChest", side: "left" },
+    { region: "not-a-region", side: "left" },
+    { region: "palms" },
+    "junk",
+    null,
+  ]);
+  assert.deepEqual(result, [
+    { region: "scanChest", side: "left" },
+    { region: "palms", side: null },
+  ]);
+});
+
+test("normalizeBodyScanContractionSelections returns [] for non-array input", () => {
+  assert.deepEqual(normalizeBodyScanContractionSelections(undefined), []);
+  assert.deepEqual(normalizeBodyScanContractionSelections("junk"), []);
+});
+
+test("normalizeBodyScanHeavinessSelections drops entries with an invalid region or an invalid/missing state, keeps every valid tri-state value", () => {
+  const result = normalizeBodyScanHeavinessSelections([
+    { region: "feet", side: "left", state: "heaviness" },
+    { region: "feet", side: "right", state: "closedness" },
+    { region: "feet", side: null, state: "heaviness_and_closedness" },
+    { region: "bad-region", side: null, state: "heaviness" },
+    { region: "feet", side: null, state: "not-a-state" },
+    { region: "feet", side: null },
+  ]);
+  assert.deepEqual(result, [
+    { region: "feet", side: "left", state: "heaviness" },
+    { region: "feet", side: "right", state: "closedness" },
+    { region: "feet", side: null, state: "heaviness_and_closedness" },
+  ]);
+});
+
+test("normalizeBodyScanOpeningSelections drops entries with an invalid region or an invalid/missing role, keeps both valid roles", () => {
+  const result = normalizeBodyScanOpeningSelections([
+    { region: "scanChest", side: "left", role: "opening" },
+    { region: "scanChest", side: "right", role: "opening_and_supportive" },
+    { region: "bad-region", side: null, role: "opening" },
+    { region: "scanChest", side: null, role: "not-a-role" },
+    { region: "scanChest", side: null },
+  ]);
+  assert.deepEqual(result, [
+    { region: "scanChest", side: "left", role: "opening" },
+    { region: "scanChest", side: "right", role: "opening_and_supportive" },
+  ]);
 });

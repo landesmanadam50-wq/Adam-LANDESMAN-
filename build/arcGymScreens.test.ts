@@ -25,6 +25,7 @@ const behaviorScreen = readSource("build/ArcGymBehaviorScreen.tsx");
 const situationEditor = readSource("build/ArcGymSituationEditorScreen.tsx");
 const situationScreen = readSource("build/ArcGymSituationScreen.tsx");
 const trainingScreen = readSource("live/ArcGymTrainingScreen.tsx");
+const trackEmotionCheckInButtons = readSource("live/components/TrackEmotionCheckInButtons.tsx");
 const visualizeOnlyScreen = readSource("live/ArcGymVisualizationOnlyScreen.tsx");
 const routing = readSource("data/emotionalCheckInRouting.ts");
 const liveScreen = readSource("live/NewArcLiveScreen.tsx");
@@ -100,8 +101,23 @@ test("required test 7: ArcGymTrainingScreen's post-visualization check-in asks t
 test("required test 8+9: handleArcGymCheckInChoice routes 'full_arc'/'shortened_arc' through the SAME openFullArc/openShortenedArc the Home check-in bar and widget already use -- never a second ARC implementation -- always standalone (taskId: null) with the situationId threaded through", () => {
   const fnIndex = routing.indexOf("export async function handleArcGymCheckInChoice(");
   const fnBody = routing.slice(fnIndex, routing.indexOf("\n}", fnIndex));
-  assert.ok(fnBody.includes('if (choice === "full_arc") return openFullArc(null, { arcGymSituationId: situationId });'));
-  assert.ok(fnBody.includes('if (choice === "shortened_arc") return openShortenedArc(null, { arcGymSituationId: situationId });'));
+  assert.ok(fnBody.includes("if (choice === \"full_arc\") return openFullArc(null, { arcGymSituationId: situationId, ...trackOptions });"));
+  assert.ok(fnBody.includes("if (choice === \"shortened_arc\") return openShortenedArc(null, { arcGymSituationId: situationId, ...trackOptions });"));
+});
+
+// --- ARC Emotion / ARC Motivation personal-track settings task,
+// requirement 4: handleArcGymCheckInChoice's own optional trackContext
+// parameter, threaded into openFullArc/openShortenedArc alongside
+// arcGymSituationId -- additive, defaulting to null so every
+// pre-existing (non-track-linked) call site is unaffected. ---
+
+test("handleArcGymCheckInChoice accepts an optional trackContext (default null) and threads emotionTrackId/emotionInterfererId or motivationTrackId/motivationDifficultyId into the SAME openFullArc/openShortenedArc call, never a second routing path", () => {
+  const fnIndex = routing.indexOf("export async function handleArcGymCheckInChoice(");
+  const fnBody = routing.slice(fnIndex, routing.indexOf("\n}", fnIndex));
+  assert.ok(fnBody.includes("trackContext: { emotionTrackId: string; emotionInterfererId: string | null } | { motivationTrackId: string; motivationDifficultyId: string | null } | null = null"));
+  assert.ok(fnBody.includes('"emotionTrackId" in trackContext'));
+  assert.ok(fnBody.includes("emotionInterfererId: trackContext.emotionInterfererId ?? undefined"));
+  assert.ok(fnBody.includes("motivationDifficultyId: trackContext.motivationDifficultyId ?? undefined"));
 });
 
 test("required test 8+9 continued: openFullArc/openShortenedArc, when given an arcGymSituationId, ALWAYS use the standalone sentinel -- never silently attaching to some unrelated currently-active task", () => {
@@ -203,9 +219,9 @@ test("required test 22 (no duplicate ARC sessions): ArcSessionRequest/sessionMat
 
 test("required test 22 continued: a fresh ARC GYM training-history record is created ONLY inside reload()'s '!existingUnfinished' branch (a genuinely new session), never on a mere resume of an already-matching unfinished one -- so re-opening the same training screen twice in a row never doubles the history", () => {
   const reloadIndex = liveScreen.indexOf("const reload = useCallback");
-  // ARC Emotion / ARC Motivation Phase 1 task: widened (13000 -> 15200)
-  // to fit the new emotion/motivation track resolution reload() grew.
-  const reloadBody = liveScreen.slice(reloadIndex, reloadIndex + 15200);
+  // ARC Emotion / ARC Motivation personal-track settings task: widened
+  // (15200 -> 18200) to fit the new auto-load resolution reload() grew.
+  const reloadBody = liveScreen.slice(reloadIndex, reloadIndex + 21500);
   const freshBranchIndex = reloadBody.indexOf("if (!existingUnfinished) {");
   const resumeBranchIndex = reloadBody.indexOf("if (sessionMatchesRequest(existingUnfinished, request)) {");
   assert.ok(freshBranchIndex !== -1 && resumeBranchIndex !== -1 && freshBranchIndex < resumeBranchIndex);
@@ -336,4 +352,39 @@ test("Route A/B/C: ARC GYM's own completion step (the visualization screen's 'do
   const doneBody = visualizeOnlyScreen.slice(doneIndex, visualizeOnlyScreen.indexOf("\n  }", doneIndex));
   assert.ok(doneBody.includes('router.replace({ pathname: "/arc-gym/situation/[id]", params: { id } })'));
   assert.ok(!doneBody.includes("NewArcLiveScreen") && !doneBody.includes('"/tasks/[id]/arc"'), "the done screen must never loop back into ARC LIVE");
+});
+
+// --- ARC Emotion / ARC Motivation personal-track settings task,
+// requirement 4: ArcGymTrainingScreen's own track-aware check-in
+// branching, and the new TrackEmotionCheckInButtons component it
+// renders instead of the generic EmotionalCheckInButtons whenever the
+// situation is linked to a personal track. ---
+
+test("ArcGymTrainingScreen loads the owning EmotionTrack/MotivationTrack only when the situation's own ownerTrackKind/ownerTrackId say so, and renders TrackEmotionCheckInButtons instead of the generic EmotionalCheckInButtons exactly then -- a non-track-linked situation keeps its current, unchanged choice", () => {
+  assert.ok(trainingScreen.includes('found?.ownerTrackKind === "emotion" && found.ownerTrackId'));
+  assert.ok(trainingScreen.includes('found?.ownerTrackKind === "motivation" && found.ownerTrackId'));
+  assert.ok(trainingScreen.includes("ownerEmotionTrack || ownerMotivationTrack ? ("), "must branch on whether an owning track was actually loaded");
+  const branchIndex = trainingScreen.indexOf("ownerEmotionTrack || ownerMotivationTrack ? (");
+  const branchBody = trainingScreen.slice(branchIndex, branchIndex + 1400);
+  assert.ok(branchBody.includes("<TrackEmotionCheckInButtons"));
+  assert.ok(branchBody.includes("<EmotionalCheckInButtons"), "the generic buttons must still be the else-branch, completely unchanged");
+});
+
+test("ArcGymTrainingScreen's track-aware branch routes a negative-emotion choice through handleArcGymCheckInChoice('full_arc', ...) and the positive-reinforcement choice through handleArcGymCheckInChoice('shortened_arc', ...), each carrying the right trackContext shape for whichever track kind owns the situation", () => {
+  const branchIndex = trainingScreen.indexOf("ownerEmotionTrack || ownerMotivationTrack ? (");
+  const branchBody = trainingScreen.slice(branchIndex, branchIndex + 1400);
+  assert.ok(branchBody.includes('handleArcGymCheckInChoice(\n                "full_arc",'));
+  assert.ok(branchBody.includes("{ emotionTrackId: ownerEmotionTrack.id, emotionInterfererId: interfererOrDifficultyId }"));
+  assert.ok(branchBody.includes("{ motivationTrackId: ownerMotivationTrack!.id, motivationDifficultyId: interfererOrDifficultyId }"));
+  assert.ok(branchBody.includes('handleArcGymCheckInChoice(\n                "shortened_arc",'));
+  assert.ok(branchBody.includes("{ emotionTrackId: ownerEmotionTrack.id, emotionInterfererId: null }"));
+  assert.ok(branchBody.includes("{ motivationTrackId: ownerMotivationTrack!.id, motivationDifficultyId: null }"));
+});
+
+test("TrackEmotionCheckInButtons renders one button per interfering emotion/difficulty (never the generic three-smiley choice) plus one positive-reinforcement button, and never decides what a tap means itself -- purely callback-driven", () => {
+  assert.ok(trackEmotionCheckInButtons.includes("emotionTrack.interferingEmotions.map((interferer) => ({ id: interferer.id, label: `אני מרגיש ${interferer.label}` }))"));
+  assert.ok(trackEmotionCheckInButtons.includes("motivationTrack.difficulties.map((difficulty) => ({ id: difficulty.id, label: difficulty.label }))"));
+  assert.ok(trackEmotionCheckInButtons.includes("onPress={() => onChooseNegative(option.id)}"));
+  assert.ok(trackEmotionCheckInButtons.includes("onPress={onChoosePositive}"));
+  assert.ok(!trackEmotionCheckInButtons.includes("😟") && !trackEmotionCheckInButtons.includes("😄"), "must never reuse the generic smiley check-in markup");
 });

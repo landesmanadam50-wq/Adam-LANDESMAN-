@@ -427,9 +427,30 @@ export async function handleEmotionalCheckInChoice(choice: EmotionalCheckInChoic
  * routing system" -- only the third branch differs, and even that
  * opens a real route rather than inventing a second decision layer.
  */
-export async function handleArcGymCheckInChoice(choice: ArcGymCheckInChoice, situationId: string): Promise<void> {
-  if (choice === "full_arc") return openFullArc(null, { arcGymSituationId: situationId });
-  if (choice === "shortened_arc") return openShortenedArc(null, { arcGymSituationId: situationId });
+/**
+ * ARC Emotion / ARC Motivation personal-track settings task,
+ * requirement 4: `trackContext` is set only when this ARC Behaviour
+ * situation is linked to a personal track AND the trainee picked one of
+ * the track's own emotion buttons (live/components/TrackEmotionCheckInButtons.tsx,
+ * via live/ArcGymTrainingScreen.tsx) -- optional and defaulting to null
+ * so every pre-existing, non-track-linked call site (the generic
+ * EmotionalCheckInButtons choice) is completely unaffected. Threaded
+ * straight into openFullArc/openShortenedArc's own emotionTrackId/
+ * emotionInterfererId/motivationTrackId/motivationDifficultyId options,
+ * which already accept these alongside arcGymSituationId simultaneously.
+ */
+export async function handleArcGymCheckInChoice(
+  choice: ArcGymCheckInChoice,
+  situationId: string,
+  trackContext: { emotionTrackId: string; emotionInterfererId: string | null } | { motivationTrackId: string; motivationDifficultyId: string | null } | null = null
+): Promise<void> {
+  const trackOptions: Partial<NavigateOptions> = trackContext
+    ? "emotionTrackId" in trackContext
+      ? { emotionTrackId: trackContext.emotionTrackId, emotionInterfererId: trackContext.emotionInterfererId ?? undefined }
+      : { motivationTrackId: trackContext.motivationTrackId, motivationDifficultyId: trackContext.motivationDifficultyId ?? undefined }
+    : {};
+  if (choice === "full_arc") return openFullArc(null, { arcGymSituationId: situationId, ...trackOptions });
+  if (choice === "shortened_arc") return openShortenedArc(null, { arcGymSituationId: situationId, ...trackOptions });
   router.push({ pathname: "/arc-gym/visualize-only/[id]", params: { id: situationId } });
 }
 

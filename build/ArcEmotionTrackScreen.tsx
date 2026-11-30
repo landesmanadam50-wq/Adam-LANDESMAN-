@@ -43,6 +43,8 @@ import { listArcResultExercisesForTrack } from "../arc/arcResult.ts";
 import type { ArcResultExercise } from "../arc/arcResult.ts";
 import { loadArcGymSituations, loadArcResultExercises } from "../data/storage.ts";
 import { arcAddictionStyles as styles } from "../live/components/arcAddictionStyles.ts";
+import CollapsibleSection from "./components/CollapsibleSection.tsx";
+import { InterfererBodyRegionPicker, SupportiveOpeningRegionPicker } from "./components/TrackBodyRegionPicker.tsx";
 
 const OPTIONAL_STEP_LABELS: Record<OptionalStepKey, string> = {
   thoughtAcceptance: "קבלת מחשבה",
@@ -193,82 +195,98 @@ export default function ArcEmotionTrackScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>{isNew ? "מסלול רגשי חדש" : track.name || "מסלול רגשי"}</Text>
 
-        <Text style={styles.sectionTitle}>פרטי המסלול</Text>
-        <TextInput style={styles.input} value={track.name} onChangeText={(text) => patch({ name: text })} textAlign="right" placeholder="שם המסלול, לדוגמה: רוגע" />
-        <TextInput
-          style={styles.input}
-          value={track.targetPositiveEmotion}
-          onChangeText={(text) => patch({ targetPositiveEmotion: text })}
-          textAlign="right"
-          placeholder="הרגש החיובי שרוצים לטפח, לדוגמה: רוגע"
-        />
+        <CollapsibleSection title="פרטי המסלול" defaultOpen>
+          <TextInput style={styles.input} value={track.name} onChangeText={(text) => patch({ name: text })} textAlign="right" placeholder="שם המסלול, לדוגמה: רוגע" />
+        </CollapsibleSection>
 
-        <Text style={styles.sectionTitle}>מנטרות מותאמות</Text>
-        <View style={styles.row}>
-          {track.customMantras.map((mantra) => (
-            <Pressable key={mantra} style={[styles.chip, styles.chipSelected]} onPress={() => removeMantra(mantra)}>
-              <Text style={styles.chipTextSelected}>{`${mantra} ✕`}</Text>
-            </Pressable>
+        <CollapsibleSection title="רגש חיובי ותחושות תומכות">
+          <TextInput
+            style={styles.input}
+            value={track.targetPositiveEmotion}
+            onChangeText={(text) => patch({ targetPositiveEmotion: text })}
+            textAlign="right"
+            placeholder="הרגש החיובי שרוצים לטפח, לדוגמה: רוגע"
+          />
+          <SupportiveOpeningRegionPicker openingRegions={track.supportiveOpeningRegions} onChange={(next) => patch({ supportiveOpeningRegions: next })} />
+        </CollapsibleSection>
+
+        <CollapsibleSection title="רגשות מפריעים">
+          {track.interferingEmotions.map((interferer) => (
+            <View key={interferer.id} style={styles.card}>
+              <Text style={styles.cardTitle}>{interferer.label}</Text>
+              <InterfererBodyRegionPicker
+                contractionRegions={interferer.contractionRegions}
+                heavinessRegions={interferer.heavinessRegions}
+                onContractionChange={(next) => updateInterferer(interferer.id, { contractionRegions: next })}
+                onHeavinessChange={(next) => updateInterferer(interferer.id, { heavinessRegions: next })}
+              />
+              <StepPreferencesEditor prefs={interferer.stepPreferences} onChange={(next) => updateInterferer(interferer.id, { stepPreferences: next })} />
+              <Pressable style={styles.linkButton} onPress={() => removeInterferer(interferer.id)}>
+                <Text style={[styles.linkButtonText, styles.dangerText]}>הסרת רגש מפריע</Text>
+              </Pressable>
+            </View>
           ))}
-        </View>
-        <View style={styles.row}>
-          <TextInput style={[styles.input, { flex: 1 }]} value={newMantraDraft} onChangeText={setNewMantraDraft} textAlign="right" placeholder="הוספת מנטרה" />
-          <Pressable style={styles.linkButton} onPress={addMantra}>
-            <Text style={styles.linkButtonText}>+ הוספה</Text>
-          </Pressable>
-        </View>
-
-        <Text style={styles.sectionTitle}>שלבים אופציונליים -- ברירת מחדל למסלול</Text>
-        <StepPreferencesEditor prefs={track.stepPreferences} onChange={(next) => patch({ stepPreferences: next })} />
-
-        <Text style={styles.sectionTitle}>רגשות מפריעים</Text>
-        {track.interferingEmotions.map((interferer) => (
-          <View key={interferer.id} style={styles.card}>
-            <Text style={styles.cardTitle}>{interferer.label}</Text>
-            <StepPreferencesEditor prefs={interferer.stepPreferences} onChange={(next) => updateInterferer(interferer.id, { stepPreferences: next })} />
-            <Pressable style={styles.linkButton} onPress={() => removeInterferer(interferer.id)}>
-              <Text style={[styles.linkButtonText, styles.dangerText]}>הסרת רגש מפריע</Text>
+          <View style={styles.row}>
+            <TextInput style={[styles.input, { flex: 1 }]} value={newInterfererDraft} onChangeText={setNewInterfererDraft} textAlign="right" placeholder="הוספת רגש מפריע, לדוגמה: חרדה" />
+            <Pressable style={styles.linkButton} onPress={addInterferer}>
+              <Text style={styles.linkButtonText}>+ הוספה</Text>
             </Pressable>
           </View>
-        ))}
-        <View style={styles.row}>
-          <TextInput style={[styles.input, { flex: 1 }]} value={newInterfererDraft} onChangeText={setNewInterfererDraft} textAlign="right" placeholder="הוספת רגש מפריע, לדוגמה: חרדה" />
-          <Pressable style={styles.linkButton} onPress={addInterferer}>
-            <Text style={styles.linkButtonText}>+ הוספה</Text>
-          </Pressable>
-        </View>
+        </CollapsibleSection>
+
+        <CollapsibleSection title="מנטרות מותאמות">
+          <View style={styles.row}>
+            {track.customMantras.map((mantra) => (
+              <Pressable key={mantra} style={[styles.chip, styles.chipSelected]} onPress={() => removeMantra(mantra)}>
+                <Text style={styles.chipTextSelected}>{`${mantra} ✕`}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.row}>
+            <TextInput style={[styles.input, { flex: 1 }]} value={newMantraDraft} onChangeText={setNewMantraDraft} textAlign="right" placeholder="הוספת מנטרה" />
+            <Pressable style={styles.linkButton} onPress={addMantra}>
+              <Text style={styles.linkButtonText}>+ הוספה</Text>
+            </Pressable>
+          </View>
+        </CollapsibleSection>
+
+        <CollapsibleSection title="שלבים אופציונליים -- ברירת מחדל למסלול">
+          <StepPreferencesEditor prefs={track.stepPreferences} onChange={(next) => patch({ stepPreferences: next })} />
+        </CollapsibleSection>
 
         <Pressable style={[styles.secondaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void ensureSaved()}>
           <Text style={styles.secondaryButtonText}>שמירת המסלול</Text>
         </Pressable>
 
-        <Text style={styles.sectionTitle}>תרגילי ARC Behaviour</Text>
-        {behaviourSituations.length === 0 ? (
-          <Text style={styles.body}>עדיין לא נוספו תרגילי ARC Behaviour למסלול הזה.</Text>
-        ) : (
-          behaviourSituations.map((situation) => (
-            <Pressable key={situation.id} style={styles.card} onPress={() => router.push({ pathname: "/arc-gym/situation/[id]", params: { id: situation.id } })}>
-              <Text style={styles.cardTitle}>{situation.behaviorText || "(ללא תיאור)"}</Text>
-            </Pressable>
-          ))
-        )}
-        <Pressable style={[styles.secondaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void openBehaviourForTrack()}>
-          <Text style={styles.secondaryButtonText}>ניהול תרגילי ARC Behaviour</Text>
-        </Pressable>
+        <CollapsibleSection title="תרגילי ARC Behaviour">
+          {behaviourSituations.length === 0 ? (
+            <Text style={styles.body}>עדיין לא נוספו תרגילי ARC Behaviour למסלול הזה.</Text>
+          ) : (
+            behaviourSituations.map((situation) => (
+              <Pressable key={situation.id} style={styles.card} onPress={() => router.push({ pathname: "/arc-gym/situation/[id]", params: { id: situation.id } })}>
+                <Text style={styles.cardTitle}>{situation.behaviorText || "(ללא תיאור)"}</Text>
+              </Pressable>
+            ))
+          )}
+          <Pressable style={[styles.secondaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void openBehaviourForTrack()}>
+            <Text style={styles.secondaryButtonText}>ניהול תרגילי ARC Behaviour</Text>
+          </Pressable>
+        </CollapsibleSection>
 
-        <Text style={styles.sectionTitle}>תרגילי ARC Success</Text>
-        {successExercises.length === 0 ? (
-          <Text style={styles.body}>עדיין לא נוספו תרגילי ARC Success למסלול הזה.</Text>
-        ) : (
-          successExercises.map((exercise) => (
-            <Pressable key={exercise.id} style={styles.card} onPress={() => openSuccessExercise(exercise)}>
-              <Text style={styles.cardTitle}>{exercise.focusPoint || "(ללא כותרת)"}</Text>
-            </Pressable>
-          ))
-        )}
-        <Pressable style={[styles.secondaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void createSuccessExercise()}>
-          <Text style={styles.secondaryButtonText}>+ תרגיל הצלחה חדש</Text>
-        </Pressable>
+        <CollapsibleSection title="תרגילי ARC Success">
+          {successExercises.length === 0 ? (
+            <Text style={styles.body}>עדיין לא נוספו תרגילי ARC Success למסלול הזה.</Text>
+          ) : (
+            successExercises.map((exercise) => (
+              <Pressable key={exercise.id} style={styles.card} onPress={() => openSuccessExercise(exercise)}>
+                <Text style={styles.cardTitle}>{exercise.focusPoint || "(ללא כותרת)"}</Text>
+              </Pressable>
+            ))
+          )}
+          <Pressable style={[styles.secondaryButton, saving && styles.disabled]} disabled={saving} onPress={() => void createSuccessExercise()}>
+            <Text style={styles.secondaryButtonText}>+ תרגיל הצלחה חדש</Text>
+          </Pressable>
+        </CollapsibleSection>
 
         <Text style={styles.sectionTitle}>תרגול</Text>
         {track.interferingEmotions.length === 0 ? (

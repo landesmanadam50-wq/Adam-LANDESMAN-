@@ -31,9 +31,9 @@ test("the route reads 'mini'/'spontaneous'/'shortened' params and resolves them 
 
 test("the screen only applies startMode when creating a FRESH session -- an existing, resumed session keeps its own already-persisted arcInvocationMode", () => {
   const reloadIndex = screen.indexOf("const reload = useCallback");
-  // ARC Emotion / ARC Motivation Phase 1 task: widened (11200 -> 13200)
-  // to fit the new emotion/motivation track resolution reload() grew.
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 13200);
+  // ARC Emotion / ARC Motivation personal-track settings task: widened
+  // (13200 -> 16200) to fit the new auto-load resolution reload() grew.
+  const reloadBody = screen.slice(reloadIndex, reloadIndex + 21500);
   assert.ok(reloadBody.includes("existing.taskId === taskId && !existing.completedAt"));
   assert.ok(reloadBody.includes("createNewArcLiveSessionState(taskId, task.title, task.firstAction, buildNow, startMode, null, skipEmotionSelection)"));
 });

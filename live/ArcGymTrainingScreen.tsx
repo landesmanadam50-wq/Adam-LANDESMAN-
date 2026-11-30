@@ -5,9 +5,14 @@ import { useFocusEffect } from "expo-router";
 
 import { resolveArcGymSituationVisualizationPrompts } from "../arc/arcGym.ts";
 import type { ArcGymSituation } from "../arc/arcGym.ts";
+import type { EmotionTrack } from "../arc/emotionTrack.ts";
+import type { MotivationTrack } from "../arc/motivationTrack.ts";
 import { loadArcGymSituations } from "../data/storage.ts";
+import { loadEmotionTracks } from "../data/emotionTrackStorage.ts";
+import { loadMotivationTracks } from "../data/motivationTrackStorage.ts";
 import { handleArcGymCheckInChoice } from "../data/emotionalCheckInRouting.ts";
 import EmotionalCheckInButtons from "./components/EmotionalCheckInButtons.tsx";
+import TrackEmotionCheckInButtons from "./components/TrackEmotionCheckInButtons.tsx";
 
 /**
  * live/ArcGymTrainingScreen.tsx (route /arc-gym/train/[id])
@@ -24,10 +29,31 @@ import EmotionalCheckInButtons from "./components/EmotionalCheckInButtons.tsx";
 export default function ArcGymTrainingScreen({ id }: { id: string }) {
   const [situation, setSituation] = useState<ArcGymSituation | null>(null);
   const [step, setStep] = useState(0);
+  // ARC Emotion / ARC Motivation personal-track settings task,
+  // requirement 4: the owning track, loaded only when this situation is
+  // actually linked to one (situation.ownerTrackKind/ownerTrackId, set
+  // by build/ArcBehaviourForTrackScreen.tsx) -- a generic, non-track-linked
+  // situation never loads either and keeps its current, unchanged
+  // EmotionalCheckInButtons choice below.
+  const [ownerEmotionTrack, setOwnerEmotionTrack] = useState<EmotionTrack | null>(null);
+  const [ownerMotivationTrack, setOwnerMotivationTrack] = useState<MotivationTrack | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      loadArcGymSituations().then((situations) => setSituation(situations.find((candidate) => candidate.id === id) ?? null));
+      loadArcGymSituations().then((situations) => {
+        const found = situations.find((candidate) => candidate.id === id) ?? null;
+        setSituation(found);
+        if (found?.ownerTrackKind === "emotion" && found.ownerTrackId) {
+          loadEmotionTracks().then((tracks) => setOwnerEmotionTrack(tracks.find((track) => track.id === found.ownerTrackId) ?? null));
+        } else {
+          setOwnerEmotionTrack(null);
+        }
+        if (found?.ownerTrackKind === "motivation" && found.ownerTrackId) {
+          loadMotivationTracks().then((tracks) => setOwnerMotivationTrack(tracks.find((track) => track.id === found.ownerTrackId) ?? null));
+        } else {
+          setOwnerMotivationTrack(null);
+        }
+      });
       setStep(0);
     }, [id])
   );
@@ -86,11 +112,36 @@ export default function ArcGymTrainingScreen({ id }: { id: string }) {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>איך אתה מרגיש עכשיו כשאתה מדמיין את הסיטואציה?</Text>
-        <EmotionalCheckInButtons
-          onFullArc={() => handleArcGymCheckInChoice("full_arc", id)}
-          onShortenedArc={() => handleArcGymCheckInChoice("shortened_arc", id)}
-          onExcellent={() => handleArcGymCheckInChoice("visualization_only", id)}
-        />
+        {ownerEmotionTrack || ownerMotivationTrack ? (
+          <TrackEmotionCheckInButtons
+            emotionTrack={ownerEmotionTrack}
+            motivationTrack={ownerMotivationTrack}
+            onChooseNegative={(interfererOrDifficultyId) =>
+              handleArcGymCheckInChoice(
+                "full_arc",
+                id,
+                ownerEmotionTrack
+                  ? { emotionTrackId: ownerEmotionTrack.id, emotionInterfererId: interfererOrDifficultyId }
+                  : { motivationTrackId: ownerMotivationTrack!.id, motivationDifficultyId: interfererOrDifficultyId }
+              )
+            }
+            onChoosePositive={() =>
+              handleArcGymCheckInChoice(
+                "shortened_arc",
+                id,
+                ownerEmotionTrack
+                  ? { emotionTrackId: ownerEmotionTrack.id, emotionInterfererId: null }
+                  : { motivationTrackId: ownerMotivationTrack!.id, motivationDifficultyId: null }
+              )
+            }
+          />
+        ) : (
+          <EmotionalCheckInButtons
+            onFullArc={() => handleArcGymCheckInChoice("full_arc", id)}
+            onShortenedArc={() => handleArcGymCheckInChoice("shortened_arc", id)}
+            onExcellent={() => handleArcGymCheckInChoice("visualization_only", id)}
+          />
+        )}
       </ScrollView>
     </SafeAreaView>
   );

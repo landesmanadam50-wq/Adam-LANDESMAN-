@@ -93,6 +93,39 @@ test("normalizeMotivationTrack: fills missing fields, drops malformed entries, g
   assert.equal(normalized.archived, false);
 });
 
+// --- ARC Emotion / ARC Motivation personal-track settings task: real
+// contraction/heaviness/opening region fields (arc/bodyScanSelection.ts),
+// additive alongside the legacy TrackBodySensation-based fields. ---
+
+test("createMotivationTrack defaults supportiveOpeningRegions to []; createMotivationDifficulty defaults contractionRegions/heavinessRegions to []", () => {
+  const t = createMotivationTrack("m1", { name: "פעילות גופנית" }, NOW);
+  assert.deepEqual(t.supportiveOpeningRegions, []);
+  const d = createMotivationDifficulty("d1", "קשה לי להתחיל");
+  assert.deepEqual(d.contractionRegions, []);
+  assert.deepEqual(d.heavinessRegions, []);
+});
+
+test("createMotivationTrack/createMotivationDifficulty accept real region selections verbatim", () => {
+  const t = createMotivationTrack("m1", { name: "פעילות גופנית", supportiveOpeningRegions: [{ region: "scanChest", side: "left", role: "opening_and_supportive" }] }, NOW);
+  assert.deepEqual(t.supportiveOpeningRegions, [{ region: "scanChest", side: "left", role: "opening_and_supportive" }]);
+  const d = createMotivationDifficulty("d1", "קשה לי להתחיל", [], [{ region: "palms", side: null }], [{ region: "feet", side: "right", state: "closedness" }]);
+  assert.deepEqual(d.contractionRegions, [{ region: "palms", side: null }]);
+  assert.deepEqual(d.heavinessRegions, [{ region: "feet", side: "right", state: "closedness" }]);
+});
+
+test("normalizeMotivationTrack backfills supportiveOpeningRegions to [] when missing, drops malformed entries, and normalizes each difficulty's own contractionRegions/heavinessRegions", () => {
+  const legacy = normalizeMotivationTrack({ name: "פעילות גופנית" } as unknown as MotivationTrack);
+  assert.deepEqual(legacy.supportiveOpeningRegions, []);
+  const normalized = normalizeMotivationTrack({
+    name: "פעילות גופנית",
+    supportiveOpeningRegions: [{ region: "scanChest", side: "left", role: "opening" }, { region: "bad", role: "opening" }],
+    difficulties: [{ id: "d1", label: "קשה לי להתחיל", contractionRegions: [{ region: "palms", side: null }], heavinessRegions: [{ region: "bad", state: "heaviness" }] }],
+  } as unknown as MotivationTrack);
+  assert.deepEqual(normalized.supportiveOpeningRegions, [{ region: "scanChest", side: "left", role: "opening" }]);
+  assert.deepEqual(normalized.difficulties[0].contractionRegions, [{ region: "palms", side: null }]);
+  assert.deepEqual(normalized.difficulties[0].heavinessRegions, []);
+});
+
 test("upsertMotivationTrackInList / deleteMotivationTrackFromList", () => {
   const a = track({ id: "a" });
   const b = track({ id: "b" });

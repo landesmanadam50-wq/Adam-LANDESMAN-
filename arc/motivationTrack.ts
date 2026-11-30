@@ -16,6 +16,14 @@
  * arc/newArcLiveSteps.ts session -- see data/emotionalCheckInRouting.ts.
  */
 
+import {
+  normalizeBodyScanContractionSelections,
+  normalizeBodyScanHeavinessSelections,
+  normalizeBodyScanOpeningSelections,
+  type BodyScanContractionSelection,
+  type BodyScanHeavinessSelection,
+  type BodyScanOpeningSelection,
+} from "./bodyScanSelection.ts";
 import { normalizeStepPreferences, type StepPreferences } from "./stepPreferences.ts";
 import { normalizeTrackBodySensations, type TrackBodySensation } from "./trackBodySensation.ts";
 
@@ -29,7 +37,12 @@ export interface MotivationDifficultyConfig {
   id: string;
   /** The difficulty type's own label, e.g. "קשה לי להתחיל", "אני מוסח". */
   label: string;
+  /** @deprecated superseded by contractionRegions/heavinessRegions below -- kept for backward compatibility, no UI writes it any more. */
   hinderingSensations: TrackBodySensation[];
+  /** Same rationale as arc/emotionTrack.ts's InterferingEmotionConfig.contractionRegions -- this difficulty's own contraction regions, real BodyScanContractionSelection shape. */
+  contractionRegions: BodyScanContractionSelection[];
+  /** Same rationale, this difficulty's own heaviness/closedness regions. */
+  heavinessRegions: BodyScanHeavinessSelection[];
   /** null => inherit the track-level default (all steps included); set => this difficulty's own combination. */
   stepPreferences: StepPreferences | null;
 }
@@ -42,7 +55,10 @@ export interface MotivationTrack {
   difficulties: MotivationDifficultyConfig[];
   hinderingEmotionLabels: string[];
   supportiveEmotionLabels: string[];
+  /** @deprecated superseded by supportiveOpeningRegions below -- kept for backward compatibility, no UI writes it any more. */
   supportiveSensations: TrackBodySensation[];
+  /** Same rationale as arc/emotionTrack.ts's EmotionTrack.supportiveOpeningRegions -- this track's own supportive/opening body regions, real BodyScanOpeningSelection shape. */
+  supportiveOpeningRegions: BodyScanOpeningSelection[];
   supportiveActions: string[];
   mantras: string[];
   /** Track-level default step preferences, used when a difficulty has none of its own. null => every optional step included. */
@@ -83,6 +99,7 @@ export function createMotivationTrack(
     hinderingEmotionLabels?: string[];
     supportiveEmotionLabels?: string[];
     supportiveSensations?: TrackBodySensation[];
+    supportiveOpeningRegions?: BodyScanOpeningSelection[];
     supportiveActions?: string[];
     mantras?: string[];
   },
@@ -96,6 +113,7 @@ export function createMotivationTrack(
     hinderingEmotionLabels: trimStringList(fields.hinderingEmotionLabels),
     supportiveEmotionLabels: trimStringList(fields.supportiveEmotionLabels),
     supportiveSensations: fields.supportiveSensations ?? [],
+    supportiveOpeningRegions: fields.supportiveOpeningRegions ?? [],
     supportiveActions: trimStringList(fields.supportiveActions),
     mantras: trimStringList(fields.mantras),
     stepPreferences: null,
@@ -106,8 +124,14 @@ export function createMotivationTrack(
   };
 }
 
-export function createMotivationDifficulty(id: string, label: string, hinderingSensations: TrackBodySensation[] = []): MotivationDifficultyConfig {
-  return { id, label: label.trim(), hinderingSensations, stepPreferences: null };
+export function createMotivationDifficulty(
+  id: string,
+  label: string,
+  hinderingSensations: TrackBodySensation[] = [],
+  contractionRegions: BodyScanContractionSelection[] = [],
+  heavinessRegions: BodyScanHeavinessSelection[] = []
+): MotivationDifficultyConfig {
+  return { id, label: label.trim(), hinderingSensations, contractionRegions, heavinessRegions, stepPreferences: null };
 }
 
 export interface MotivationTrackValidation {
@@ -161,6 +185,8 @@ function normalizeDifficulty(raw: unknown): MotivationDifficultyConfig | null {
     id: typeof value.id === "string" && value.id.length > 0 ? value.id : generateMotivationDifficultyId(),
     label: value.label.trim(),
     hinderingSensations: normalizeTrackBodySensations(value.hinderingSensations),
+    contractionRegions: normalizeBodyScanContractionSelections(value.contractionRegions),
+    heavinessRegions: normalizeBodyScanHeavinessSelections(value.heavinessRegions),
     stepPreferences: normalizeStepPreferencesOrNull(value.stepPreferences),
   };
 }
@@ -180,6 +206,7 @@ export function normalizeMotivationTrack(raw: MotivationTrack): MotivationTrack 
     hinderingEmotionLabels: normalizeStringList(value.hinderingEmotionLabels),
     supportiveEmotionLabels: normalizeStringList(value.supportiveEmotionLabels),
     supportiveSensations: normalizeTrackBodySensations(value.supportiveSensations),
+    supportiveOpeningRegions: normalizeBodyScanOpeningSelections(value.supportiveOpeningRegions),
     supportiveActions: normalizeStringList(value.supportiveActions),
     mantras: normalizeStringList(value.mantras),
     stepPreferences: normalizeStepPreferencesOrNull(value.stepPreferences),

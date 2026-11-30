@@ -365,6 +365,7 @@ import { resolveEmotionTrackStepPreferences } from "../arc/emotionTrack.ts";
 import { loadMotivationTracks } from "../data/motivationTrackStorage.ts";
 import { resolveMotivationTrackStepPreferences } from "../arc/motivationTrack.ts";
 import { resolveStepPreference } from "../arc/stepPreferences.ts";
+import { resolveTrackAutoLoad } from "../arc/trackAutoLoad.ts";
 import { advanceArcPerspectiveFromMoodCheckIn } from "../arc/arcPerspective.ts";
 import {
   applyArcBodyProtocolSnapshotToSession,
@@ -736,6 +737,17 @@ export default function NewArcLiveScreen({
         : motivationTrack
           ? resolveMotivationTrackStepPreferences(motivationTrack, motivationDifficultyId)
           : null;
+      // ARC Emotion / ARC Motivation personal-track settings task,
+      // requirement 2 ("auto-load everything at practice entry"):
+      // resolved ONCE here (the IO layer), same convention as
+      // resolvedStepPreferences right above, via the one shared pure
+      // resolver (arc/trackAutoLoad.ts) so the resolution logic is
+      // unit-testable directly rather than only via this screen's own
+      // source text. Only ever stamped onto the freshly BUILT in-memory
+      // session (buildFresh below) -- the track record itself is never
+      // written back to here, so a point-in-time change the trainee
+      // makes mid-session can never auto-mutate the saved settings.
+      const trackAutoLoad = resolveTrackAutoLoad(emotionTrack, emotionInterfererId, motivationTrack, motivationDifficultyId);
       // ARC Saving task: resolved ONCE here (the IO layer), mirroring
       // arcGymSituation above -- exactly one of the two is ever non-null
       // (the caller, build/ArcSavingActivateScreen.tsx/ArcSavingScreen.tsx,
@@ -855,6 +867,30 @@ export default function NewArcLiveScreen({
         const withMotivationTrack = motivationTrackId
           ? { ...withEmotionTrack, motivationTrackId, motivationDifficultyId, stepPreferences: resolvedStepPreferences }
           : withEmotionTrack;
+        // ARC Emotion / ARC Motivation personal-track settings task,
+        // requirement 2: the body regions/positive-emotion/mantra
+        // resolved once above are stamped here too, the same
+        // "unconditional once the id itself is set" shape as
+        // stepPreferences right above -- in-memory session fields only,
+        // never written back onto the track. autoLoadedPositiveEmotionText
+        // being empty (a track that never defined one) leaves
+        // selectedSupportiveFeeling/customSupportiveFeelingText
+        // completely untouched, same as every ordinary session that
+        // never picked a supportive feeling either.
+        const withTrackAutoLoad = emotionTrackId || motivationTrackId
+          ? {
+              ...withMotivationTrack,
+              bodyScanContractionRegions: trackAutoLoad.contractionRegions,
+              bodyScanHeavinessRegions: trackAutoLoad.heavinessRegions,
+              openingBodyScanRegions: trackAutoLoad.openingRegions,
+              ...(trackAutoLoad.positiveEmotionText
+                ? {
+                    customSupportiveFeelingText: trackAutoLoad.positiveEmotionText,
+                    selectedSupportiveFeeling: { feeling: trackAutoLoad.positiveEmotionText, quality: trackAutoLoad.positiveEmotionText, mantra: trackAutoLoad.mantraText },
+                  }
+                : {}),
+            }
+          : withMotivationTrack;
         // ARC Saving task: the id is stamped unconditionally (same as
         // every parallel field above, for returnToTask() to find its way
         // back), and -- unlike those -- the body/sensation/regulation
@@ -866,12 +902,12 @@ export default function NewArcLiveScreen({
         // ordinary, un-pre-filled body-selection steps instead, never a
         // crash or a silently invented snapshot.
         const withArcSavingId = arcSavingBodyOptionId
-          ? { ...withMotivationTrack, arcSavingBodyOptionId }
+          ? { ...withTrackAutoLoad, arcSavingBodyOptionId }
           : arcSavingExerciseId
-            ? { ...withMotivationTrack, arcSavingExerciseId }
+            ? { ...withTrackAutoLoad, arcSavingExerciseId }
             : arcSavingTriggerIdForNewOption
-              ? { ...withMotivationTrack, arcSavingTriggerIdForNewOption }
-              : withMotivationTrack;
+              ? { ...withTrackAutoLoad, arcSavingTriggerIdForNewOption }
+              : withTrackAutoLoad;
         const withArcSaving = arcSavingSnapshot ? applyArcBodyProtocolSnapshotToSession(withArcSavingId, arcSavingSnapshot) : withArcSavingId;
         return { ...withArcSaving, isActiveTaskLiveOrigin };
       };
