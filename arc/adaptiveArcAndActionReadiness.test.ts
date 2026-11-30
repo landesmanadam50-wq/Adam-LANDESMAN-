@@ -57,7 +57,7 @@ function reachArousalClassification(emotion: Parameters<typeof setEmotion>[1]): 
   state = advance(state, NOW); // free_breathing -> cognitive_selector
   state = setCognitiveSelection(state, { thought: false, interpretation: false, urge: false }, NOW); // -> emotion
   state = setEmotion(state, emotion, null, NOW); // -> action_readiness_check
-  state = confirmActionReadinessCheck(state, 8, 2, 8, NOW); // unpleasant>=5 -> "continue" -> arousal_classification
+  state = confirmActionReadinessCheck(state, 8, 2, NOW); // unpleasant>=5 -> "continue" -> arousal_classification
   assert.equal(state.currentStep, "arousal_classification");
   return state;
 }
@@ -294,11 +294,13 @@ test("\"סבבה\" (shortened) is never touched by any new mechanism -- every ne
   for (const newStep of ["arousal_classification", "pre_encoding_readiness_check", "dwelling"] as const) {
     assert.notEqual(resolveNextStep({ ...state, currentStep: newStep, subIndex: 0 }).step, newStep, `"${newStep}" must never be where a shortened session actually lands`);
   }
-  // Full walk: free_breathing -> time_available_check -> cognitive_selector
-  // (skipped) -> emotion (skipped) -> natural_breathing (one Presence
-  // screen) -> body_scan -> supportive_area_select (own interactive
-  // body screen) -> regulation -> encoding -> complete. None of the
-  // three new fields/steps ever activate.
+  // Full walk: free_breathing -> cognitive_selector (skipped) -> emotion
+  // (skipped) -> natural_breathing (one Presence screen) -> body_scan ->
+  // supportive_area_select (own interactive body screen) -> regulation
+  // -> encoding -> complete. None of the three new fields/steps ever
+  // activate. ("time_available_check" used to sit right after
+  // free_breathing here -- retired by the ARC Emotion / ARC Motivation
+  // Phase 2.5 task, "גמישות בזמן התרגול".)
   let guard = 0;
   while (state.currentStep !== "complete" && guard < 50) {
     guard++;
@@ -420,7 +422,7 @@ test("changing the emotion on a later screen invalidates a previously-resolved a
   // Go back to "emotion" and pick a high-arousal one instead.
   state = { ...state, currentStep: "emotion", subIndex: 0 };
   state = setEmotion(state, "anger", null, NOW); // -> action_readiness_check
-  state = confirmActionReadinessCheck(state, 8, 2, 8, NOW); // -> arousal_classification, freshly re-initialized
+  state = confirmActionReadinessCheck(state, 8, 2, NOW); // -> arousal_classification, freshly re-initialized
   assert.equal(state.currentStep, "arousal_classification");
   assert.equal(state.arousalMode, "calming", "re-classified for the new emotion -- never left at the stale \"energetic\" result");
   assert.equal(state.arousalAutoClassified, true);

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { advance, completeFreeBreathingIntro, confirmTimeAvailableRating, resolveStepOrder, setGoalType, toggleOpeningBodyScanRegion } from "./newArcLiveSteps.ts";
+import { advance, completeFreeBreathingIntro, resolveStepOrder, setGoalType, toggleOpeningBodyScanRegion } from "./newArcLiveSteps.ts";
 import { createNewArcLiveSessionState, describeArcSessionConfig, resolveSupportiveSensationLabel } from "./newArcLiveTypes.ts";
 import type { NewArcLiveSessionState } from "./newArcLiveTypes.ts";
 
@@ -43,12 +43,10 @@ test("required test: a shortened session walked end-to-end from goal_select show
   state = setGoalType(state, "action", NOW);
   assert.equal(state.currentStep, "free_breathing", "requirement 1: the shared breathing intro now opens a shortened session too");
   state = completeFreeBreathingIntro(state, NOW);
-  // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
-  // task: the new standalone time-available rating now sits right
-  // here -- a full-depth rating (6-10) keeps the rest of this walk
-  // completely unaffected.
-  assert.equal(state.currentStep, "time_available_check");
-  state = confirmTimeAvailableRating(state, 8, NOW);
+  // ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+  // התרגול"): the standalone time-available rating that used to sit
+  // right here is retired -- free_breathing now advances directly to
+  // natural_breathing.
   assert.equal(state.currentStep, "natural_breathing", "Part 6.2/6.3: emotion is skipped too for a shortened session now, landing directly on the automatic Presence screen");
   state = advance(state, NOW);
   assert.equal(state.currentStep, "body_scan", "Part 6.3: the anatomical body appears right after the one Presence screen, as body awareness begins");
@@ -66,8 +64,6 @@ test("required test: Regulation/Encoding are still reachable for a shortened ses
   state = setGoalType(state, "action", NOW);
   assert.equal(state.currentStep, "free_breathing");
   state = completeFreeBreathingIntro(state, NOW);
-  assert.equal(state.currentStep, "time_available_check");
-  state = confirmTimeAvailableRating(state, 8, NOW);
   assert.equal(state.currentStep, "natural_breathing");
   state = advance(state, NOW);
   assert.equal(state.currentStep, "body_scan");
@@ -115,8 +111,6 @@ test("required test: a shortened, EMOTION-ONLY session also reaches 'complete' d
   state = setGoalType(state, "emotion_only", NOW);
   assert.equal(state.currentStep, "free_breathing");
   state = completeFreeBreathingIntro(state, NOW);
-  assert.equal(state.currentStep, "time_available_check");
-  state = confirmTimeAvailableRating(state, 8, NOW);
   assert.equal(state.currentStep, "natural_breathing");
   state = advance(state, NOW); // body_scan
   state = advance(state, NOW); // supportive_area_select

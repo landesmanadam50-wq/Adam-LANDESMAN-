@@ -2634,6 +2634,14 @@ export async function loadNewArcLiveSession(): Promise<NewArcLiveSessionState | 
     readinessReachedAtStep: parsed.readinessReachedAtStep ?? null,
     continueVsActionChoice: parsed.continueVsActionChoice ?? null,
     endedAtStep: parsed.endedAtStep ?? null,
+    // ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+    // התרגול"): same backfill convention as every field above, for a
+    // session persisted before these 5 fields existed.
+    endReason: parsed.endReason ?? null,
+    visitedSteps: parsed.visitedSteps ?? [],
+    skippedStepsForTimeConstraint: parsed.skippedStepsForTimeConstraint ?? [],
+    skippedStepsNotNeeded: parsed.skippedStepsNotNeeded ?? [],
+    selfReportedImprovementRating: parsed.selfReportedImprovementRating ?? null,
     preEncodingReadinessRating: parsed.preEncodingReadinessRating ?? null,
     preEncodingArousalRating: parsed.preEncodingArousalRating ?? null,
     resolvedEncodingArousal: parsed.resolvedEncodingArousal ?? null,

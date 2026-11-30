@@ -158,13 +158,13 @@ test("requirement 10, 'never mark complete before actual completion': every butt
   // Part 5 of the ARCHI Unified 7-Part Update replaced the manual
   // "complete" render case's own button (and the old Task track's own
   // "start now"/"return without timer" menu) with the single automatic
-  // completeConsumedRef effect. ARCHI -- Remove Mini ARC / Add Time
-  // Rating & Short-Depth Tracks task: that one remaining call site now
-  // ORs in the new short-depth auto-start condition alongside
-  // autoStartAfter -- there is exactly one genuine call site left,
-  // never a hardcoded true/false literal.
+  // completeConsumedRef effect. ARC Emotion / ARC Motivation Phase 2.5
+  // task ("גמישות בזמן התרגול"): the short-depth auto-start OR this
+  // call site used to carry is retired along with the mechanism that
+  // produced it -- there is exactly one genuine call site left, never
+  // a hardcoded true/false literal.
   const callSites = [];
-  for (const literal of ['returnToTask(autoStartAfter || session.arcPracticeDepth === "short");']) {
+  for (const literal of ["returnToTask(autoStartAfter);"]) {
     let searchFrom = 0;
     while (true) {
       const idx = screen.indexOf(literal, searchFrom);

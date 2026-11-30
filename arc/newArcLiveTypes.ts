@@ -142,6 +142,20 @@ export type ArousalMode = "energetic" | "calming" | null;
  */
 export type EncodingArousalKind = "energetic" | "calming" | null;
 
+/**
+ * ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן התרגול"),
+ * requirement 3: the trainee's own explicit reason for ending the
+ * exercise via the new, always-available "סיים את התרגול" control --
+ * deliberately distinct from, and never written alongside,
+ * continueVsActionChoice below (Mechanism 1's own "action"/"continue"
+ * choice, reached only from an embedded readiness-rating screen) or
+ * actionReadinessOutcome (the pre-existing entry-gate decision). No
+ * value here ever requires an extra question first -- see
+ * endSessionWithReason in arc/newArcLiveSteps.ts, which ends the
+ * session the instant one of these is chosen.
+ */
+export type NewArcLiveEndReason = "helped_enough" | "ready_to_act" | "out_of_time";
+
 export const PREDEFINED_EMOTION_OPTIONS = [
   "fear",
   "frustration",
@@ -624,36 +638,32 @@ export interface NewArcLiveSessionState {
   /**
    * ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
    * task: a third, orthogonal 0-10 rating -- "how much free time do you
-   * have for practice right now?" -- captured either on the SAME
-   * "action_readiness_check" screen as the two ratings above (for
-   * "פחות טוב" -- spontaneous/plannedFull), or on its own standalone
-   * "time_available_check" screen right after "free_breathing" (for
-   * "סבבה" -- shortened, which never reaches action_readiness_check at
-   * all). Whichever one answers it first is carried forward and never
-   * re-asked -- see isStepReachable's own gate on "time_available_check"
-   * in arc/newArcLiveSteps.ts, which checks this is still null before
-   * ever showing that screen (so a rating entered on "פחות טוב" survives
-   * a "shortened" outcome transition into the SAME session without
-   * being asked a second time). Null until answered, and for every
-   * session created before this field existed.
+   * have for practice right now?". RETIRED by the ARC Emotion / ARC
+   * Motivation Phase 2.5 task ("גמישות בזמן התרגול"): the up-front time
+   * question is gone (requirement 1 -- "practice always starts full
+   * depth"), so nothing writes a non-null value into this field any
+   * more, and its own standalone "time_available_check" step is now
+   * permanently unreachable (see isStepReachable in
+   * arc/newArcLiveSteps.ts). Field kept, never deleted, same convention
+   * this codebase already uses for every other retired-but-not-removed
+   * mechanism -- always null going forward, and for every session
+   * created before this field existed.
    */
   timeAvailableRating: number | null;
 
   /**
-   * The depth decision computed once, purely from timeAvailableRating,
-   * at the exact moment it's answered (confirmActionReadinessCheck or
-   * confirmTimeAvailableRating): "full" when timeAvailableRating >= 6,
-   * "short" when <= 5. This is an axis ORTHOGONAL to arcInvocationMode
-   * (which still means "which of the two tracks, פחות טוב or סבבה" --
-   * completely unchanged meaning) -- this field means "which depth
-   * within that track." Null for actionReadinessOutcome ===
-   * "direct_action" (time is irrelevant there -- no further ARC screens
-   * of any kind are shown), and for every session created before this
-   * field existed. "full"/null both mean "walk every existing step
-   * exactly as today" -- every new short-depth skip rule in
-   * isStepReachable is additionally gated on this being literally
-   * "short", so the full-depth path for both tracks is byte-for-byte
-   * unaffected by this task.
+   * RETIRED by the ARC Emotion / ARC Motivation Phase 2.5 task
+   * ("גמישות בזמן התרגול"), together with timeAvailableRating above --
+   * nothing computes a "short" depth any more (requirement 1: "cancel
+   * the time-limit-based ARC track"). Kept, never deleted, always null
+   * going forward -- which is exactly the pre-existing "full"/null
+   * meaning ("walk every existing step exactly as today"), so every
+   * session now behaves as if it were always full-depth, shaped only by
+   * the trainee's own personal-track stepPreferences. The one-time
+   * "אין לי זמן -- עבור לשלב הוויסות" escape hatch (requirement 2) is a
+   * completely separate, in-the-moment mechanism -- see
+   * isRegulationAheadOfStep/jumpToRegulationForTimeConstraint in
+   * arc/newArcLiveSteps.ts -- never routed through this field.
    */
   arcPracticeDepth: "full" | "short" | null;
 
@@ -1216,6 +1226,60 @@ export interface NewArcLiveSessionState {
   endedAtStep: NewArcLiveStepId | null;
 
   /**
+   * ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן התרגול"),
+   * requirement 3: set only by the new, always-available "סיים את
+   * התרגול" control (endSessionWithReason) -- null for every session
+   * that ends the ordinary way, or early via Mechanism 1's own
+   * "עבור לפעולה" (that path keeps using continueVsActionChoice only,
+   * never this field). The two mechanisms are deliberately never
+   * merged, same discipline as Mechanism 1 vs. Mechanism 2 above.
+   */
+  endReason: NewArcLiveEndReason | null;
+
+  /**
+   * ARC Emotion / ARC Motivation Phase 2.5 task, requirement 4 (ARC
+   * Adaptive infrastructure -- data only, consumed by no decision logic
+   * yet): every distinct step id this session's own currentStep
+   * actually held, in first-encountered order, deduplicated. Populated
+   * by advance()'s own generic transition and by the alternate-exit
+   * primitives (bailToComplete, jumpToRegulationForTimeConstraint) --
+   * a handful of other, specialized direct-currentStep-setters
+   * elsewhere in arc/newArcLiveSteps.ts do not feed this, so it is a
+   * best-effort ledger, not a complete audit trail. Empty for every
+   * session saved before this field existed.
+   */
+  visitedSteps: NewArcLiveStepId[];
+
+  /**
+   * ARC Emotion / ARC Motivation Phase 2.5 task, requirement 4: every
+   * step jumpToRegulationForTimeConstraint actually bypassed (i.e. was
+   * still reachable at the moment of an "אין לי זמן" jump) -- the ONE
+   * bucket meaning "skipped for lack of time." Kept strictly separate
+   * from skippedStepsNotNeeded below so a future ARC Adaptive engine
+   * never infers a step is unhelpful just because the trainee didn't
+   * have time for it -- the requirement's own explicit concern.
+   */
+  skippedStepsForTimeConstraint: NewArcLiveStepId[];
+
+  /**
+   * ARC Emotion / ARC Motivation Phase 2.5 task, requirement 4: every
+   * step that was bypassed for a reason OTHER than time -- advance()'s
+   * own bookkeeping, whenever resolveNextStep jumps over one or more
+   * steps that were simply unreachable for this session (mode/
+   * preference/content gates). Never written by the time-constrained
+   * jump -- that is skippedStepsForTimeConstraint's own, separate job.
+   */
+  skippedStepsNotNeeded: NewArcLiveStepId[];
+
+  /**
+   * ARC Emotion / ARC Motivation Phase 2.5 task, requirement 4: the
+   * trainee's own OPTIONAL 0-10 "how much did this help?" rating,
+   * offered only alongside the end-session control (recordSelfReportedImprovementRating)
+   * -- never required to end the session. Null when never reported.
+   */
+  selfReportedImprovementRating: number | null;
+
+  /**
    * ARCHI -- Adaptive ARC Method & Action Readiness task, Mechanism 2 --
    * the DEDICATED pre-Encoding readiness check (calming path only, its
    * own separate "pre_encoding_readiness_check" screen). Strictly
@@ -1362,6 +1426,11 @@ export function createNewArcLiveSessionState(
     readinessReachedAtStep: null,
     continueVsActionChoice: null,
     endedAtStep: null,
+    endReason: null,
+    visitedSteps: [],
+    skippedStepsForTimeConstraint: [],
+    skippedStepsNotNeeded: [],
+    selfReportedImprovementRating: null,
     preEncodingReadinessRating: null,
     preEncodingArousalRating: null,
     resolvedEncodingArousal: null,

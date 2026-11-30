@@ -755,7 +755,7 @@ test("a Mini ARC session walks goal_select -> free_breathing -> mini_thought -> 
   // ("continue") proceeds exactly as this walk already expects, with
   // no other behavior change.
   assert.equal(state.currentStep, "action_readiness_check");
-  state = confirmActionReadinessCheck(state, 7, 3, 8, NOW);
+  state = confirmActionReadinessCheck(state, 7, 3, NOW);
   assert.equal(state.actionReadinessOutcome, "continue");
   assert.equal(state.currentStep, "mini_presence");
   state = advance(state, NOW);
@@ -1145,7 +1145,7 @@ test("test 7: urge, thought, and interpretation together walk the full Urge -> T
   // unpleasant >= 5 ("continue") reaches Presence exactly as this
   // test's own title still expects.
   assert.equal(state.currentStep, "action_readiness_check");
-  state = confirmActionReadinessCheck(state, 8, 2, 8, NOW);
+  state = confirmActionReadinessCheck(state, 8, 2, NOW);
   assert.equal(state.actionReadinessOutcome, "continue");
   // ARCHI -- Adaptive ARC Method & Action Readiness task: "fear"'s own
   // automatic arousal hint is "ask" (never auto-classified) -- resolved
@@ -1599,7 +1599,7 @@ test("skipEmotionSelection: after every selected cognitive protocol completes, e
   // confirming it with unpleasant >= 5 ("continue") reaches
   // natural_breathing exactly as this test's own title still expects.
   assert.equal(state.currentStep, "action_readiness_check", "emotion is unreachable for this session -- the walk lands straight on the next real step");
-  state = confirmActionReadinessCheck(state, 9, 1, 8, NOW);
+  state = confirmActionReadinessCheck(state, 9, 1, NOW);
   // ARCHI -- Adaptive ARC Method & Action Readiness task: "arousal_
   // classification" now sits right after action_readiness_check,
   // before natural_breathing -- resolved here exactly like the
@@ -1613,7 +1613,7 @@ test("skipEmotionSelection: zero cognitive selections still reaches emotion-skip
   let state: NewArcLiveSessionState = { ...freshCombinedShortcut(), currentStep: "cognitive_selector" };
   state = setCognitiveSelection(state, { thought: false, interpretation: false, urge: false }, NOW);
   assert.equal(state.currentStep, "action_readiness_check", "no cognitive protocol selected and emotion skipped -- the trainee lands on the next real step with no empty screens in between");
-  state = confirmActionReadinessCheck(state, 9, 1, 8, NOW);
+  state = confirmActionReadinessCheck(state, 9, 1, NOW);
   assert.equal(state.currentStep, "arousal_classification");
   state = confirmArousalClassification(setArousalModeManually(state, "energetic"), NOW);
   assert.equal(state.currentStep, "natural_breathing");

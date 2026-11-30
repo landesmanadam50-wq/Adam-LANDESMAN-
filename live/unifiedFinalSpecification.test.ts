@@ -114,7 +114,7 @@ test("6. Emotion selection is skipped ONLY for the new combined-shortcut entry p
   // right after this emotion-skip -- confirming it with unpleasant >= 5
   // ("continue") reaches natural_breathing exactly as before.
   assert.equal(combined.currentStep, "action_readiness_check", "skipped straight past emotion");
-  combined = confirmActionReadinessCheck(combined, 9, 1, 8, NOW);
+  combined = confirmActionReadinessCheck(combined, 9, 1, NOW);
   // ARCHI -- Adaptive ARC Method & Action Readiness task:
   // "arousal_classification" now sits right after action_readiness_check,
   // before natural_breathing.

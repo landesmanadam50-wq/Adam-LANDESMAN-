@@ -225,7 +225,7 @@ import {
   PREDEFINED_EMOTION_OPTIONS,
   SUPPORTIVE_SENSATION_OPTIONS,
 } from "../arc/newArcLiveTypes.ts";
-import type { ArcInvocationMode, ArcSessionRequest, EmotionSelection, NewArcLiveSessionState, SuggestedBodySensationOption } from "../arc/newArcLiveTypes.ts";
+import type { ArcInvocationMode, ArcSessionRequest, EmotionSelection, NewArcLiveEndReason, NewArcLiveSessionState, SuggestedBodySensationOption } from "../arc/newArcLiveTypes.ts";
 import { ARC_GENERAL_READINESS_THRESHOLD, STANDALONE_ARC_TASK_ID, createNewArcLiveSessionState, describeArcSessionConfig, sessionMatchesRequest } from "../arc/newArcLiveTypes.ts";
 import { listSupportiveFeelingAlternatives, resolveSupportiveFeeling } from "../arc/supportiveFeelingMapping.ts";
 import type { SupportiveFeelingMapping } from "../arc/supportiveFeelingMapping.ts";
@@ -267,7 +267,10 @@ import {
   setMiniCognitiveSelection,
   setMiniEncoding,
   confirmActionReadinessCheck,
-  confirmTimeAvailableRating,
+  isRegulationAheadOfStep,
+  jumpToRegulationForTimeConstraint,
+  endSessionWithReason,
+  recordSelfReportedImprovementRating,
   cycleShortBodyMarking,
   resolveShortBodyMarkingPhase,
   setSupportiveFeelingOverride,
@@ -548,11 +551,13 @@ export default function NewArcLiveScreen({
   // confirmActionReadinessCheck.
   const [unpleasantIntensityDraft, setUnpleasantIntensityDraft] = useState<number | null>(null);
   const [actionReadinessDraft, setActionReadinessDraft] = useState<number | null>(null);
-  // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
-  // task: shared by both the 3rd row on "action_readiness_check" and
-  // the standalone "time_available_check" screen -- never both at
-  // once for a single session, so one draft is enough.
-  const [timeAvailableDraft, setTimeAvailableDraft] = useState<number | null>(null);
+  // ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+  // התרגול"): the shared quick-exit controls' own local state --
+  // whether the "סיים את התרגול" options are currently expanded, and
+  // the optional, entirely-skippable "how much did this help?" rating
+  // the trainee may set before tapping one of the 3 end-reason buttons.
+  const [endSessionExpanded, setEndSessionExpanded] = useState(false);
+  const [improvementDraft, setImprovementDraft] = useState<number | null>(null);
   // ARCHI -- Body-Sensation Discovery & Four-Component Learning task:
   // the task's own linked ARC Behaviour situation (if any), resolved
   // once in reload() -- never re-fetched per render. Null for a
@@ -1011,6 +1016,13 @@ export default function NewArcLiveScreen({
     setShowMoreAreas(false);
     setShowMoreUnpleasantAreas(false);
     setShowMoreDesiredFeelingAreas(false);
+    // ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+    // התרגול"): the shared quick-exit controls' own UI-only state
+    // collapses back on every step change, same convention as every
+    // other showMore* toggle just above -- never left awkwardly open
+    // over the next step's own content.
+    setEndSessionExpanded(false);
+    setImprovementDraft(null);
     setUnpleasantSensationDraft(session?.unpleasantSensationDescription ?? "");
     setMiniSelectedEmotion(null);
     setMiniSupportiveFeelingOverride(session?.customSupportiveFeelingText ? resolveFinalSupportiveFeeling(session!) : null);
@@ -1050,7 +1062,6 @@ export default function NewArcLiveScreen({
     // re-editable" precedent as urgeDraft right above.
     setUnpleasantIntensityDraft(session?.unpleasantIntensityRating ?? null);
     setActionReadinessDraft(session?.actionReadinessRating ?? null);
-    setTimeAvailableDraft(session?.timeAvailableRating ?? null);
     setSensationEffectRatingDraft(session?.sensationEffectivenessRating ?? null);
     setReadinessImprovedDraft(session?.readinessImprovedAfterSensation ?? null);
     // Closing any lingering info popup on step change is a UI-only
@@ -1573,12 +1584,12 @@ export default function NewArcLiveScreen({
       // insight prompt appears once that action is actually completed.
       if (session.goalType !== "emotion_only") await savePendingIdentityInsightTaskId(taskId);
       await generateDraftsIfSpontaneous(session, completionNow);
-      // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
-      // task: a short-depth completion ("מעבר לפעולה עם הטיימר") always
-      // auto-starts the task's own already-known first action's timer,
-      // regardless of autoStartAfter -- ordinary full-depth completions
-      // keep that flag's existing behavior completely unaffected.
-      returnToTask(autoStartAfter || session.arcPracticeDepth === "short");
+      // RETIRED by the ARC Emotion / ARC Motivation Phase 2.5 task
+      // ("גמישות בזמן התרגול"): short-depth completion's own
+      // auto-start-the-timer behavior is gone along with the mechanism
+      // that produced it -- arcPracticeDepth is never "short" any
+      // more, so this reduces to plain autoStartAfter.
+      returnToTask(autoStartAfter);
     })();
   }, [session?.currentStep]);
 
@@ -1829,6 +1840,68 @@ export default function NewArcLiveScreen({
               onPress={() => commit(chooseContinueFromReadinessCheck(prepareContinue ? prepareContinue(session!) : session!, now))}
             >
               <Text style={styles.secondaryButtonText}>המשך בתרגיל ARC</Text>
+            </Pressable>
+          </View>
+        )}
+      </View>
+    );
+  }
+
+  /**
+   * ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+   * התרגול"), requirements 2+3: a single, persistent, SHARED control
+   * rendered outside the step-specific switch below (never duplicated
+   * per step) -- same nested-function-closing-over-session/commit/now
+   * pattern as renderGeneralReadinessCheck above, called once from the
+   * outer return.
+   *
+   * "אין לי זמן -- עבור לשלב הוויסות" (requirement 2) shows only when
+   * isRegulationAheadOfStep(session) is true -- false for plannedMini
+   * (no regulation step exists) and for every step on/after regulation
+   * itself. jumpToRegulationForTimeConstraint never touches
+   * arousalMode/body-sensation/supportive-region/mantra fields, so
+   * everything requirement 2 asks to preserve is satisfied for free.
+   *
+   * "סיים את התרגול" (requirement 3) is collapsed by default (a plain
+   * text link) to avoid cluttering every single screen; expanding it
+   * reveals an OPTIONAL, entirely skippable 0-10 "how much did this
+   * help?" rating plus the 3 distinct end-reason buttons -- tapping
+   * ANY of the three ends the session immediately (folding in the
+   * rating first only if one was set), never gating on answering
+   * anything else, exactly as the requirement demands.
+   */
+  function renderQuickExitControls() {
+    const regulationAhead = isRegulationAheadOfStep(session!);
+    function commitEndSession(reason: NewArcLiveEndReason) {
+      let next = session!;
+      if (improvementDraft !== null) next = recordSelfReportedImprovementRating(next, improvementDraft);
+      commit(endSessionWithReason(next, reason, now));
+      setEndSessionExpanded(false);
+      setImprovementDraft(null);
+    }
+    return (
+      <View style={styles.quickExitSection}>
+        {regulationAhead && (
+          <Pressable style={styles.secondaryButton} onPress={() => commit(jumpToRegulationForTimeConstraint(session!, now))}>
+            <Text style={styles.secondaryButtonText}>אין לי זמן -- עבור לשלב הוויסות</Text>
+          </Pressable>
+        )}
+        {!endSessionExpanded ? (
+          <Pressable onPress={() => setEndSessionExpanded(true)}>
+            <Text style={styles.linkText}>סיים את התרגול</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.chipColumn}>
+            <Text style={styles.supporting}>עד כמה התרגול עזר? (רשות)</Text>
+            <ZeroToTenChipRow value={improvementDraft} onChange={setImprovementDraft} keyPrefix="improvement" />
+            <Pressable style={styles.secondaryButton} onPress={() => commitEndSession("helped_enough")}>
+              <Text style={styles.secondaryButtonText}>התרגול עזר לי מספיק</Text>
+            </Pressable>
+            <Pressable style={styles.secondaryButton} onPress={() => commitEndSession("ready_to_act")}>
+              <Text style={styles.secondaryButtonText}>אני מוכן לפעול</Text>
+            </Pressable>
+            <Pressable style={styles.secondaryButton} onPress={() => commitEndSession("out_of_time")}>
+              <Text style={styles.secondaryButtonText}>אין לי מספיק זמן</Text>
             </Pressable>
           </View>
         )}
@@ -2144,22 +2217,19 @@ export default function NewArcLiveScreen({
       // are answered -- "after confirming both ratings," never one
       // alone).
       case "action_readiness_check": {
-        // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth
-        // Tracks task: a third rating, timeAvailableDraft, added to
-        // this same screen -- all three must be answered before
-        // "המשך" is enabled.
-        const allAnswered = unpleasantIntensityDraft !== null && actionReadinessDraft !== null && timeAvailableDraft !== null;
+        // ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+        // התרגול"), requirement 1: the third rating this screen used
+        // to also carry is retired -- back down to the original two.
+        const allAnswered = unpleasantIntensityDraft !== null && actionReadinessDraft !== null;
         return (
           <View>
             <ZeroToTenChipRow value={unpleasantIntensityDraft} onChange={setUnpleasantIntensityDraft} keyPrefix="unpleasant" />
             <Text style={styles.primary}>{content.supporting[0]}</Text>
             <ZeroToTenChipRow value={actionReadinessDraft} onChange={setActionReadinessDraft} keyPrefix="readiness" />
-            <Text style={styles.primary}>{content.supporting[1]}</Text>
-            <ZeroToTenChipRow value={timeAvailableDraft} onChange={setTimeAvailableDraft} keyPrefix="time" />
             <Pressable
               style={[styles.primaryButton, !allAnswered && styles.disabledButton]}
               disabled={!allAnswered}
-              onPress={() => allAnswered && commit(confirmActionReadinessCheck(session!, unpleasantIntensityDraft!, actionReadinessDraft!, timeAvailableDraft!, now))}
+              onPress={() => allAnswered && commit(confirmActionReadinessCheck(session!, unpleasantIntensityDraft!, actionReadinessDraft!, now))}
             >
               <Text style={styles.primaryButtonText}>המשך</Text>
             </Pressable>
@@ -2199,23 +2269,13 @@ export default function NewArcLiveScreen({
         );
       }
 
-      // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
-      // task: "סבבה" (shortened)'s own standalone equivalent of the
-      // third rating above -- same single 0-10 chip row.
-      case "time_available_check": {
-        return (
-          <View>
-            <ZeroToTenChipRow value={timeAvailableDraft} onChange={setTimeAvailableDraft} keyPrefix="time" />
-            <Pressable
-              style={[styles.primaryButton, timeAvailableDraft === null && styles.disabledButton]}
-              disabled={timeAvailableDraft === null}
-              onPress={() => timeAvailableDraft !== null && commit(confirmTimeAvailableRating(session!, timeAvailableDraft, now))}
-            >
-              <Text style={styles.primaryButtonText}>המשך</Text>
-            </Pressable>
-          </View>
-        );
-      }
+      // ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+      // התרגול"): "time_available_check" is now permanently unreachable
+      // (see isStepReachable in arc/newArcLiveSteps.ts) -- its own
+      // render case is removed entirely, same precedent as the old
+      // "transition" case's removal (confirmed in
+      // live/newArcLiveScreen.test.ts). The step id/getStepContent case
+      // themselves stay retired-in-place, never deleted.
 
       // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
       // task: shared "quick presence" screen for both tracks' short
@@ -3666,6 +3726,8 @@ export default function NewArcLiveScreen({
 
         {renderBody()}
 
+        {session.currentStep !== "complete" && renderQuickExitControls()}
+
         {/* ARCHI -- Body-Sensation Discovery & Four-Component Learning
             task, section 9: a short-depth session only -- a graceful
             way out of forced repeated practice before being "allowed"
@@ -3938,6 +4000,11 @@ const styles = StyleSheet.create({
   // mantra/body-animation -- never replacing it.
   generalReadinessSection: { marginTop: 24, borderTopWidth: 1, borderTopColor: "#e0e0e0", paddingTop: 16 },
   generalReadinessChoiceRow: { gap: 10, marginTop: 12 },
+  // ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+  // התרגול"): the shared quick-exit controls' own sibling section,
+  // rendered once below renderBody()'s own content -- same convention
+  // as generalReadinessSection above.
+  quickExitSection: { marginTop: 24, borderTopWidth: 1, borderTopColor: "#e0e0e0", paddingTop: 16, gap: 10 },
   positiveMemoryCard: { backgroundColor: "#FFF8E1", borderRadius: 14, padding: 20, marginTop: 12 },
   positiveMemoryPrompt: { fontSize: 17, fontWeight: "700", textAlign: "right", color: "#333", marginBottom: 10 },
   positiveMemoryFeeling: { fontSize: 15, fontWeight: "600", textAlign: "right", color: "#8A6D00", marginBottom: 6 },

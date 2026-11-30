@@ -28,7 +28,7 @@
 
 import { ARC_GENERAL_READINESS_THRESHOLD, ARC_PRE_ENCODING_AROUSAL_THRESHOLD, STANDALONE_ARC_TASK_ID, createNewArcLiveSessionState } from "./newArcLiveTypes.ts";
 import { resolveStepPreference } from "./stepPreferences.ts";
-import type { ArcInvocationMode, EmotionSelection, NewArcLiveGoalType, NewArcLiveSessionState, NewArcLiveStepId, SuggestedBodySensationOption } from "./newArcLiveTypes.ts";
+import type { ArcInvocationMode, EmotionSelection, NewArcLiveEndReason, NewArcLiveGoalType, NewArcLiveSessionState, NewArcLiveStepId, SuggestedBodySensationOption } from "./newArcLiveTypes.ts";
 import type { BodyRegion } from "./bodyRegionRoles.ts";
 import type { BodyScanRegion } from "./bodyScanRegions.ts";
 import {
@@ -492,6 +492,16 @@ export function migrateLegacyNewArcLiveStep(state: NewArcLiveSessionState): NewA
   // (Part 7.2), never lost, simply never asked here again.
   if (state.currentStep === "focus_color") {
     return { ...state, currentStep: "visual_field", subIndex: 0 };
+  }
+  // ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+  // התרגול"), requirement 1: a session saved mid-flight exactly on
+  // "time_available_check" predates this task -- isStepReachable now
+  // excludes it unconditionally, so forward-migrate to whatever is
+  // reachable next, exactly like every other now-removed step above.
+  // No data is lost: timeAvailableRating/arcPracticeDepth stay exactly
+  // as saved (almost certainly still null), simply unread from here on.
+  if (state.currentStep === "time_available_check") {
+    return { ...state, currentStep: resolveFirstReachableAfter("free_breathing", state), subIndex: 0 };
   }
   // Part 5 ("ENCODING MUST LEAD DIRECTLY TO ACTION"): a session saved
   // mid-flight on any of these four now-removed POST-Encoding steps
@@ -987,6 +997,15 @@ function isStepReachable(step: NewArcLiveStepId, state: NewArcLiveSessionState):
   // ARCHI -- Update ARC Body Sensation Selection: Green and Blue Logic
   // task: "body_scan_opening_region" is REACTIVATED (see its own
   // reachability rule further below) -- it is no longer in this list.
+  // ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+  // התרגול"), requirement 1: "time_available_check" joins this same
+  // permanently-dead bucket -- its OWN old gate below used to check
+  // `arcInvocationMode === "shortened" && timeAvailableRating === null`,
+  // which is NOT keyed on arcPracticeDepth, so simply retiring
+  // confirmActionReadinessCheck/confirmTimeAvailableRating's writes
+  // (below) would leave this condition permanently true for every
+  // "סבבה" session -- it must be excluded here explicitly, not left to
+  // the data-driven gate it used to have.
   if (
     step === "desired_ending" ||
     step === "focus_color" ||
@@ -994,7 +1013,8 @@ function isStepReachable(step: NewArcLiveStepId, state: NewArcLiveSessionState):
     step === "transition" ||
     step === "emotional_action" ||
     step === "emotional_insight" ||
-    step === "mini_action"
+    step === "mini_action" ||
+    step === "time_available_check"
   ) {
     return false;
   }
@@ -1024,14 +1044,9 @@ function isStepReachable(step: NewArcLiveStepId, state: NewArcLiveSessionState):
   // any new session where the trainee rated time 6-10) is completely
   // unaffected -- every step below is reached exactly as it always has.
   if (state.arcPracticeDepth === "short" && SHORT_DEPTH_SKIPPED_STEPS.has(step)) return false;
-  // "סבבה" (shortened) asks its own standalone free-time rating right
-  // after free_breathing -- never re-asked once answered (whether
-  // answered here, or already carried over from a "פחות טוב" session's
-  // own 3-rating action_readiness_check before it transitioned into
-  // "shortened" via the existing "shortened" outcome).
-  if (step === "time_available_check") {
-    return state.arcInvocationMode === "shortened" && state.timeAvailableRating === null;
-  }
+  // "time_available_check"'s own old gate retired by the Phase 2.5
+  // task above -- now permanently unreachable, folded into the
+  // permanently-dead bucket near the top of this function.
   // Shared "quick presence" screen -- both tracks' short depth alike.
   if (step === "quick_presence") return state.arcPracticeDepth === "short";
   // The RED/BLUE body-marking screen -- "פחות טוב" short depth only;
@@ -1342,7 +1357,30 @@ export function advance(state: NewArcLiveSessionState, now: string): NewArcLiveS
   // explicitly, via bailToComplete, which never goes through this
   // function at all -- that write is never overwritten here.
   const endedAtStep = step === "complete" && state.endedAtStep === null ? state.currentStep : state.endedAtStep;
-  const next = { ...state, currentStep: step, subIndex, currentStepEnteredAt: now, endedAtStep };
+  // ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+  // התרגול"), requirement 4 (ARC Adaptive infrastructure -- data only):
+  // whenever this generic transition actually moves to a new step,
+  // record it as visited, and record every step strictly between the
+  // old and new currentStep -- in the ACTIVE step order -- as "not
+  // needed" (it is in this gap purely because resolveNextStep's own
+  // scan, via isStepReachable, already rejected it; never re-evaluated
+  // a second time here). This bucket is deliberately never written by
+  // jumpToRegulationForTimeConstraint below -- that is
+  // skippedStepsForTimeConstraint's own, separate job, so a future
+  // adaptive engine never confuses "no time" with "not needed."
+  let visitedSteps = state.visitedSteps;
+  let skippedStepsNotNeeded = state.skippedStepsNotNeeded;
+  if (step !== state.currentStep) {
+    if (!visitedSteps.includes(step)) visitedSteps = [...visitedSteps, step];
+    const order = resolveStepOrder(state.arcInvocationMode);
+    const fromIndex = order.indexOf(state.currentStep);
+    const toIndex = order.indexOf(step);
+    if (fromIndex !== -1 && toIndex > fromIndex + 1) {
+      const gap = order.slice(fromIndex + 1, toIndex).filter((candidate) => !skippedStepsNotNeeded.includes(candidate));
+      if (gap.length > 0) skippedStepsNotNeeded = [...skippedStepsNotNeeded, ...gap];
+    }
+  }
+  const next = { ...state, currentStep: step, subIndex, currentStepEnteredAt: now, endedAtStep, visitedSteps, skippedStepsNotNeeded };
   // ARCHI -- Adaptive ARC Method & Action Readiness task: the one
   // place "arousal_classification" is auto-initialized -- the instant
   // it's actually reached, before the trainee ever sees it, so the
@@ -2230,12 +2268,138 @@ export function confirmSensationEffectCheck(state: NewArcLiveSessionState, sensa
  * step (including "sensation_effect_check" itself, if a sensation was
  * already marked but there's truly no time left to rate it -- the
  * trainee is never trapped answering one more question before they can
- * finish). Never used to skip FORWARD past steps already completed;
- * only ever reachable from the short-depth quick-exit action row,
- * arc/practiceTimeFallback.ts's own resolveTimeConstrainedOptions.
+ * finish). Never used to skip FORWARD past steps already completed.
+ * Reused, unchanged, by chooseGoToActionFromReadinessCheck (Mechanism
+ * 1's own "עבור לפעולה") and by endSessionWithReason (ARC Emotion /
+ * ARC Motivation Phase 2.5 task's own "סיים את התרגול") below -- the
+ * one shared early-finish primitive, never duplicated per caller.
  */
 export function bailToComplete(state: NewArcLiveSessionState, now: string): NewArcLiveSessionState {
-  return { ...state, currentStep: "complete", subIndex: 0, currentStepEnteredAt: now };
+  return {
+    ...state,
+    currentStep: "complete",
+    subIndex: 0,
+    currentStepEnteredAt: now,
+    visitedSteps: state.visitedSteps.includes("complete") ? state.visitedSteps : [...state.visitedSteps, "complete"],
+  };
+}
+
+/**
+ * ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן התרגול"),
+ * requirement 2's own gating helper -- shared by
+ * jumpToRegulationForTimeConstraint below and the screen's own
+ * "אין לי זמן -- עבור לשלב הוויסות" button-visibility check, never two
+ * separate "is regulation still ahead" computations that could drift
+ * apart. False whenever the active mode has no "regulation" step at
+ * all (plannedMini -- see NEW_ARC_MINI_STEP_ORDER), the trainee is
+ * already ON "regulation" or past it, or currentStep somehow isn't in
+ * the active order at all.
+ */
+export function isRegulationAheadOfStep(state: NewArcLiveSessionState): boolean {
+  const order = resolveStepOrder(state.arcInvocationMode);
+  const regulationIndex = order.indexOf("regulation");
+  if (regulationIndex === -1) return false;
+  const currentIndex = order.indexOf(state.currentStep);
+  if (currentIndex === -1) return false;
+  return currentIndex < regulationIndex;
+}
+
+/**
+ * ARC Emotion / ARC Motivation Phase 2.5 task, requirement 2 ("אין לי
+ * זמן -- עבור לשלב הוויסות"): jumps straight to "regulation" from
+ * wherever the trainee currently stands, mirroring bailToComplete's
+ * own shape (a plain field overwrite, never routed through advance())
+ * but landing on "regulation" instead of "complete". Every
+ * already-resolved field this session carries (arousalMode/
+ * arousalAutoClassified/resolvedEncodingArousal,
+ * bodyScanContractionRegions/openingBodyScanRegions,
+ * selectedSupportiveFeeling/selectedEmotion, generalReadinessRatings,
+ * stepPreferences, ...) is carried forward completely untouched --
+ * requirement 2's own explicit preservation list (arousal-based
+ * routing, calming/energetic sub-path, pre-selected sensations/
+ * supportive regions, body animation, adapted mantras) is satisfied
+ * for free, simply by never touching any of those fields here.
+ * No-op (returns state unchanged) when regulation doesn't exist for
+ * this mode (plannedMini) -- defense in depth alongside
+ * isRegulationAheadOfStep, which the caller already checks before ever
+ * offering this action.
+ */
+export function jumpToRegulationForTimeConstraint(state: NewArcLiveSessionState, now: string): NewArcLiveSessionState {
+  const order = resolveStepOrder(state.arcInvocationMode);
+  const regulationIndex = order.indexOf("regulation");
+  if (regulationIndex === -1) return state;
+  const currentIndex = order.indexOf(state.currentStep);
+  let skippedStepsForTimeConstraint = state.skippedStepsForTimeConstraint;
+  if (currentIndex !== -1) {
+    const newlySkipped: NewArcLiveStepId[] = [];
+    for (let i = currentIndex + 1; i < regulationIndex; i++) {
+      const candidate = order[i];
+      if (isStepReachable(candidate, state) && !skippedStepsForTimeConstraint.includes(candidate) && !newlySkipped.includes(candidate)) {
+        newlySkipped.push(candidate);
+      }
+    }
+    if (newlySkipped.length > 0) skippedStepsForTimeConstraint = [...skippedStepsForTimeConstraint, ...newlySkipped];
+  }
+  return {
+    ...state,
+    currentStep: "regulation",
+    subIndex: 0,
+    currentStepEnteredAt: now,
+    visitedSteps: state.visitedSteps.includes("regulation") ? state.visitedSteps : [...state.visitedSteps, "regulation"],
+    skippedStepsForTimeConstraint,
+  };
+}
+
+/**
+ * ARC Emotion / ARC Motivation Phase 2.5 task, requirement 3: the
+ * always-available "סיים את התרגול" control's own commit -- reuses
+ * bailToComplete UNCHANGED (same reasoning as
+ * chooseGoToActionFromReadinessCheck below: every existing completion
+ * side-effect -- insight/belief saving, generateDraftsIfSpontaneous,
+ * returnToTask, ARC GYM/Focus/Memory routing -- is inherited for free
+ * via the SAME completion effect, never a second, parallel completion
+ * path). Deliberately NEVER touches continueVsActionChoice (Mechanism
+ * 1's own field) -- this is an additive, independent mechanism, never
+ * a replacement for or merge with the embedded readiness-rating check.
+ * Requirement 3's own "never force an extra question to exit when in a
+ * hurry": this function itself asks nothing -- the trainee has already
+ * chosen `reason` by the time this runs.
+ */
+export function endSessionWithReason(state: NewArcLiveSessionState, reason: NewArcLiveEndReason, now: string): NewArcLiveSessionState {
+  return bailToComplete(
+    {
+      ...state,
+      endReason: reason,
+      endedAtStep: state.endedAtStep === null ? state.currentStep : state.endedAtStep,
+    },
+    now
+  );
+}
+
+/**
+ * ARC Emotion / ARC Motivation Phase 2.5 task, requirement 4: the
+ * trainee's own OPTIONAL "how much did this help?" rating, recorded
+ * independently of (and never required before) ending the session --
+ * never navigates on its own, same convention as
+ * recordGeneralReadinessRating.
+ */
+export function recordSelfReportedImprovementRating(state: NewArcLiveSessionState, rating: number): NewArcLiveSessionState {
+  const clamped = Math.max(0, Math.min(10, Math.round(rating)));
+  return { ...state, selfReportedImprovementRating: clamped };
+}
+
+/**
+ * ARC Emotion / ARC Motivation Phase 2.5 task, requirement 4: records
+ * that `step` was left without being answered via the trainee's own
+ * explicit choice (never via the time-constrained jump -- that is
+ * skippedStepsForTimeConstraint's own, separate job). Pure data
+ * recording, never itself a transition -- a caller that wants to use
+ * this still does its own real field-clearing + advance() right after.
+ * Idempotent: marking an already-marked step is a no-op.
+ */
+export function markStepSkippedNotNeeded(state: NewArcLiveSessionState, step: NewArcLiveStepId): NewArcLiveSessionState {
+  if (state.skippedStepsNotNeeded.includes(step)) return state;
+  return { ...state, skippedStepsNotNeeded: [...state.skippedStepsNotNeeded, step] };
 }
 
 /**
@@ -2275,37 +2439,28 @@ export function bailToComplete(state: NewArcLiveSessionState, now: string): NewA
  * advance() proceeds exactly as it already would without this feature,
  * Full ARC to "natural_breathing," Mini ARC to "mini_presence."
  *
- * ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks task:
- * a THIRD 0-10 rating -- "כמה זמן פנוי יש לך לתרגול כרגע?" -- is now
- * captured on this SAME screen, computing arcPracticeDepth purely from
- * it: "short" for 1-5, "full" for 6-10. This is deliberately NEVER
- * computed for a "direct_action" outcome ("ללא תלות בדירוג הזמן" --
- * time is irrelevant there, since no further ARC screens of any kind
- * follow) -- stays null, matching every pre-existing session. The
- * outcome formula itself (unpleasant/readiness -> direct_action/
- * shortened/continue) is completely UNCHANGED by this addition; depth
- * is a strictly orthogonal decision layered on top of it.
+ * ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן התרגול"),
+ * requirement 1: the THIRD rating this screen used to also capture
+ * ("כמה זמן פנוי יש לך לתרגול כרגע?", computing arcPracticeDepth) is
+ * retired -- dropped from this function's own parameter list entirely.
+ * The outcome formula below (unpleasant/readiness -> direct_action/
+ * shortened/continue) is completely UNCHANGED.
  */
 export function confirmActionReadinessCheck(
   state: NewArcLiveSessionState,
   unpleasantIntensityRating: number,
   actionReadinessRating: number,
-  timeAvailableRating: number,
   now: string
 ): NewArcLiveSessionState {
   const clampedUnpleasant = Math.max(0, Math.min(10, Math.round(unpleasantIntensityRating)));
   const clampedReadiness = Math.max(0, Math.min(10, Math.round(actionReadinessRating)));
-  const clampedTime = Math.max(0, Math.min(10, Math.round(timeAvailableRating)));
   const outcome: NewArcLiveSessionState["actionReadinessOutcome"] = clampedUnpleasant < 5 ? (clampedReadiness > 5 ? "direct_action" : "shortened") : "continue";
-  const depth: NewArcLiveSessionState["arcPracticeDepth"] = outcome === "direct_action" ? null : clampedTime >= 6 ? "full" : "short";
   return advance(
     {
       ...state,
       unpleasantIntensityRating: clampedUnpleasant,
       actionReadinessRating: clampedReadiness,
       actionReadinessOutcome: outcome,
-      timeAvailableRating: clampedTime,
-      arcPracticeDepth: depth,
       arcInvocationMode: outcome === "shortened" ? "shortened" : state.arcInvocationMode,
     },
     now
@@ -2313,11 +2468,12 @@ export function confirmActionReadinessCheck(
 }
 
 /**
- * ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks task:
- * "סבבה" (shortened)'s own standalone equivalent of the third rating
- * above -- it has no unpleasant/readiness ratings at all, so no
- * actionReadinessOutcome is ever computed here, only the depth. Same
- * clamp + "short" for 1-5 / "full" for 6-10 rule as above.
+ * RETIRED by the ARC Emotion / ARC Motivation Phase 2.5 task
+ * ("גמישות בזמן התרגול") -- "סבבה" (shortened)'s own standalone
+ * free-time rating screen ("time_available_check") is now permanently
+ * unreachable (see isStepReachable), so nothing calls this any more.
+ * Kept, never deleted, same retire-don't-delete convention as every
+ * other mechanism this task retires.
  */
 export function confirmTimeAvailableRating(state: NewArcLiveSessionState, timeAvailableRating: number, now: string): NewArcLiveSessionState {
   const clampedTime = Math.max(0, Math.min(10, Math.round(timeAvailableRating)));

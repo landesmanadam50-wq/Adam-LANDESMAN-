@@ -284,7 +284,7 @@ test("return-to-task: reaching 'complete' automatically completes the session, c
   assert.ok(!screen.includes("להתחיל עכשיו"), "the old manual Task-track menu button is gone -- completion is automatic now");
   const effectIndex = screen.indexOf("const completeConsumedRef = useRef(false);");
   const effectBody = screen.slice(effectIndex, effectIndex + 2400);
-  assert.ok(effectBody.includes("returnToTask(autoStartAfter || session.arcPracticeDepth === \"short\");"));
+  assert.ok(effectBody.includes("returnToTask(autoStartAfter);"), "retired by the ARC Emotion / ARC Motivation Phase 2.5 task -- short-depth completion's own OR'd condition is gone along with the mechanism that produced it");
   const returnToTaskIndex = screen.indexOf("async function returnToTask(autoStart: boolean)");
   // ARCHI -- Adaptive Task Execution & Emotional Persistence task,
   // section 1: the two selectedActionSource branches this function
@@ -342,10 +342,10 @@ test("ARC-system upgrade task, Part E: reaching 'complete' persists the captured
   assert.ok(completeBlock.includes("appendArcInsight("));
   assert.ok(completeBlock.includes("if (session.emotionalBeliefText) {"));
   assert.ok(completeBlock.includes("upsertArcBelief(createLearnedBelief("));
-  // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
-  // task: ordinary full-depth completions keep autoStartAfter's exact
-  // existing behavior unaffected -- short depth is ORed in alongside it.
-  assert.ok(completeBlock.includes('returnToTask(autoStartAfter || session.arcPracticeDepth === "short");'));
+  // ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+  // התרגול"): the short-depth OR is retired along with the mechanism
+  // that produced it -- plain autoStartAfter now.
+  assert.ok(completeBlock.includes("returnToTask(autoStartAfter);"));
 });
 
 test("no path out of the new ARC LIVE screen ever opens /build or the old /live /live/select chooser", () => {
@@ -977,4 +977,62 @@ test("natural_breathing, center_attention, visual_field, sound_awareness, and bo
   // readiness check can render as a sibling section below it -- the
   // circle itself is still the immediate first child, never replaced.
   assert.match(screen, /case "body_scan":\s*\n\s*return \(\s*\n\s*<View>\s*\n\s*<ArcBodyMantraCircle/);
+});
+
+// --- ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן התרגול") ---
+
+test("action_readiness_check's render case has exactly 2 ZeroToTenChipRows, not 3 -- the time question is retired, and the 3rd argument is dropped from confirmActionReadinessCheck's own call", () => {
+  const caseIndex = screen.indexOf('case "action_readiness_check": {');
+  const caseBody = screen.slice(caseIndex, screen.indexOf("\n      }", caseIndex));
+  const rowCount = (caseBody.match(/<ZeroToTenChipRow/g) ?? []).length;
+  assert.equal(rowCount, 2, "exactly 2 rating rows now, never 3");
+  assert.ok(!caseBody.includes("timeAvailableDraft"), "the retired 3rd draft must never be referenced from this case any more");
+  assert.ok(caseBody.includes("confirmActionReadinessCheck(session!, unpleasantIntensityDraft!, actionReadinessDraft!, now)"));
+});
+
+test("the 'time_available_check' render case is removed entirely, same precedent as the old 'transition' case's removal -- the retired step id/getStepContent case themselves stay defined, never deleted", () => {
+  assert.ok(!screen.includes('case "time_available_check":'), "the dead render case is gone");
+  assert.ok(!screen.includes("timeAvailableDraft"), "its own now-fully-unused draft state is gone too");
+});
+
+test("renderQuickExitControls is called once, right after renderBody(), and skipped only on the 'complete' step itself", () => {
+  const callIndex = screen.indexOf("{renderBody()}");
+  const after = screen.slice(callIndex, callIndex + 300);
+  assert.ok(after.includes('session.currentStep !== "complete" && renderQuickExitControls()'));
+});
+
+test("renderQuickExitControls' own 'אין לי זמן -- עבור לשלב הוויסות' button is gated on isRegulationAheadOfStep, and calls jumpToRegulationForTimeConstraint on tap", () => {
+  const fnIndex = screen.indexOf("function renderQuickExitControls()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("const regulationAhead = isRegulationAheadOfStep(session!);"));
+  assert.ok(fnBody.includes("{regulationAhead && ("));
+  assert.ok(fnBody.includes("onPress={() => commit(jumpToRegulationForTimeConstraint(session!, now))}"));
+  assert.ok(fnBody.includes("אין לי זמן -- עבור לשלב הוויסות"));
+});
+
+test("renderQuickExitControls' own 'סיים את התרגול' control is collapsed by default (a plain text link), and expands into an OPTIONAL rating plus all 3 distinct end-reason buttons, each ending the session immediately with no other question gating it", () => {
+  const fnIndex = screen.indexOf("function renderQuickExitControls()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("!endSessionExpanded ? ("), "collapsed by default");
+  assert.ok(fnBody.includes("סיים את התרגול"));
+  assert.ok(fnBody.includes("עד כמה התרגול עזר? (רשות)"), "the rating is explicitly marked optional");
+  for (const [reason, label] of [
+    ["helped_enough", "התרגול עזר לי מספיק"],
+    ["ready_to_act", "אני מוכן לפעול"],
+    ["out_of_time", "אין לי מספיק זמן"],
+  ] as const) {
+    assert.ok(fnBody.includes(`commitEndSession("${reason}")`), `missing the ${reason} button's own onPress`);
+    assert.ok(fnBody.includes(label), `missing the ${reason} button's own label`);
+  }
+  const commitFnIndex = fnBody.indexOf("function commitEndSession(");
+  const commitFnBody = fnBody.slice(commitFnIndex, fnBody.indexOf("\n    }", commitFnIndex));
+  assert.ok(commitFnBody.includes("if (improvementDraft !== null)"), "the rating is folded in only when the trainee actually set one -- never required");
+  assert.ok(commitFnBody.includes("commit(endSessionWithReason(next, reason, now));"));
+});
+
+test("endSessionExpanded/improvementDraft both reset to their initial, collapsed state on every step change, same convention as every other showMore* UI-only toggle in this screen", () => {
+  const resetIndex = screen.indexOf("setShowMoreDesiredFeelingAreas(false);");
+  const resetBody = screen.slice(resetIndex, resetIndex + 600);
+  assert.ok(resetBody.includes("setEndSessionExpanded(false);"));
+  assert.ok(resetBody.includes("setImprovementDraft(null);"));
 });

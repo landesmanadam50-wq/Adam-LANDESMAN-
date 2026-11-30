@@ -305,15 +305,16 @@ export function getStepContent(state: NewArcLiveSessionState): NewArcLiveStepCon
     // the first question and supporting[0] as the second, exactly as
     // written in the spec.
     //
-    // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
-    // task: a THIRD 0-10 rating, supporting[1], added to this SAME
-    // screen -- "how much free time do you have for practice right
-    // now?" -- read by the live screen's own third chip row.
+    // ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+    // התרגול"), requirement 1: the THIRD 0-10 rating this screen used
+    // to also carry ("how much free time do you have for practice
+    // right now?") is retired -- supporting is back down to its
+    // original single element.
     case "action_readiness_check":
       return {
         title: "בדיקת מוכנות לפעולה",
         primary: "עד כמה התחושה הלא נעימה חזקה כרגע?",
-        supporting: ["עד כמה אתה מרגיש מוכן לפעולה כרגע?", "כמה זמן פנוי יש לך לתרגול כרגע?"],
+        supporting: ["עד כמה אתה מרגיש מוכן לפעולה כרגע?"],
       };
 
     // ARCHI -- Adaptive ARC Method & Action Readiness task: resolves
@@ -323,11 +324,11 @@ export function getStepContent(state: NewArcLiveSessionState): NewArcLiveStepCon
     case "arousal_classification":
       return getArousalClassificationContent(state);
 
-    // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
-    // task: "סבבה" (shortened) has no action_readiness_check at all, so
-    // it asks this SAME free-time rating on its own standalone screen
-    // instead, right after "free_breathing" -- never re-asked if a
-    // "פחות טוב" session already answered it (see isStepReachable).
+    // RETIRED by the ARC Emotion / ARC Motivation Phase 2.5 task
+    // ("גמישות בזמן התרגול") -- this step is now permanently
+    // unreachable (see isStepReachable in arc/newArcLiveSteps.ts), so
+    // this case is dead code, kept only for the retire-don't-delete
+    // convention this codebase uses everywhere else.
     case "time_available_check":
       return { title: "זמן פנוי", primary: "כמה זמן פנוי יש לך לתרגול כרגע?", supporting: [] };
 
@@ -1367,9 +1368,13 @@ export function resolveEncodingMantra(state: NewArcLiveSessionState): string {
   // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
   // task: "פחות טוב" short depth's own fixed sentence, in place of the
   // usual feeling-spreading clause -- checked BEFORE the "shortened"
-  // branch below since the two are mutually exclusive tracks. The
-  // usual action-visualization clause (resolved further down) still
-  // appends after it, exactly like every other branch here.
+  // branch below since the two are mutually exclusive tracks. RETIRED
+  // by the ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+  // התרגול"): arcPracticeDepth is never "short" any more, so this
+  // branch is dead by construction -- kept, never deleted, same
+  // retire-don't-delete convention as everywhere else. The usual
+  // action-visualization clause (resolved further down) still appends
+  // after it, exactly like every other branch here.
   // ARCHI -- Adaptive ARC Method & Action Readiness task: the two new
   // arousal-aware branches sit HERE, checked AFTER the pre-existing
   // short-depth/shortened branches above (both byte-for-byte untouched

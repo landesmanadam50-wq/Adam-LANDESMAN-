@@ -7,7 +7,6 @@ import {
   NEW_ARC_LIVE_STEP_ORDER,
   advance,
   completeFreeBreathingIntro,
-  confirmTimeAvailableRating,
   declineSelfObservation,
   migrateLegacyNewArcLiveStep,
   resolveFinalSupportiveFeeling,
@@ -119,12 +118,10 @@ test("scenario 7/9: Shortened ARC does not require emotion selection and can com
   // requirement 1: free_breathing now opens a shortened session too.
   assert.equal(state.currentStep, "free_breathing");
   state = completeFreeBreathingIntro(state, NOW);
-  // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
-  // task: "סבבה" now asks its own standalone time-available rating
-  // right here -- a full-depth rating (6-10) keeps this exact same
-  // walk completely unaffected.
-  assert.equal(state.currentStep, "time_available_check");
-  state = confirmTimeAvailableRating(state, 8, NOW);
+  // ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+  // התרגול"): "סבבה"'s own standalone time-available rating that used
+  // to sit right here is retired -- free_breathing now advances
+  // directly to natural_breathing.
   assert.equal(state.currentStep, "natural_breathing");
   state = advance(state, NOW); // body_scan
   state = advance(state, NOW); // supportive_area_select
@@ -234,10 +231,8 @@ test("scenario 14: no regression in Full, Mini, or Shortened ARC's own overall n
   // right before the automatic Presence screen.
   assert.equal(shortened.currentStep, "free_breathing", "requirement 1: a shortened session now opens with the shared breathing intro too");
   shortened = completeFreeBreathingIntro(shortened, NOW);
-  // ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
-  // task: the new standalone time-available rating now sits here too --
-  // a full-depth rating keeps the rest of this walk unaffected.
-  assert.equal(shortened.currentStep, "time_available_check");
-  shortened = confirmTimeAvailableRating(shortened, 8, NOW);
-  assert.equal(shortened.currentStep, "natural_breathing", "Shortened ARC's own automatic single Presence screen is unaffected, right after the time rating");
+  // ARC Emotion / ARC Motivation Phase 2.5 task ("גמישות בזמן
+  // התרגול"): the standalone time-available rating that used to sit
+  // here too is retired.
+  assert.equal(shortened.currentStep, "natural_breathing", "Shortened ARC's own automatic single Presence screen is unaffected, now reached directly");
 });
