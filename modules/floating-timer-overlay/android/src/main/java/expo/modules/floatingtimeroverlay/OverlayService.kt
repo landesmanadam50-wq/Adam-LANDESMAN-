@@ -230,16 +230,13 @@ class OverlayService : Service() {
   // SAME outer container alongside the pre-existing current-task row
   // above -- never a second, independently-positioned overlay view.
   private var currentTaskRowView: View? = null
-  // ARC Emotion / ARC Motivation Phase 1 task: the old moodLessGoodView
-  // (😟 פחות טוב) and moodOkView (🙂 סבבה) fields are removed here --
-  // superseded by the always-visible arcFeelButtonView below, same
-  // "remove the superseded row, keep everything else" convention this
-  // file already used when the old standalone ARC button was removed
-  // (openArcForTask, kept but unreachable). moodDirectToTaskView (😄)
-  // and urgeView (🧠) are unaffected.
-  private var moodDirectToTaskView: TextView? = null
-  // ARCHI -- Two Additions to the Existing Floating Cube task.
-  private var urgeView: TextView? = null
+  // ARC Emotion / ARC Motivation Phase 1 task removed moodLessGoodView
+  // (😟 פחות טוב)/moodOkView (🙂 סבבה) here, superseded by
+  // arcFeelButtonView below. ARC Feel/Act/Urge-Only Floating Overlay
+  // task removes moodDirectToTaskView (😄) and urgeView (🧠) the same
+  // way -- same "remove the superseded field, keep everything else"
+  // convention this file already used when the old standalone ARC
+  // button was removed (openArcForTask, kept but unreachable).
   private var nextTaskInfoView: TextView? = null
   private var nextTaskActionView: TextView? = null
   private var insightView: TextView? = null
@@ -619,10 +616,10 @@ class OverlayService : Service() {
     // sections 2+3: ONE unified panel adapting to its own two states --
     // the current-task row (timer/ARC/✓) exists only while a real task
     // session is active (running OR paused; this is never a THIRD,
-    // separate "paused" layout), and "😄 ישר למשימה" is hidden the
-    // instant that row appears, exactly mirroring it.
+    // separate "paused" layout). ARC Feel/Act/Urge-Only Floating
+    // Overlay task: "😄 ישר למשימה" is removed, so there is no longer a
+    // sibling visibility toggle to mirror here.
     currentTaskRowView?.visibility = if (isIdle) View.GONE else View.VISIBLE
-    moodDirectToTaskView?.visibility = if (isIdle) View.VISIBLE else View.GONE
     nextTaskInfoView?.text = nextScheduledTaskSummaryLine()
     nextTaskActionView?.let { view ->
       view.visibility = if (nextScheduledTaskTitle != null) View.VISIBLE else View.GONE
@@ -931,52 +928,25 @@ class OverlayService : Service() {
         addView(completeView)
       }
 
-      // --- Unified panel, sections 2+3+5+8: the mood row. ARC Emotion /
-      // ARC Motivation Phase 1 task: "😟 פחות טוב"/"🙂 סבבה" are removed
-      // from here -- superseded by the always-visible blue ARC Feel
-      // pill (pillRow below), which now opens ARC Emotion's own
-      // home/track-list screen instead of this row's old direct
-      // archi://check-in?choice=full_arc|shortened_arc dispatch. "😄
-      // ישר למשימה" is unaffected (only while idle, toggled in
-      // renderNow()), still reusing the exact same archi://check-in
-      // deep link.
-      val moodDirectTextView = TextView(this).apply {
-        text = "😄 ישר למשימה"
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        setPadding(10, 8, 10, 8)
-      }
-      val moodRow = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        setBackgroundColor(Color.parseColor("#CC0A7EA4"))
-        addView(moodDirectTextView)
-      }
-
-      // --- ARCHI -- Unified Final Specification task, section 1
-      // (combined "מחשבה / דחף" shortcut -- supersedes the earlier
-      // urge-only row of the same position/dispatch; the internal
-      // "urge" choice string/openCheckIn("urge") call are kept
-      // unrenamed, see data/emotionalCheckInRouting.ts): its own row
-      // directly below moodRow -- "place the button directly below 😟
-      // פחות טוב" -- gravity START lands it on the same side moodRow's
-      // first child (😟) renders on. Reuses the EXACT SAME
-      // openCheckIn("urge") dispatch every other mood tap already
-      // goes through (data/emotionalCheckInRouting.ts's own shared
-      // handleEmotionalCheckInChoice), never a second decision layer --
-      // and is available regardless of taskId (active, paused, or no
-      // task at all), same as every other mood button.
-      val urgeTextView = TextView(this).apply {
-        text = "🧠 מחשבה / דחף"
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        setPadding(10, 8, 10, 8)
-      }
-      val urgeRow = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.START
-        setBackgroundColor(Color.parseColor("#CC0A7EA4"))
-        addView(urgeTextView)
-      }
+      // --- ARC Feel/Act/Urge-Only Floating Overlay task: the mood row
+      // ("😄 ישר למשימה") and the urge row ("🧠 מחשבה / דחף") are both
+      // removed entirely -- "😟 פחות טוב"/"🙂 סبבה" were already
+      // superseded by the always-visible blue ARC Feel pill (ARC
+      // Emotion / ARC Motivation Phase 1 task); this task removes the
+      // two remaining old entry points too, leaving ONLY the three
+      // always-visible pills (ARC Feel/ARC Act/ARC Urge) as the
+      // overlay's entry points into ARC practice. Neither row's own
+      // underlying mechanism is touched: "😄"'s next-task resolution
+      // (data/emotionalCheckInRouting.ts's resolveAndOpenNextTask, via
+      // openCheckIn("next_task")) and "🧠"'s combined thought/urge
+      // shortcut (openCheckIn("urge")/openUrgeArc) both stay fully
+      // reachable from every OTHER existing entry point (the Home
+      // screen's own cubes, the Android widget) -- only this overlay's
+      // own two buttons/rows are gone. openCheckIn() itself is kept,
+      // unreachable from this file now, same "remove the button, keep
+      // the handler" convention this file already used for
+      // openArcForTask() when the old standalone ARC button was
+      // removed.
 
       // --- Unified panel, sections 2+3+4: the next-task section --
       // "המשימה הבאה" (or the required empty state), plus "עבור למשימה
@@ -1113,8 +1083,6 @@ class OverlayService : Service() {
       val expandedContent = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         addView(collapseRow)
-        addView(moodRow)
-        addView(urgeRow)
         addView(currentTaskRow)
         addView(nextTaskSection)
         addView(insightTextView)
@@ -1248,14 +1216,12 @@ class OverlayService : Service() {
       attachDragAndTapHandling(
         container,
         completeView,
-        moodDirectTextView,
         nextTaskActionTextView,
         insightTextView,
         questionTextView,
         arcGymTextView,
         positiveEventTextView,
         collapseButtonTextView,
-        urgeTextView,
         addTaskTextView,
         arcSavingTextView,
         secondaryView,
@@ -1271,8 +1237,6 @@ class OverlayService : Service() {
       nextActionTextView = nextActionView
       completeButtonView = completeView
       currentTaskRowView = currentTaskRow
-      moodDirectToTaskView = moodDirectTextView
-      urgeView = urgeTextView
       nextTaskInfoView = nextTaskInfoTextView
       nextTaskActionView = nextTaskActionTextView
       insightView = insightTextView
@@ -1308,8 +1272,6 @@ class OverlayService : Service() {
       nextActionTextView = null
       completeButtonView = null
       currentTaskRowView = null
-      moodDirectToTaskView = null
-      urgeView = null
       nextTaskInfoView = null
       nextTaskActionView = null
       insightView = null
@@ -1365,9 +1327,8 @@ class OverlayService : Service() {
    * own bounds at ACTION_DOWN time, in priority order: while collapsed,
    * any tap expands (see the ACTION_UP branch below -- the pill is the
    * only visible child, so no hit-test is even needed); while expanded,
-   * the collapse button, ✓ (complete stage), the three mood
-   * buttons, "🧠 מחשבה / דחף", "עבור למשימה הבאה", the four uniform solid-
-   * green quick-action buttons ("+ תובנה", "🏋️ ARC Gym", "+ אירוע חיובי",
+   * the collapse button, ✓ (complete stage), "עבור למשימה הבאה", the four
+   * uniform solid-green quick-action buttons ("+ תובנה", "🏋️ ARC Gym", "+ אירוע חיובי",
    * "+ משימה", "+ ARC Save" -- ARC Saving, Trigger Management & Quick-
    * Action Buttons task section 7/12), and finally -- anywhere else on
    * the container -- Task LIVE (a no-op while idle, since openTaskLive()
@@ -1380,14 +1341,12 @@ class OverlayService : Service() {
   private fun attachDragAndTapHandling(
     view: View,
     completeView: View,
-    moodDirectView: View,
     nextTaskActionView: View,
     insightView: View,
     questionView: View,
     arcGymView: View,
     positiveEventView: View,
     collapseButtonView: View,
-    urgeView: View,
     addTaskView: View,
     arcSavingView: View,
     secondaryView: View,
@@ -1402,14 +1361,12 @@ class OverlayService : Service() {
     var initialTouchY = 0f
     var moved = false
     var downOnCompleteButton = false
-    var downOnMoodDirect = false
     var downOnNextTaskAction = false
     var downOnInsight = false
     var downOnQuestion = false
     var downOnArcGym = false
     var downOnPositiveEvent = false
     var downOnCollapseButton = false
-    var downOnUrge = false
     var downOnAddTask = false
     var downOnArcSaving = false
     var downOnSecondary = false
@@ -1427,14 +1384,12 @@ class OverlayService : Service() {
           initialTouchY = event.rawY
           moved = false
           downOnCompleteButton = isPointInsideView(view, completeView, event.x, event.y)
-          downOnMoodDirect = isPointInsideView(view, moodDirectView, event.x, event.y)
           downOnNextTaskAction = isPointInsideView(view, nextTaskActionView, event.x, event.y)
           downOnInsight = isPointInsideView(view, insightView, event.x, event.y)
           downOnQuestion = isPointInsideView(view, questionView, event.x, event.y)
           downOnArcGym = isPointInsideView(view, arcGymView, event.x, event.y)
           downOnPositiveEvent = isPointInsideView(view, positiveEventView, event.x, event.y)
           downOnCollapseButton = isPointInsideView(view, collapseButtonView, event.x, event.y)
-          downOnUrge = isPointInsideView(view, urgeView, event.x, event.y)
           downOnAddTask = isPointInsideView(view, addTaskView, event.x, event.y)
           downOnArcSaving = isPointInsideView(view, arcSavingView, event.x, event.y)
           downOnSecondary = isPointInsideView(view, secondaryView, event.x, event.y)
@@ -1497,10 +1452,6 @@ class OverlayService : Service() {
             setCollapsed(true)
           } else if (downOnCompleteButton) {
             completeStageForTask()
-          } else if (downOnMoodDirect) {
-            openCheckIn("next_task")
-          } else if (downOnUrge) {
-            openCheckIn("urge")
           } else if (downOnNextTaskAction) {
             openNextTask()
           } else if (downOnInsight) {
@@ -1870,8 +1821,6 @@ class OverlayService : Service() {
     nextActionTextView = null
     completeButtonView = null
     currentTaskRowView = null
-    moodDirectToTaskView = null
-    urgeView = null
     nextTaskInfoView = null
     nextTaskActionView = null
     insightView = null

@@ -74,15 +74,18 @@ test("1. Combined button appears on Home (via the shared FeelingCube), labeled '
   assert.ok(feelingCubeComponent.includes('onPress={() => handleEmotionalCheckInChoice("urge")}'));
 });
 
-test("2. Combined button appears in the expanded floating cube, labeled the same way", () => {
-  assert.ok(overlayKt.includes("🧠 מחשבה / דחף"));
-  assert.ok(overlayKt.includes('openCheckIn("urge")'));
+test("2. (superseded by ARC Feel/Act/Urge-Only Floating Overlay task) the combined button's own row is removed entirely from the expanded floating cube -- its underlying shortcut stays reachable only via the Home screen's own button (handled above) and the Android widget, never duplicated back into the overlay", () => {
+  assert.ok(!overlayKt.includes('text = "🧠 מחשבה / דחף"'), "the button's own UI text is gone from the overlay");
+  const upIndex = overlayKt.indexOf("MotionEvent.ACTION_UP -> {");
+  const upBody = overlayKt.slice(upIndex, overlayKt.indexOf("MotionEvent.ACTION_CANCEL", upIndex));
+  assert.ok(!upBody.includes('openCheckIn("urge")'), "the overlay's own dispatch branch for it is gone");
 });
 
-test("3. No duplicate separate thought/urge buttons remain -- exactly one combined row on Home (via the shared FeelingCube) and one in the floating cube", () => {
+test("3. No duplicate separate thought/urge buttons remain -- exactly one combined row on Home (via the shared FeelingCube); the floating cube no longer has its own copy at all (removed, not deduplicated)", () => {
   assert.equal((feelingCubeComponent.match(/handleEmotionalCheckInChoice\("urge"\)/g) ?? []).length, 1);
-  assert.equal((overlayKt.match(/urgeTextView|urgeRow|urgeView/g) ?? []).length > 0, true);
-  assert.equal((overlayKt.match(/} else if \(downOnUrge\) \{/g) ?? []).length, 1, "exactly one dispatch site for the combined button's own tap, never a second duplicated one");
+  const fnIndex = overlayKt.indexOf("private fun attachDragAndTapHandling(");
+  const fnBody = overlayKt.slice(fnIndex, overlayKt.indexOf("\n  }", fnIndex));
+  assert.equal((fnBody.match(/urgeTextView|urgeRow|urgeView|downOnUrge\b/g) ?? []).length, 0, "no urge-row hit-test/dispatch state left in the overlay's touch handler");
   assert.ok(!feelingCubeComponent.includes("💥"), "the old urge-only emoji must be gone, replaced by the combined button's own emoji");
 });
 
@@ -266,10 +269,11 @@ test("35. Current/next task info remains accurate -- the existing next-task row 
   assert.ok(overlayKt.includes("nextTaskInfoView") || overlayKt.includes("nextTaskActionView"));
 });
 
-test("36. ARC Emotion / ARC Motivation Phase 1 task: the floating overlay's own mood row is now 'ישר למשימה' only -- 'פחות טוב'/'סבבה' are superseded by the always-visible ARC Feel/ARC Act pills, never a second, parallel dispatch", () => {
+test("36. ARC Feel/Act/Urge-Only Floating Overlay task: the floating overlay's mood row ('פחות טוב'/'סבבה'/'ישר למשימה') and the urge row are all removed entirely, superseded by the always-visible ARC Feel/ARC Act/ARC Urge pills, never a second, parallel dispatch", () => {
   const overlay = readSource("modules/floating-timer-overlay/android/src/main/java/expo/modules/floatingtimeroverlay/OverlayService.kt");
   assert.ok(!overlay.includes("moodLessGoodTextView") && !overlay.includes("moodOkTextView"), "the two superseded mood buttons are gone");
-  assert.ok(overlay.includes("moodDirectTextView") && overlay.includes("arcFeelButtonTextView") && overlay.includes("arcActButtonTextView"));
+  assert.ok(!overlay.includes("moodDirectTextView"), "the 😄 mood-row button is gone too");
+  assert.ok(overlay.includes("arcFeelButtonTextView") && overlay.includes("arcActButtonTextView"));
 });
 
 test("37. The task timer is not stopped when the overlay is hidden -- handleToggleFloatingOverlay never touches task-timer storage", () => {
