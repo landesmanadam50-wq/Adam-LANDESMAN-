@@ -319,7 +319,7 @@ test("return-to-task: reaching 'complete' automatically completes the session, c
   // along with the rest of the action-selection UI -- the window is
   // kept wide (10700) since it only needs to be large enough to
   // contain the function body, never exactly sized to it.
-  const returnToTaskBody = screen.slice(returnToTaskIndex, returnToTaskIndex + 10700);
+  const returnToTaskBody = screen.slice(returnToTaskIndex, returnToTaskIndex + 13000);
   assert.ok(returnToTaskBody.includes("clearNewArcLiveSession()"));
   // ARCHI -- ARC Result task, section 3: the final fallback destination
   // now goes through routeToTaskOrArcResultSuggestion (which itself

@@ -68,7 +68,7 @@ function returnToTaskBody(): string {
   // Quick-Action Buttons task: widened again (8400 -> 10700) to fit the
   // new arcSavingBodyOptionId/arcSavingExerciseId/
   // arcSavingTriggerIdForNewOption branch.
-  return screen.slice(fnIndex, fnIndex + 10700);
+  return screen.slice(fnIndex, fnIndex + 13000);
 }
 
 // ARCHI -- ARC Result task, section 3: the generic (non-overridden)

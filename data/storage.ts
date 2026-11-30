@@ -2699,6 +2699,51 @@ export async function clearInternalActionTimerRun(): Promise<void> {
   await AsyncStorage.removeItem(INTERNAL_ACTION_TIMER_RUN_KEY);
 }
 
+/**
+ * ARC Feel / ARC Act progressive training task: two brand-new,
+ * independent single-slot stores, cloning the exact same pattern as
+ * INTERNAL_ACTION_TIMER_RUN_KEY right above -- arc/taskTimer.ts's own
+ * TaskTimerRun type and pure pause/resume math reused as-is, under
+ * their OWN dedicated keys, so neither can ever clobber (or be
+ * clobbered by) the main task timer (TASK_TIMER_RUN_KEY), the internal-
+ * action timer, or ARC Addiction's own, completely separate
+ * AddictionWaitRound. `taskId` on the stored run holds the OWNING
+ * EmotionTrack/MotivationTrack id (same "reused purely for shape
+ * consistency, never resolved to a real Task" convention
+ * loadInternalActionTimerRun's own doc already establishes) -- the
+ * training screens read it back to know whose progress a resumed run
+ * belongs to.
+ */
+const ARC_FEEL_HOLD_TIMER_RUN_KEY = "archi.arcFeelHoldTimerRun.v1";
+
+export async function loadArcFeelHoldTimerRun(): Promise<TaskTimerRun | null> {
+  const raw = await AsyncStorage.getItem(ARC_FEEL_HOLD_TIMER_RUN_KEY);
+  return raw ? (JSON.parse(raw) as TaskTimerRun) : null;
+}
+
+export async function saveArcFeelHoldTimerRun(run: TaskTimerRun): Promise<void> {
+  await AsyncStorage.setItem(ARC_FEEL_HOLD_TIMER_RUN_KEY, JSON.stringify(run));
+}
+
+export async function clearArcFeelHoldTimerRun(): Promise<void> {
+  await AsyncStorage.removeItem(ARC_FEEL_HOLD_TIMER_RUN_KEY);
+}
+
+const ARC_ACT_TIMER_RUN_KEY = "archi.arcActTimerRun.v1";
+
+export async function loadArcActTimerRun(): Promise<TaskTimerRun | null> {
+  const raw = await AsyncStorage.getItem(ARC_ACT_TIMER_RUN_KEY);
+  return raw ? (JSON.parse(raw) as TaskTimerRun) : null;
+}
+
+export async function saveArcActTimerRun(run: TaskTimerRun): Promise<void> {
+  await AsyncStorage.setItem(ARC_ACT_TIMER_RUN_KEY, JSON.stringify(run));
+}
+
+export async function clearArcActTimerRun(): Promise<void> {
+  await AsyncStorage.removeItem(ARC_ACT_TIMER_RUN_KEY);
+}
+
 /** Single-slot read, same shape/guarantees as loadNewArcLiveSession -- null when no Manifest run is currently in progress. */
 export async function loadManifestRunState(): Promise<ManifestRunState | null> {
   const raw = await AsyncStorage.getItem(MANIFEST_RUN_STATE_KEY);

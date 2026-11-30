@@ -106,7 +106,7 @@ test("section 1: returnToTask's own morningFlowCheckIn branch always goes back t
   // Saving, Trigger Management & Quick-Action Buttons task: widened
   // again (8400 -> 10700) to fit the new
   // arcSavingBodyOptionId/arcSavingExerciseId/arcSavingTriggerIdForNewOption branch.
-  const fnBody = liveScreen.slice(fnIndex, fnIndex + 10700);
+  const fnBody = liveScreen.slice(fnIndex, fnIndex + 13000);
   const morningFlowIndex = fnBody.indexOf("if (morningFlowCheckIn) {");
   const standaloneIndex = fnBody.indexOf("if (taskId === STANDALONE_ARC_TASK_ID) {");
   assert.ok(morningFlowIndex !== -1 && standaloneIndex !== -1 && morningFlowIndex < standaloneIndex, "the morningFlowCheckIn branch must be checked BEFORE the standalone-destination branch, so it overrides it");
@@ -128,7 +128,7 @@ test("required: the /tasks/[id]/arc route also parses returnToReplan and threads
 
 test("required: returnToTask's own returnToReplan branch is checked BEFORE morningFlowCheckIn -- after an ARC exercise started from one of Replan's own 3 smileys, the trainee always lands back on the Replan screen, never Home", () => {
   const fnIndex = liveScreen.indexOf("async function returnToTask(autoStart: boolean)");
-  const fnBody = liveScreen.slice(fnIndex, fnIndex + 10700);
+  const fnBody = liveScreen.slice(fnIndex, fnIndex + 13000);
   const returnToReplanIndex = fnBody.indexOf("if (returnToReplan) {");
   const morningFlowIndex = fnBody.indexOf("if (morningFlowCheckIn) {");
   assert.ok(returnToReplanIndex !== -1 && morningFlowIndex !== -1 && returnToReplanIndex < morningFlowIndex, "the returnToReplan branch must be checked BEFORE the morningFlowCheckIn branch, so it takes priority");

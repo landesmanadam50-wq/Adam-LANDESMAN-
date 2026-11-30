@@ -197,6 +197,13 @@ class OverlayService : Service() {
     // above -- blue for ARC Feel, green for ARC Act.
     private const val ARC_FEEL_BACKGROUND = "#FF1565C0"
     private const val ARC_ACT_BACKGROUND = "#FF2E7D32"
+    // ARC Feel/Act/Urge Floating-Overlay Redesign task: the single "ARC"
+    // toggle pill replacing the 3 always-visible ARC Feel/Act/Urge pills
+    // above -- those three still exist unchanged (same text/color/debounce),
+    // just relocated into the new collapsible arcSubMenuRow below. A
+    // distinct purple, neither red/blue/green so it's never mistaken for
+    // one of the three choices it reveals.
+    private const val ARC_TOGGLE_BACKGROUND = "#FF6A1B9A"
     // Section 7's own "רקע ירוק מלא ואחיד" requirement: the ONE shared
     // solid (fully opaque, never translucent like every other row's own
     // #CC... background) green hex for all four quick-action buttons --
@@ -275,6 +282,14 @@ class OverlayService : Service() {
   // blue (ARC Feel -> ARC Emotion) and green (ARC Act -> ARC Motivation).
   private var arcFeelButtonView: TextView? = null
   private var arcActButtonView: TextView? = null
+  // ARC Feel/Act/Urge Floating-Overlay Redesign task: the single "ARC"
+  // pillRow toggle, always visible (collapsed and expanded) same as
+  // urgeArcButtonView/arcFeelButtonView/arcActButtonView above -- tapping
+  // it reveals/hides arcSubMenuRowView below, which now actually holds
+  // those three buttons (moved out of pillRow, never deleted).
+  private var arcToggleButtonView: TextView? = null
+  private var arcSubMenuRowView: View? = null
+  private var arcMenuExpanded: Boolean = false
   private var expandedContentView: View? = null
   private var collapseButtonView: TextView? = null
   private var overlayParams: WindowManager.LayoutParams? = null
@@ -1142,13 +1157,38 @@ class OverlayService : Service() {
         setPadding(14, 8, 14, 8)
         setBackgroundColor(Color.parseColor(ARC_ACT_BACKGROUND))
       }
+      // ARC Feel/Act/Urge Floating-Overlay Redesign task: the single
+      // "ARC" toggle that now lives in pillRow instead of the three
+      // buttons above -- they move into arcSubMenuRow below, initially
+      // hidden, revealed by tapping this one button.
+      val arcToggleButtonTextView = TextView(this).apply {
+        text = "ARC"
+        setTextColor(Color.WHITE)
+        textSize = 12f
+        setPadding(14, 8, 14, 8)
+        setBackgroundColor(Color.parseColor(ARC_TOGGLE_BACKGROUND))
+      }
       val pillRow = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         addView(pillTextView)
+        addView(arcToggleButtonTextView)
+      }
+      // The 3 sub-buttons, relocated here unchanged (same text/color/
+      // debounce, same tap handlers) -- a sibling of pillRow, never
+      // nested inside expandedContent, so its own visibility is
+      // completely independent of collapsed/expanded: the ARC menu
+      // behaves identically either way, "must work from the Android
+      // Native Overlay (outside the app)" included. Starts GONE --
+      // "a second tap on ARC closes the menu" implies the first tap
+      // must start it closed.
+      val arcSubMenuRow = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
         addView(arcFeelButtonTextView)
         addView(arcActButtonTextView)
         addView(urgeArcButtonTextView)
+        visibility = View.GONE
       }
 
       // ARC Addiction second line: visible in BOTH collapsed and expanded
@@ -1164,6 +1204,7 @@ class OverlayService : Service() {
       val container = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         addView(pillRow)
+        addView(arcSubMenuRow)
         addView(secondaryView)
         addView(expandedContent)
       }
@@ -1228,6 +1269,7 @@ class OverlayService : Service() {
         urgeArcButtonTextView,
         arcFeelButtonTextView,
         arcActButtonTextView,
+        arcToggleButtonTextView,
         params
       )
 
@@ -1248,6 +1290,8 @@ class OverlayService : Service() {
       urgeArcButtonView = urgeArcButtonTextView
       arcFeelButtonView = arcFeelButtonTextView
       arcActButtonView = arcActButtonTextView
+      arcToggleButtonView = arcToggleButtonTextView
+      arcSubMenuRowView = arcSubMenuRow
       expandedContentView = expandedContent
       collapseButtonView = collapseButtonTextView
       secondaryTextView = secondaryView
@@ -1283,6 +1327,8 @@ class OverlayService : Service() {
       urgeArcButtonView = null
       arcFeelButtonView = null
       arcActButtonView = null
+      arcToggleButtonView = null
+      arcSubMenuRowView = null
       expandedContentView = null
       collapseButtonView = null
       overlayParams = null
@@ -1353,6 +1399,7 @@ class OverlayService : Service() {
     urgeArcButtonView: View,
     arcFeelButtonView: View,
     arcActButtonView: View,
+    arcToggleButtonView: View,
     params: WindowManager.LayoutParams
   ) {
     var initialX = 0
@@ -1373,6 +1420,7 @@ class OverlayService : Service() {
     var downOnUrgeArc = false
     var downOnArcFeel = false
     var downOnArcAct = false
+    var downOnArcToggle = false
 
     view.setOnTouchListener { _, event ->
       val wm = windowManager ?: return@setOnTouchListener false
@@ -1396,6 +1444,7 @@ class OverlayService : Service() {
           downOnUrgeArc = isPointInsideView(view, urgeArcButtonView, event.x, event.y)
           downOnArcFeel = isPointInsideView(view, arcFeelButtonView, event.x, event.y)
           downOnArcAct = isPointInsideView(view, arcActButtonView, event.x, event.y)
+          downOnArcToggle = isPointInsideView(view, arcToggleButtonView, event.x, event.y)
           true
         }
         MotionEvent.ACTION_MOVE -> {
@@ -1433,14 +1482,29 @@ class OverlayService : Service() {
             // ARC Urge task: same precedent as downOnSecondary right
             // above -- the button is visible while collapsed too, so its
             // own tap must be checked before the collapsed->expand rule.
+            // ARC Feel/Act/Urge Floating-Overlay Redesign task: picking
+            // a sub-button both opens its practice AND closes the ARC
+            // menu -- never leaving it open over whatever opens next.
             openArcAddictionUrge()
+            setArcMenuExpanded(false)
           } else if (downOnArcFeel) {
             // ARC Emotion / ARC Motivation Phase 1 task: same precedent
             // as downOnUrgeArc right above -- ARC Feel/ARC Act are also
             // pillRow siblings, visible while collapsed too.
             openArcFeel()
+            setArcMenuExpanded(false)
           } else if (downOnArcAct) {
             openArcAct()
+            setArcMenuExpanded(false)
+          } else if (downOnArcToggle) {
+            // ARC Feel/Act/Urge Floating-Overlay Redesign task: the one
+            // "ARC" pill replacing the 3 always-visible pills -- checked
+            // at the SAME tier as downOnUrgeArc/downOnArcFeel/downOnArcAct
+            // above (before the collapsed->expand rule), since it too is
+            // a pillRow sibling visible while collapsed. A second tap
+            // (menu already open) closes it again -- a plain toggle,
+            // never calling setArcMenuExpanded(false) unconditionally.
+            setArcMenuExpanded(!arcMenuExpanded)
           } else if (collapsed) {
             // ARCHI -- Collapsible and Expandable Modes task: "Tapping
             // the pill expands the floating cube" -- while collapsed,
@@ -1512,6 +1576,44 @@ class OverlayService : Service() {
     getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(PREF_COLLAPSED, value).apply()
     pillView?.visibility = if (collapsed) View.VISIBLE else View.GONE
     expandedContentView?.visibility = if (collapsed) View.GONE else View.VISIBLE
+    val container = overlayContainer ?: return
+    val params = overlayParams ?: return
+    val wm = windowManager ?: return
+    container.measure(
+      View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+      View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+    )
+    val (clampedX, clampedY) = clampToSafeArea(params.x, params.y, container.measuredWidth, container.measuredHeight)
+    params.x = clampedX
+    params.y = clampedY
+    try {
+      wm.updateViewLayout(container, params)
+    } catch (_: Exception) {
+      // Requirement 2: a denied/unavailable overlay permission must never crash the host app.
+    }
+    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+      .putInt(PREF_X, clampedX)
+      .putInt(PREF_Y, clampedY)
+      .apply()
+  }
+
+  /**
+   * ARC Feel/Act/Urge Floating-Overlay Redesign task: a direct clone of
+   * setCollapsed() right above -- same measure -> clampToSafeArea ->
+   * updateViewLayout -> persist-position sequence, so toggling the ARC
+   * sub-menu is re-clamped exactly like going collapsed -> expanded is,
+   * "must never overflow screen bounds or hide existing buttons."
+   * Deliberately independent of `collapsed`/pillView/expandedContentView
+   * -- this toggles ONLY arcSubMenuRowView's own visibility, so the menu
+   * behaves identically whether the timer itself is collapsed or
+   * expanded. Never touches taskId/ticking/timer state, same guarantee
+   * setCollapsed() itself already gives: "opening the menu or entering
+   * practice must never stop/pause/reset the task timer."
+   */
+  private fun setArcMenuExpanded(value: Boolean) {
+    if (arcMenuExpanded == value) return
+    arcMenuExpanded = value
+    arcSubMenuRowView?.visibility = if (arcMenuExpanded) View.VISIBLE else View.GONE
     val container = overlayContainer ?: return
     val params = overlayParams ?: return
     val wm = windowManager ?: return
@@ -1832,6 +1934,8 @@ class OverlayService : Service() {
     urgeArcButtonView = null
     arcFeelButtonView = null
     arcActButtonView = null
+    arcToggleButtonView = null
+    arcSubMenuRowView = null
     expandedContentView = null
     collapseButtonView = null
     secondaryTextView = null

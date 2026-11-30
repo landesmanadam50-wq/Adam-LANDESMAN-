@@ -136,6 +136,49 @@ test("normalizeEmotionTrack backfills supportiveOpeningRegions to [] when missin
   assert.deepEqual(normalized.interferingEmotions[0].heavinessRegions, []);
 });
 
+// --- ARC Feel progressive training task: feelHold*/feelSupportiveAction* fields ---
+
+test("createEmotionTrack defaults feelHoldCurrentDurationSeconds/feelHoldProgression, and leaves feelSupportiveActionText/Duration null when no action was given", () => {
+  const t = createEmotionTrack("t1", { name: "רוגע" }, NOW);
+  assert.equal(t.feelHoldCurrentDurationSeconds, 20);
+  assert.deepEqual(t.feelHoldProgression, { mode: "increase", stepSeconds: 5 });
+  assert.equal(t.feelSupportiveActionText, null);
+  assert.equal(t.feelSupportiveActionDurationSeconds, null);
+});
+
+test("createEmotionTrack accepts explicit feelHold*/feelSupportiveAction* fields verbatim (clamped/normalized), and blanks the action duration back to null if the action text is blank", () => {
+  const t = createEmotionTrack(
+    "t1",
+    { name: "רוגע", feelHoldCurrentDurationSeconds: 45, feelHoldProgression: { mode: "hold", stepSeconds: 10 }, feelSupportiveActionText: "לצאת להליכה", feelSupportiveActionDurationSeconds: 90 },
+    NOW
+  );
+  assert.equal(t.feelHoldCurrentDurationSeconds, 45);
+  assert.deepEqual(t.feelHoldProgression, { mode: "hold", stepSeconds: 10 });
+  assert.equal(t.feelSupportiveActionText, "לצאת להליכה");
+  assert.equal(t.feelSupportiveActionDurationSeconds, 90);
+
+  const withoutAction = createEmotionTrack("t2", { name: "רוגע", feelSupportiveActionText: "   ", feelSupportiveActionDurationSeconds: 90 }, NOW);
+  assert.equal(withoutAction.feelSupportiveActionText, null);
+  assert.equal(withoutAction.feelSupportiveActionDurationSeconds, null);
+});
+
+test("normalizeEmotionTrack backfills feelHold*/feelSupportiveAction* fields to their defaults when missing, and preserves real ones", () => {
+  const legacy = normalizeEmotionTrack({ name: "רוגע" } as unknown as EmotionTrack);
+  assert.equal(legacy.feelHoldCurrentDurationSeconds, 20);
+  assert.deepEqual(legacy.feelHoldProgression, { mode: "increase", stepSeconds: 5 });
+  assert.equal(legacy.feelSupportiveActionText, null);
+  const withReal = normalizeEmotionTrack({
+    ...track(),
+    feelHoldCurrentDurationSeconds: 30,
+    feelHoldProgression: { mode: "hold", stepSeconds: 8 },
+    feelSupportiveActionText: "לצאת להליכה",
+    feelSupportiveActionDurationSeconds: 60,
+  });
+  assert.equal(withReal.feelHoldCurrentDurationSeconds, 30);
+  assert.deepEqual(withReal.feelHoldProgression, { mode: "hold", stepSeconds: 8 });
+  assert.equal(withReal.feelSupportiveActionDurationSeconds, 60);
+});
+
 test("upsertEmotionTrackInList / deleteEmotionTrackFromList", () => {
   const a = track({ id: "a" });
   const b = track({ id: "b" });

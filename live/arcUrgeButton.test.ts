@@ -37,10 +37,14 @@ test("a new TextView labeled 'ARC Urge' is created with a solid (opaque) red bac
   assert.match(service, /private const val URGE_ARC_BACKGROUND = "#FFD32F2F"/, "must be a solid (FF alpha), red hex -- never translucent like the mood/next-task rows");
 });
 
-test("the button sits beside the pill (never below it) in its own pillRow, added to the outer container in pillTextView's own former place -- 'the button will appear next to the floating timer'. ARC Emotion / ARC Motivation Phase 1 task: pillRow now also carries the always-visible ARC Feel/ARC Act pills, added before ARC Urge", () => {
+test("the button sits beside the pill (never below it) -- 'the button will appear next to the floating timer'. ARC Feel/Act/Urge Floating-Overlay Redesign task: pillRow's own 3 ARC Feel/Act/Urge buttons are replaced by the single ARC toggle; those 3 buttons now live, unchanged, inside the new arcSubMenuRow sibling", () => {
   assert.match(
     service,
-    /val pillRow = LinearLayout\(this\)\.apply \{\s*orientation = LinearLayout\.HORIZONTAL\s*gravity = Gravity\.CENTER_VERTICAL\s*addView\(pillTextView\)\s*addView\(arcFeelButtonTextView\)\s*addView\(arcActButtonTextView\)\s*addView\(urgeArcButtonTextView\)\s*\}/
+    /val pillRow = LinearLayout\(this\)\.apply \{\s*orientation = LinearLayout\.HORIZONTAL\s*gravity = Gravity\.CENTER_VERTICAL\s*addView\(pillTextView\)\s*addView\(arcToggleButtonTextView\)\s*\}/
+  );
+  assert.match(
+    service,
+    /val arcSubMenuRow = LinearLayout\(this\)\.apply \{\s*orientation = LinearLayout\.HORIZONTAL\s*gravity = Gravity\.CENTER_VERTICAL\s*addView\(arcFeelButtonTextView\)\s*addView\(arcActButtonTextView\)\s*addView\(urgeArcButtonTextView\)\s*visibility = View\.GONE\s*\}/
   );
   const fnIndex = service.indexOf("private fun ensureOverlayAdded()");
   const fnBody = service.slice(fnIndex, service.indexOf("\n  }", fnIndex));
@@ -87,13 +91,13 @@ test("the button is hit-tested at ACTION_DOWN via the SAME isPointInsideView eve
   assert.ok(upBody.includes("openArcAddictionUrge()"));
 });
 
-test("the call site passes urgeArcButtonTextView/arcFeelButtonTextView/arcActButtonTextView through to attachDragAndTapHandling in the exact same argument order as the function's own parameters -- ARC Emotion / ARC Motivation Phase 1 task: arcActButtonTextView is now the argument immediately before params", () => {
+test("the call site passes urgeArcButtonTextView/arcFeelButtonTextView/arcActButtonTextView/arcToggleButtonTextView through to attachDragAndTapHandling in the exact same argument order as the function's own parameters -- ARC Feel/Act/Urge Floating-Overlay Redesign task: arcToggleButtonTextView is now the argument immediately before params", () => {
   const callIndex = service.indexOf("attachDragAndTapHandling(\n        container,");
   assert.ok(callIndex !== -1);
   const callBody = service.slice(callIndex, callIndex + 500);
   assert.ok(
-    callBody.includes("urgeArcButtonTextView,\n        arcFeelButtonTextView,\n        arcActButtonTextView,\n        params"),
-    "urgeArcButtonTextView, arcFeelButtonTextView, arcActButtonTextView must appear in that order, with arcActButtonTextView immediately before params"
+    callBody.includes("urgeArcButtonTextView,\n        arcFeelButtonTextView,\n        arcActButtonTextView,\n        arcToggleButtonTextView,\n        params"),
+    "urgeArcButtonTextView, arcFeelButtonTextView, arcActButtonTextView, arcToggleButtonTextView must appear in that order, with arcToggleButtonTextView immediately before params"
   );
 });
 

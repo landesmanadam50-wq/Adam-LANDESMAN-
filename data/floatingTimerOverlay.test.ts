@@ -736,3 +736,116 @@ test("attachDragAndTapHandling's own function signature matches its call site ex
   assert.ok(!callBody.includes("moodDirectTextView"));
   assert.ok(!callBody.includes("urgeTextView"));
 });
+
+// ---------------------------------------------------------------------------
+// ARC Feel/Act/Urge Floating-Overlay Redesign task: the 3 always-visible
+// ARC Feel/Act/Urge pills are replaced by one "ARC" toggle in pillRow,
+// revealing a new collapsible arcSubMenuRow (still holding the same 3
+// buttons, unchanged) -- this section covers the new structure/dispatch
+// on top of everything the sections above already verify unchanged.
+// ---------------------------------------------------------------------------
+
+test("pillRow now holds only pillTextView and the new arcToggleButtonTextView -- the 3 ARC Feel/Act/Urge buttons are no longer its children", () => {
+  const rowIndex = serviceKt.indexOf("val pillRow = LinearLayout(this).apply {");
+  const rowBody = serviceKt.slice(rowIndex, serviceKt.indexOf("\n      }", rowIndex));
+  assert.ok(rowBody.includes("addView(pillTextView)"));
+  assert.ok(rowBody.includes("addView(arcToggleButtonTextView)"));
+  assert.ok(!rowBody.includes("addView(arcFeelButtonTextView)"));
+  assert.ok(!rowBody.includes("addView(arcActButtonTextView)"));
+  assert.ok(!rowBody.includes("addView(urgeArcButtonTextView)"));
+});
+
+test("arcSubMenuRow is a new sibling holding the SAME 3 buttons (unchanged definitions), starting GONE", () => {
+  const rowIndex = serviceKt.indexOf("val arcSubMenuRow = LinearLayout(this).apply {");
+  assert.ok(rowIndex !== -1);
+  const rowBody = serviceKt.slice(rowIndex, serviceKt.indexOf("\n      }", rowIndex));
+  assert.ok(rowBody.includes("addView(arcFeelButtonTextView)"));
+  assert.ok(rowBody.includes("addView(arcActButtonTextView)"));
+  assert.ok(rowBody.includes("addView(urgeArcButtonTextView)"));
+  assert.ok(rowBody.includes("visibility = View.GONE"));
+});
+
+test("arcSubMenuRow is added to container as a sibling of pillRow, never nested inside expandedContent -- independent of collapsed/expanded", () => {
+  const containerIndex = serviceKt.indexOf("val container = LinearLayout(this).apply {");
+  const containerBody = serviceKt.slice(containerIndex, serviceKt.indexOf("\n      }", containerIndex));
+  assert.ok(containerBody.includes("addView(pillRow)"));
+  assert.ok(containerBody.includes("addView(arcSubMenuRow)"));
+  assert.ok(containerBody.indexOf("addView(pillRow)") < containerBody.indexOf("addView(arcSubMenuRow)"));
+  assert.ok(containerBody.indexOf("addView(arcSubMenuRow)") < containerBody.indexOf("addView(expandedContent)"));
+  const expandedContentIndex = serviceKt.indexOf("val expandedContent = LinearLayout(this).apply {");
+  const expandedContentBody = serviceKt.slice(expandedContentIndex, serviceKt.indexOf("\n      }", expandedContentIndex));
+  assert.ok(!expandedContentBody.includes("arcSubMenuRow"), "arcSubMenuRow must never be nested inside expandedContent");
+});
+
+test("attachDragAndTapHandling gains an arcToggleButtonView parameter, and its call site passes arcToggleButtonTextView -- the 3 existing params (urgeArcButtonView/arcFeelButtonView/arcActButtonView) are untouched", () => {
+  const sigIndex = serviceKt.indexOf("private fun attachDragAndTapHandling(");
+  const sigBody = serviceKt.slice(sigIndex, serviceKt.indexOf(") {", sigIndex));
+  assert.ok(sigBody.includes("urgeArcButtonView: View,"));
+  assert.ok(sigBody.includes("arcFeelButtonView: View,"));
+  assert.ok(sigBody.includes("arcActButtonView: View,"));
+  assert.ok(sigBody.includes("arcToggleButtonView: View,"));
+  const callIndex = serviceKt.indexOf("attachDragAndTapHandling(\n");
+  const callBody = serviceKt.slice(callIndex, serviceKt.indexOf("params", callIndex) + 20);
+  assert.ok(callBody.includes("arcToggleButtonTextView,"));
+});
+
+test("downOnArcToggle is hit-tested at ACTION_DOWN against arcToggleButtonView, same as the 3 existing button hit-tests", () => {
+  const fnIndex = serviceKt.indexOf("private fun attachDragAndTapHandling(");
+  const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }\n", fnIndex));
+  assert.ok(fnBody.includes("var downOnArcToggle = false"));
+  assert.ok(fnBody.includes("downOnArcToggle = isPointInsideView(view, arcToggleButtonView, event.x, event.y)"));
+});
+
+test("picking a sub-button (ARC Urge/Feel/Act) both opens its practice AND closes the ARC menu -- each branch calls setArcMenuExpanded(false) right after its existing openArc*() call, never replacing it", () => {
+  const fnIndex = serviceKt.indexOf("private fun attachDragAndTapHandling(");
+  const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }\n", fnIndex));
+  const upIndex = fnBody.indexOf("MotionEvent.ACTION_UP -> {");
+  const upBody = fnBody.slice(upIndex, fnBody.indexOf("MotionEvent.ACTION_CANCEL", upIndex));
+  for (const [openCall, branch] of [
+    ["openArcAddictionUrge()", "downOnUrgeArc"],
+    ["openArcFeel()", "downOnArcFeel"],
+    ["openArcAct()", "downOnArcAct"],
+  ] as const) {
+    const branchIndex = upBody.indexOf(`} else if (${branch}) {`);
+    assert.ok(branchIndex !== -1, `${branch} branch must still exist`);
+    const nextBranchIndex = upBody.indexOf("} else if (", branchIndex + 10);
+    const branchBody = upBody.slice(branchIndex, nextBranchIndex);
+    assert.ok(branchBody.includes(openCall), `${branch} must still call ${openCall}`);
+    assert.ok(branchBody.includes("setArcMenuExpanded(false)"), `${branch} must also close the ARC menu`);
+  }
+});
+
+test("downOnArcToggle's own branch is a plain toggle (setArcMenuExpanded(!arcMenuExpanded)), checked at the SAME tier as downOnUrgeArc/downOnArcFeel/downOnArcAct -- before the collapsed->expand fallback", () => {
+  const fnIndex = serviceKt.indexOf("private fun attachDragAndTapHandling(");
+  const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }\n", fnIndex));
+  const upIndex = fnBody.indexOf("MotionEvent.ACTION_UP -> {");
+  const upBody = fnBody.slice(upIndex, fnBody.indexOf("MotionEvent.ACTION_CANCEL", upIndex));
+  const toggleIndex = upBody.indexOf("} else if (downOnArcToggle) {");
+  const collapsedIndex = upBody.indexOf("} else if (collapsed) {");
+  const urgeIndex = upBody.indexOf("} else if (downOnUrgeArc) {");
+  assert.ok(toggleIndex !== -1 && collapsedIndex !== -1 && urgeIndex !== -1);
+  assert.ok(urgeIndex < toggleIndex, "downOnArcToggle must be checked at the same early tier as the 3 existing sub-button branches");
+  assert.ok(toggleIndex < collapsedIndex, "downOnArcToggle must be checked before the collapsed->expand fallback");
+  const toggleBranchBody = upBody.slice(toggleIndex, collapsedIndex);
+  assert.ok(toggleBranchBody.includes("setArcMenuExpanded(!arcMenuExpanded)"));
+});
+
+test("setArcMenuExpanded is a direct clone of setCollapsed's own measure -> clampToSafeArea -> updateViewLayout -> persist-position sequence, toggles ONLY arcSubMenuRowView's visibility, and never touches taskId/ticking/timer state", () => {
+  const fnIndex = serviceKt.indexOf("private fun setArcMenuExpanded(value: Boolean) {");
+  assert.ok(fnIndex !== -1);
+  const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }\n", fnIndex));
+  assert.ok(fnBody.includes("if (arcMenuExpanded == value) return"));
+  assert.ok(fnBody.includes("arcSubMenuRowView?.visibility = if (arcMenuExpanded) View.VISIBLE else View.GONE"));
+  assert.ok(fnBody.includes("container.measure("));
+  assert.ok(fnBody.includes("clampToSafeArea(params.x, params.y, container.measuredWidth, container.measuredHeight)"));
+  assert.ok(fnBody.includes("wm.updateViewLayout(container, params)"));
+  assert.ok(!fnBody.includes("pillView?.visibility"), "must never also toggle the collapsed pill -- that stays setCollapsed's own job");
+  assert.ok(!fnBody.includes("stopTicking()") && !fnBody.includes("startTicking()") && !fnBody.includes("taskId ="));
+});
+
+test("arcToggleButtonView/arcSubMenuRowView are nulled out in BOTH cleanup blocks, same as the 3 existing button-view fields", () => {
+  const occurrences = [...serviceKt.matchAll(/arcToggleButtonView = null/g)];
+  const subMenuOccurrences = [...serviceKt.matchAll(/arcSubMenuRowView = null/g)];
+  assert.equal(occurrences.length, 2, "must be nulled out in both the permission-denied-fallback cleanup and the real onDestroy-equivalent cleanup");
+  assert.equal(subMenuOccurrences.length, 2);
+});

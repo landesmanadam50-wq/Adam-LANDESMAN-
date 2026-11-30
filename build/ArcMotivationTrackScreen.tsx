@@ -43,6 +43,7 @@ import { loadArcGymSituations, loadArcResultExercises } from "../data/storage.ts
 import { arcAddictionStyles as styles } from "../live/components/arcAddictionStyles.ts";
 import CollapsibleSection from "./components/CollapsibleSection.tsx";
 import { InterfererBodyRegionPicker, SupportiveOpeningRegionPicker } from "./components/TrackBodyRegionPicker.tsx";
+import { TrainingProgressionEditor } from "./components/TrainingProgressionEditor.tsx";
 
 const OPTIONAL_STEP_LABELS: Record<OptionalStepKey, string> = {
   thoughtAcceptance: "קבלת מחשבה",
@@ -207,6 +208,18 @@ export default function ArcMotivationTrackScreen() {
                 <Text style={styles.linkButtonText}>+ קישור מסלול זה למשימה הנוכחית</Text>
               </Pressable>
             ))}
+        </CollapsibleSection>
+
+        <CollapsibleSection title="אימון הדרגתי -- ARC Act">
+          <Text style={styles.cardRow}>הפעולה שעליה מתאמנים</Text>
+          <TextInput style={styles.input} value={track.actActionText} onChangeText={(text) => patch({ actActionText: text })} textAlign="right" placeholder="למשל: לפתוח את המחשב ולהתחיל לכתוב" />
+          <TrainingProgressionEditor
+            label="משך ביצוע הפעולה"
+            currentSeconds={track.actCurrentDurationSeconds}
+            progression={track.actProgression}
+            onCurrentChange={(seconds) => patch({ actCurrentDurationSeconds: seconds })}
+            onProgressionChange={(next) => patch({ actProgression: next })}
+          />
         </CollapsibleSection>
 
         <CollapsibleSection title="רגש חיובי ותחושות תומכות">

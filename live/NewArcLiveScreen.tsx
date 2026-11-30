@@ -1519,6 +1519,45 @@ export default function NewArcLiveScreen({
       router.replace("/arc-saving/review");
       return;
     }
+    // ARC Feel / ARC Act progressive training task: checked AFTER every
+    // ARC-GYM/Memory/Focus/Perspective/Saving branch above (none of
+    // those change -- a dual-tagged session's own ARC GYM meaning
+    // always wins, exactly preserving its existing behavior) and BEFORE
+    // returnToReplan/morningFlowCheckIn/standalone below -- a track-
+    // linked session routes into the matching progressive-training
+    // screen instead of returning directly, but ONLY when the owning
+    // track actually has training configured (a non-empty supportive
+    // posture for ARC Feel, a non-empty trained action for ARC Act);
+    // otherwise this falls straight through to the ordinary logic
+    // below, "never forcing" training that was never set up. Each
+    // training screen performs the SAME final return-to-task decision
+    // itself once its own flow completes (see
+    // live/ArcFeelTrainingScreen.tsx/live/ArcActTrainingScreen.tsx),
+    // carrying returnToReplan/morningFlowCheckIn/autoStart through as
+    // its own route params.
+    if (session?.emotionTrackId) {
+      const emotionTrack = (await loadEmotionTracks()).find((candidate) => candidate.id === session.emotionTrackId);
+      if (emotionTrack && emotionTrack.supportiveOpeningRegions.length > 0) {
+        router.replace({
+          pathname: "/arc-emotion/feel-training/[trackId]",
+          params: {
+            trackId: emotionTrack.id,
+            taskId,
+            autoStart: autoStart ? "1" : "0",
+            returnToReplan: returnToReplan ? "1" : "0",
+            morningFlowCheckIn: morningFlowCheckIn ? "1" : "0",
+          },
+        });
+        return;
+      }
+    }
+    if (session?.motivationTrackId) {
+      const motivationTrack = (await loadMotivationTracks()).find((candidate) => candidate.id === session.motivationTrackId);
+      if (motivationTrack && motivationTrack.actActionText.trim().length > 0) {
+        router.replace({ pathname: "/arc-motivation/act-training/[trackId]", params: { trackId: motivationTrack.id, taskId } });
+        return;
+      }
+    }
     // ARCHI -- Replan Time task: checked BEFORE morningFlowCheckIn below
     // -- after completing an ARC exercise started from one of Replan's
     // own 3 smileys, the trainee always lands back on the Replan screen

@@ -24,10 +24,19 @@ import {
   type BodyScanHeavinessSelection,
   type BodyScanOpeningSelection,
 } from "./bodyScanSelection.ts";
+import {
+  clampTrainingDurationSeconds,
+  normalizeTrainingProgression,
+  type TrainingProgression,
+} from "./progressiveTrainingProgression.ts";
 import { normalizeStepPreferences, type StepPreferences } from "./stepPreferences.ts";
 import { normalizeTrackBodySensations, type TrackBodySensation } from "./trackBodySensation.ts";
 
 export type { TrackBodySensation } from "./trackBodySensation.ts";
+
+/** ARC Act progressive training task: the action-performance timer's own starting point and default growth step, before any training has adjusted them. */
+export const DEFAULT_ACT_DURATION_SECONDS = 60;
+export const DEFAULT_ACT_STEP_SECONDS = 15;
 
 // ---------------------------------------------------------------------------
 // Shapes
@@ -61,6 +70,17 @@ export interface MotivationTrack {
   supportiveOpeningRegions: BodyScanOpeningSelection[];
   supportiveActions: string[];
   mantras: string[];
+  /**
+   * ARC Act progressive training task ("turn ARCHI... into a system
+   * that gradually trains... capability to act"): the free-text action
+   * being trained (e.g. "לפתוח את המחשב ולהתחיל לכתוב"), and the
+   * current, live target for how long the trainee performs it in ARC
+   * Act's own post-practice training step. "" / the default duration
+   * when the trainee never defined a trained action yet.
+   */
+  actActionText: string;
+  actCurrentDurationSeconds: number;
+  actProgression: TrainingProgression;
   /** Track-level default step preferences, used when a difficulty has none of its own. null => every optional step included. */
   stepPreferences: StepPreferences | null;
   /** ARC Emotion / ARC Motivation Phase 2 task: same role as EmotionTrack.ownedManifestId (arc/emotionTrack.ts) -- this track's own, dedicated PurposeManifest, created lazily. null for every track that has never defined a new behavior directly from the track. */
@@ -102,6 +122,9 @@ export function createMotivationTrack(
     supportiveOpeningRegions?: BodyScanOpeningSelection[];
     supportiveActions?: string[];
     mantras?: string[];
+    actActionText?: string;
+    actCurrentDurationSeconds?: number;
+    actProgression?: TrainingProgression;
   },
   now: string
 ): MotivationTrack {
@@ -116,6 +139,9 @@ export function createMotivationTrack(
     supportiveOpeningRegions: fields.supportiveOpeningRegions ?? [],
     supportiveActions: trimStringList(fields.supportiveActions),
     mantras: trimStringList(fields.mantras),
+    actActionText: (fields.actActionText ?? "").trim(),
+    actCurrentDurationSeconds: clampTrainingDurationSeconds(fields.actCurrentDurationSeconds ?? DEFAULT_ACT_DURATION_SECONDS),
+    actProgression: normalizeTrainingProgression(fields.actProgression, DEFAULT_ACT_STEP_SECONDS),
     stepPreferences: null,
     ownedManifestId: null,
     archived: false,
@@ -209,6 +235,9 @@ export function normalizeMotivationTrack(raw: MotivationTrack): MotivationTrack 
     supportiveOpeningRegions: normalizeBodyScanOpeningSelections(value.supportiveOpeningRegions),
     supportiveActions: normalizeStringList(value.supportiveActions),
     mantras: normalizeStringList(value.mantras),
+    actActionText: typeof value.actActionText === "string" ? value.actActionText.trim() : "",
+    actCurrentDurationSeconds: clampTrainingDurationSeconds(typeof value.actCurrentDurationSeconds === "number" ? value.actCurrentDurationSeconds : DEFAULT_ACT_DURATION_SECONDS),
+    actProgression: normalizeTrainingProgression(value.actProgression, DEFAULT_ACT_STEP_SECONDS),
     stepPreferences: normalizeStepPreferencesOrNull(value.stepPreferences),
     ownedManifestId: typeof value.ownedManifestId === "string" ? value.ownedManifestId : null,
     archived: value.archived === true,

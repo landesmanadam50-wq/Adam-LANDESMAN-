@@ -45,6 +45,7 @@ import { loadArcGymSituations, loadArcResultExercises } from "../data/storage.ts
 import { arcAddictionStyles as styles } from "../live/components/arcAddictionStyles.ts";
 import CollapsibleSection from "./components/CollapsibleSection.tsx";
 import { InterfererBodyRegionPicker, SupportiveOpeningRegionPicker } from "./components/TrackBodyRegionPicker.tsx";
+import { SecondsStepper, TrainingProgressionEditor } from "./components/TrainingProgressionEditor.tsx";
 
 const OPTIONAL_STEP_LABELS: Record<OptionalStepKey, string> = {
   thoughtAcceptance: "קבלת מחשבה",
@@ -208,6 +209,30 @@ export default function ArcEmotionTrackScreen() {
             placeholder="הרגש החיובי שרוצים לטפח, לדוגמה: רוגע"
           />
           <SupportiveOpeningRegionPicker openingRegions={track.supportiveOpeningRegions} onChange={(next) => patch({ supportiveOpeningRegions: next })} />
+        </CollapsibleSection>
+
+        <CollapsibleSection title="אימון הדרגתי -- ARC Feel">
+          <TrainingProgressionEditor
+            label="משך החזקת שפת הגוף התומכת"
+            currentSeconds={track.feelHoldCurrentDurationSeconds}
+            progression={track.feelHoldProgression}
+            onCurrentChange={(seconds) => patch({ feelHoldCurrentDurationSeconds: seconds })}
+            onProgressionChange={(next) => patch({ feelHoldProgression: next })}
+          />
+          <Text style={styles.cardRow}>פעולה תומכת (לא חובה)</Text>
+          <TextInput
+            style={styles.input}
+            value={track.feelSupportiveActionText ?? ""}
+            onChangeText={(text) => patch({ feelSupportiveActionText: text.trim().length > 0 ? text : null, feelSupportiveActionDurationSeconds: text.trim().length > 0 ? track.feelSupportiveActionDurationSeconds ?? 20 : null })}
+            textAlign="right"
+            placeholder="למשל: לצאת להליכה קצרה"
+          />
+          {!!track.feelSupportiveActionText && (
+            <View>
+              <Text style={styles.cardRow}>משך הפעולה התומכת</Text>
+              <SecondsStepper value={track.feelSupportiveActionDurationSeconds ?? 20} onChange={(seconds) => patch({ feelSupportiveActionDurationSeconds: seconds })} />
+            </View>
+          )}
         </CollapsibleSection>
 
         <CollapsibleSection title="רגשות מפריעים">

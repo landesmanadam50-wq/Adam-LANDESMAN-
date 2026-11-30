@@ -274,8 +274,15 @@ export default function RootLayout() {
         <Stack.Screen name="arc-addiction/progress/[id]" options={{ title: "התקדמות" }} />
         <Stack.Screen name="arc-emotion/index" options={{ title: "ARC Emotion" }} />
         <Stack.Screen name="arc-emotion/[id]" options={{ title: "מסלול רגשי" }} />
+        {/* ARC Feel progressive training task: reached only from
+            live/NewArcLiveScreen.tsx's own returnToTask(), never picked
+            directly by the trainee. */}
+        <Stack.Screen name="arc-emotion/feel-training/[trackId]" options={{ title: "אימון ARC Feel" }} />
         <Stack.Screen name="arc-motivation/index" options={{ title: "ARC Motivation" }} />
         <Stack.Screen name="arc-motivation/[id]" options={{ title: "מסלול מוטיבציה" }} />
+        {/* ARC Act progressive training task: same rationale as
+            arc-emotion/feel-training/[trackId] above. */}
+        <Stack.Screen name="arc-motivation/act-training/[trackId]" options={{ title: "אימון ARC Act" }} />
         <Stack.Screen name="thought-arcs/index" options={{ title: "בניית ARC Thought" }} />
         <Stack.Screen name="thought-arcs/[id]" options={{ title: "עריכת ARC Thought" }} />
         <Stack.Screen name="thought-arcs/live/[id]" options={{ title: "ARC Thought LIVE" }} />

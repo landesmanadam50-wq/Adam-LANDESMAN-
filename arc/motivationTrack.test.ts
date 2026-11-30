@@ -126,6 +126,37 @@ test("normalizeMotivationTrack backfills supportiveOpeningRegions to [] when mis
   assert.deepEqual(normalized.difficulties[0].heavinessRegions, []);
 });
 
+// --- ARC Act progressive training task: actActionText/actCurrentDurationSeconds/actProgression fields ---
+
+test("createMotivationTrack defaults actActionText to '', actCurrentDurationSeconds/actProgression to their defaults", () => {
+  const t = createMotivationTrack("m1", { name: "פעילות גופנית" }, NOW);
+  assert.equal(t.actActionText, "");
+  assert.equal(t.actCurrentDurationSeconds, 60);
+  assert.deepEqual(t.actProgression, { mode: "increase", stepSeconds: 15 });
+});
+
+test("createMotivationTrack accepts explicit act* fields verbatim (trimmed/clamped/normalized)", () => {
+  const t = createMotivationTrack(
+    "m1",
+    { name: "פעילות גופנית", actActionText: "  לפתוח את המחשב  ", actCurrentDurationSeconds: 90, actProgression: { mode: "hold", stepSeconds: 20 } },
+    NOW
+  );
+  assert.equal(t.actActionText, "לפתוח את המחשב");
+  assert.equal(t.actCurrentDurationSeconds, 90);
+  assert.deepEqual(t.actProgression, { mode: "hold", stepSeconds: 20 });
+});
+
+test("normalizeMotivationTrack backfills act* fields to their defaults when missing, and preserves real ones", () => {
+  const legacy = normalizeMotivationTrack({ name: "פעילות גופנית" } as unknown as MotivationTrack);
+  assert.equal(legacy.actActionText, "");
+  assert.equal(legacy.actCurrentDurationSeconds, 60);
+  assert.deepEqual(legacy.actProgression, { mode: "increase", stepSeconds: 15 });
+  const withReal = normalizeMotivationTrack({ ...track(), actActionText: "לפתוח את המחשב", actCurrentDurationSeconds: 75, actProgression: { mode: "hold", stepSeconds: 30 } });
+  assert.equal(withReal.actActionText, "לפתוח את המחשב");
+  assert.equal(withReal.actCurrentDurationSeconds, 75);
+  assert.deepEqual(withReal.actProgression, { mode: "hold", stepSeconds: 30 });
+});
+
 test("upsertMotivationTrackInList / deleteMotivationTrackFromList", () => {
   const a = track({ id: "a" });
   const b = track({ id: "b" });

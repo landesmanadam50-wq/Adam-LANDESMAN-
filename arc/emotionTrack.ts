@@ -25,10 +25,19 @@ import {
   type BodyScanHeavinessSelection,
   type BodyScanOpeningSelection,
 } from "./bodyScanSelection.ts";
+import {
+  clampTrainingDurationSeconds,
+  normalizeTrainingProgression,
+  type TrainingProgression,
+} from "./progressiveTrainingProgression.ts";
 import { normalizeStepPreferences, type StepPreferences } from "./stepPreferences.ts";
 import { normalizeTrackBodySensations, type TrackBodySensation } from "./trackBodySensation.ts";
 
 export type { TrackBodySensation } from "./trackBodySensation.ts";
+
+/** ARC Feel progressive training task: the hold timer's own starting point and default growth step, before any training has adjusted them. */
+export const DEFAULT_FEEL_HOLD_DURATION_SECONDS = 20;
+export const DEFAULT_FEEL_HOLD_STEP_SECONDS = 5;
 
 // ---------------------------------------------------------------------------
 // Shapes
@@ -74,6 +83,21 @@ export interface EmotionTrack {
    */
   supportiveOpeningRegions: BodyScanOpeningSelection[];
   customMantras: string[];
+  /**
+   * ARC Feel progressive training task ("turn ARCHI... into a system
+   * that gradually trains emotional... capabilities"): the current,
+   * live target for how long the trainee holds the supportive body
+   * language (supportiveOpeningRegions above) during Encoding, in
+   * ARC Feel's own post-practice training step -- grown by
+   * feelHoldProgression after a round completed in full, or left
+   * unchanged ("hold" mode / an explicit shorten), never auto-lowered.
+   */
+  feelHoldCurrentDurationSeconds: number;
+  feelHoldProgression: TrainingProgression;
+  /** An optional supportive action to perform after the hold (e.g. "לצאת להליכה קצרה") -- null when the trainee never defined one, which this track must never force. */
+  feelSupportiveActionText: string | null;
+  /** null exactly when feelSupportiveActionText is null. */
+  feelSupportiveActionDurationSeconds: number | null;
   /** Track-level default step preferences, used when an interferer has none of its own. null => every optional step included. */
   stepPreferences: StepPreferences | null;
   /**
@@ -117,6 +141,10 @@ export function createEmotionTrack(
     supportiveBodySensations?: TrackBodySensation[];
     supportiveOpeningRegions?: BodyScanOpeningSelection[];
     customMantras?: string[];
+    feelHoldCurrentDurationSeconds?: number;
+    feelHoldProgression?: TrainingProgression;
+    feelSupportiveActionText?: string | null;
+    feelSupportiveActionDurationSeconds?: number | null;
   },
   now: string
 ): EmotionTrack {
@@ -128,6 +156,10 @@ export function createEmotionTrack(
     supportiveBodySensations: fields.supportiveBodySensations ?? [],
     supportiveOpeningRegions: fields.supportiveOpeningRegions ?? [],
     customMantras: (fields.customMantras ?? []).map((text) => text.trim()).filter((text) => text.length > 0),
+    feelHoldCurrentDurationSeconds: clampTrainingDurationSeconds(fields.feelHoldCurrentDurationSeconds ?? DEFAULT_FEEL_HOLD_DURATION_SECONDS),
+    feelHoldProgression: normalizeTrainingProgression(fields.feelHoldProgression, DEFAULT_FEEL_HOLD_STEP_SECONDS),
+    feelSupportiveActionText: fields.feelSupportiveActionText?.trim() || null,
+    feelSupportiveActionDurationSeconds: fields.feelSupportiveActionText?.trim() ? clampTrainingDurationSeconds(fields.feelSupportiveActionDurationSeconds ?? DEFAULT_FEEL_HOLD_DURATION_SECONDS) : null,
     stepPreferences: null,
     ownedManifestId: null,
     archived: false,
@@ -211,6 +243,13 @@ export function normalizeEmotionTrack(raw: EmotionTrack): EmotionTrack {
     customMantras: Array.isArray(value.customMantras)
       ? value.customMantras.filter((text): text is string => typeof text === "string" && text.trim().length > 0).map((text) => text.trim())
       : [],
+    feelHoldCurrentDurationSeconds: clampTrainingDurationSeconds(typeof value.feelHoldCurrentDurationSeconds === "number" ? value.feelHoldCurrentDurationSeconds : DEFAULT_FEEL_HOLD_DURATION_SECONDS),
+    feelHoldProgression: normalizeTrainingProgression(value.feelHoldProgression, DEFAULT_FEEL_HOLD_STEP_SECONDS),
+    feelSupportiveActionText: typeof value.feelSupportiveActionText === "string" && value.feelSupportiveActionText.trim().length > 0 ? value.feelSupportiveActionText.trim() : null,
+    feelSupportiveActionDurationSeconds:
+      typeof value.feelSupportiveActionText === "string" && value.feelSupportiveActionText.trim().length > 0
+        ? clampTrainingDurationSeconds(typeof value.feelSupportiveActionDurationSeconds === "number" ? value.feelSupportiveActionDurationSeconds : DEFAULT_FEEL_HOLD_DURATION_SECONDS)
+        : null,
     stepPreferences: normalizeStepPreferencesOrNull(value.stepPreferences),
     ownedManifestId: typeof value.ownedManifestId === "string" ? value.ownedManifestId : null,
     archived: value.archived === true,
