@@ -1,14 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import {
-  resolveArcMemoryMantra,
-  resolveDesiredFeelingMantra,
-  resolveFutureIdentityMantra,
-  resolvePresentIdentityMantra,
-} from "./arcMantraContent.ts";
+import { resolveDesiredFeelingMantra, resolveFutureIdentityMantra, resolvePresentIdentityMantra } from "./arcMantraContent.ts";
 import { createEmptyDailyVisualizationProfile } from "./dailyVisualization.ts";
-import { createArcGymMemoryExercise } from "./arcGym.ts";
 import type { ArcInsight } from "./arcInsightBelief.ts";
 
 const NOW = "2026-01-05T12:00:00.000Z";
@@ -34,14 +28,6 @@ test("resolveDesiredFeelingMantra returns a sentence built from the real saved d
   assert.equal(resolveDesiredFeelingMantra(createEmptyDailyVisualizationProfile(NOW)), null);
   const profile = { ...createEmptyDailyVisualizationProfile(NOW), desiredFeeling: "סיפוק, ביטחון וגאווה" };
   assert.ok(resolveDesiredFeelingMantra(profile)?.includes("סיפוק, ביטחון וגאווה"));
-});
-
-test("resolveArcMemoryMantra reads actionText back verbatim, never inventing or rewording it, and is null when the exercise is missing or actionText is blank", () => {
-  assert.equal(resolveArcMemoryMantra(null), null);
-  const memory = createArcGymMemoryExercise("mem-1", "כשאני מרגיש לחץ", "לקבל את הרגש לפני שאני בוחר כיצד לפעול", NOW);
-  const mantra = resolveArcMemoryMantra(memory);
-  assert.ok(mantra?.includes("לקבל את הרגש לפני שאני בוחר כיצד לפעול"));
-  assert.equal(resolveArcMemoryMantra(createArcGymMemoryExercise("mem-2", "סיטואציה", "", NOW)), null);
 });
 
 test("resolvePresentIdentityMantra uses the insight's own verbatim text, only for beliefKind === 'identity', never inventing an 'you are X because Y' structure the raw text doesn't have", () => {

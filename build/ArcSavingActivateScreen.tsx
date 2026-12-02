@@ -9,7 +9,31 @@ import { findActiveTask } from "../arc/tasks.ts";
 import { STANDALONE_ARC_TASK_ID } from "../arc/newArcLiveTypes.ts";
 import { handleArcSavingCheckInChoice } from "../data/emotionalCheckInRouting.ts";
 import { loadActiveArcTriggerIds, loadArcSavedBodyOptions, loadArcTriggers, loadTasks, upsertArcSavedBodyOptionEntry } from "../data/storage.ts";
-import EmotionalCheckInButtons from "../live/components/EmotionalCheckInButtons.tsx";
+
+/**
+ * Unified ARC Simplification, Stage 2: the shared smiley check-in
+ * component (live/components/EmotionalCheckInButtons.tsx) is removed.
+ * This whole screen is itself slated for full removal in Stage 3 (ARC
+ * Save's per-task rework), so rather than reviving/sharing a component,
+ * this is a minimal local, plain-text stand-in for the exact same
+ * 3-way choice (full ARC / shortened ARC / "מעולה, לא צריך" -- no ARC
+ * needed right now).
+ */
+function MoodCheckInButtons({ onFullArc, onShortenedArc, onExcellent }: { onFullArc: () => void; onShortenedArc: () => void; onExcellent: () => void }) {
+  return (
+    <View style={styles.checkInRow}>
+      <Pressable style={styles.checkInButton} onPress={onFullArc}>
+        <Text style={styles.checkInLabel}>ARC מלא</Text>
+      </Pressable>
+      <Pressable style={styles.checkInButton} onPress={onShortenedArc}>
+        <Text style={styles.checkInLabel}>ARC מקוצר</Text>
+      </Pressable>
+      <Pressable style={styles.checkInButton} onPress={onExcellent}>
+        <Text style={styles.checkInLabel}>מעולה, לא צריך</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 /**
  * build/ArcSavingActivateScreen.tsx (route /arc-saving/activate)
@@ -127,7 +151,7 @@ export default function ArcSavingActivateScreen({ triggerId = null }: { triggerI
           {optionsForSelectedTrigger.map((option) => (
             <View key={option.id} style={styles.row}>
               <Text style={styles.rowTitle}>{option.label}</Text>
-              <EmotionalCheckInButtons
+              <MoodCheckInButtons
                 onFullArc={() => startWithOption(option, "full_arc")}
                 onShortenedArc={() => startWithOption(option, "shortened_arc")}
                 onExcellent={() => startWithOption(option, "excellent")}
@@ -137,7 +161,7 @@ export default function ArcSavingActivateScreen({ triggerId = null }: { triggerI
           <Text style={styles.sectionTitle}>או</Text>
           <View style={styles.row}>
             <Text style={styles.rowTitle}>בחירת אזורי גוף מחדש</Text>
-            <EmotionalCheckInButtons
+            <MoodCheckInButtons
               onFullArc={() => startFreshRegionsForTrigger(selectedTrigger, "full_arc")}
               onShortenedArc={() => startFreshRegionsForTrigger(selectedTrigger, "shortened_arc")}
               onExcellent={() => startFreshRegionsForTrigger(selectedTrigger, "excellent")}
@@ -154,7 +178,7 @@ export default function ArcSavingActivateScreen({ triggerId = null }: { triggerI
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>{selectedTrigger.label}</Text>
         <Text style={styles.sectionTitle}>{theOnlyOption.label}</Text>
-        <EmotionalCheckInButtons
+        <MoodCheckInButtons
           onFullArc={() => startWithOption(theOnlyOption, "full_arc")}
           onShortenedArc={() => startWithOption(theOnlyOption, "shortened_arc")}
           onExcellent={() => startWithOption(theOnlyOption, "excellent")}
@@ -179,4 +203,7 @@ const styles = StyleSheet.create({
   primaryButtonText: { color: "#fff", fontWeight: "700", fontSize: 15 },
   secondaryButton: { borderWidth: 1, borderColor: "#0a7ea4", borderRadius: 10, paddingVertical: 10, alignItems: "center", marginTop: 14 },
   secondaryButtonText: { color: "#0a7ea4", fontWeight: "700", fontSize: 14 },
+  checkInRow: { flexDirection: "row-reverse", justifyContent: "space-between", gap: 10, marginTop: 10 },
+  checkInButton: { flex: 1, alignItems: "center", backgroundColor: "#F5FAFD", borderRadius: 14, paddingVertical: 14, borderWidth: 1, borderColor: "#dbe8ef" },
+  checkInLabel: { fontSize: 13, color: "#444", fontWeight: "600" },
 });

@@ -233,18 +233,6 @@ export function routeTappedReminder(data: Record<string, unknown>): void {
     if (reminderId) router.push({ pathname: "/arc-recall/chat/[reminderId]", params: { reminderId } });
     return;
   }
-  if (kind === "arcGymReminder") {
-    const exerciseKind = data.arcGymExerciseKind === "memory" ? "memory" : "behaviour";
-    const exerciseId = typeof data.arcGymExerciseId === "string" ? data.arcGymExerciseId : null;
-    if (exerciseId) {
-      router.push(
-        exerciseKind === "memory"
-          ? { pathname: "/arc-gym/memory/[id]", params: { id: exerciseId } }
-          : { pathname: "/arc-gym/situation/[id]", params: { id: exerciseId } }
-      );
-    }
-    return;
-  }
   cancelPendingReminder(kind);
   router.push(resolveReminderRoute(kind));
 }

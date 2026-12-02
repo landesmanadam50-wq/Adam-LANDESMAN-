@@ -27,7 +27,6 @@ const triggerEditor = readSource("build/ArcTriggerEditorScreen.tsx");
 const activeTriggersScreen = readSource("build/ArcActiveTriggersScreen.tsx");
 const activateScreen = readSource("build/ArcSavingActivateScreen.tsx");
 const reviewScreen = readSource("build/ArcSavingReviewScreen.tsx");
-const arcGymSituationScreen = readSource("build/ArcGymSituationScreen.tsx");
 const flexibleDailyScreen = readSource("build/FlexibleDailyScreen.tsx");
 // ARCHI -- To-Do Bank + Duration/Split Selection + Home/Entry "Cubes"
 // task, section 6: the four quick-action buttons moved from this
@@ -37,9 +36,6 @@ const flexibleDailyScreen = readSource("build/FlexibleDailyScreen.tsx");
 // their destinations/style from there.
 const addInfoMenu = readSource("live/components/AddInfoMenu.tsx");
 const overlayKt = readSource("modules/floating-timer-overlay/android/src/main/java/expo/modules/floatingtimeroverlay/OverlayService.kt");
-const widgetXml = readSource("modules/emotional-checkin-widget/android/src/main/res/layout/emotional_checkin_widget.xml");
-const widgetProviderKt = readSource("modules/emotional-checkin-widget/android/src/main/java/expo/modules/emotionalcheckinwidget/EmotionalCheckInWidgetProvider.kt");
-const widgetDrawable = readSource("modules/emotional-checkin-widget/android/src/main/res/drawable/widget_quick_action_background.xml");
 
 // --- scenario 15: the 5 new routes are registered, each its own independent entry ---
 
@@ -69,7 +65,7 @@ test("'תרגל שוב' on a saved exercise threads arcSavingExerciseId through 
 
 // --- scenario 8/9/12/13/15: trigger editor ---
 
-test("build/ArcTriggerEditorScreen.tsx supports creating a trigger, attaching/removing body options, and a 'קשר ל-ARC Behaviour' link section mirroring ArcGymSituationScreen's own picker pattern", () => {
+test("build/ArcTriggerEditorScreen.tsx supports creating a trigger and attaching/removing body options (the ARC Behaviour cross-link was removed in the Unified ARC Simplification)", () => {
   assert.ok(triggerEditor.includes("createArcTrigger") || triggerEditor.includes("import"));
   assert.ok(triggerEditor.includes("addBodyOptionToTrigger") || triggerEditor.includes("removeBodyOptionFromTrigger"), "must use the pure engine's own attach/detach helpers, never a second ad-hoc implementation");
 });
@@ -105,8 +101,8 @@ test("if no saved exercises/triggers exist yet, the activate screen redirects in
   assert.ok(activateScreen.includes("עדיין אין לך טריגרים פעילים") || activateScreen.includes("צור תרגיל"));
 });
 
-test("choosing/activating a trigger NEVER auto-starts ARC on its own -- every path still goes through EmotionalCheckInButtons/the mood check-in, never an automatic router.push straight into /tasks/[id]/arc", () => {
-  assert.ok(activateScreen.includes("EmotionalCheckInButtons"));
+test("choosing/activating a trigger NEVER auto-starts ARC on its own -- every path still goes through MoodCheckInButtons/the mood check-in, never an automatic router.push straight into /tasks/[id]/arc", () => {
+  assert.ok(activateScreen.includes("MoodCheckInButtons"));
   assert.ok(activateScreen.includes("handleArcSavingCheckInChoice"));
   assert.ok(!/useEffect\([^)]*handleArcSavingCheckInChoice/.test(activateScreen), "the check-in choice must only ever fire from a tap, never automatically on mount/focus");
 });
@@ -142,12 +138,6 @@ test("returning after review goes back to the active task (if any) or Home -- ne
   const fnIndex = reviewScreen.indexOf("async function finishAndReturn(");
   const fnBody = reviewScreen.slice(fnIndex, reviewScreen.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes('router.replace(activeTaskId ? { pathname: "/tasks/[id]", params: { id: activeTaskId } } : "/");'));
-});
-
-// --- scenario: ArcGymSituationScreen link section ---
-
-test("ArcGymSituationScreen.tsx shows a read-only 'ARC Saving מקושר' section, same position/shape as the existing linked-exercise sections", () => {
-  assert.ok(arcGymSituationScreen.includes("ARC Saving מקושר"));
 });
 
 // --- scenario 14/15 (renaming the 3 existing buttons + solid uniform green) ---
@@ -219,44 +209,6 @@ test("the two new cube views are nulled out in BOTH the ensureOverlayAdded catch
   assert.ok(removeFnBody.includes("positiveEventView = null"), "the pre-existing positiveEventView nulling gap this task also fixed while editing this same block");
 });
 
-// --- scenario 15/16: native widget restyle + 4th button ---
-
-test("the widget drawable is a SOLID, opaque green (#2E7D32), distinct from the plain white widget_button_background.xml every other button keeps", () => {
-  assert.ok(widgetDrawable.includes('android:color="#2E7D32"'));
-});
-
-test("the widget layout applies the new drawable to exactly the four quick-action buttons (insight/add-task/positive-event/arc-save), each with white text and a shortened label", () => {
-  for (const id of ["widget_button_insight", "widget_button_add_task", "widget_button_positive_event", "widget_button_arc_save"]) {
-    const idIndex = widgetXml.indexOf(`@+id/${id}`);
-    assert.ok(idIndex !== -1, `missing ${id}`);
-    const block = widgetXml.slice(idIndex, widgetXml.indexOf("/>", idIndex));
-    assert.ok(block.includes("@drawable/widget_quick_action_background"), `${id} must use the new solid-green drawable`);
-    assert.ok(block.includes('android:textColor="#FFFFFF"'), `${id} must have white (high-contrast) text`);
-  }
-  assert.ok(widgetXml.includes('android:text="+ תובנה"'));
-  assert.ok(widgetXml.includes('android:text="+ משימה"'));
-  assert.ok(widgetXml.includes('android:text="+ אירוע חיובי"'));
-  assert.ok(widgetXml.includes('android:text="+ ARC Save"'));
-});
-
-test("every XML comment in the widget layout stays well-formed (no literal '--', which fails a real Gradle build)", () => {
-  const commentBodies = [...widgetXml.matchAll(/<!--([\s\S]*?)-->/g)].map((match) => match[1]);
-  for (const body of commentBodies) {
-    assert.ok(!body.includes("--"), `illegal '--' inside an XML comment: ${body.slice(0, 80)}`);
-  }
-});
-
-test("EmotionalCheckInWidgetProvider.kt wires widget_button_arc_save to its own PendingIntent/request code, dispatching to archi://arc-saving/activate, task-independent like buildAddTaskPendingIntent", () => {
-  assert.ok(widgetProviderKt.includes("private const val REQUEST_CODE_ARC_SAVE = 1009"));
-  assert.ok(widgetProviderKt.includes("views.setOnClickPendingIntent(R.id.widget_button_arc_save, buildArcSavePendingIntent(context))"));
-  const fnIndex = widgetProviderKt.indexOf("private fun buildArcSavePendingIntent(");
-  const fnBody = widgetProviderKt.slice(fnIndex, widgetProviderKt.indexOf("\n    }", fnIndex));
-  assert.ok(fnBody.includes('Uri.parse("archi://arc-saving/activate")'));
-  assert.ok(fnBody.includes("REQUEST_CODE_ARC_SAVE"));
-});
-
-test("all 9 widget request codes remain distinct after adding REQUEST_CODE_ARC_SAVE", () => {
-  const codes = [...widgetProviderKt.matchAll(/REQUEST_CODE_\w+ = (\d+)/g)].map((match) => match[1]);
-  assert.equal(codes.length, 9);
-  assert.equal(new Set(codes).size, 9);
-});
+// Unified ARC Simplification: the Android Home Screen Widget
+// (modules/emotional-checkin-widget/) is removed wholesale -- its
+// native-widget restyle tests go with it.

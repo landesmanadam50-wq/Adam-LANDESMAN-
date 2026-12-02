@@ -47,11 +47,10 @@ test("required test 6 (Next Task selection): resolveAndOpenNextTask checks an al
 
 test("required test 6 continued: a next task found in the daily plan is opened WITHOUT autoStart -- 'open the task without automatically starting its timer'", () => {
   assert.ok(!module_.includes('autoStart: "1"'), "this module must never pass autoStart -- opening a task here is never the same as starting it");
-  // ARCHI -- ARC Result task, section 4: resolved real tasks now go
-  // through navigateToTaskOrArcResultSuggestion (which itself opens
-  // "/tasks/[id]" verbatim when no result is linked -- see the
-  // dedicated ARC Result tests below), never a bare navigateTo call.
-  assert.ok(module_.includes("await navigateToTaskOrArcResultSuggestion(target.task.id, options);"));
+  // Unified ARC Simplification: ARC Result is removed, so resolved
+  // real tasks now go through the plain navigateToTask helper (which
+  // itself opens "/tasks/[id]" verbatim), never a bare navigateTo call.
+  assert.ok(module_.includes("await navigateToTask(target.task.id, options);"));
 });
 
 test("required test 6 continued: when no active task and no actionable entry exists, falls back to Home ('/') -- today's own planning screen, never a dead end", () => {
@@ -99,7 +98,7 @@ test("required test 16 (preserving active timers): this module never reads or wr
 test("required test 17 (correct navigation back to Task LIVE): a real taskId passed in (never resolved fresh) is used VERBATIM for Full/Shortened ARC -- the Postponement screen's own known task is never silently swapped for the active/standalone resolution Home and the widget use", () => {
   const fullArcIndex = module_.indexOf("export async function openFullArc(");
   const fullArcBody = module_.slice(fullArcIndex, module_.indexOf("\n}", fullArcIndex));
-  assert.ok(fullArcBody.includes("const id = options.arcGymSituationId || options.arcGymMemoryExerciseId ? STANDALONE_ARC_TASK_ID : taskId ?? (await resolveHomeCheckInTaskId());"), "a non-null taskId must short-circuit resolveHomeCheckInTaskId entirely, via ?? (unless this is an ARC GYM session, which always runs standalone)");
+  assert.ok(fullArcBody.includes("const id = taskId ?? (await resolveHomeCheckInTaskId());"), "a non-null taskId must short-circuit resolveHomeCheckInTaskId entirely, via ??");
 });
 
 test("widget navigation (archi://check-in) requests `replace: true` so its own momentary stub screen never duplicates navigation history -- every other caller (Home, Postponement) keeps the ordinary push", () => {
@@ -132,10 +131,10 @@ test("openUrgeArc opens the SAME /tasks/[id]/arc route as openFullArc (spontaneo
   assert.ok(fnBody.includes('navigateTo({ pathname: "/tasks/[id]/arc", params }, options);'));
 });
 
-test("openUrgeArc resolves the id with the EXACT SAME rule openFullArc/openShortenedArc already use -- a real taskId used verbatim (so it's available regardless of whether a task is active, paused, or not started), else resolveHomeCheckInTaskId(), else the ARC GYM standalone override", () => {
+test("openUrgeArc resolves the id with the EXACT SAME rule openFullArc/openShortenedArc already use -- a real taskId used verbatim (so it's available regardless of whether a task is active, paused, or not started), else resolveHomeCheckInTaskId()", () => {
   const fnIndex = module_.indexOf("export async function openUrgeArc(");
   const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-  assert.ok(fnBody.includes("const id = options.arcGymSituationId ? STANDALONE_ARC_TASK_ID : taskId ?? (await resolveHomeCheckInTaskId());"));
+  assert.ok(fnBody.includes("const id = taskId ?? (await resolveHomeCheckInTaskId());"));
 });
 
 // --- ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks task ---
@@ -145,10 +144,9 @@ test("openMiniOrFullArcChoice is fully removed -- the Mini-vs-Full-ARC choice sc
   assert.ok(!module_.includes("/arc-mini-or-full-choice"));
 });
 
-test("openFullArc threads arcGymSituationId/morningFlowCheckIn through to Full ARC's own params, same convention as openShortenedArc", () => {
+test("openFullArc threads morningFlowCheckIn through to Full ARC's own params, same convention as openShortenedArc", () => {
   const fnIndex = module_.indexOf("export async function openFullArc(");
   const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-  assert.ok(fnBody.includes("if (options.arcGymSituationId) params.arcGymSituationId = options.arcGymSituationId;"));
   assert.ok(fnBody.includes('if (options.morningFlowCheckIn) params.morningFlowCheckIn = "1";'));
 });
 
@@ -164,10 +162,10 @@ test("required: NavigateOptions gains a returnToReplan field, and both openFullA
   assert.ok(shortenedFnBody.includes('if (options.returnToReplan) params.returnToReplan = "1";'));
 });
 
-test("required: live/ReplanTimeScreen.tsx's own 3-smiley check-in calls the shared handleEmotionalCheckInChoice dispatcher with returnToReplan: true -- never a second, separately-authored ARC-routing mechanism", () => {
+test("required: live/ReplanTimeScreen.tsx's own single 'קשה לפעול' button calls the shared handleEmotionalCheckInChoice dispatcher with returnToReplan: true -- never a second, separately-authored ARC-routing mechanism", () => {
   const replanScreen = readSource("live/ReplanTimeScreen.tsx");
   assert.match(replanScreen, /import \{ handleEmotionalCheckInChoice \} from "\.\.\/data\/emotionalCheckInRouting\.ts";/);
-  assert.ok(replanScreen.includes("void handleEmotionalCheckInChoice(choice, null, { returnToReplan: true });"));
+  assert.ok(replanScreen.includes('void handleEmotionalCheckInChoice("full_arc", null, { returnToReplan: true });'));
 });
 
 test("required: openUrgeArc never forwards returnToReplan -- the combined מחשבה/דחף shortcut is not one of Replan's own 3 smileys", () => {
@@ -182,27 +180,6 @@ test("required: resolveAndOpenNextTask ('😄 מעולה') never reads/forwards 
   assert.ok(!fnBody.includes("returnToReplan"));
 });
 
-// --- ARC Perspective task ---
-
-test("openFullArc/openShortenedArc both thread arcPerspectiveId through to their own params, same convention as arcFocusPracticeId -- and never force the id to the standalone sentinel on their own (unlike arcGymSituationId/arcGymMemoryExerciseId)", () => {
-  for (const fnName of ["export async function openFullArc(", "export async function openShortenedArc("]) {
-    const fnIndex = module_.indexOf(fnName);
-    const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-    assert.ok(fnBody.includes("if (options.arcPerspectiveId) params.arcPerspectiveId = options.arcPerspectiveId;"));
-    assert.ok(
-      fnBody.includes("const id = options.arcGymSituationId || options.arcGymMemoryExerciseId ? STANDALONE_ARC_TASK_ID : taskId ?? (await resolveHomeCheckInTaskId());"),
-      "arcPerspectiveId must never be added to the standalone-forcing condition"
-    );
-  }
-});
-
-test("5/22. handleArcPerspectiveCheckInChoice forwards the caller's own ALREADY-RESOLVED taskId verbatim to openFullArc/openShortenedArc -- it never re-resolves or overrides it (a real-time practice must keep linking to whichever task was already active; a planned/ARC Gym practice has already been given the standalone sentinel)", () => {
-  const fnIndex = module_.indexOf("export async function handleArcPerspectiveCheckInChoice(");
-  const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-  assert.ok(fnBody.includes('if (choice === "full_arc") return openFullArc(options.taskId, { arcPerspectiveId: options.arcPerspectiveId });'));
-  assert.ok(fnBody.includes("return openShortenedArc(options.taskId, { arcPerspectiveId: options.arcPerspectiveId });"));
-});
-
 // --- ARC Saving, Trigger Management & Quick-Action Buttons task ---
 
 test("openFullArc/openShortenedArc both thread arcSavingBodyOptionId/arcSavingExerciseId/arcSavingTriggerIdForNewOption through to their own params, and never add them to the standalone-forcing condition -- a trigger activated mid-task must never disturb that task's own timer", () => {
@@ -213,7 +190,7 @@ test("openFullArc/openShortenedArc both thread arcSavingBodyOptionId/arcSavingEx
     assert.ok(fnBody.includes("if (options.arcSavingExerciseId) params.arcSavingExerciseId = options.arcSavingExerciseId;"));
     assert.ok(fnBody.includes("if (options.arcSavingTriggerIdForNewOption) params.arcSavingTriggerIdForNewOption = options.arcSavingTriggerIdForNewOption;"));
     assert.ok(
-      fnBody.includes("const id = options.arcGymSituationId || options.arcGymMemoryExerciseId ? STANDALONE_ARC_TASK_ID : taskId ?? (await resolveHomeCheckInTaskId());"),
+      fnBody.includes("const id = taskId ?? (await resolveHomeCheckInTaskId());"),
       "none of the three ARC Saving fields must ever be added to the standalone-forcing condition"
     );
   }
@@ -234,56 +211,12 @@ test("handleArcSavingCheckInChoice only forwards whichever of the 3 ARC Saving f
   assert.ok(fnBody.includes("if (options.arcSavingTriggerIdForNewOption) navOptions.arcSavingTriggerIdForNewOption = options.arcSavingTriggerIdForNewOption;"));
 });
 
-// ARC Emotion / ARC Motivation Phase 1 task: confirmed product decision
-// -- ARC Feel and every legacy "פחות טוב"/"סבבה" entry point now always
-// land on ARC Emotion's own home/track-list screen first, never a
-// track-less generic session.
-
-test("hasSpecializedTarget treats every pre-existing sibling id AND the two new track ids as 'specialized' -- the exact set that must bypass the ARC Emotion home redirect", () => {
-  const fnIndex = module_.indexOf("function hasSpecializedTarget(");
-  const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-  for (const field of [
-    "arcGymSituationId",
-    "arcGymMemoryExerciseId",
-    "arcFocusPracticeId",
-    "arcPerspectiveId",
-    "arcSavingBodyOptionId",
-    "arcSavingExerciseId",
-    "arcSavingTriggerIdForNewOption",
-    "emotionTrackId",
-    "motivationTrackId",
-  ]) {
-    assert.ok(fnBody.includes(`options.${field}`), `hasSpecializedTarget must check options.${field}`);
-  }
-});
-
-test("openFullArc/openShortenedArc both check hasSpecializedTarget FIRST and redirect to ARC Emotion home before resolving any id/building /tasks/[id]/arc params -- a plain check-in never starts a track-less session any more", () => {
-  for (const fnName of ["openFullArc", "openShortenedArc"]) {
-    const fnIndex = module_.indexOf(`export async function ${fnName}(`);
-    const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-    const guardIndex = fnBody.indexOf("if (!hasSpecializedTarget(options)) {");
-    const idIndex = fnBody.indexOf("const id =");
-    assert.ok(guardIndex !== -1 && idIndex !== -1 && guardIndex < idIndex, `${fnName} must check hasSpecializedTarget before resolving id`);
-    assert.ok(fnBody.slice(guardIndex, idIndex).includes("navigateToArcEmotionHome(taskId, options);"));
-  }
-});
-
-test("navigateToArcEmotionHome forwards taskId/returnToReplan/morningFlowCheckIn and targets /arc-emotion -- the exact navigation hints every redirected caller (Home, widget, notifications, Postponement, Replan, morning flow) already relies on", () => {
-  const fnIndex = module_.indexOf("function navigateToArcEmotionHome(");
-  const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-  assert.ok(fnBody.includes("if (taskId) params.taskId = taskId;"));
-  assert.ok(fnBody.includes("if (options.returnToReplan) params.returnToReplan"));
-  assert.ok(fnBody.includes("if (options.morningFlowCheckIn) params.morningFlowCheckIn"));
-  assert.ok(fnBody.includes('navigateTo({ pathname: "/arc-emotion", params }, options);'));
-});
-
-test("openFullArc/openShortenedArc both thread emotionTrackId/emotionInterfererId/motivationTrackId/motivationDifficultyId through to their own params when a track screen's own call sets one of them (never forcing the standalone sentinel on their own)", () => {
-  for (const fnName of ["openFullArc", "openShortenedArc"]) {
-    const fnIndex = module_.indexOf(`export async function ${fnName}(`);
-    const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-    assert.ok(fnBody.includes("if (options.emotionTrackId) params.emotionTrackId = options.emotionTrackId;"));
-    assert.ok(fnBody.includes("if (options.emotionInterfererId) params.emotionInterfererId = options.emotionInterfererId;"));
-    assert.ok(fnBody.includes("if (options.motivationTrackId) params.motivationTrackId = options.motivationTrackId;"));
-    assert.ok(fnBody.includes("if (options.motivationDifficultyId) params.motivationDifficultyId = options.motivationDifficultyId;"));
-  }
+// Unified ARC Simplification: ARC Emotion/ARC Motivation (and their
+// hasSpecializedTarget/navigateToArcEmotionHome redirect machinery) are
+// removed entirely -- a plain check-in now always builds /tasks/[id]/arc
+// params directly again, restoring pre-ARC-Emotion behavior.
+test("hasSpecializedTarget/navigateToArcEmotionHome are fully removed -- a plain check-in never redirects to a now-deleted ARC Emotion home", () => {
+  assert.ok(!module_.includes("function hasSpecializedTarget("));
+  assert.ok(!module_.includes("function navigateToArcEmotionHome("));
+  assert.ok(!module_.includes("/arc-emotion"));
 });

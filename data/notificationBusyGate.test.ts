@@ -43,9 +43,9 @@ test("isInterruptiveReminderKind: the CURRENT_TASK_REMINDER_KINDS set contains e
   assert.ok(fnBody.includes("return !CURRENT_TASK_REMINDER_KINDS.has(kind);"));
 });
 
-test("isInterruptiveReminderKind: every one of the 7 'soft' reminder kinds (routine/arc/focusSuccess/lifeManifestSubGoal/lifeManifestTarget/personalDevelopmentProgramWeek/arcGymReminder) is a REAL ReminderKind value absent from CURRENT_TASK_REMINDER_KINDS, so each resolves to interruptive -- every genuinely unrelated scheduled exercise/goal must respect the busy-state policy", () => {
+test("isInterruptiveReminderKind: every one of the 6 'soft' reminder kinds (routine/arc/focusSuccess/lifeManifestSubGoal/lifeManifestTarget/personalDevelopmentProgramWeek) is a REAL ReminderKind value absent from CURRENT_TASK_REMINDER_KINDS, so each resolves to interruptive -- every genuinely unrelated scheduled exercise/goal must respect the busy-state policy", () => {
   const storageModule = readSource("data/storage.ts");
-  const interruptiveKinds = ["routine", "arc", "focusSuccess", "lifeManifestSubGoal", "lifeManifestTarget", "personalDevelopmentProgramWeek", "arcGymReminder"];
+  const interruptiveKinds = ["routine", "arc", "focusSuccess", "lifeManifestSubGoal", "lifeManifestTarget", "personalDevelopmentProgramWeek"];
   const typeIndex = storageModule.indexOf("export type ReminderKind =");
   const typeBody = storageModule.slice(typeIndex, typeIndex + 2400);
   for (const kind of interruptiveKinds) {

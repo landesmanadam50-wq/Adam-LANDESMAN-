@@ -20,8 +20,6 @@ function readSource(relativePath: string): string {
 }
 
 const overlayKt = readSource("modules/floating-timer-overlay/android/src/main/java/expo/modules/floatingtimeroverlay/OverlayService.kt");
-const widgetXml = readSource("modules/emotional-checkin-widget/android/src/main/res/layout/emotional_checkin_widget.xml");
-const widgetProviderKt = readSource("modules/emotional-checkin-widget/android/src/main/java/expo/modules/emotionalcheckinwidget/EmotionalCheckInWidgetProvider.kt");
 const activeTaskScreen = readSource("live/ActiveTaskScreen.tsx");
 const taskRoute = readSource("app/tasks/[id].tsx");
 
@@ -51,24 +49,6 @@ test("section 3A: the tap dispatcher hit-tests and routes to the new action, wit
   assert.ok(overlayKt.includes("var downOnPositiveEvent = false"));
   assert.ok(overlayKt.includes("downOnPositiveEvent = isPointInsideView(view, positiveEventView, event.x, event.y)"));
   assert.ok(overlayKt.includes("} else if (downOnPositiveEvent) {\n            openAddPositiveEvent()"));
-});
-
-test("section 3B: the Android widget layout gets its own always-visible '+ אירוע חיובי' button (shortened per the ARC Saving/Quick-Action Buttons task's uniform 4-button restyle), and every XML comment stays well-formed (no literal '--')", () => {
-  assert.ok(widgetXml.includes('android:id="@+id/widget_button_positive_event"'));
-  assert.ok(widgetXml.includes('android:text="+ אירוע חיובי"'));
-  const commentBodies = [...widgetXml.matchAll(/<!--([\s\S]*?)-->/g)].map((match) => match[1]);
-  for (const body of commentBodies) {
-    assert.ok(!body.includes("--"), `XML comment body must never contain a literal '--': ${body.slice(0, 80)}`);
-  }
-});
-
-test("section 3B: the widget provider wires the new button to its own PendingIntent, with the same idle/active destination convention as the insight button", () => {
-  assert.ok(widgetProviderKt.includes("private const val REQUEST_CODE_POSITIVE_EVENT = 1008"));
-  assert.ok(widgetProviderKt.includes("views.setOnClickPendingIntent(R.id.widget_button_positive_event, buildPositiveEventPendingIntent(context, state.taskId))"));
-  const fnIndex = widgetProviderKt.indexOf("private fun buildPositiveEventPendingIntent(");
-  const fnBody = widgetProviderKt.slice(fnIndex, fnIndex + 500);
-  assert.ok(fnBody.includes('val uri = if (taskId.isEmpty()) "archi://positive-memories/new" else "archi://tasks/$taskId?addPositiveEvent=1"'));
-  assert.ok(fnBody.includes("REQUEST_CODE_POSITIVE_EVENT"));
 });
 
 test("live/ActiveTaskScreen.tsx accepts addPositiveEvent, defaulting to false, and the auto-action effect opens the entry screen with returnToTaskId -- never finishing/canceling/resetting the active task", () => {

@@ -376,19 +376,6 @@ function StepContent({
   }
 
   if (step.kind === "task_body_scan") {
-    // ARCHI -- Body-Sensation Discovery & Four-Component Learning task,
-    // section 10: lets the trainee proactively rehearse a situation
-    // they've already defined as an ARC Behaviour trigger (task.
-    // linkedArcGymSituationId), rather than only discovering a
-    // supportive body sensation reactively, in the moment. Deliberately
-    // narrower than creating a brand-new ArcGymSituation from a bare
-    // task here would be: ArcGymSituation requires a real manifestId/
-    // behaviorId from an actual Manifest behavior the trainee defined,
-    // which a plain task has no legitimate source for -- fabricating
-    // one would invent a behavior the trainee never actually set. The
-    // button is simply absent (never a dead/disabled one) whenever no
-    // such link exists yet; this free-text note stays completely
-    // unchanged either way.
     const task = tasks[step.taskIndex];
     return (
       <View style={styles.stepBlock}>
@@ -404,22 +391,13 @@ function StepContent({
         />
         {/* ARCHI -- Extend Save-For-Later Beyond Linked Situations task,
             requirement 2: an ALWAYS-visible way to save a case the
-            trainee struggled with for future ARC practice, never
-            requiring task.linkedArcGymSituationId -- the button right
-            below (unchanged) still only ever appears once a real
-            ArcGymSituation link exists; this one needs no such link at
-            all, going only through the ArcTrigger/ArcSavedExercise/
-            ArcSavedBodyOption chain, exactly like
-            live/NewArcLiveScreen.tsx's own handleSaveForLaterPractice --
-            never a fabricated ArcGymSituation/manifestId/behaviorId. */}
+            trainee struggled with for future ARC practice, going only
+            through the ArcTrigger/ArcSavedExercise/ArcSavedBodyOption
+            chain, exactly like live/NewArcLiveScreen.tsx's own
+            handleSaveForLaterPractice. */}
         <Pressable style={styles.bypassLink} onPress={() => void onSaveCaseForLaterPractice(task)} disabled={savingCaseForLater}>
           <Text style={styles.bypassLinkText}>{savedCaseForLater ? "נשמר לתרגול עתידי" : "שמור את הקושי הזה לתרגול עתידי"}</Text>
         </Pressable>
-        {!!task?.linkedArcGymSituationId && (
-          <Pressable style={styles.bypassLink} onPress={() => router.push({ pathname: "/arc-gym/train/[id]", params: { id: task.linkedArcGymSituationId! } })}>
-            <Text style={styles.bypassLinkText}>תרגול ARC על המצב הזה</Text>
-          </Pressable>
-        )}
       </View>
     );
   }

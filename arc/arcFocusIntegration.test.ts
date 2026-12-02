@@ -99,15 +99,12 @@ test("required test 8: handleArcFocusCheckInChoice routes 😟/🙂 through the 
   assert.ok(fnBody.includes("options.returnToTaskId ?? STANDALONE_ARC_TASK_ID"));
 });
 
-test("required test 9: openFullArc/openShortenedArc thread arcFocusPracticeId as a sibling param WITHOUT forcing the standalone sentinel (unlike arcGymSituationId's own override)", () => {
+test("required test 9: openFullArc/openShortenedArc thread arcFocusPracticeId as a sibling param WITHOUT forcing the standalone sentinel", () => {
   const fnIndex = emotionalCheckInRouting.indexOf("export async function openFullArc");
-  // ARC Emotion / ARC Motivation Phase 1 task: widened (650 -> 950) for
-  // the new hasSpecializedTarget redirect check + emotion/motivation
-  // track params openFullArc gained.
   const fnBody = emotionalCheckInRouting.slice(fnIndex, fnIndex + 950);
-  assert.ok(fnBody.includes("options.arcGymSituationId || options.arcGymMemoryExerciseId ? STANDALONE_ARC_TASK_ID : taskId"));
+  assert.ok(fnBody.includes("const id = taskId ?? (await resolveHomeCheckInTaskId());"));
   assert.ok(fnBody.includes("if (options.arcFocusPracticeId) params.arcFocusPracticeId = options.arcFocusPracticeId;"));
-  assert.ok(!fnBody.includes("options.arcFocusPracticeId ? STANDALONE_ARC_TASK_ID"), "arcFocusPracticeId must never force the standalone id the way arcGymSituationId does");
+  assert.ok(!fnBody.includes("options.arcFocusPracticeId ? STANDALONE_ARC_TASK_ID"), "arcFocusPracticeId must never force the standalone id");
 });
 
 test("required test 10: app/tasks/[id]/arc.tsx parses and forwards arcFocusPracticeId exactly like arcGymSituationId", () => {
@@ -141,25 +138,22 @@ test("required test 13: an arcFocus-kind task's own Task Details/LIVE screen off
   assert.ok(activeTaskScreen.includes('pathname: "/arc-gym/arc-focus", params: { taskId: task.id }'));
 });
 
-test("required test 14: live/NewArcLiveScreen.tsx's returnToTask() checks arcFocusPracticeId immediately after the arcGymSituationId branch and before morningFlowCheckIn -- both are 'this ARC run was a preliminary step, never a normal task completion' cases", () => {
+test("required test 14: live/NewArcLiveScreen.tsx's returnToTask() checks arcFocusPracticeId before morningFlowCheckIn -- 'this ARC run was a preliminary step, never a normal task completion'", () => {
   const fnIndex = newArcLiveScreen.indexOf("async function returnToTask(autoStart: boolean)");
-  const arcGymIndex = newArcLiveScreen.indexOf("if (session?.arcGymSituationId)", fnIndex);
   const arcFocusIndex = newArcLiveScreen.indexOf("if (session?.arcFocusPracticeId)", fnIndex);
   const morningFlowIndex = newArcLiveScreen.indexOf("if (morningFlowCheckIn)", fnIndex);
-  assert.ok(arcGymIndex > fnIndex && arcFocusIndex > arcGymIndex && morningFlowIndex > arcFocusIndex, "branch order must be: arcGymSituationId, then arcFocusPracticeId, then morningFlowCheckIn");
+  assert.ok(arcFocusIndex > fnIndex && morningFlowIndex > arcFocusIndex, "branch order must be: arcFocusPracticeId, then morningFlowCheckIn");
   const branchBody = newArcLiveScreen.slice(arcFocusIndex, morningFlowIndex);
   assert.ok(branchBody.includes('pathname: "/tasks/[id]/arc-focus"'));
   assert.ok(branchBody.includes("id: taskId"), "must preserve whatever taskId is already in scope (real task or the standalone sentinel) -- never force it");
 });
 
-test("required test 15: the mood check-in screen offers exactly the three standard choices (😟 פחות טוב / 🙂 סבבה / 😄 מעולה), dispatching through handleArcFocusCheckInChoice -- never a fourth, ARC-Focus-specific choice", () => {
-  assert.ok(arcFocusCheckInScreen.includes('choose("full_arc")'));
-  assert.ok(arcFocusCheckInScreen.includes('choose("shortened_arc")'));
-  assert.ok(arcFocusCheckInScreen.includes('choose("direct")'));
-  assert.ok(arcFocusCheckInScreen.includes("פחות טוב"));
-  assert.ok(arcFocusCheckInScreen.includes("סבבה"));
-  assert.ok(arcFocusCheckInScreen.includes("מעולה"));
-  assert.ok(arcFocusCheckInScreen.includes("handleArcFocusCheckInChoice"));
+test("Unified ARC Simplification: the mood check-in screen offers exactly 2 plain-text choices -- 'קשה לי להתחיל' (Stage-2 placeholder, no-op back) and 'אני מוכן' (dispatches 'direct' through handleArcFocusCheckInChoice, same as the old 😄 choice) -- never a third/emoji choice", () => {
+  assert.ok(arcFocusCheckInScreen.includes('handleArcFocusCheckInChoice("direct", { arcFocusPracticeId, returnToTaskId });'));
+  assert.ok(arcFocusCheckInScreen.includes("קשה לי להתחיל"));
+  assert.ok(arcFocusCheckInScreen.includes("אני מוכן"));
+  assert.ok(!arcFocusCheckInScreen.includes("😟") && !arcFocusCheckInScreen.includes("🙂") && !arcFocusCheckInScreen.includes("😄"));
+  assert.ok(arcFocusCheckInScreen.includes("router.back();"), "the placeholder 'קשה לי להתחיל' path must be a no-op back, never starting anything that doesn't exist yet");
 });
 
 test("required test 16: ArcFocusSettingsScreen's scheduling path creates a real Task (taskKind 'arcFocus') with the EXACT SAME recipe build/FlexibleDailyScreen.tsx's own handleAddDirect uses -- buildTaskFromDraft + upsertTask + reconcileTaskAlarms -- never a second task-creation mechanism or a second calendar/record", () => {

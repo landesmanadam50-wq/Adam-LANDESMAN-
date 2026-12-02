@@ -273,31 +273,12 @@ test("the screen resumes an existing persisted session only when its own taskId 
   assert.ok(reloadBody.includes("!existing.completedAt"));
 });
 
-// --- ARC Emotion / ARC Motivation personal-track settings task,
-// requirement 2: the screen actually calls resolveTrackAutoLoad and
-// spreads its result onto the freshly built session -- not just that
-// the data model/pure resolver exists (arc/trackAutoLoad.test.ts covers
-// that in isolation), but that THIS screen wires it in. ---
-
-test("reload() resolves trackAutoLoad once via the shared pure resolver, and stamps every one of its fields onto the session unconditionally once a track id is set", () => {
-  const reloadIndex = screen.indexOf("const reload = useCallback");
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 21500);
-  assert.ok(reloadBody.includes("resolveTrackAutoLoad(emotionTrack, emotionInterfererId, motivationTrack, motivationDifficultyId)"));
-  const withTrackAutoLoadIndex = reloadBody.indexOf("const withTrackAutoLoad");
-  const withTrackAutoLoadBody = reloadBody.slice(withTrackAutoLoadIndex, withTrackAutoLoadIndex + 700);
-  assert.ok(withTrackAutoLoadBody.includes("bodyScanContractionRegions: trackAutoLoad.contractionRegions"));
-  assert.ok(withTrackAutoLoadBody.includes("bodyScanHeavinessRegions: trackAutoLoad.heavinessRegions"));
-  assert.ok(withTrackAutoLoadBody.includes("openingBodyScanRegions: trackAutoLoad.openingRegions"));
-  assert.ok(withTrackAutoLoadBody.includes("customSupportiveFeelingText: trackAutoLoad.positiveEmotionText"));
-  assert.ok(withTrackAutoLoadBody.includes("selectedSupportiveFeeling: { feeling: trackAutoLoad.positiveEmotionText, quality: trackAutoLoad.positiveEmotionText, mantra: trackAutoLoad.mantraText }"));
-});
-
-test("reload()'s own trackAutoLoad spread only overrides selectedSupportiveFeeling/customSupportiveFeelingText when a positive emotion was actually defined -- a blank positiveEmotionText leaves them completely untouched, never inventing a supportive feeling", () => {
-  const reloadIndex = screen.indexOf("const reload = useCallback");
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 21500);
-  const withTrackAutoLoadIndex = reloadBody.indexOf("const withTrackAutoLoad");
-  const withTrackAutoLoadBody = reloadBody.slice(withTrackAutoLoadIndex, withTrackAutoLoadIndex + 700);
-  assert.match(withTrackAutoLoadBody, /\.\.\.\(trackAutoLoad\.positiveEmotionText\s*\?\s*\{/);
+// Unified ARC Simplification: ARC Emotion/ARC Motivation (and their
+// trackAutoLoad resolution) are removed entirely -- arc/trackAutoLoad.ts
+// no longer exists, and reload() no longer resolves or spreads it.
+test("reload() no longer resolves or spreads trackAutoLoad -- ARC Emotion/ARC Motivation are removed", () => {
+  assert.ok(!screen.includes("resolveTrackAutoLoad"));
+  assert.ok(!screen.includes("trackAutoLoad"));
 });
 
 test("every state change is persisted immediately via the shared commit() helper -- never only kept in local React state", () => {
@@ -402,7 +383,7 @@ test("the dwell timer only ever delays enabling Continue -- it never auto-advanc
 test("the screen accepts an optional plannedArcId prop, defaulting to null for every ad-hoc entry point (mid-task buttons, end-of-timer choice)", () => {
   assert.match(
     screen,
-    /plannedArcId = null,\s*autoStartAfter = false,\s*arcGymSituationId = null,\s*arcFocusPracticeId = null,\s*arcGymMemoryExerciseId = null,\s*arcPerspectiveId = null,\s*arcSavingBodyOptionId = null,\s*arcSavingExerciseId = null,\s*arcSavingTriggerIdForNewOption = null,\s*emotionTrackId = null,\s*emotionInterfererId = null,\s*motivationTrackId = null,\s*motivationDifficultyId = null,\s*morningFlowCheckIn = false,\s*returnToReplan = false,?\s*\}:\s*\{\s*taskId: string;\s*startMode\?: ArcInvocationMode;[\s\S]*?skipEmotionSelection\?: boolean;\s*plannedArcId\?: string \| null;\s*autoStartAfter\?: boolean;/
+    /plannedArcId = null,\s*autoStartAfter = false,\s*arcFocusPracticeId = null,\s*arcSavingBodyOptionId = null,\s*arcSavingExerciseId = null,\s*arcSavingTriggerIdForNewOption = null,\s*morningFlowCheckIn = false,\s*returnToReplan = false,?\s*\}:\s*\{\s*taskId: string;\s*startMode\?: ArcInvocationMode;[\s\S]*?skipEmotionSelection\?: boolean;\s*plannedArcId\?: string \| null;\s*autoStartAfter\?: boolean;/
   );
 });
 
@@ -465,10 +446,7 @@ test("reload(): an existing unfinished session of a DIFFERENT type/configuration
   const reloadBody = screen.slice(reloadIndex, reloadIndex + 21500);
   assert.ok(reloadBody.includes("setConflict({"));
   const conflictBlockIndex = reloadBody.indexOf("setConflict({");
-  // ARC Emotion / ARC Motivation Phase 1 task: widened (950 -> 1250)
-  // since the conflict block's own existingLabel request object now
-  // also carries the new emotion/motivation track fields.
-  const conflictBlockBody = reloadBody.slice(conflictBlockIndex, conflictBlockIndex + 1250);
+  const conflictBlockBody = reloadBody.slice(conflictBlockIndex, reloadBody.indexOf("\n  }, [", conflictBlockIndex));
   assert.ok(conflictBlockBody.includes("existing: existingUnfinished"));
   assert.ok(conflictBlockBody.includes("existingLabel:"));
   assert.ok(conflictBlockBody.includes("requestedLabel"));

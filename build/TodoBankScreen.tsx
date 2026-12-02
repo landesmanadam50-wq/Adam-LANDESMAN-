@@ -6,8 +6,7 @@ import { useFocusEffect } from "expo-router";
 import type { TodoBankItem } from "../arc/todoBank.ts";
 import { archiveTodoBankItem, createTodoBankItem, generateTodoBankItemId, listActiveTodoBankItems, renameTodoBankItem } from "../arc/todoBank.ts";
 import type { TaskLinkedAction } from "../arc/taskLinkedAction.ts";
-import type { ArcGymMemoryExercise } from "../arc/arcGym.ts";
-import { loadArcGymMemoryExercises, loadTodoBankItems, upsertTodoBankItemEntry } from "../data/storage.ts";
+import { loadTodoBankItems, upsertTodoBankItemEntry } from "../data/storage.ts";
 import TaskLinkedActionPicker from "../live/components/TaskLinkedActionPicker.tsx";
 
 /**
@@ -24,24 +23,21 @@ import TaskLinkedActionPicker from "../live/components/TaskLinkedActionPicker.ts
  * and is never touched by this screen.
  *
  * Build/To-Do Action-Type Integration task, requirement 1/3: a bank
- * item's own linkedAction/linkedArcGymMemoryExerciseIds (arc/todoBank.ts)
- * are edited here via the exact same TaskLinkedActionPicker component
- * build/TaskEditorScreen.tsx mounts for every other task -- never a
- * second, bank-specific picker -- and carried onto the day-occurrence
- * Task when placed (build/TimePlanningModal.tsx's own handleAddFromBank).
+ * item's own linkedAction (arc/todoBank.ts) is edited here via the
+ * exact same TaskLinkedActionPicker component build/TaskEditorScreen.tsx
+ * mounts for every other task -- never a second, bank-specific picker
+ * -- and carried onto the day-occurrence Task when placed
+ * (build/TimePlanningModal.tsx's own handleAddFromBank).
  */
 export default function TodoBankScreen() {
   const [items, setItems] = useState<TodoBankItem[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
   const [editLinkedAction, setEditLinkedAction] = useState<TaskLinkedAction | null>(null);
-  const [editLinkedMemoryIds, setEditLinkedMemoryIds] = useState<string[]>([]);
   const [newTitleDraft, setNewTitleDraft] = useState("");
-  const [memoryExercises, setMemoryExercises] = useState<ArcGymMemoryExercise[]>([]);
 
   const reload = useCallback(() => {
     loadTodoBankItems().then(setItems);
-    loadArcGymMemoryExercises().then(setMemoryExercises);
   }, []);
   useFocusEffect(reload);
 
@@ -58,20 +54,19 @@ export default function TodoBankScreen() {
     setEditingId(item.id);
     setEditDraft(item.title);
     setEditLinkedAction(item.linkedAction);
-    setEditLinkedMemoryIds(item.linkedArcGymMemoryExerciseIds);
   }
 
   /**
-   * Persists the title together with the linkedAction/memory-exercise
-   * drafts tracked above -- a blank title keeps the item's existing
-   * title (same tolerant behavior the pre-existing title-only save
-   * already had), but the type/memory edits always save, since this
-   * block is also the only way to set them at all.
+   * Persists the title together with the linkedAction draft tracked
+   * above -- a blank title keeps the item's existing title (same
+   * tolerant behavior the pre-existing title-only save already had),
+   * but the type edit always saves, since this block is also the only
+   * way to set it at all.
    */
   async function saveEditing(item: TodoBankItem) {
     const title = editDraft.trim() || item.title;
     const now = new Date().toISOString();
-    await upsertTodoBankItemEntry({ ...item, title, linkedAction: editLinkedAction, linkedArcGymMemoryExerciseIds: editLinkedMemoryIds, updatedAt: now });
+    await upsertTodoBankItemEntry({ ...item, title, linkedAction: editLinkedAction, updatedAt: now });
     setEditingId(null);
     reload();
   }
@@ -115,23 +110,6 @@ export default function TodoBankScreen() {
                 bank-specific picker.
               */}
               <TaskLinkedActionPicker value={editLinkedAction} onChange={setEditLinkedAction} />
-
-              <Text style={styles.hint}>תזכורות ARC Memory (אופציונלי)</Text>
-              <View style={styles.chipRow}>
-                {memoryExercises.length === 0 && <Text style={styles.hint}>אין עדיין תרגילי ARC Memory שמורים.</Text>}
-                {memoryExercises.map((exercise) => {
-                  const linked = editLinkedMemoryIds.includes(exercise.id);
-                  return (
-                    <Pressable
-                      key={exercise.id}
-                      style={[styles.chip, linked && styles.chipSelected]}
-                      onPress={() => setEditLinkedMemoryIds(linked ? editLinkedMemoryIds.filter((id) => id !== exercise.id) : [...editLinkedMemoryIds, exercise.id])}
-                    >
-                      <Text style={styles.chipText}>{exercise.situationText}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
             </View>
           ) : (
             <View key={item.id} style={styles.row}>

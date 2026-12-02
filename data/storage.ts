@@ -99,19 +99,6 @@ import type { PostponementObstacleOutcome } from "../arc/postponementObstacle.ts
 import { upsertPostponementObstacleOutcomeInList } from "../arc/postponementObstacle.ts";
 import type { DailyManifestSelection, DailyStartupSequenceState, PurposeManifest, PurposeManifestRotationState } from "../arc/purposeManifest.ts";
 import { emptyDailyStartupSequenceState, emptyPurposeManifestRotationState, normalizePurposeManifest, upsertPurposeManifestInList } from "../arc/purposeManifest.ts";
-import type { ArcGymBehaviorObstacles, ArcGymMemory, ArcGymMemoryExercise, ArcGymReminder, ArcGymSituation, ArcGymTrainingRecord } from "../arc/arcGym.ts";
-import {
-  normalizeArcGymMemoryExercise,
-  normalizeArcGymSituation,
-  upsertArcGymBehaviorObstaclesInList,
-  upsertArcGymMemoryExerciseInList,
-  upsertArcGymMemoryInList,
-  upsertArcGymReminderInList,
-  upsertArcGymSituationInList,
-  upsertArcGymTrainingRecordInList,
-} from "../arc/arcGym.ts";
-import type { ArcResultExercise } from "../arc/arcResult.ts";
-import { normalizeArcResultExercise, upsertArcResultExerciseInList } from "../arc/arcResult.ts";
 import type { ArcMantraReminder, ArcRecallChatMessage, ArcRecallReminder, ArcTaskReminderSettings } from "../arc/arcReminders.ts";
 import {
   createDefaultArcTaskReminderSettings,
@@ -137,10 +124,7 @@ import {
 import type { ArcTrackChosen, InternalActionUsage, InternalState } from "../arc/internalActionRating.ts";
 import type { SupportiveBodySensationUsage } from "../arc/supportiveBodySensation.ts";
 import type { TaskContinuationLoopState } from "../arc/taskContinuationLoop.ts";
-import type { ArcGymMemoryCheckInProgress } from "../arc/arcGymMemoryCheckInProgress.ts";
 import type { ArcDecisionSession } from "../arc/arcDecision.ts";
-import type { ArcPerspectiveEvent, ArcPerspectiveSession } from "../arc/arcPerspective.ts";
-import { upsertArcPerspectiveEventInList, upsertArcPerspectiveSessionInList } from "../arc/arcPerspective.ts";
 import type { ArcSavedExercise, ArcSavedBodyOption, ArcTrigger, ArcSavingPendingReview } from "../arc/arcSaving.ts";
 import { upsertArcSavedExerciseInList, upsertArcSavedBodyOptionInList, upsertArcTriggerInList } from "../arc/arcSaving.ts";
 import type { ArcInsightRelationship, ArcWritingText, ArcBook, ArcBookChapter, ArcVideoRecording } from "../arc/arcWriting.ts";
@@ -1698,9 +1682,7 @@ export type ReminderKind =
   | "postponedTaskReturn"
   /** Productivity upgrade task, requirement 2: fires at a "planned" task's own scheduledDate/scheduledTime (or, for a recurring task, its next qualifying day) -- "it's time to start this task." Tapping deep-links straight to that task's own screen (app/_layout.tsx's handleReminderResponse), same as the other task-kind reminders above. Reuses Task.notificationId/notificationScheduledFor -- a task only ever has ONE pending task-level notification at a time (this, taskTimerEnded's own active-timer notification lives on TaskTimerRun instead, restTimerEnded likewise, or postponedTaskReturn once postponed), so no new field was needed. */
   | "taskScheduledStart"
-  /** ARCHI -- Unified Development Specification task, Part 2 ("ARC GYM REMINDERS"): own independent notification per ArcGymReminder (arc/arcGym.ts), never PendingReminder's one-per-kind model -- same "own notification per entity" treatment as "routine" above. Tapping deep-links straight to the named exercise's own detail screen (never Task LIVE, never a timer -- this reminder kind never imposes one). */
-  | "arcGymReminder"
-  /** ARC Reminders task: one independent notification per ArcMantraReminder (arc/arcReminders.ts) -- own-notification-per-entity, same treatment as "arcGymReminder"/"routine" above, never PendingReminder's one-per-kind model (a trainee may have several mantra reminders of the same subtype at once). Never interruptive of an active session in the sense that matters here -- it still goes through the SAME busy-state-respecting native path every other non-current-task kind does (deliberately NOT added to CURRENT_TASK_REMINDER_KINDS below), so it is automatically suppressed while a task/ARC session is already active, satisfying "must never disrupt an active ARC session" by construction. */
+  /** ARC Reminders task: one independent notification per ArcMantraReminder (arc/arcReminders.ts) -- own-notification-per-entity, same treatment as "routine" above, never PendingReminder's one-per-kind model (a trainee may have several mantra reminders of the same subtype at once). Never interruptive of an active session in the sense that matters here -- it still goes through the SAME busy-state-respecting native path every other non-current-task kind does (deliberately NOT added to CURRENT_TASK_REMINDER_KINDS below), so it is automatically suppressed while a task/ARC session is already active, satisfying "must never disrupt an active ARC session" by construction. */
   | "arcMantraDesiredFeeling"
   | "arcMantraMemory"
   | "arcMantraPresentIdentity"
@@ -2357,14 +2339,6 @@ export async function loadNewArcLiveSession(): Promise<NewArcLiveSessionState | 
     // for a session saved before this field existed -- never invented,
     // same ?? convention as every field below.
     arcFocusPracticeId: parsed.arcFocusPracticeId ?? null,
-    // ARC Gym + ARC Goal Integration task: the true "not an ARC Memory
-    // check-in" default for a session saved before this field existed --
-    // same ?? convention as arcFocusPracticeId above.
-    arcGymMemoryExerciseId: parsed.arcGymMemoryExerciseId ?? null,
-    // ARC Perspective task: the true "not an ARC Perspective preliminary"
-    // default for a session saved before this field existed -- same ??
-    // convention as arcFocusPracticeId/arcGymMemoryExerciseId above.
-    arcPerspectiveId: parsed.arcPerspectiveId ?? null,
     // ARC Saving task: the true "not launched from a trigger/saved
     // exercise" default for a session saved before these two fields
     // existed -- same ?? convention as every parallel id field above.
@@ -2548,50 +2522,6 @@ export async function clearInternalActionTimerRun(): Promise<void> {
   await AsyncStorage.removeItem(INTERNAL_ACTION_TIMER_RUN_KEY);
 }
 
-/**
- * ARC Feel / ARC Act progressive training task: two brand-new,
- * independent single-slot stores, cloning the exact same pattern as
- * INTERNAL_ACTION_TIMER_RUN_KEY right above -- arc/taskTimer.ts's own
- * TaskTimerRun type and pure pause/resume math reused as-is, under
- * their OWN dedicated keys, so neither can ever clobber (or be
- * clobbered by) the main task timer (TASK_TIMER_RUN_KEY), the internal-
- * action timer, or ARC Addiction's own, completely separate
- * AddictionWaitRound. `taskId` on the stored run holds the OWNING
- * EmotionTrack/MotivationTrack id (same "reused purely for shape
- * consistency, never resolved to a real Task" convention
- * loadInternalActionTimerRun's own doc already establishes) -- the
- * training screens read it back to know whose progress a resumed run
- * belongs to.
- */
-const ARC_FEEL_HOLD_TIMER_RUN_KEY = "archi.arcFeelHoldTimerRun.v1";
-
-export async function loadArcFeelHoldTimerRun(): Promise<TaskTimerRun | null> {
-  const raw = await AsyncStorage.getItem(ARC_FEEL_HOLD_TIMER_RUN_KEY);
-  return raw ? (JSON.parse(raw) as TaskTimerRun) : null;
-}
-
-export async function saveArcFeelHoldTimerRun(run: TaskTimerRun): Promise<void> {
-  await AsyncStorage.setItem(ARC_FEEL_HOLD_TIMER_RUN_KEY, JSON.stringify(run));
-}
-
-export async function clearArcFeelHoldTimerRun(): Promise<void> {
-  await AsyncStorage.removeItem(ARC_FEEL_HOLD_TIMER_RUN_KEY);
-}
-
-const ARC_ACT_TIMER_RUN_KEY = "archi.arcActTimerRun.v1";
-
-export async function loadArcActTimerRun(): Promise<TaskTimerRun | null> {
-  const raw = await AsyncStorage.getItem(ARC_ACT_TIMER_RUN_KEY);
-  return raw ? (JSON.parse(raw) as TaskTimerRun) : null;
-}
-
-export async function saveArcActTimerRun(run: TaskTimerRun): Promise<void> {
-  await AsyncStorage.setItem(ARC_ACT_TIMER_RUN_KEY, JSON.stringify(run));
-}
-
-export async function clearArcActTimerRun(): Promise<void> {
-  await AsyncStorage.removeItem(ARC_ACT_TIMER_RUN_KEY);
-}
 
 /** Single-slot read, same shape/guarantees as loadNewArcLiveSession -- null when no Manifest run is currently in progress. */
 export async function loadManifestRunState(): Promise<ManifestRunState | null> {
@@ -3212,217 +3142,6 @@ export async function clearPendingIdentityInsightTaskId(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// ARC GYM task: four new, additive collections -- situations, per-behavior
-// obstacles, per-situation memory, and training history. Every one of them
-// only ever REFERENCES an existing PurposeManifest/FutureBehavior by id
-// (never copies or migrates that data), and none of this is read by any
-// pre-existing screen -- see arc/arcGym.ts's own module doc for the full
-// "reuse, never duplicate" rationale.
-// ---------------------------------------------------------------------------
-
-const ARC_GYM_SITUATIONS_KEY = "archi.arcGymSituations.v1";
-const ARC_GYM_BEHAVIOR_OBSTACLES_KEY = "archi.arcGymBehaviorObstacles.v1";
-const ARC_GYM_MEMORIES_KEY = "archi.arcGymMemories.v1";
-const ARC_GYM_TRAINING_RECORDS_KEY = "archi.arcGymTrainingRecords.v1";
-
-export async function loadArcGymSituations(): Promise<ArcGymSituation[]> {
-  const raw = await AsyncStorage.getItem(ARC_GYM_SITUATIONS_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as ArcGymSituation[];
-    return Array.isArray(parsed) ? parsed.map(normalizeArcGymSituation) : [];
-  } catch (error) {
-    console.warn("[storage] Stored ArcGymSituations are not valid JSON -- returning an empty list rather than crashing.", error);
-    return [];
-  }
-}
-
-async function saveArcGymSituations(situations: ArcGymSituation[]): Promise<void> {
-  await AsyncStorage.setItem(ARC_GYM_SITUATIONS_KEY, JSON.stringify(situations));
-}
-
-export async function upsertArcGymSituationEntry(situation: ArcGymSituation): Promise<void> {
-  const situations = await loadArcGymSituations();
-  await saveArcGymSituations(upsertArcGymSituationInList(situations, situation));
-}
-
-export async function loadArcGymBehaviorObstacles(): Promise<ArcGymBehaviorObstacles[]> {
-  const raw = await AsyncStorage.getItem(ARC_GYM_BEHAVIOR_OBSTACLES_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as ArcGymBehaviorObstacles[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (error) {
-    console.warn("[storage] Stored ArcGymBehaviorObstacles are not valid JSON -- returning an empty list rather than crashing.", error);
-    return [];
-  }
-}
-
-async function saveArcGymBehaviorObstacles(records: ArcGymBehaviorObstacles[]): Promise<void> {
-  await AsyncStorage.setItem(ARC_GYM_BEHAVIOR_OBSTACLES_KEY, JSON.stringify(records));
-}
-
-export async function upsertArcGymBehaviorObstaclesEntry(record: ArcGymBehaviorObstacles): Promise<void> {
-  const records = await loadArcGymBehaviorObstacles();
-  await saveArcGymBehaviorObstacles(upsertArcGymBehaviorObstaclesInList(records, record));
-}
-
-/**
- * Privacy requirement (section 13): thoughts and body-sensation history
- * are sensitive -- this collection, like every other AsyncStorage
- * collection in this app, is local-device-only, never sent to any
- * notification/logging surface. No code anywhere reads ArcGymMemory
- * for a notification body or a console log beyond the same best-effort
- * JSON-parse-failure warning every other collection here already uses
- * (which never includes the record's own content, only the fact that
- * parsing failed).
- */
-export async function loadArcGymMemories(): Promise<ArcGymMemory[]> {
-  const raw = await AsyncStorage.getItem(ARC_GYM_MEMORIES_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as ArcGymMemory[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    console.warn("[storage] Stored ArcGymMemories are not valid JSON -- returning an empty list rather than crashing.");
-    return [];
-  }
-}
-
-async function saveArcGymMemories(memories: ArcGymMemory[]): Promise<void> {
-  await AsyncStorage.setItem(ARC_GYM_MEMORIES_KEY, JSON.stringify(memories));
-}
-
-export async function upsertArcGymMemoryEntry(memory: ArcGymMemory): Promise<void> {
-  const memories = await loadArcGymMemories();
-  await saveArcGymMemories(upsertArcGymMemoryInList(memories, memory));
-}
-
-export async function loadArcGymTrainingRecords(): Promise<ArcGymTrainingRecord[]> {
-  const raw = await AsyncStorage.getItem(ARC_GYM_TRAINING_RECORDS_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as ArcGymTrainingRecord[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    console.warn("[storage] Stored ArcGymTrainingRecords are not valid JSON -- returning an empty list rather than crashing.");
-    return [];
-  }
-}
-
-async function saveArcGymTrainingRecords(records: ArcGymTrainingRecord[]): Promise<void> {
-  await AsyncStorage.setItem(ARC_GYM_TRAINING_RECORDS_KEY, JSON.stringify(records));
-}
-
-export async function upsertArcGymTrainingRecordEntry(record: ArcGymTrainingRecord): Promise<void> {
-  const records = await loadArcGymTrainingRecords();
-  await saveArcGymTrainingRecords(upsertArcGymTrainingRecordInList(records, record));
-}
-
-const ARC_GYM_MEMORY_EXERCISES_KEY = "archi.arcGymMemoryExercises.v1";
-
-/**
- * ARCHI -- Unified Development Specification task, Part 1: storage for
- * the NEW ArcGymMemoryExercise type -- its own key, entirely separate
- * from ARC_GYM_SITUATIONS_KEY/ARC_GYM_MEMORIES_KEY above, since it is
- * a second, independent ARC GYM exercise type, never a variant of the
- * Behaviour exercise's own situations.
- */
-export async function loadArcGymMemoryExercises(): Promise<ArcGymMemoryExercise[]> {
-  const raw = await AsyncStorage.getItem(ARC_GYM_MEMORY_EXERCISES_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as ArcGymMemoryExercise[];
-    return Array.isArray(parsed) ? parsed.map(normalizeArcGymMemoryExercise) : [];
-  } catch {
-    console.warn("[storage] Stored ArcGymMemoryExercises are not valid JSON -- returning an empty list rather than crashing.");
-    return [];
-  }
-}
-
-async function saveArcGymMemoryExercises(exercises: ArcGymMemoryExercise[]): Promise<void> {
-  await AsyncStorage.setItem(ARC_GYM_MEMORY_EXERCISES_KEY, JSON.stringify(exercises));
-}
-
-export async function upsertArcGymMemoryExerciseEntry(exercise: ArcGymMemoryExercise): Promise<void> {
-  const exercises = await loadArcGymMemoryExercises();
-  await saveArcGymMemoryExercises(upsertArcGymMemoryExerciseInList(exercises, exercise));
-}
-
-export async function deleteArcGymMemoryExerciseEntry(id: string): Promise<void> {
-  const exercises = await loadArcGymMemoryExercises();
-  await saveArcGymMemoryExercises(exercises.filter((exercise) => exercise.id !== id));
-}
-
-const ARC_RESULT_EXERCISES_KEY = "archi.arcResultExercises.v1";
-
-/**
- * ARCHI -- ARC Result: Automatic, Optional Suggestion Without Extra
- * Shortcuts task: storage for the NEW ArcResultExercise type -- its
- * own key, entirely separate from the Behaviour/Memory exercise keys
- * above, since it is a third, independent ARC GYM exercise type.
- */
-export async function loadArcResultExercises(): Promise<ArcResultExercise[]> {
-  const raw = await AsyncStorage.getItem(ARC_RESULT_EXERCISES_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as ArcResultExercise[];
-    return Array.isArray(parsed) ? parsed.map(normalizeArcResultExercise) : [];
-  } catch {
-    console.warn("[storage] Stored ArcResultExercises are not valid JSON -- returning an empty list rather than crashing.");
-    return [];
-  }
-}
-
-async function saveArcResultExercises(exercises: ArcResultExercise[]): Promise<void> {
-  await AsyncStorage.setItem(ARC_RESULT_EXERCISES_KEY, JSON.stringify(exercises));
-}
-
-export async function upsertArcResultExerciseEntry(exercise: ArcResultExercise): Promise<void> {
-  const exercises = await loadArcResultExercises();
-  await saveArcResultExercises(upsertArcResultExerciseInList(exercises, exercise));
-}
-
-export async function deleteArcResultExerciseEntry(id: string): Promise<void> {
-  const exercises = await loadArcResultExercises();
-  await saveArcResultExercises(exercises.filter((exercise) => exercise.id !== id));
-}
-
-const ARC_GYM_REMINDERS_KEY = "archi.arcGymReminders.v1";
-
-/**
- * ARCHI -- Unified Development Specification task, Part 2: storage for
- * ArcGymReminder -- any number of independent reminders, for either
- * ARC GYM exercise type, each with its own notificationId (never
- * PendingReminder's one-per-kind model, same reasoning as
- * data/arcGoalTargetReminders.ts's own module doc).
- */
-export async function loadArcGymReminders(): Promise<ArcGymReminder[]> {
-  const raw = await AsyncStorage.getItem(ARC_GYM_REMINDERS_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as ArcGymReminder[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    console.warn("[storage] Stored ArcGymReminders are not valid JSON -- returning an empty list rather than crashing.");
-    return [];
-  }
-}
-
-async function saveArcGymReminders(reminders: ArcGymReminder[]): Promise<void> {
-  await AsyncStorage.setItem(ARC_GYM_REMINDERS_KEY, JSON.stringify(reminders));
-}
-
-export async function upsertArcGymReminderEntry(reminder: ArcGymReminder): Promise<void> {
-  const reminders = await loadArcGymReminders();
-  await saveArcGymReminders(upsertArcGymReminderInList(reminders, reminder));
-}
-
-export async function deleteArcGymReminderEntry(id: string): Promise<void> {
-  const reminders = await loadArcGymReminders();
-  await saveArcGymReminders(reminders.filter((reminder) => reminder.id !== id));
-}
-
 // ---------------------------------------------------------------------------
 // ARC Focus task: a fourth, independent ARC GYM exercise type -- its own
 // keys, entirely separate from the Behaviour/Memory/Result keys above.
@@ -3525,8 +3244,7 @@ export async function saveArcFocusPracticeRecord(record: ArcFocusPracticeRecord)
 
 // ---------------------------------------------------------------------------
 // ARC Gym Integration task: ArcFocusExercise -- a brand-new key, nothing
-// pre-existing to backfill. ArcGymMemoryCheckInProgress is a single
-// resumable slot, mirroring loadArcFocusSession's own convention above.
+// pre-existing to backfill.
 // ---------------------------------------------------------------------------
 
 const ARC_FOCUS_EXERCISES_KEY = "archi.arcFocusExercises.v1";
@@ -3555,35 +3273,6 @@ export async function upsertArcFocusExerciseEntry(exercise: ArcFocusExercise): P
 export async function deleteArcFocusExerciseEntry(id: string): Promise<void> {
   const exercises = await loadArcFocusExercises();
   await saveArcFocusExercises(exercises.filter((exercise) => exercise.id !== id));
-}
-
-const ARC_GYM_MEMORY_CHECK_IN_PROGRESS_KEY = "archi.arcGymMemoryCheckInProgress.v1";
-
-/**
- * Single resumable slot, mirroring loadArcFocusSession's own convention --
- * at most one ARC Memory check-in resume is ever in flight. Written once
- * (live/NewArcLiveScreen.tsx's finishArcGymMemoryCheckIn, on actually
- * finishing the preliminary ARC) and consumed exactly once
- * (live/ArcGymMemoryVisualizationScreen.tsx, on focus) -- never touches
- * ArcGymMemory/ArcGymTrainingRecord, kept deliberately separate.
- */
-export async function loadArcGymMemoryCheckInProgress(): Promise<ArcGymMemoryCheckInProgress | null> {
-  const raw = await AsyncStorage.getItem(ARC_GYM_MEMORY_CHECK_IN_PROGRESS_KEY);
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as ArcGymMemoryCheckInProgress;
-  } catch {
-    console.warn("[storage] Stored ArcGymMemoryCheckInProgress is not valid JSON -- treating as no resume in progress rather than crashing.");
-    return null;
-  }
-}
-
-export async function saveArcGymMemoryCheckInProgress(progress: ArcGymMemoryCheckInProgress): Promise<void> {
-  await AsyncStorage.setItem(ARC_GYM_MEMORY_CHECK_IN_PROGRESS_KEY, JSON.stringify(progress));
-}
-
-export async function clearArcGymMemoryCheckInProgress(): Promise<void> {
-  await AsyncStorage.removeItem(ARC_GYM_MEMORY_CHECK_IN_PROGRESS_KEY);
 }
 
 // ---------------------------------------------------------------------------
@@ -3638,74 +3327,6 @@ export async function recordArcDecisionHistory(session: ArcDecisionSession): Pro
   await AsyncStorage.setItem(ARC_DECISION_HISTORY_KEY, JSON.stringify([...history, session]));
 }
 
-// --- ARC Perspective task ---------------------------------------------
-
-const ARC_PERSPECTIVE_EVENTS_KEY = "archi.arcPerspectiveEvents.v1";
-
-/** The reusable, editable "saved event" list -- same load/save/upsert shape as loadArcGymSituations/upsertArcGymSituationEntry. */
-export async function loadArcPerspectiveEvents(): Promise<ArcPerspectiveEvent[]> {
-  const raw = await AsyncStorage.getItem(ARC_PERSPECTIVE_EVENTS_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as ArcPerspectiveEvent[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (error) {
-    console.warn("[storage] Stored ArcPerspectiveEvents are not valid JSON -- returning an empty list rather than crashing.", error);
-    return [];
-  }
-}
-
-export async function upsertArcPerspectiveEventEntry(event: ArcPerspectiveEvent): Promise<void> {
-  const events = await loadArcPerspectiveEvents();
-  await AsyncStorage.setItem(ARC_PERSPECTIVE_EVENTS_KEY, JSON.stringify(upsertArcPerspectiveEventInList(events, event)));
-}
-
-export async function deleteArcPerspectiveEventEntry(id: string): Promise<void> {
-  const events = await loadArcPerspectiveEvents();
-  await AsyncStorage.setItem(ARC_PERSPECTIVE_EVENTS_KEY, JSON.stringify(events.filter((event) => event.id !== id)));
-}
-
-const ARC_PERSPECTIVE_SESSIONS_KEY = "archi.arcPerspectiveSessions.v1";
-
-/** Full practice history across every event -- upsert-by-id (see arc/arcPerspective.ts's own upsertArcPerspectiveSessionInList doc for why this is never append-only). */
-export async function loadArcPerspectiveSessions(): Promise<ArcPerspectiveSession[]> {
-  const raw = await AsyncStorage.getItem(ARC_PERSPECTIVE_SESSIONS_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as ArcPerspectiveSession[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (error) {
-    console.warn("[storage] Stored ArcPerspectiveSessions are not valid JSON -- returning an empty list rather than crashing.", error);
-    return [];
-  }
-}
-
-export async function upsertArcPerspectiveSessionEntry(session: ArcPerspectiveSession): Promise<void> {
-  const sessions = await loadArcPerspectiveSessions();
-  await AsyncStorage.setItem(ARC_PERSPECTIVE_SESSIONS_KEY, JSON.stringify(upsertArcPerspectiveSessionInList(sessions, session)));
-}
-
-const ARC_PERSPECTIVE_IN_PROGRESS_KEY = "archi.arcPerspectiveInProgress.v1";
-
-/** Single resumable slot, mirroring loadArcDecisionInProgress's own shape exactly -- survives the ARC mood-check-in detour and an app close/reopen in between. */
-export async function loadArcPerspectiveInProgress(): Promise<ArcPerspectiveSession | null> {
-  const raw = await AsyncStorage.getItem(ARC_PERSPECTIVE_IN_PROGRESS_KEY);
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as ArcPerspectiveSession;
-  } catch {
-    console.warn("[storage] Stored ArcPerspectiveSession in progress is not valid JSON -- treating as no session in progress rather than crashing.");
-    return null;
-  }
-}
-
-export async function saveArcPerspectiveInProgress(session: ArcPerspectiveSession): Promise<void> {
-  await AsyncStorage.setItem(ARC_PERSPECTIVE_IN_PROGRESS_KEY, JSON.stringify(session));
-}
-
-export async function clearArcPerspectiveInProgress(): Promise<void> {
-  await AsyncStorage.removeItem(ARC_PERSPECTIVE_IN_PROGRESS_KEY);
-}
 
 // ---------------------------------------------------------------------------
 // ARC Saving, Trigger Management & Quick-Action Buttons task: four strictly

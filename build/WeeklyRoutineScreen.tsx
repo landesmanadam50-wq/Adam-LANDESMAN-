@@ -371,7 +371,6 @@ export default function WeeklyRoutineScreen() {
                       <Text style={styles.taskTitle}>{task.title}</Text>
                       {task.scheduledTime && <Text style={styles.taskMeta}>{task.scheduledTime}</Text>}
                       {task.expectedDurationMinutes !== null && <Text style={styles.taskMeta}>{task.expectedDurationMinutes} דק&apos;</Text>}
-                      {task.linkedArcGymSituationId && <Text style={styles.taskGoalBadge}>🏋️ אימון ARC Gym</Text>}
                     </Pressable>
                     <View style={styles.reorderColumn}>
                       <Pressable disabled={position === 0} onPress={() => handleReorder(dayTasks, task.id, "up")}>

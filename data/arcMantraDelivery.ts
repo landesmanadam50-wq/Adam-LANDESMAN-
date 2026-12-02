@@ -25,15 +25,10 @@
  * already-hardened piece of this app's entire notification system.
  */
 
-import {
-  resolveArcMemoryMantra,
-  resolveDesiredFeelingMantra,
-  resolveFutureIdentityMantra,
-  resolvePresentIdentityMantra,
-} from "../arc/arcMantraContent.ts";
+import { resolveDesiredFeelingMantra, resolveFutureIdentityMantra, resolvePresentIdentityMantra } from "../arc/arcMantraContent.ts";
 import type { ArcMantraReminder } from "../arc/arcReminders.ts";
 import { scheduleReminderNotification } from "./notifications.ts";
-import { loadArcGymMemoryExercises, loadArcInsights, loadDailyVisualizationProfile, loadProfile } from "./storage.ts";
+import { loadArcInsights, loadDailyVisualizationProfile, loadProfile } from "./storage.ts";
 import type { ReminderKind } from "./storage.ts";
 
 /** Loads whichever source record(s) the reminder's own subtype/sourceRef names, and resolves the exact text to schedule -- `null` means skip this delivery entirely. */
@@ -42,12 +37,6 @@ export async function resolveArcMantraReminderText(reminder: ArcMantraReminder):
     case "desired_feeling": {
       const profile = await loadDailyVisualizationProfile();
       return resolveDesiredFeelingMantra(profile);
-    }
-    case "arc_memory": {
-      const memoryExerciseId = reminder.sourceRef.memoryExerciseId;
-      const memories = await loadArcGymMemoryExercises();
-      const memory = memories.find((item) => item.id === memoryExerciseId) ?? null;
-      return resolveArcMemoryMantra(memory);
     }
     case "present_identity": {
       const insights = await loadArcInsights();
@@ -66,7 +55,6 @@ export async function resolveArcMantraReminderText(reminder: ArcMantraReminder):
 /** Maps each ArcMantraSubtype to its own ReminderKind (data/storage.ts) -- the 4 distinct `arcMantra*` kinds data/reminders.ts's own routeTappedReminder already matches via `kind.startsWith("arcMantra")`. */
 const MANTRA_SUBTYPE_TO_REMINDER_KIND: Record<ArcMantraReminder["subtype"], ReminderKind> = {
   desired_feeling: "arcMantraDesiredFeeling",
-  arc_memory: "arcMantraMemory",
   present_identity: "arcMantraPresentIdentity",
   future_identity: "arcMantraFutureIdentity",
 };

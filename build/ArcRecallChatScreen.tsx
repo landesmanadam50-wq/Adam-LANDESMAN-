@@ -18,7 +18,6 @@ import { recordArcRecallAnswer, resolveArcRecallSourceQuestion } from "../data/a
 const SOURCE_ROUTE_BY_KIND: Partial<Record<ArcRecallSourceKind, string>> = {
   insight: "/insights/[id]",
   learning_material: "/arc-learning/insight/[id]",
-  arc_memory: "/arc-gym/memory/[id]",
 };
 
 /**

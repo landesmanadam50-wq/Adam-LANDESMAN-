@@ -28,60 +28,22 @@ test("assertSupportiveBodySensationRating throws for an out-of-range value", () 
 });
 
 test("resolveBodySensationContextKeys excludes the standalone sentinel task id", () => {
-  const keys = resolveBodySensationContextKeys({
-    taskId: "__standalone__",
-    arcGymSituationId: null,
-    arcGymMemoryExerciseId: null,
-    arcPerspectiveId: null,
-    arcFocusPracticeId: null,
-  });
+  const keys = resolveBodySensationContextKeys({ taskId: "__standalone__", arcFocusPracticeId: null });
   assert.deepEqual(keys, []);
 });
 
 test("resolveBodySensationContextKeys returns task:<id> first for a real task", () => {
-  const keys = resolveBodySensationContextKeys({
-    taskId: "task-1",
-    arcGymSituationId: null,
-    arcGymMemoryExerciseId: null,
-    arcPerspectiveId: null,
-    arcFocusPracticeId: null,
-  });
+  const keys = resolveBodySensationContextKeys({ taskId: "task-1", arcFocusPracticeId: null });
   assert.deepEqual(keys, ["task:task-1"]);
 });
 
-test("resolveBodySensationContextKeys appends every present origin id", () => {
-  const keys = resolveBodySensationContextKeys({
-    taskId: "task-1",
-    arcGymSituationId: "sit-1",
-    arcGymMemoryExerciseId: "mem-1",
-    arcPerspectiveId: "persp-1",
-    arcFocusPracticeId: "focus-1",
-  });
-  assert.deepEqual(keys, ["task:task-1", "arcGymSituation:sit-1", "arcGymMemory:mem-1", "arcPerspective:persp-1", "arcFocusPractice:focus-1"]);
-});
-
-test("resolveBodySensationContextKeys merges the task's linked ARC Behaviour situation, deduped", () => {
-  const keysWithLink = resolveBodySensationContextKeys(
-    { taskId: "task-1", arcGymSituationId: null, arcGymMemoryExerciseId: null, arcPerspectiveId: null, arcFocusPracticeId: null },
-    "sit-9"
-  );
-  assert.deepEqual(keysWithLink, ["task:task-1", "arcGymSituation:sit-9"]);
-
-  const keysAlreadyPresent = resolveBodySensationContextKeys(
-    { taskId: "task-1", arcGymSituationId: "sit-9", arcGymMemoryExerciseId: null, arcPerspectiveId: null, arcFocusPracticeId: null },
-    "sit-9"
-  );
-  assert.deepEqual(keysAlreadyPresent, ["task:task-1", "arcGymSituation:sit-9"]);
+test("resolveBodySensationContextKeys appends arcFocusPracticeId when present, alongside the task key", () => {
+  const keys = resolveBodySensationContextKeys({ taskId: "task-1", arcFocusPracticeId: "focus-1" });
+  assert.deepEqual(keys, ["task:task-1", "arcFocusPractice:focus-1"]);
 });
 
 test("resolveBodySensationContextKeys returns empty array for a purely spontaneous session with no context", () => {
-  const keys = resolveBodySensationContextKeys({
-    taskId: "__standalone__",
-    arcGymSituationId: null,
-    arcGymMemoryExerciseId: null,
-    arcPerspectiveId: null,
-    arcFocusPracticeId: null,
-  });
+  const keys = resolveBodySensationContextKeys({ taskId: "__standalone__", arcFocusPracticeId: null });
   assert.deepEqual(keys, []);
 });
 

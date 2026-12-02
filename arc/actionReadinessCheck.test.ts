@@ -49,11 +49,6 @@ test("Full ARC, direct_action: isActiveTaskLiveOrigin skips straight to complete
   assert.equal(state.currentStep, "complete", "the active task's own first action is already the resolved action -- use it, never ask again");
 });
 
-test("Full ARC, direct_action: an ARC GYM situation also counts as already resolved (its own separate action-visualization flow)", () => {
-  const state = confirmActionReadinessCheck({ ...freshFull(), arcGymSituationId: "gym1" }, 3, 8, NOW);
-  assert.equal(state.currentStep, "complete");
-});
-
 test("Full ARC, direct_action: every step between action_readiness_check and the action is skipped -- Presence, body awareness, Acceptance, Regulation, Encoding all unreachable", () => {
   let state = confirmActionReadinessCheck({ ...freshFull(), isActiveTaskLiveOrigin: true }, 0, 10, NOW);
   assert.equal(state.currentStep, "complete");

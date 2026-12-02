@@ -7,16 +7,7 @@ import type { ArcMantraSourceRef, ArcMantraSubtype, ArcRecallSourceKind, ArcMant
 import { createArcMantraReminder, createArcRecallReminder } from "../arc/arcReminders.ts";
 import { createSpreadSchedule } from "../arc/arcReminderSchedule.ts";
 import type { ReminderSchedule } from "../arc/arcReminderSchedule.ts";
-import {
-  loadArcGymMemoryExercises,
-  loadArcInsightRelationships,
-  loadArcInsights,
-  loadArcLearningInsights,
-  loadArcMantraReminders,
-  loadArcRecallReminders,
-  loadTaskTimerRun,
-} from "../data/storage.ts";
-import type { ArcGymMemoryExercise } from "../arc/arcGym.ts";
+import { loadArcInsightRelationships, loadArcInsights, loadArcLearningInsights, loadArcMantraReminders, loadArcRecallReminders, loadTaskTimerRun } from "../data/storage.ts";
 import type { ArcInsight } from "../arc/arcInsightBelief.ts";
 import type { ArcInsightRelationship } from "../arc/arcWriting.ts";
 import type { ArcLearningInsight } from "../arc/arcLearningInsight.ts";
@@ -29,7 +20,6 @@ import ReminderScheduleEditor from "../live/components/ReminderScheduleEditor.ts
 
 const MANTRA_SUBTYPE_LABELS: Record<ArcMantraSubtype, string> = {
   desired_feeling: "תחושת סיום יום רצויה",
-  arc_memory: "פעולה מזיכרון ARC",
   present_identity: "תובנת זהות נוכחית",
   future_identity: "זהות עתידית",
 };
@@ -38,7 +28,6 @@ const RECALL_SOURCE_LABELS: Record<ArcRecallSourceKind, string> = {
   insight: "תובנה",
   insight_relationship: "קשר בין תובנות",
   learning_material: "חומר למידה",
-  arc_memory: "זיכרון ARC",
 };
 
 type Tab = "mantras" | "recall" | "task";
@@ -86,7 +75,6 @@ export default function ArcRemindersScreen({
   const [pendingMantraSchedule, setPendingMantraSchedule] = useState<ReminderSchedule | null>(null);
   const [pendingRecallSchedule, setPendingRecallSchedule] = useState<ReminderSchedule | null>(null);
 
-  const [memories, setMemories] = useState<ArcGymMemoryExercise[]>([]);
   const [identityInsights, setIdentityInsights] = useState<ArcInsight[]>([]);
   const [allInsights, setAllInsights] = useState<ArcInsight[]>([]);
   const [relationships, setRelationships] = useState<ArcInsightRelationship[]>([]);
@@ -112,16 +100,14 @@ export default function ArcRemindersScreen({
       // resolveCurrentAndNextTaskForTransition call.
       const run = await loadTaskTimerRun();
       const activeRun = run && run.kind !== "rest" ? run : null;
-      const [mantraReminders, recallReminders, loadedMemories, loadedInsights, loadedRelationships, loadedLearning, transition] = await Promise.all([
+      const [mantraReminders, recallReminders, loadedInsights, loadedRelationships, loadedLearning, transition] = await Promise.all([
         loadArcMantraReminders(),
         loadArcRecallReminders(),
-        loadArcGymMemoryExercises(),
         loadArcInsights(),
         loadArcInsightRelationships(),
         loadArcLearningInsights(),
         resolveCurrentAndNextTaskForTransition(null, new Date(), activeRun),
       ]);
-      setMemories(loadedMemories);
       setAllInsights(loadedInsights);
       setIdentityInsights(loadedInsights.filter((insight) => insight.beliefKind === "identity"));
       setRelationships(loadedRelationships);
@@ -293,12 +279,6 @@ export default function ArcRemindersScreen({
             ) : mantraWizard.kind === "source" ? (
               <View>
                 <Text style={styles.sectionLabel}>בחר מקור</Text>
-                {mantraWizard.subtype === "arc_memory" &&
-                  memories.map((memory) => (
-                    <Pressable key={memory.id} style={styles.pickerRow} onPress={() => pickMantraSource("arc_memory", { kind: "arc_memory", memoryExerciseId: memory.id })}>
-                      <Text style={styles.pickerRowText}>{memory.situationText}</Text>
-                    </Pressable>
-                  ))}
                 {mantraWizard.subtype === "present_identity" && (
                   <View>
                     <Pressable style={styles.pickerRow} onPress={() => pickMantraSource("present_identity", { kind: "present_identity", insightId: null })}>
@@ -390,12 +370,6 @@ export default function ArcRemindersScreen({
                   learningInsights.map((learning) => (
                     <Pressable key={learning.id} style={styles.pickerRow} onPress={() => pickRecallSource("learning_material", learning.id)}>
                       <Text style={styles.pickerRowText}>{learning.mainSentence ?? learning.rawText}</Text>
-                    </Pressable>
-                  ))}
-                {recallWizard.sourceKind === "arc_memory" &&
-                  memories.map((memory) => (
-                    <Pressable key={memory.id} style={styles.pickerRow} onPress={() => pickRecallSource("arc_memory", memory.id)}>
-                      <Text style={styles.pickerRowText}>{memory.situationText}</Text>
                     </Pressable>
                   ))}
                 <Pressable style={styles.cancelButton} onPress={() => setRecallWizard(null)}>

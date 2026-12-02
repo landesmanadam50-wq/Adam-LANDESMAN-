@@ -326,11 +326,7 @@ import {
   clearNewArcLiveSession,
   getTask,
   loadArcBeliefs,
-  loadArcGymMemories,
-  loadArcGymSituations,
   loadArcAppearanceSettings,
-  loadArcGymTrainingRecords,
-  loadArcResultExercises,
   loadInternalActionTimerRun,
   loadNewArcLiveSession,
   loadPositiveMemories,
@@ -341,16 +337,11 @@ import {
   loadPlannedArcs,
   loadTaskTimerRun,
   savePendingIdentityInsightTaskId,
-  saveArcGymMemoryCheckInProgress,
   saveInternalActionTimerRun,
   saveNewArcLiveSession,
   savePersonalName,
   upsertArcBelief,
-  upsertArcGymMemoryEntry,
-  upsertArcGymTrainingRecordEntry,
   upsertPlannedArc,
-  loadArcPerspectiveInProgress,
-  saveArcPerspectiveInProgress,
   loadArcSavedBodyOptions,
   loadArcSavedExercises,
   saveArcSavingPendingReview,
@@ -360,13 +351,6 @@ import {
   upsertArcSavedExerciseEntry,
   upsertArcSavedBodyOptionEntry,
 } from "../data/storage.ts";
-import { loadEmotionTracks } from "../data/emotionTrackStorage.ts";
-import { resolveEmotionTrackStepPreferences } from "../arc/emotionTrack.ts";
-import { loadMotivationTracks } from "../data/motivationTrackStorage.ts";
-import { resolveMotivationTrackStepPreferences } from "../arc/motivationTrack.ts";
-import { resolveStepPreference } from "../arc/stepPreferences.ts";
-import { resolveTrackAutoLoad } from "../arc/trackAutoLoad.ts";
-import { advanceArcPerspectiveFromMoodCheckIn } from "../arc/arcPerspective.ts";
 import {
   applyArcBodyProtocolSnapshotToSession,
   captureArcBodyProtocolSnapshot,
@@ -380,27 +364,10 @@ import {
   generateArcTriggerId,
   addBodyOptionToTrigger,
 } from "../arc/arcSaving.ts";
-// ARCHI -- ARC Result: Automatic, Optional Suggestion Without Extra
-// Shortcuts task, section 3: the one shared check every post-ARC
-// completion path uses before resolving its own destination -- never
-// a second, independently-filtered lookup.
-import { findPairedArcResultForSituation, hasLinkedArcResult } from "../arc/arcResult.ts";
 import { createArcInsight, createLearnedBelief, generateArcBeliefId, generateArcInsightId } from "../arc/arcInsightBelief.ts";
 import type { ArcBelief } from "../arc/arcInsightBelief.ts";
 import { createPlannedArcFromSession, generatePlannedArcId, hasDraftForExercise, resolvePlannedArcPrefillFields } from "../arc/plannedArc.ts";
 import type { PlannedArc } from "../arc/plannedArc.ts";
-import {
-  completeArcGymTrainingRecord,
-  createArcGymTrainingRecord,
-  createEmptyArcGymMemory,
-  findArcGymMemory,
-  findOpenArcGymTrainingRecord,
-  generateArcGymTrainingRecordId,
-  recordArcGymMemoryFromSession,
-  resolveArcGymActionVisualization,
-} from "../arc/arcGym.ts";
-import type { ArcGymCheckInChoice } from "../arc/arcGym.ts";
-import { createArcGymMemoryCheckInProgress } from "../arc/arcGymMemoryCheckInProgress.ts";
 // Positive Memory, Success Recall & Quick Capture task, section 8: the
 // ONE reusable selection engine (arc/positiveMemorySelection.ts) -- never
 // a second, independently-written matcher for Encoding.
@@ -448,17 +415,10 @@ export default function NewArcLiveScreen({
   skipEmotionSelection = false,
   plannedArcId = null,
   autoStartAfter = false,
-  arcGymSituationId = null,
   arcFocusPracticeId = null,
-  arcGymMemoryExerciseId = null,
-  arcPerspectiveId = null,
   arcSavingBodyOptionId = null,
   arcSavingExerciseId = null,
   arcSavingTriggerIdForNewOption = null,
-  emotionTrackId = null,
-  emotionInterfererId = null,
-  motivationTrackId = null,
-  motivationDifficultyId = null,
   morningFlowCheckIn = false,
   returnToReplan = false,
 }: {
@@ -468,29 +428,15 @@ export default function NewArcLiveScreen({
   skipEmotionSelection?: boolean;
   plannedArcId?: string | null;
   autoStartAfter?: boolean;
-  /** ARC GYM task: non-null only when this session was started from ARC GYM's own Full/Shortened ARC check-in choice -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.arcGymSituationId. */
-  arcGymSituationId?: string | null;
-  /** ARC Focus task: non-null only when this session is the preliminary ARC (😟/🙂 check-in choice) for a planned arc/arcFocusSession.ts ArcFocusSession -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.arcFocusPracticeId. UNLIKE arcGymSituationId, this never forces taskId to the standalone sentinel -- the real/standalone taskId passed above is always preserved untouched. */
+  /** ARC Focus task: non-null only when this session is the preliminary ARC (😟/🙂 check-in choice) for a planned arc/arcFocusSession.ts ArcFocusSession -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.arcFocusPracticeId. Never forces taskId to the standalone sentinel -- the real/standalone taskId passed above is always preserved untouched. */
   arcFocusPracticeId?: string | null;
-  /** ARC Gym + ARC Goal Integration task: non-null only when this session is the preliminary ARC (😟/🙂 check-in choice) inserted into ARC Memory's own flow -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.arcGymMemoryExerciseId. Like arcGymSituationId (and unlike arcFocusPracticeId), the caller (data/emotionalCheckInRouting.ts's handleArcGymMemoryCheckInChoice) already forced taskId to the standalone sentinel before this screen ever mounts. */
-  arcGymMemoryExerciseId?: string | null;
-  /** ARC Perspective task: non-null only when this session is the preliminary ARC (😟/🙂 check-in choice) inserted between ARC Perspective's own "event" and "perspective_shift" steps -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.arcPerspectiveId. Same shape as arcFocusPracticeId: never forces taskId to the standalone sentinel -- the caller (build/ArcPerspectiveFlowScreen.tsx) has already resolved the real-or-standalone taskId itself, since a real-time practice must keep linking to whichever task was already active. */
-  arcPerspectiveId?: string | null;
-  /** ARC Saving task: non-null only when this session was started from a trigger's own chosen arc/arcSaving.ts ArcSavedBodyOption (build/ArcSavingActivateScreen.tsx) -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.arcSavingBodyOptionId. Same shape as arcPerspectiveId/arcFocusPracticeId: never forces taskId to the standalone sentinel. Mutually exclusive with arcSavingExerciseId below -- at most one is ever set. */
+  /** ARC Saving task: non-null only when this session was started from a trigger's own chosen arc/arcSaving.ts ArcSavedBodyOption (build/ArcSavingActivateScreen.tsx) -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.arcSavingBodyOptionId. Same shape as arcFocusPracticeId: never forces taskId to the standalone sentinel. Mutually exclusive with arcSavingExerciseId below -- at most one is ever set. */
   arcSavingBodyOptionId?: string | null;
   /** ARC Saving task: non-null only for a standalone "תרגל שוב" on an existing ArcSavedExercise (build/ArcSavingScreen.tsx) -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.arcSavingExerciseId. */
   arcSavingExerciseId?: string | null;
   /** ARC Saving task: non-null only for the "בחירת אזורי גוף מחדש" path (build/ArcSavingActivateScreen.tsx) -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.arcSavingTriggerIdForNewOption. Never pre-fills anything. */
   arcSavingTriggerIdForNewOption?: string | null;
-  /** ARC Emotion / ARC Motivation Phase 1 task: non-null only when this session was started from a personal arc/emotionTrack.ts EmotionTrack's own "משהו מפריע לי"/"אני רוצה לחזק רגש חיובי" screen -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.emotionTrackId. Never forces taskId to the standalone sentinel -- same shape as arcPerspectiveId. */
-  emotionTrackId?: string | null;
-  /** The specific interfering emotion chosen within emotionTrackId above -- null on the track's strengthen-the-positive side. */
-  emotionInterfererId?: string | null;
-  /** Same rationale as emotionTrackId above, for arc/motivationTrack.ts's MotivationTrack. */
-  motivationTrackId?: string | null;
-  /** The specific difficulty type chosen within motivationTrackId above -- null on the track's strengthen-motivation side. */
-  motivationDifficultyId?: string | null;
-  /** Morning Flow Simplification task: true only when this session was started from live/DailyStartupSequenceOverlay.tsx's own "checkin" step -- a pure navigation hint (never persisted on the session itself, unlike arcGymSituationId above) read only by returnToTask() below. */
+  /** Morning Flow Simplification task: true only when this session was started from live/DailyStartupSequenceOverlay.tsx's own "checkin" step -- a pure navigation hint (never persisted on the session itself) read only by returnToTask() below. */
   morningFlowCheckIn?: boolean;
   /** ARCHI -- Replan Time task: true only when this session was started from live/ReplanTimeScreen.tsx's own 3-smiley check-in -- a pure navigation hint (never persisted on the session itself, same shape as morningFlowCheckIn above) read only by returnToTask() below, which checks it FIRST (before morningFlowCheckIn) so the trainee always lands back on the Replan screen, never Home. */
   returnToReplan?: boolean;
@@ -559,12 +505,6 @@ export default function NewArcLiveScreen({
   // the trainee may set before tapping one of the 3 end-reason buttons.
   const [endSessionExpanded, setEndSessionExpanded] = useState(false);
   const [improvementDraft, setImprovementDraft] = useState<number | null>(null);
-  // ARCHI -- Body-Sensation Discovery & Four-Component Learning task:
-  // the task's own linked ARC Behaviour situation (if any), resolved
-  // once in reload() -- never re-fetched per render. Null for a
-  // standalone/no-task session, same convention as every other
-  // task-derived field here.
-  const [taskLinkedArcGymSituationId, setTaskLinkedArcGymSituationId] = useState<string | null>(null);
   const [sensationEffectRatingDraft, setSensationEffectRatingDraft] = useState<number | null>(null);
   const [readinessImprovedDraft, setReadinessImprovedDraft] = useState<boolean | null>(null);
   const bodySensationDiscoveryWrittenRef = useRef(false);
@@ -684,25 +624,18 @@ export default function NewArcLiveScreen({
       loadNewArcLiveSession(),
       loadPlannedArcs(),
       loadArcBeliefs(),
-      loadArcGymSituations(),
       loadInternalActionTimerRun(),
       loadTaskTimerRun(),
       loadArcSavedBodyOptions(),
       loadArcSavedExercises(),
       loadSupportiveBodySensationUsages(),
-      loadEmotionTracks(),
-      loadMotivationTracks(),
     ]).then(
-      ([task, existing, items, beliefs, arcGymSituations, internalActionRun, taskTimerRun, arcSavedBodyOptions, arcSavedExercises, bodySensationUsages, emotionTracks, motivationTracks]) => {
+      ([task, existing, items, beliefs, internalActionRun, taskTimerRun, arcSavedBodyOptions, arcSavedExercises, bodySensationUsages]) => {
       if (!task) return;
       setInternalActionRun(internalActionRun);
-      setTaskLinkedArcGymSituationId(task.linkedArcGymSituationId ?? null);
       const now = nowDate.toISOString();
       // Past-sensation suggestions, computed once per reload, never auto-applied.
-      const bodySensationContextKeys = resolveBodySensationContextKeys(
-        { taskId, arcGymSituationId, arcGymMemoryExerciseId, arcPerspectiveId, arcFocusPracticeId },
-        task.linkedArcGymSituationId ?? null
-      );
+      const bodySensationContextKeys = resolveBodySensationContextKeys({ taskId, arcFocusPracticeId });
       const bodySensationSuggestions = resolveSuggestedBodySensations(bodySensationContextKeys, bodySensationUsages, 3);
       const plannedArcsById = new Map<string, PlannedArc>(items.map((item) => [item.id, item]));
       const beliefsById = new Map<string, ArcBelief>(beliefs.map((belief) => [belief.id, belief]));
@@ -717,39 +650,7 @@ export default function NewArcLiveScreen({
       // reflect how this session STARTED, not the timer's live status at
       // the moment Encoding happens to be reached.
       const isActiveTaskLiveOrigin = !!taskTimerRun && taskTimerRun.taskId === taskId;
-      // ARC GYM task: resolved ONCE here (the IO layer), never re-looked-up
-      // by the pure engine -- arc/newArcLiveCopy.ts only ever reads the
-      // already-resolved text baked onto the session itself.
-      const arcGymSituation = arcGymSituationId ? arcGymSituations.find((candidate) => candidate.id === arcGymSituationId) ?? null : null;
-      const arcGymVisualizationText = arcGymSituation ? resolveArcGymActionVisualization(arcGymSituation) : null;
-      // ARC Emotion / ARC Motivation Phase 1 task: resolved ONCE here
-      // (the IO layer), mirroring arcGymVisualizationText above -- at
-      // most one of emotionTrackId/motivationTrackId is ever set (the
-      // caller, data/emotionalCheckInRouting.ts's openFullArc/
-      // openShortenedArc, never sets both). A deleted-in-the-meantime
-      // track falls back to null stepPreferences -- the trainee simply
-      // gets every optional step, same as any ordinary session, never a
-      // crash or invented configuration.
-      const emotionTrack = emotionTrackId ? emotionTracks.find((candidate) => candidate.id === emotionTrackId) ?? null : null;
-      const motivationTrack = motivationTrackId ? motivationTracks.find((candidate) => candidate.id === motivationTrackId) ?? null : null;
-      const resolvedStepPreferences = emotionTrack
-        ? resolveEmotionTrackStepPreferences(emotionTrack, emotionInterfererId)
-        : motivationTrack
-          ? resolveMotivationTrackStepPreferences(motivationTrack, motivationDifficultyId)
-          : null;
-      // ARC Emotion / ARC Motivation personal-track settings task,
-      // requirement 2 ("auto-load everything at practice entry"):
-      // resolved ONCE here (the IO layer), same convention as
-      // resolvedStepPreferences right above, via the one shared pure
-      // resolver (arc/trackAutoLoad.ts) so the resolution logic is
-      // unit-testable directly rather than only via this screen's own
-      // source text. Only ever stamped onto the freshly BUILT in-memory
-      // session (buildFresh below) -- the track record itself is never
-      // written back to here, so a point-in-time change the trainee
-      // makes mid-session can never auto-mutate the saved settings.
-      const trackAutoLoad = resolveTrackAutoLoad(emotionTrack, emotionInterfererId, motivationTrack, motivationDifficultyId);
-      // ARC Saving task: resolved ONCE here (the IO layer), mirroring
-      // arcGymSituation above -- exactly one of the two is ever non-null
+      // ARC Saving task: resolved ONCE here (the IO layer) -- exactly one of the two is ever non-null
       // (the caller, build/ArcSavingActivateScreen.tsx/ArcSavingScreen.tsx,
       // never sets both). A deleted-in-the-meantime option/exercise falls
       // back to null -- never inventing data for a vanished one, same
@@ -773,14 +674,7 @@ export default function NewArcLiveScreen({
         ? {
             arcInvocationMode: requestedItem.kind === "mini" ? "plannedMini" : "plannedFull",
             sourcePlannedArcId: requestedItem.id,
-            arcGymSituationId: null,
             arcFocusPracticeId: null,
-            arcGymMemoryExerciseId: null,
-            arcPerspectiveId: null,
-            emotionTrackId: null,
-            emotionInterfererId: null,
-            motivationTrackId: null,
-            motivationDifficultyId: null,
             arcSavingBodyOptionId: null,
             arcSavingExerciseId: null,
             arcSavingTriggerIdForNewOption: null,
@@ -788,14 +682,7 @@ export default function NewArcLiveScreen({
         : {
             arcInvocationMode: startMode,
             sourcePlannedArcId: null,
-            arcGymSituationId,
             arcFocusPracticeId,
-            arcGymMemoryExerciseId,
-            arcPerspectiveId,
-            emotionTrackId,
-            emotionInterfererId,
-            motivationTrackId,
-            motivationDifficultyId,
             arcSavingBodyOptionId,
             arcSavingExerciseId,
             arcSavingTriggerIdForNewOption,
@@ -824,73 +711,12 @@ export default function NewArcLiveScreen({
             // above needs no equivalent call: it already does its own
             // fast-forward past "goal_select" internally.
             migrateLegacyNewArcLiveStep(createNewArcLiveSessionState(taskId, task.title, task.firstAction, buildNow, startMode, null, skipEmotionSelection));
-        // ARC GYM's taskId is the STANDALONE sentinel, so it correctly
-        // stays "emotion_only" from the derivation above -- this is
-        // deliberate, pre-existing architecture (Nine Functional
-        // Improvements task, Improvement 4): ARC GYM's own personalized
-        // positive-action visualization is a SEPARATE experience that
-        // happens strictly AFTER the ARC exercise ends (returnToTask's
-        // own ARC-GYM-first branch, routing to
-        // /arc-gym/visualize-only/[id]), never folded into Encoding --
-        // "never interrupting Acceptance/Regulation/Encoding." Encoding
-        // itself therefore never reads arcGymVisualizationText at all
-        // (resolveEncodingMantra, arc/newArcLiveCopy.ts); an ARC GYM
-        // session's Encoding mantra is the same plain emotion_only one
-        // every other standalone emotional session gets.
-        const withArcGym = arcGymSituationId ? { ...base, arcGymSituationId, arcGymVisualizationText } : base;
         // ARC Focus task: stamped onto the session unconditionally (no
-        // goalType/Encoding-content change, unlike arcGymSituationId
-        // above) -- its only job is letting returnToTask() below find
-        // and resume the SAME planned ArcFocusSession once this ARC
-        // finishes, never a second/duplicated practice context.
-        const withArcFocus = arcFocusPracticeId ? { ...withArcGym, arcFocusPracticeId } : withArcGym;
-        // ARC Gym + ARC Goal Integration task: stamped onto the session
-        // unconditionally, same as arcFocusPracticeId above (no goalType/
-        // Encoding-content change) -- its only job is letting
-        // returnToTask() below find its way back to the exact right
-        // ARC Memory exercise once this preliminary ARC finishes.
-        const withArcGymMemory = arcGymMemoryExerciseId ? { ...withArcFocus, arcGymMemoryExerciseId } : withArcFocus;
-        // ARC Perspective task: stamped onto the session unconditionally,
-        // same as arcFocusPracticeId/arcGymMemoryExerciseId above -- its
-        // only job is letting returnToTask() below find its way back to
-        // the exact right in-progress ArcPerspectiveSession once this
-        // preliminary ARC finishes.
-        const withArcPerspective = arcPerspectiveId ? { ...withArcGymMemory, arcPerspectiveId } : withArcGymMemory;
-        // ARC Emotion / ARC Motivation Phase 1 task: the id AND the
-        // already-resolved stepPreferences (computed once above, from
-        // the track's own data) are both stamped here, unconditionally
-        // -- same "no goalType/Encoding-content change from the id
-        // alone" shape as arcFocusPracticeId/arcGymMemoryExerciseId
-        // above. At most one of emotionTrackId/motivationTrackId is
-        // ever set.
-        const withEmotionTrack = emotionTrackId ? { ...withArcPerspective, emotionTrackId, emotionInterfererId, stepPreferences: resolvedStepPreferences } : withArcPerspective;
-        const withMotivationTrack = motivationTrackId
-          ? { ...withEmotionTrack, motivationTrackId, motivationDifficultyId, stepPreferences: resolvedStepPreferences }
-          : withEmotionTrack;
-        // ARC Emotion / ARC Motivation personal-track settings task,
-        // requirement 2: the body regions/positive-emotion/mantra
-        // resolved once above are stamped here too, the same
-        // "unconditional once the id itself is set" shape as
-        // stepPreferences right above -- in-memory session fields only,
-        // never written back onto the track. autoLoadedPositiveEmotionText
-        // being empty (a track that never defined one) leaves
-        // selectedSupportiveFeeling/customSupportiveFeelingText
-        // completely untouched, same as every ordinary session that
-        // never picked a supportive feeling either.
-        const withTrackAutoLoad = emotionTrackId || motivationTrackId
-          ? {
-              ...withMotivationTrack,
-              bodyScanContractionRegions: trackAutoLoad.contractionRegions,
-              bodyScanHeavinessRegions: trackAutoLoad.heavinessRegions,
-              openingBodyScanRegions: trackAutoLoad.openingRegions,
-              ...(trackAutoLoad.positiveEmotionText
-                ? {
-                    customSupportiveFeelingText: trackAutoLoad.positiveEmotionText,
-                    selectedSupportiveFeeling: { feeling: trackAutoLoad.positiveEmotionText, quality: trackAutoLoad.positiveEmotionText, mantra: trackAutoLoad.mantraText },
-                  }
-                : {}),
-            }
-          : withMotivationTrack;
+        // goalType/Encoding-content change) -- its only job is letting
+        // returnToTask() below find and resume the SAME planned
+        // ArcFocusSession once this ARC finishes, never a second/
+        // duplicated practice context.
+        const withArcFocus = arcFocusPracticeId ? { ...base, arcFocusPracticeId } : base;
         // ARC Saving task: the id is stamped unconditionally (same as
         // every parallel field above, for returnToTask() to find its way
         // back), and -- unlike those -- the body/sensation/regulation
@@ -902,12 +728,12 @@ export default function NewArcLiveScreen({
         // ordinary, un-pre-filled body-selection steps instead, never a
         // crash or a silently invented snapshot.
         const withArcSavingId = arcSavingBodyOptionId
-          ? { ...withTrackAutoLoad, arcSavingBodyOptionId }
+          ? { ...withArcFocus, arcSavingBodyOptionId }
           : arcSavingExerciseId
-            ? { ...withTrackAutoLoad, arcSavingExerciseId }
+            ? { ...withArcFocus, arcSavingExerciseId }
             : arcSavingTriggerIdForNewOption
-              ? { ...withTrackAutoLoad, arcSavingTriggerIdForNewOption }
-              : withTrackAutoLoad;
+              ? { ...withArcFocus, arcSavingTriggerIdForNewOption }
+              : withArcFocus;
         const withArcSaving = arcSavingSnapshot ? applyArcBodyProtocolSnapshotToSession(withArcSavingId, arcSavingSnapshot) : withArcSavingId;
         return { ...withArcSaving, isActiveTaskLiveOrigin };
       };
@@ -929,16 +755,6 @@ export default function NewArcLiveScreen({
         // leaking a stale run into an unrelated new one.
         clearInternalActionTimerRun();
         setInternalActionRun(null);
-        // ARC GYM task, requirement 11: one training-history record per
-        // actual fresh session start (never duplicated on a mere resume/
-        // re-render, since this branch only runs when there was no
-        // existing unfinished session to resume) -- the check-in CHOICE
-        // itself (full vs. shortened) is recorded here, at the moment
-        // it's made, not guessed later from the finished session.
-        if (arcGymSituationId) {
-          const checkInChoice: ArcGymCheckInChoice = fresh.arcInvocationMode === "shortened" ? "shortened_arc" : "full_arc";
-          upsertArcGymTrainingRecordEntry(createArcGymTrainingRecord(generateArcGymTrainingRecordId(), arcGymSituationId, checkInChoice, now));
-        }
         return;
       }
       if (sessionMatchesRequest(existingUnfinished, request)) {
@@ -958,14 +774,7 @@ export default function NewArcLiveScreen({
           {
             arcInvocationMode: existingUnfinished.arcInvocationMode,
             sourcePlannedArcId: existingUnfinished.sourcePlannedArcId,
-            arcGymSituationId: existingUnfinished.arcGymSituationId,
             arcFocusPracticeId: existingUnfinished.arcFocusPracticeId,
-            arcGymMemoryExerciseId: existingUnfinished.arcGymMemoryExerciseId,
-            arcPerspectiveId: existingUnfinished.arcPerspectiveId,
-            emotionTrackId: existingUnfinished.emotionTrackId,
-            emotionInterfererId: existingUnfinished.emotionInterfererId,
-            motivationTrackId: existingUnfinished.motivationTrackId,
-            motivationDifficultyId: existingUnfinished.motivationDifficultyId,
             arcSavingBodyOptionId: existingUnfinished.arcSavingBodyOptionId,
             arcSavingExerciseId: existingUnfinished.arcSavingExerciseId,
             arcSavingTriggerIdForNewOption: existingUnfinished.arcSavingTriggerIdForNewOption,
@@ -976,23 +785,7 @@ export default function NewArcLiveScreen({
         buildRequested: () => buildFresh(new Date().toISOString()),
       });
     });
-  }, [
-    taskId,
-    startMode,
-    skipEmotionSelection,
-    plannedArcId,
-    arcGymSituationId,
-    arcFocusPracticeId,
-    arcGymMemoryExerciseId,
-    arcPerspectiveId,
-    emotionTrackId,
-    emotionInterfererId,
-    motivationTrackId,
-    motivationDifficultyId,
-    arcSavingBodyOptionId,
-    arcSavingExerciseId,
-    arcSavingTriggerIdForNewOption,
-  ]);
+  }, [taskId, startMode, skipEmotionSelection, plannedArcId, arcFocusPracticeId, arcSavingBodyOptionId, arcSavingExerciseId, arcSavingTriggerIdForNewOption]);
 
   function resumeExistingSession() {
     if (!conflict) return;
@@ -1195,10 +988,7 @@ export default function NewArcLiveScreen({
     }
     if (session.bodySensationUsageId || bodySensationDiscoveryWrittenRef.current) return;
     bodySensationDiscoveryWrittenRef.current = true;
-    const contextKeys = resolveBodySensationContextKeys(
-      { taskId: session.taskId, arcGymSituationId: session.arcGymSituationId, arcGymMemoryExerciseId: session.arcGymMemoryExerciseId, arcPerspectiveId: session.arcPerspectiveId, arcFocusPracticeId: session.arcFocusPracticeId },
-      taskLinkedArcGymSituationId
-    );
+    const contextKeys = resolveBodySensationContextKeys({ taskId: session.taskId, arcFocusPracticeId: session.arcFocusPracticeId });
     const primaryContextKey = contextKeys[0] ?? "";
     const track = session.currentStep === "mini_sensation_effect_check" ? "mini" : session.arcInvocationMode === "shortened" ? "shortened" : "full";
     const usage = recordBodySensationDiscovery(primaryContextKey, null, null, session.supportiveSensation, session.positiveMovement, track, new Date().toISOString());
@@ -1206,7 +996,7 @@ export default function NewArcLiveScreen({
       await appendSupportiveBodySensationUsageEntry(usage);
       commit(setBodySensationUsageId(session, usage.id));
     })();
-  }, [session?.currentStep, session?.bodySensationUsageId, taskLinkedArcGymSituationId]);
+  }, [session?.currentStep, session?.bodySensationUsageId]);
 
   /**
    * ARCHI -- Body-Sensation Discovery & Four-Component Learning task,
@@ -1321,47 +1111,6 @@ export default function NewArcLiveScreen({
   }
 
   /**
-   * ARC GYM task: folds this just-finished session's own captured
-   * fields into the situation's memory (arc/arcGym.ts's own
-   * recordArcGymMemoryFromSession -- reusing the session's existing
-   * fields, never re-asking for anything), and marks whichever
-   * training-history record was opened for this run as completed.
-   * Never called for an abandoned/interrupted session (only from
-   * returnToTask's own ARC-GYM branch below, reached exclusively by
-   * actually finishing).
-   */
-  async function finishArcGymTraining(finishedSession: NewArcLiveSessionState) {
-    const situationId = finishedSession.arcGymSituationId;
-    if (!situationId) return;
-    const now = new Date().toISOString();
-    const [memories, records] = await Promise.all([loadArcGymMemories(), loadArcGymTrainingRecords()]);
-    const memory = findArcGymMemory(memories, situationId) ?? createEmptyArcGymMemory(situationId, now);
-    await upsertArcGymMemoryEntry(recordArcGymMemoryFromSession(memory, finishedSession, now));
-    const openRecord = findOpenArcGymTrainingRecord(records, situationId);
-    if (openRecord) await upsertArcGymTrainingRecordEntry(completeArcGymTrainingRecord(openRecord, now));
-  }
-
-  /**
-   * ARC Gym + ARC Goal Integration task: the ARC Memory equivalent of
-   * finishArcGymTraining above -- called ONLY from returnToTask's own
-   * arcGymMemoryExerciseId branch, reached exclusively by actually
-   * finishing the preliminary 😟/🙂 check-in ARC. Writes the single-slot
-   * resume record ArcGymMemoryVisualizationScreen.tsx consumes exactly
-   * once on its next focus, so it can skip straight back to its own
-   * "action" step rather than re-walking trigger/noticing/check-in.
-   * Deliberately never touches ArcGymMemory/ArcGymTrainingRecord --
-   * those are Behaviour-only bookkeeping that assumes a real
-   * ArcGymSituation.id, never an ArcGymMemoryExercise.id.
-   */
-  async function finishArcGymMemoryCheckIn(finishedSession: NewArcLiveSessionState) {
-    const exerciseId = finishedSession.arcGymMemoryExerciseId;
-    if (!exerciseId) return;
-    const checkInChoice: "full_arc" | "shortened_arc" = finishedSession.arcInvocationMode === "shortened" ? "shortened_arc" : "full_arc";
-    const now = new Date().toISOString();
-    await saveArcGymMemoryCheckInProgress(createArcGymMemoryCheckInProgress(exerciseId, 2, checkInChoice, now));
-  }
-
-  /**
    * ARCHI -- ARC Result: Automatic, Optional Suggestion Without Extra
    * Shortcuts task, section 3: "resolve the exact task the user
    * selected for execution, using the existing post-ARC task-selection
@@ -1385,110 +1134,22 @@ export default function NewArcLiveScreen({
    * behavior is completely unchanged.
    */
   async function routeToTaskOrArcResultSuggestion(targetTaskId: string, autoStart: boolean, splitMinutes: number | null = null) {
-    const exercises = await loadArcResultExercises();
     const splitParam = splitMinutes !== null ? { splitMinutes: String(splitMinutes) } : {};
-    if (hasLinkedArcResult(exercises, targetTaskId)) {
-      router.replace({
-        pathname: "/arc-result-suggestion",
-        params: { taskId: targetTaskId, ...(autoStart ? { autoStart: "1" } : {}), ...splitParam },
-      });
-      return;
-    }
     router.replace({ pathname: "/tasks/[id]", params: { id: targetTaskId, ...(autoStart ? { autoStart: "1" } : {}), ...splitParam } });
   }
 
   async function returnToTask(autoStart: boolean) {
     await clearNewArcLiveSession();
-    // Nine Functional Improvements task, Improvement 4: the Full/
-    // Shortened ARC exercise just fully ended (this function is only
-    // ever reached once completeSession has already run) -- ARC GYM's
-    // OWN personalized positive-action visualization is a SEPARATE
-    // step that must happen STRICTLY AFTER that, never during
-    // Acceptance/Regulation/Encoding (arc/newArcLiveCopy.ts's
-    // getEncodingContent no longer overrides its content for this
-    // reason). finishArcGymTraining already completes the real
-    // full_arc/shortened_arc training record and records ARC GYM
-    // memory -- recordAlreadyFinished=1 tells the shared visualization
-    // screen (the SAME one the 😄 "Excellent" route already uses) not
-    // to create a second, duplicate completion record for it.
-    if (session?.arcGymSituationId) {
-      await finishArcGymTraining(session);
-      // ARC Gym + ARC Goal Integration task: a real (non-standalone)
-      // taskId means this is the Behaviour+Success COMBINED scheduled
-      // practice (build/ArcGymSituationScreen.tsx's own "תזמן אימון"
-      // action, which opens Full/Shortened ARC with the real taskId --
-      // never the sentinel). The paired Success (if any) is derived
-      // fresh via findPairedArcResultForSituation -- never given its
-      // own schedule entry, so "never independently schedulable" holds
-      // structurally -- and practiced next via the EXISTING
-      // live/ArcResultPracticeScreen.tsx (no `origin`, so it returns to
-      // THIS real task afterward, exactly like the automatic
-      // suggestion flow already does), never a second, duplicated
-      // practice screen. No pair -> deliberately falls through
-      // (no return here) all the way to this function's own single,
-      // final routeToTaskOrArcResultSuggestion(taskId, autoStart) call
-      // below -- never a second copy of that exact call, and every
-      // intervening check above it is for session fields an ARC GYM
-      // session never sets, so nothing else can intercept it.
-      if (taskId !== STANDALONE_ARC_TASK_ID) {
-        const resultExercises = await loadArcResultExercises();
-        const paired = findPairedArcResultForSituation(resultExercises, session.arcGymSituationId);
-        if (paired) {
-          router.replace(
-            autoStart
-              ? { pathname: "/arc-result-practice/[id]", params: { id: paired.id, taskId, autoStart: "1" } }
-              : { pathname: "/arc-result-practice/[id]", params: { id: paired.id, taskId } }
-          );
-          return;
-        }
-      } else {
-        // Standalone ARC GYM practice (no real Task): "complete the
-        // training session without automatically starting an unrelated
-        // task" -- returns to the situation's own screen instead of
-        // /tasks.
-        router.replace({ pathname: "/arc-gym/visualize-only/[id]", params: { id: session.arcGymSituationId, recordAlreadyFinished: "1" } });
-        return;
-      }
-    }
-    // ARC Gym + ARC Goal Integration task: this ARC run was the
-    // preliminary 😟/🙂 check-in inserted into ARC Memory's own flow,
-    // between its trigger/noticing steps and its action step -- never
-    // resolved as a normal task completion, same reasoning as
-    // arcGymSituationId above. finishArcGymMemoryCheckIn writes the
-    // resume record the Memory screen reads on its next focus to skip
-    // straight back to its own action step.
-    if (session?.arcGymMemoryExerciseId) {
-      await finishArcGymMemoryCheckIn(session);
-      router.replace({ pathname: "/arc-gym/memory/[id]/train", params: { id: session.arcGymMemoryExerciseId } });
-      return;
-    }
     // ARC Focus task: this ARC run was the preliminary 😟/🙂 check-in
     // step for a planned arc/arcFocusSession.ts ArcFocusSession -- never
     // resolve it as a normal task completion. `taskId` is carried
     // through UNCHANGED (real task or the standalone sentinel, per
-    // NewArcLiveSessionState.arcFocusPracticeId's own doc -- unlike
-    // arcGymSituationId above, this never forced it), so
+    // NewArcLiveSessionState.arcFocusPracticeId's own doc), so
     // ArcFocusLiveScreen opens for the exact right task/standalone
     // context and loads the SAME persisted practice by id -- no
     // re-pick, no second session.
     if (session?.arcFocusPracticeId) {
       router.replace({ pathname: "/tasks/[id]/arc-focus", params: { id: taskId, arcFocusPracticeId: session.arcFocusPracticeId } });
-      return;
-    }
-    // ARC Perspective task: this ARC run was the preliminary 😟/🙂
-    // check-in step for an in-progress arc/arcPerspective.ts
-    // ArcPerspectiveSession -- never resolved as a normal task
-    // completion. The in-progress record (saved by
-    // build/ArcPerspectiveFlowScreen.tsx right before it navigated into
-    // this ARC) is advanced from "mood_check_in" to "perspective_shift"
-    // here, so the flow screen resumes exactly where it left off on its
-    // next focus, never re-walking the event/mood-check-in steps.
-    if (session?.arcPerspectiveId) {
-      const progress = await loadArcPerspectiveInProgress();
-      if (progress && progress.id === session.arcPerspectiveId && !progress.completedAt) {
-        await saveArcPerspectiveInProgress(advanceArcPerspectiveFromMoodCheckIn(progress));
-      }
-      router.replace({ pathname: "/arc-perspective/[id]", params: { id: session.arcPerspectiveId } });
       return;
     }
     // ARC Saving task: this ARC run was launched from a trigger's own
@@ -1499,9 +1160,9 @@ export default function NewArcLiveScreen({
     // build/ArcSavingReviewScreen.tsx reads it once on its next focus
     // and runs the real divergence check there (never here -- this
     // function stays a plain navigation call, no Alert). `taskId` is
-    // carried through UNCHANGED, same as arcFocusPracticeId/
-    // arcPerspectiveId above -- never forced, so a trigger activated
-    // mid-task returns to that exact task.
+    // carried through UNCHANGED, same as arcFocusPracticeId above --
+    // never forced, so a trigger activated mid-task returns to that
+    // exact task.
     if (session?.arcSavingBodyOptionId || session?.arcSavingExerciseId || session?.arcSavingTriggerIdForNewOption) {
       await saveArcSavingPendingReview({
         bodyOptionId: session.arcSavingBodyOptionId,
@@ -1518,45 +1179,6 @@ export default function NewArcLiveScreen({
       // directly rather than trusting a route param for its own logic.
       router.replace("/arc-saving/review");
       return;
-    }
-    // ARC Feel / ARC Act progressive training task: checked AFTER every
-    // ARC-GYM/Memory/Focus/Perspective/Saving branch above (none of
-    // those change -- a dual-tagged session's own ARC GYM meaning
-    // always wins, exactly preserving its existing behavior) and BEFORE
-    // returnToReplan/morningFlowCheckIn/standalone below -- a track-
-    // linked session routes into the matching progressive-training
-    // screen instead of returning directly, but ONLY when the owning
-    // track actually has training configured (a non-empty supportive
-    // posture for ARC Feel, a non-empty trained action for ARC Act);
-    // otherwise this falls straight through to the ordinary logic
-    // below, "never forcing" training that was never set up. Each
-    // training screen performs the SAME final return-to-task decision
-    // itself once its own flow completes (see
-    // live/ArcFeelTrainingScreen.tsx/live/ArcActTrainingScreen.tsx),
-    // carrying returnToReplan/morningFlowCheckIn/autoStart through as
-    // its own route params.
-    if (session?.emotionTrackId) {
-      const emotionTrack = (await loadEmotionTracks()).find((candidate) => candidate.id === session.emotionTrackId);
-      if (emotionTrack && emotionTrack.supportiveOpeningRegions.length > 0) {
-        router.replace({
-          pathname: "/arc-emotion/feel-training/[trackId]",
-          params: {
-            trackId: emotionTrack.id,
-            taskId,
-            autoStart: autoStart ? "1" : "0",
-            returnToReplan: returnToReplan ? "1" : "0",
-            morningFlowCheckIn: morningFlowCheckIn ? "1" : "0",
-          },
-        });
-        return;
-      }
-    }
-    if (session?.motivationTrackId) {
-      const motivationTrack = (await loadMotivationTracks()).find((candidate) => candidate.id === session.motivationTrackId);
-      if (motivationTrack && motivationTrack.actActionText.trim().length > 0) {
-        router.replace({ pathname: "/arc-motivation/act-training/[trackId]", params: { trackId: motivationTrack.id, taskId } });
-        return;
-      }
     }
     // ARCHI -- Replan Time task: checked BEFORE morningFlowCheckIn below
     // -- after completing an ARC exercise started from one of Replan's
@@ -2120,45 +1742,23 @@ export default function NewArcLiveScreen({
       // wording: "המשך עם הרגש בלבד" when nothing is checked, "המשך
       // לתרגיל" once at least one box is checked.
       case "cognitive_selector": {
-        // ARC Emotion / ARC Motivation Phase 1 task: a personal track
-        // that disabled thought/interpretation acceptance (arc/stepPreferences.ts)
-        // must never offer that checkbox in the first place -- isStepReachable's
-        // own guard (arc/newArcLiveSteps.ts) would skip the resulting
-        // step anyway, but showing a checkbox that leads nowhere would
-        // be confusing, not just safely skipped. null stepPreferences
-        // (every existing, track-less session) always resolves to
-        // "show it," so this is a no-op for today's behavior.
-        const showThoughtOption = resolveStepPreference(session?.stepPreferences, "thoughtAcceptance");
-        const showInterpretationOption = resolveStepPreference(session?.stepPreferences, "interpretationAcceptance");
-        const anySelected = (showThoughtOption && cogSelectThought) || (showInterpretationOption && cogSelectInterpretation) || cogSelectUrge;
+        const anySelected = cogSelectThought || cogSelectInterpretation || cogSelectUrge;
         return (
           <View>
             <View style={styles.chipColumn}>
-              {showThoughtOption && (
-                <Pressable style={styles.optionRow} onPress={() => setCogSelectThought((value) => !value)}>
-                  <Text style={styles.optionText}>{cogSelectThought ? "☑" : "☐"} מחשבה</Text>
-                </Pressable>
-              )}
-              {showInterpretationOption && (
-                <Pressable style={styles.optionRow} onPress={() => setCogSelectInterpretation((value) => !value)}>
-                  <Text style={styles.optionText}>{cogSelectInterpretation ? "☑" : "☐"} פרשנות</Text>
-                </Pressable>
-              )}
+              <Pressable style={styles.optionRow} onPress={() => setCogSelectThought((value) => !value)}>
+                <Text style={styles.optionText}>{cogSelectThought ? "☑" : "☐"} מחשבה</Text>
+              </Pressable>
+              <Pressable style={styles.optionRow} onPress={() => setCogSelectInterpretation((value) => !value)}>
+                <Text style={styles.optionText}>{cogSelectInterpretation ? "☑" : "☐"} פרשנות</Text>
+              </Pressable>
               <Pressable style={styles.optionRow} onPress={() => setCogSelectUrge((value) => !value)}>
                 <Text style={styles.optionText}>{cogSelectUrge ? "☑" : "☐"} דחף</Text>
               </Pressable>
             </View>
             <Pressable
               style={styles.primaryButton}
-              onPress={() =>
-                commit(
-                  setCognitiveSelection(
-                    session!,
-                    { thought: showThoughtOption && cogSelectThought, interpretation: showInterpretationOption && cogSelectInterpretation, urge: cogSelectUrge },
-                    now
-                  )
-                )
-              }
+              onPress={() => commit(setCognitiveSelection(session!, { thought: cogSelectThought, interpretation: cogSelectInterpretation, urge: cogSelectUrge }, now))}
             >
               <Text style={styles.primaryButtonText}>{anySelected ? "המשך לתרגיל" : "המשך עם הרגש בלבד"}</Text>
             </Pressable>
@@ -3241,8 +2841,7 @@ export default function NewArcLiveScreen({
         // (isActiveTaskLiveOrigin), and when entered standalone nothing
         // here forces a pick either; the new feeling/action flow
         // (arc/supportiveFeelings.ts) supersedes that purpose. A plain
-        // "המשך" advances for every non-ARC-GYM session (ARC GYM's own
-        // circle tap already advances via onAdvance above).
+        // "המשך" advances for every session.
         return (
           <View>
             <ArcBodyMantraCircle
@@ -3254,15 +2853,11 @@ export default function NewArcLiveScreen({
               closureRegions={resolveClosureRegions(session!)}
               openingRegions={session!.openingBodyScanRegions}
               arousalMode={session!.arousalMode}
-              onAdvance={() => {
-                if (session!.arcGymSituationId) commit(advance(session!, now));
-              }}
+              onAdvance={() => {}}
             />
-            {!session!.arcGymSituationId && (
-              <Pressable style={styles.primaryButton} onPress={() => commit(advance(session!, now))}>
-                <Text style={styles.primaryButtonText}>המשך</Text>
-              </Pressable>
-            )}
+            <Pressable style={styles.primaryButton} onPress={() => commit(advance(session!, now))}>
+              <Text style={styles.primaryButtonText}>המשך</Text>
+            </Pressable>
             {renderGeneralReadinessCheck("regulation")}
           </View>
         );

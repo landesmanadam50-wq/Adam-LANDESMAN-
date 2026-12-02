@@ -91,7 +91,6 @@ export interface ArcTrigger {
   label: string;
   description: string | null;
   bodyOptionIds: string[];
-  linkedArcGymSituationId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -288,7 +287,7 @@ export function findArcSavedBodyOptionById(options: ArcSavedBodyOption[], id: st
 // --- (b) ArcTrigger CRUD ---
 
 export function createArcTrigger(id: string, label: string, now: string): ArcTrigger {
-  return { id, label: label.trim(), description: null, bodyOptionIds: [], linkedArcGymSituationId: null, createdAt: now, updatedAt: now };
+  return { id, label: label.trim(), description: null, bodyOptionIds: [], createdAt: now, updatedAt: now };
 }
 
 export function updateArcTrigger(trigger: ArcTrigger, patch: Partial<Pick<ArcTrigger, "label" | "description">>, now: string): ArcTrigger {
@@ -310,15 +309,6 @@ export function addBodyOptionToTrigger(trigger: ArcTrigger, bodyOptionId: string
 export function removeBodyOptionFromTrigger(trigger: ArcTrigger, bodyOptionId: string, now: string): ArcTrigger {
   if (!trigger.bodyOptionIds.includes(bodyOptionId)) return trigger;
   return { ...trigger, bodyOptionIds: trigger.bodyOptionIds.filter((id) => id !== bodyOptionId), updatedAt: now };
-}
-
-export function linkArcGymSituationToTrigger(trigger: ArcTrigger, situationId: string, now: string): ArcTrigger {
-  return { ...trigger, linkedArcGymSituationId: situationId, updatedAt: now };
-}
-
-export function unlinkArcGymSituationFromTrigger(trigger: ArcTrigger, now: string): ArcTrigger {
-  if (trigger.linkedArcGymSituationId === null) return trigger;
-  return { ...trigger, linkedArcGymSituationId: null, updatedAt: now };
 }
 
 export function upsertArcTriggerInList(triggers: ArcTrigger[], trigger: ArcTrigger): ArcTrigger[] {

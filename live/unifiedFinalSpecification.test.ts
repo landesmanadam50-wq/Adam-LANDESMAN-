@@ -127,9 +127,8 @@ test("6. Emotion selection is skipped ONLY for the new combined-shortcut entry p
   assert.equal(ordinary.currentStep, "emotion", "an ordinary session still asks -- never skipped for it");
 });
 
-test("7. Existing mood shortcuts (😟/🙂) remain unchanged on the shared FeelingCube -- unaffected by the combined shortcut's own new skipEmotionSelection param. The ARCHI -- To-Do Bank + Duration/Split Selection + Home/Entry 'Cubes' task, section 5, later removed the 😄 smiley from this specific cube -- it still exists, unchanged, on Task LIVE's own post-completion button.", () => {
+test("7. The shared FeelingCube's own check-in button is unaffected by the combined shortcut's own skipEmotionSelection param. The 😄 smiley never existed on this cube -- it still exists, unchanged, on Task LIVE's own post-completion button.", () => {
   assert.ok(feelingCubeComponent.includes('onPress={() => handleEmotionalCheckInChoice("full_arc")}'));
-  assert.ok(feelingCubeComponent.includes('onPress={() => handleEmotionalCheckInChoice("shortened_arc")}'));
   assert.ok(!feelingCubeComponent.includes("😄"));
   const activeTaskScreen = readSource("live/ActiveTaskScreen.tsx");
   assert.ok(activeTaskScreen.includes("😄 מעולה"), "the 😄 smiley must still exist, unchanged, on Task LIVE's own post-completion button");

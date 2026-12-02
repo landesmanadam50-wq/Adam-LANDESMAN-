@@ -23,22 +23,15 @@ const screen = readSource("live/ReplanTimeScreen.tsx");
 const route = readSource("app/replan-time.tsx");
 const layout = readSource("app/_layout.tsx");
 
-test("required (section 2): the question 'איך אתה מרגיש כרגע?' is shown at the top of the screen", () => {
-  assert.ok(screen.includes("איך אתה מרגיש כרגע?"));
+test("Unified ARC Simplification: the 3-smiley check-in is gone, replaced by a single plain 'קשה לפעול' button", () => {
+  assert.ok(!screen.includes("EmotionalCheckInButtons"));
+  assert.ok(screen.includes("קשה לפעול"));
 });
 
-test("required (section 2): mounts the SAME shared 3-smiley EmotionalCheckInButtons component every other check-in surface uses -- never a second, separately-authored smiley row", () => {
-  assert.match(screen, /import EmotionalCheckInButtons from "\.\/components\/EmotionalCheckInButtons\.tsx";/);
-  assert.ok(screen.includes("<EmotionalCheckInButtons"));
-  assert.ok(screen.includes("onFullArc={() => handleCheckIn(\"full_arc\")}"));
-  assert.ok(screen.includes("onShortenedArc={() => handleCheckIn(\"shortened_arc\")}"));
-  assert.ok(screen.includes("onExcellent={() => handleCheckIn(\"next_task\")}"));
-});
-
-test("required: each smiley routes through the shared handleEmotionalCheckInChoice dispatcher with returnToReplan: true, never a second, separately-authored ARC-routing mechanism", () => {
-  const fnIndex = screen.indexOf("function handleCheckIn(");
+test("required: the button routes through the shared handleEmotionalCheckInChoice dispatcher (full_arc) with returnToReplan: true, never a second, separately-authored ARC-routing mechanism", () => {
+  const fnIndex = screen.indexOf("function handleHardToAct(");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
-  assert.ok(fnBody.includes("void handleEmotionalCheckInChoice(choice, null, { returnToReplan: true });"));
+  assert.ok(fnBody.includes('void handleEmotionalCheckInChoice("full_arc", null, { returnToReplan: true });'));
 });
 
 test("required (section 2): below the check-in, mounts build/FlexibleDailyScreen.tsx with NO date prop (so isTodayMode stays true, keeping every existing sync behavior in its own reload()) and hideHomeOnlyCards -- never a second, parallel day-plan data source", () => {

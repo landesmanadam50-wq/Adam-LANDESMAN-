@@ -30,14 +30,10 @@ function renderBranchBody(): string {
   return module_.slice(start, start + 2900);
 }
 
-test("the ARC Behaviour button is only rendered when the current task has a linkedArcGymSituationId -- never shown as a dead/disabled button otherwise", () => {
-  assert.ok(renderBranchBody().includes("!!task?.linkedArcGymSituationId"));
-});
-
-test("tapping the ARC Behaviour button navigates to the existing /arc-gym/train/[id] route, never a new/duplicated training screen", () => {
+test("Unified ARC Simplification: the removed ARC Behaviour button (linkedArcGymSituationId, /arc-gym/train/[id]) is gone from the render branch", () => {
   const body = renderBranchBody();
-  assert.ok(body.includes('pathname: "/arc-gym/train/[id]"'));
-  assert.ok(body.includes("id: task.linkedArcGymSituationId"));
+  assert.ok(!body.includes("linkedArcGymSituationId"));
+  assert.ok(!body.includes('pathname: "/arc-gym/train/[id]"'));
 });
 
 test("the existing free-text body-scan note stays completely unchanged alongside the new button", () => {
@@ -48,17 +44,13 @@ test("the existing free-text body-scan note stays completely unchanged alongside
 
 /**
  * ARCHI -- Extend Save-For-Later Beyond Linked Situations task,
- * requirement 2: the NEW always-available save-for-later button never
- * depends on task.linkedArcGymSituationId -- it must appear in the
- * render branch unconditionally, strictly before the existing
- * linked-only button's own guard.
+ * requirement 2: the save-for-later button is rendered unconditionally
+ * -- it never depended on (and, since the Unified ARC Simplification's
+ * removal of ARC Behaviour, there is no longer any) linked-situation guard.
  */
-test("a NEW save-for-later button is rendered unconditionally -- it never checks task.linkedArcGymSituationId", () => {
+test("the save-for-later button is rendered unconditionally in the render branch", () => {
   const body = renderBranchBody();
-  const saveButtonIndex = body.indexOf("onSaveCaseForLaterPractice");
-  assert.ok(saveButtonIndex !== -1, "expected an always-available save-for-later call site");
-  const linkedGuardIndex = body.indexOf("!!task?.linkedArcGymSituationId");
-  assert.ok(saveButtonIndex < linkedGuardIndex, "the new button must render before (independently of) the linked-only guard");
+  assert.ok(body.includes("onSaveCaseForLaterPractice"), "expected an always-available save-for-later call site");
 });
 
 test("the save-for-later handler goes through the ArcTrigger/ArcSavedExercise/ArcSavedBodyOption chain only -- never a fabricated ArcGymSituation/manifestId/behaviorId", () => {

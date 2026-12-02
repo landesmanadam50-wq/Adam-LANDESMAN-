@@ -23,8 +23,6 @@ import type { BodyScanRegion } from "./bodyScanRegions.ts";
 import type { BodyScanContractionSelection, BodyScanHeavinessSelection, BodyScanOpeningSelection, BodyScanSide } from "./bodyScanSelection.ts";
 /** ARCHI -- Combined Emotion & Supportive Feeling Selection task: the shape of an explicitly-chosen supportive feeling (feeling + quality + mantra together, never just the feeling word alone -- a feeling word alone would be ambiguous whenever two emotions share it, e.g. fear/shame both -> ביטחון with different quality/mantra). Type-only import; arc/supportiveFeelingMapping.ts itself only ever imports EmotionSelection (also type-only) back from this file, so this is never a runtime circular dependency. */
 import type { SupportiveFeelingMapping } from "./supportiveFeelingMapping.ts";
-/** ARC Emotion / ARC Motivation Phase 1 task: the additive, optional-step-only configuration a personal track may stamp onto a session -- see stepPreferences below. Type-only import; arc/stepPreferences.ts has no dependency back on this file. */
-import type { StepPreferences } from "./stepPreferences.ts";
 /** Three-levels-of-acceptance task: reused UNCHANGED from the existing, independent ARC Thought engine (arc/thoughtLive.ts) -- "past"/"present"/"future", same three values, never a second, parallel type for the identical concept. */
 import type { ThoughtTimeOrientation } from "./types.ts";
 import { todayLocalDateString } from "../program/dateUtils.ts";
@@ -1014,121 +1012,18 @@ export interface NewArcLiveSessionState {
   miniBeliefText: string | null;
 
   /**
-   * ARC GYM task: non-null only for a session started from ARC GYM's
-   * own "Full ARC"/"Shortened ARC" check-in choice (arc/arcGym.ts's
-   * ArcGymSituation.id) -- null for every ordinary session, including
-   * a plain standalone emotional ARC. When set, Encoding's own final
-   * action-visualization sub-step (arc/newArcLiveCopy.ts's
-   * getEncodingContent) renders arcGymVisualizationText instead of the
-   * generic desiredEnding/firstAction-based line, and completing the
-   * session (live/NewArcLiveScreen.tsx) writes ARC GYM's own training
-   * record/memory and returns to the situation's own screen instead of
-   * a task.
-   */
-  arcGymSituationId: string | null;
-  /**
-   * The ALREADY-RESOLVED personalized action-visualization text for
-   * arcGymSituationId above (arc/arcGym.ts's own
-   * resolveArcGymActionVisualization, called ONCE by the IO layer --
-   * live/NewArcLiveScreen.tsx's reload() -- at session-creation time,
-   * since this pure module has no storage access of its own to look
-   * the situation up by id). Null whenever arcGymSituationId is null.
-   */
-  arcGymVisualizationText: string | null;
-  /**
    * ARC Focus task: references the planned arc/arcFocusSession.ts
    * ArcFocusSession this ARC run is the preliminary (mood check-in
    * 😟/🙂) step for -- null for every session that isn't an ARC Focus
-   * preliminary. UNLIKE arcGymSituationId above, this never forces
-   * taskId to the standalone sentinel: an ARC Focus session can be
-   * linked to a real scheduled Task (taskId stays that real task) or
-   * standalone (taskId is the sentinel, exactly like any other
-   * standalone ARC). live/NewArcLiveScreen.tsx's own returnToTask()
-   * checks this BEFORE any ordinary task-routing branch, so completing
-   * this ARC always resumes the SAME planned Focus session -- no
-   * re-pick, no duplicate session.
+   * preliminary. Never forces taskId to the standalone sentinel: an
+   * ARC Focus session can be linked to a real scheduled Task (taskId
+   * stays that real task) or standalone (taskId is the sentinel,
+   * exactly like any other standalone ARC). live/NewArcLiveScreen.tsx's
+   * own returnToTask() checks this BEFORE any ordinary task-routing
+   * branch, so completing this ARC always resumes the SAME planned
+   * Focus session -- no re-pick, no duplicate session.
    */
   arcFocusPracticeId: string | null;
-  /**
-   * ARC Gym + ARC Goal Integration task: references the
-   * arc/arcGym.ts ArcGymMemoryExercise this ARC run was launched from
-   * -- ARC Memory's own new emotional check-in step (😟/🙂 only; 😄
-   * never leaves the Memory screen, so it never sets this), inserted
-   * between the trigger/noticing steps and the action step. Same
-   * parallel-field convention as arcGymSituationId/arcFocusPracticeId
-   * above -- deliberately its OWN field, never overloading
-   * arcGymSituationId (whose own training-record/historical-memory
-   * bookkeeping assumes a real ArcGymSituation.id). UNLIKE
-   * arcGymSituationId, which always forces taskId to the standalone
-   * sentinel, this one does too (ARC Memory has no "combined practice"
-   * Task-linked case) -- null for every session not launched from
-   * ARC Memory's check-in.
-   */
-  arcGymMemoryExerciseId: string | null;
-  /**
-   * ARC Perspective task: references the arc/arcPerspective.ts
-   * ArcPerspectiveSession this ARC run is the preliminary (😟/🙂)
-   * mood check-in step for -- null for every session that isn't one.
-   * Same parallel-field convention as arcFocusPracticeId above: UNLIKE
-   * arcGymSituationId/arcGymMemoryExerciseId, this never forces taskId
-   * to the standalone sentinel -- the caller (the ARC Perspective flow
-   * screen) has already resolved the real-or-standalone taskId itself
-   * (real_time mode preserves whatever task was already active;
-   * planned/ARC Gym mode passes the standalone sentinel explicitly).
-   * live/NewArcLiveScreen.tsx's own returnToTask() checks this before
-   * any ordinary task-routing branch, so completing this ARC always
-   * resumes the SAME in-progress ArcPerspectiveSession -- no re-pick,
-   * no duplicate session.
-   */
-  arcPerspectiveId: string | null;
-
-  /**
-   * ARC Emotion / ARC Motivation Phase 1 task: references the
-   * arc/emotionTrack.ts EmotionTrack this session was started from (its
-   * "משהו מפריע לי"/"אני רוצה לחזק רגש חיובי" screen) -- null for every
-   * session not launched from a personal Emotion track. Same parallel-
-   * field convention as arcGymSituationId/arcPerspectiveId above: never
-   * forces taskId to the standalone sentinel -- the caller
-   * (data/emotionalCheckInRouting.ts's openFullArc/openShortenedArc)
-   * already resolved the real-or-standalone taskId itself, exactly as
-   * every ordinary "פחות טוב"/"סבבה" entry point always has.
-   */
-  emotionTrackId: string | null;
-  /**
-   * The specific interfering emotion (arc/emotionTrack.ts's
-   * InterferingEmotionConfig.id) chosen on the "משהו מפריע לי" screen --
-   * null when the session is the track's "אני רוצה לחזק רגש חיובי"
-   * (strengthen-the-positive) side, or when emotionTrackId itself is
-   * null.
-   */
-  emotionInterfererId: string | null;
-  /**
-   * Same rationale as emotionTrackId above, for arc/motivationTrack.ts's
-   * MotivationTrack -- null for every session not launched from a
-   * personal Motivation track.
-   */
-  motivationTrackId: string | null;
-  /**
-   * The specific difficulty type (arc/motivationTrack.ts's
-   * MotivationDifficultyConfig.id) chosen on the "קשה לי לפעול" screen --
-   * null when the session is the track's "אני רוצה לחזק מוטיבציה" side,
-   * or when motivationTrackId itself is null.
-   */
-  motivationDifficultyId: string | null;
-  /**
-   * The ALREADY-RESOLVED optional-step configuration for this session
-   * (arc/stepPreferences.ts), looked up ONCE by the IO layer --
-   * live/NewArcLiveScreen.tsx's reload() -- from whichever of
-   * emotionTrackId/emotionInterfererId or motivationTrackId/
-   * motivationDifficultyId is set, via
-   * resolveEmotionTrackStepPreferences/resolveMotivationTrackStepPreferences.
-   * null for every ordinary, track-less session (the Home/widget/
-   * notification "פחות טוב"/"סבבה" entry points included) -- isStepReachable's
-   * own guard clauses (arc/newArcLiveSteps.ts) treat null, and a null
-   * individual key within a present object, as "include every optional
-   * step," which is exactly today's full, unconfigured behavior.
-   */
-  stepPreferences: StepPreferences | null;
 
   /**
    * ARC Saving, Trigger Management & Quick-Action Buttons task: set when
@@ -1406,16 +1301,7 @@ export function createNewArcLiveSessionState(
     emotionalBeliefText: null,
     miniMantraText: null,
     miniBeliefText: null,
-    arcGymSituationId: null,
-    arcGymVisualizationText: null,
     arcFocusPracticeId: null,
-    arcGymMemoryExerciseId: null,
-    arcPerspectiveId: null,
-    emotionTrackId: null,
-    emotionInterfererId: null,
-    motivationTrackId: null,
-    motivationDifficultyId: null,
-    stepPreferences: null,
     arcSavingBodyOptionId: null,
     arcSavingExerciseId: null,
     arcSavingTriggerIdForNewOption: null,
@@ -1474,32 +1360,9 @@ export function resolveSupportiveSensationLabel(state: NewArcLiveSessionState): 
 export interface ArcSessionRequest {
   arcInvocationMode: ArcInvocationMode;
   sourcePlannedArcId: string | null;
-  /**
-   * ARC GYM task: without this, two DIFFERENT ARC GYM situations
-   * requested one after another (both "spontaneous"/"shortened" mode,
-   * both sourcePlannedArcId: null) would otherwise compare EQUAL to
-   * each other below -- silently resuming situation A's unfinished
-   * session under situation B's new request, a real correctness bug.
-   * null for every non-ARC-GYM request, which is what makes an
-   * ordinary standalone/task-linked request still compare equal to
-   * another ordinary one exactly as before this field existed.
-   */
-  arcGymSituationId: string | null;
-  /** Same rationale as arcGymSituationId above, applied to ARC Focus's own preliminary check-in ARC -- without this, two different ARC Focus practices requested one after another would otherwise compare equal and silently resume the wrong one. null for every non-ARC-Focus request. */
+  /** ARC Focus task: without this, two different ARC Focus practices requested one after another (both "spontaneous"/"shortened" mode, both sourcePlannedArcId: null) would otherwise compare EQUAL to each other below -- silently resuming practice A's unfinished session under practice B's new request, a real correctness bug. null for every non-ARC-Focus request, which is what makes an ordinary standalone/task-linked request still compare equal to another ordinary one exactly as before this field existed. */
   arcFocusPracticeId: string | null;
-  /** Same rationale as arcGymSituationId above, applied to ARC Memory's own new check-in flow -- without this, two different Memory exercises requested one after another would otherwise compare equal and silently resume the wrong one. null for every non-ARC-Memory request. */
-  arcGymMemoryExerciseId: string | null;
-  /** ARC Perspective task: same rationale as arcGymSituationId above, applied to ARC Perspective's own preliminary check-in ARC -- without this, two different ArcPerspectiveSessions requested one after another would otherwise compare equal and silently resume the wrong one. null for every non-ARC-Perspective request. */
-  arcPerspectiveId: string | null;
-  /** Same rationale as arcGymSituationId above, applied to arc/emotionTrack.ts's EmotionTrack -- without this, two different tracks (or the same track's two "interferer" choices) requested one after another would otherwise compare equal and silently resume the wrong one. null for every non-ARC-Emotion request. */
-  emotionTrackId: string | null;
-  /** Same rationale, for the specific interfering emotion chosen within emotionTrackId. null when the request is the track's strengthen-the-positive side, or when emotionTrackId itself is null. */
-  emotionInterfererId: string | null;
-  /** Same rationale as emotionTrackId above, applied to arc/motivationTrack.ts's MotivationTrack. null for every non-ARC-Motivation request. */
-  motivationTrackId: string | null;
-  /** Same rationale, for the specific difficulty type chosen within motivationTrackId. null when the request is the track's strengthen-motivation side, or when motivationTrackId itself is null. */
-  motivationDifficultyId: string | null;
-  /** ARC Saving task: same rationale as arcGymSituationId above, applied to a trigger-driven preliminary check-in ARC -- without this, two different ArcSavedBodyOption activations requested one after another would otherwise compare equal and silently resume the wrong one. null for every non-ARC-Saving request. */
+  /** ARC Saving task: same rationale as arcFocusPracticeId above, applied to a trigger-driven preliminary check-in ARC -- without this, two different ArcSavedBodyOption activations requested one after another would otherwise compare equal and silently resume the wrong one. null for every non-ARC-Saving request. */
   arcSavingBodyOptionId: string | null;
   /** Same rationale, for "תרגל שוב" on a standalone ArcSavedExercise. null for every other request. */
   arcSavingExerciseId: string | null;
@@ -1523,14 +1386,7 @@ export function sessionMatchesRequest(session: NewArcLiveSessionState, request: 
   return (
     session.arcInvocationMode === request.arcInvocationMode &&
     session.sourcePlannedArcId === request.sourcePlannedArcId &&
-    session.arcGymSituationId === request.arcGymSituationId &&
     session.arcFocusPracticeId === request.arcFocusPracticeId &&
-    session.arcGymMemoryExerciseId === request.arcGymMemoryExerciseId &&
-    session.arcPerspectiveId === request.arcPerspectiveId &&
-    session.emotionTrackId === request.emotionTrackId &&
-    session.emotionInterfererId === request.emotionInterfererId &&
-    session.motivationTrackId === request.motivationTrackId &&
-    session.motivationDifficultyId === request.motivationDifficultyId &&
     session.arcSavingBodyOptionId === request.arcSavingBodyOptionId &&
     session.arcSavingExerciseId === request.arcSavingExerciseId &&
     session.arcSavingTriggerIdForNewOption === request.arcSavingTriggerIdForNewOption
@@ -1541,12 +1397,7 @@ export function sessionMatchesRequest(session: NewArcLiveSessionState, request: 
 export function describeArcSessionConfig(request: ArcSessionRequest, plannedArcName: string | null): string {
   if (request.arcSavingBodyOptionId || request.arcSavingExerciseId || request.arcSavingTriggerIdForNewOption)
     return request.arcInvocationMode === "shortened" ? "ARC מקוצר מתוך ARC Saving" : "ARC מלא מתוך ARC Saving";
-  if (request.arcPerspectiveId) return request.arcInvocationMode === "shortened" ? "ARC מקוצר לפני שינוי פרספקטיבה" : "ARC מלא לפני שינוי פרספקטיבה";
-  if (request.emotionTrackId) return request.arcInvocationMode === "shortened" ? "ARC Emotion -- חיזוק רגש חיובי" : "ARC Emotion -- משהו מפריע לי";
-  if (request.motivationTrackId) return request.arcInvocationMode === "shortened" ? "ARC Motivation -- חיזוק מוטיבציה" : "ARC Motivation -- קשה לי לפעול";
   if (request.arcFocusPracticeId) return request.arcInvocationMode === "shortened" ? "ARC מקוצר לפני ARC Focus" : "ARC מלא לפני ARC Focus";
-  if (request.arcGymMemoryExerciseId) return request.arcInvocationMode === "shortened" ? "ARC מקוצר לפני תרגיל זיכרון" : "ARC מלא לפני תרגיל זיכרון";
-  if (request.arcGymSituationId) return request.arcInvocationMode === "shortened" ? "אימון ARC GYM (ARC מקוצר)" : "אימון ARC GYM (ARC מלא)";
   if (plannedArcName) return request.arcInvocationMode === "plannedMini" ? `Mini ARC מתוכנן: ${plannedArcName}` : `ARC מלא מתוכנן: ${plannedArcName}`;
   if (request.arcInvocationMode === "spontaneous") return "ARC ספונטני";
   if (request.arcInvocationMode === "shortened") return "ARC מקוצר";

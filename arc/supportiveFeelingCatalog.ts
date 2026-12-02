@@ -1,0 +1,102 @@
+/**
+ * arc/supportiveFeelingCatalog.ts
+ *
+ * ARCHI -- Unified ARC Simplification (Stage 2): the new, small,
+ * second-person supportive-feeling table the "קשה לפעול" (Act Now)
+ * flow's goal-setting intro offers ("איזה רגש אתה רוצה לחזק כדי
+ * לפעול?"), replacing the deleted arc/supportiveFeelingMapping.ts
+ * (first-person, negative-emotion-derived, no custom-text mantra
+ * generation, and no arousal concept at all -- this flow has none).
+ *
+ * Pure data + two small resolvers, no React, no storage -- same split
+ * as every other arc/*.ts pure module.
+ */
+
+export interface SupportiveFeelingEntry {
+  key: string;
+  label: string;
+  mantra: string;
+}
+
+export const SUPPORTIVE_FEELINGS: SupportiveFeelingEntry[] = [
+  { key: "calm", label: "רוגע", mantra: "אתה מאפשר לעצמך להירגע" },
+  { key: "motivation", label: "מוטיבציה", mantra: "אתה מאפשר לעצמך להרגיש מוטיבציה" },
+  { key: "capability", label: "מסוגלות", mantra: "אתה מאפשר לעצמך להרגיש שאתה מסוגל" },
+  { key: "confidence", label: "ביטחון", mantra: "אתה מאפשר לעצמך להרגיש בטוח" },
+  { key: "acceptance", label: "קבלה", mantra: "אתה מאפשר לעצמך לקבל את מה שאתה מרגיש" },
+  { key: "courage", label: "אומץ", mantra: "אתה מאפשר לעצמך לפעול באומץ" },
+  { key: "hope", label: "תקווה", mantra: "אתה מאפשר לעצמך להרגיש תקווה" },
+  { key: "determination", label: "נחישות", mantra: "אתה מאפשר לעצמך להרגיש נחישות" },
+  { key: "curiosity", label: "סקרנות", mantra: "אתה מאפשר לעצמך להיות סקרן" },
+  { key: "interest", label: "עניין", mantra: "אתה מאפשר לעצמך להרגיש עניין" },
+  { key: "enthusiasm", label: "התלהבות", mantra: "אתה מאפשר לעצמך להתלהב" },
+  { key: "satisfaction", label: "סיפוק", mantra: "אתה מאפשר לעצמך להרגיש סיפוק" },
+  { key: "vitality", label: "חיוניות", mantra: "אתה מאפשר לעצמך להרגיש חיוניות" },
+  { key: "patience", label: "סבלנות", mantra: "אתה מאפשר לעצמך להיות סבלני עם עצמך" },
+  { key: "self_compassion", label: "חמלה עצמית", mantra: "אתה מאפשר לעצמך לגלות חמלה כלפי עצמך" },
+  { key: "freedom", label: "חופש", mantra: "אתה מאפשר לעצמך להרגיש חופשי" },
+  { key: "joy", label: "שמחה", mantra: "אתה מאפשר לעצמך להרגיש שמחה" },
+];
+
+/**
+ * Hand-written overrides for the step-8 ("קידוד") spreading mantra --
+ * only where the plain `תחושת ה<label> מתפשטת בגוף` template reads
+ * grammatically wrong (a two-word label needs the definite article on
+ * BOTH words, e.g. "חמלה עצמית" -> "החמלה העצמית", never "החמלה עצמית").
+ * Every other label is fine under the plain template.
+ */
+const ENCODING_SPREAD_MANTRA_OVERRIDES: Record<string, string> = {
+  "חמלה עצמית": "תחושת החמלה העצמית מתפשטת בגוף",
+};
+
+export function findSupportiveFeelingByKey(key: string | null): SupportiveFeelingEntry | null {
+  if (!key) return null;
+  return SUPPORTIVE_FEELINGS.find((entry) => entry.key === key) ?? null;
+}
+
+export function findSupportiveFeelingByLabel(label: string | null): SupportiveFeelingEntry | null {
+  if (!label) return null;
+  return SUPPORTIVE_FEELINGS.find((entry) => entry.label === label) ?? null;
+}
+
+/**
+ * Resolves the goal-setting intro's own chosen mantra: a known catalog
+ * key wins outright; otherwise, free-typed custom text (section (b)'s
+ * "custom entry" allowance) gets its own generic second-person
+ * template. Returns an empty string when neither is set -- callers
+ * never see `null`/`undefined`, same "always a renderable string"
+ * convention as every other mantra resolver in this codebase.
+ */
+export function resolveSupportiveFeelingMantra(selectedFeeling: string | null, customText: string | null): string {
+  const known = findSupportiveFeelingByKey(selectedFeeling);
+  if (known) return known.mantra;
+  const trimmedCustom = customText?.trim();
+  if (trimmedCustom) return `אתה מאפשר לעצמך להרגיש ${trimmedCustom}`;
+  return "";
+}
+
+/**
+ * The visible Hebrew label for whichever source (catalog key or custom
+ * text) is actually resolved -- used wherever the UI needs "the chosen
+ * feeling" as a short word/phrase rather than the full mantra (e.g.
+ * step 8's spreading mantra, below).
+ */
+export function resolveSupportiveFeelingLabel(selectedFeeling: string | null, customText: string | null): string {
+  const known = findSupportiveFeelingByKey(selectedFeeling);
+  if (known) return known.label;
+  return customText?.trim() ?? "";
+}
+
+/**
+ * Step 8's own spreading mantra -- "תחושת ה<feeling> מתפשטת בגוף" by
+ * default, with the handful of hand-written overrides above for a
+ * label that reads wrong under the plain template. Returns an empty
+ * string for an empty label, same "never throw on missing input"
+ * convention as resolveSupportiveFeelingMantra.
+ */
+export function resolveEncodingSpreadMantra(feelingLabel: string): string {
+  const trimmed = feelingLabel.trim();
+  if (!trimmed) return "";
+  if (ENCODING_SPREAD_MANTRA_OVERRIDES[trimmed]) return ENCODING_SPREAD_MANTRA_OVERRIDES[trimmed];
+  return `תחושת ה${trimmed} מתפשטת בגוף`;
+}

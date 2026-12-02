@@ -243,18 +243,10 @@ export interface Task {
    * same destination breakAfter.kind === "arc" already uses), preserving
    * this real task's own id as ARC's task context, and is NEVER entered
    * automatically just because the entry exists on the calendar.
-   *
-   * ARC Gym + ARC Goal Integration task: "arc_gym" marks this task as
-   * the ONE scheduled entry for a Behaviour(+paired Success) combined
-   * practice (see linkedArcGymSituationId below) -- a dedicated value,
-   * never reusing "arc" (whose semantics are for a plain planned-ARC
-   * entry), so the two destinations are never confused.
    */
-  calendarEntryKind: "task" | "break" | "arc" | "arc_gym" | null;
-  /** ARC Gym + ARC Goal Integration task: this Task is a "practical task" that belongs to an ArcGymGoal (arc/arcGymGoal.ts) -- mirrors purposeManifestGoalId's own precedent exactly, just for the new, separate Goal concept. null for every task not created under a Gym Goal. */
+  calendarEntryKind: "task" | "break" | "arc" | null;
+  /** ARC Gym + ARC Goal Integration task: this Task is a "practical task" that belongs to an ArcGymGoal (arc/arcGymGoal.ts) -- mirrors purposeManifestGoalId's own precedent exactly, just for the new, separate Goal concept. null for every task not created under a Gym Goal. Orphaned since ArcGymGoal's own removal (Unified ARC Simplification, Stage 1); left in place as a dead, always-null field rather than a breaking schema change. */
   arcGymGoalId: string | null;
-  /** ARC Gym + ARC Goal Integration task: non-null when this Task IS the scheduled Behaviour(+paired Success) combined-practice session -- set together with calendarEntryKind "arc_gym". Starting it opens Full/Shortened ARC with THIS task's real id (never the standalone sentinel) and arcGymSituationId set to this value. null for every ordinary task. */
-  linkedArcGymSituationId: string | null;
   /** ARC Learning + ARC Creativity + Integrated Spaced Repetition task, section 7: an optional topic filter for a taskKind "arcLearningReview" task ("Sunday 10:00 -- ARC Learning: review due insights from economics"). null means every topic. Meaningless (and always null) for every other taskKind, including "arcCreativityReview" -- Mode D has no topic concept. */
   arcLearningReviewTopicId: string | null;
   /**
@@ -281,16 +273,6 @@ export interface Task {
    * a pure no-op addition for anything that doesn't set it.
    */
   linkedAction: TaskLinkedAction | null;
-  /**
-   * Action-Based Tasks task, section 4: zero or more ArcGymMemoryExercise
-   * (arc/arcGym.ts) trigger/action pairs linked to this task -- 5 minutes
-   * before its resolved start time (or immediately at start, for a
-   * To-Do item with no scheduled time), each linked exercise's own
-   * situationText/actionText fires as a real OS reminder notification
-   * (data/taskMemoryReminderNotification.ts). Empty array (every
-   * pre-existing task, and the default for a new one) means no reminder.
-   */
-  linkedArcGymMemoryExerciseIds: string[];
   /**
    * Proactive Support During Task LIVE task: true means this task is
    * expected to involve leaving ARCHI for other apps on the phone as
@@ -474,12 +456,10 @@ export function createEmptyTask(id: string, title: string, firstAction: string, 
     order: null,
     calendarEntryKind: null,
     arcGymGoalId: null,
-    linkedArcGymSituationId: null,
     arcLearningReviewTopicId: null,
     arcWritingTextId: null,
     arcWritingChapterId: null,
     linkedAction: null,
-    linkedArcGymMemoryExerciseIds: [],
     taskIsOnPhone: false,
     isTodoItem: false,
     todoUrgency: 5,
@@ -544,12 +524,10 @@ export function normalizeTask(task: Task): Task {
     order: task.order ?? null,
     calendarEntryKind: task.calendarEntryKind ?? null,
     arcGymGoalId: task.arcGymGoalId ?? null,
-    linkedArcGymSituationId: task.linkedArcGymSituationId ?? null,
     arcLearningReviewTopicId: task.arcLearningReviewTopicId ?? null,
     arcWritingTextId: task.arcWritingTextId ?? null,
     arcWritingChapterId: task.arcWritingChapterId ?? null,
     linkedAction: task.linkedAction ?? null,
-    linkedArcGymMemoryExerciseIds: task.linkedArcGymMemoryExerciseIds ?? [],
     taskIsOnPhone: task.taskIsOnPhone ?? false,
     isTodoItem: task.isTodoItem ?? false,
     todoUrgency: task.todoUrgency ?? 5,

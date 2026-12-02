@@ -119,47 +119,10 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <Stack screenOptions={{ headerTitleAlign: "center" }}>
         <Stack.Screen name="index" options={{ title: "היום הגמיש" }} />
-        {/* Unified Emotional Check-In and Task Postponement System,
-            section 2: the Android Home Screen Widget's own deep-link
-            target (archi://check-in?choice=...) -- a momentary stub
-            that immediately resolves through the shared routing module
-            and replaces itself, never a screen the trainee sees for
-            long or can navigate back to. */}
-        <Stack.Screen name="check-in" options={{ title: "איך אתה מרגיש כרגע?" }} />
         {/* ARC GYM task: a personalized behavioral training environment
             built on top of the existing Manifest/ARC LIVE/emotional
             check-in architecture -- see arc/arcGym.ts's own module doc. */}
         <Stack.Screen name="arc-gym/index" options={{ title: "ARC GYM" }} />
-        <Stack.Screen name="arc-gym/behavior/[behaviorId]" options={{ title: "התנהגות" }} />
-        <Stack.Screen name="arc-gym/situation/[id]" options={{ title: "סיטואציה" }} />
-        <Stack.Screen name="arc-gym/situation/[id]/edit" options={{ title: "עריכת סיטואציה" }} />
-        {/* ARC Emotion / ARC Motivation Phase 2 task: lets a personal track
-            list/pick/create its own ARC Behaviour practice without leaving
-            the track -- see build/ArcBehaviourForTrackScreen.tsx's own
-            module doc. */}
-        <Stack.Screen name="arc-gym/for-track/[trackKind]/[trackId]" options={{ title: "תרגילי ARC Behaviour" }} />
-        <Stack.Screen name="arc-gym/train/[id]" options={{ title: "אימון ARC GYM" }} />
-        <Stack.Screen name="arc-gym/visualize-only/[id]" options={{ title: "דימיון הפעולה" }} />
-        {/* ARCHI -- Unified Development Specification task, Part 1 ("ARC
-            MEMORY EXERCISE TYPE"): a second, independent ARC GYM
-            exercise type -- see arc/arcGym.ts's own ArcGymMemoryExercise
-            doc for why it is never confused with the pre-existing
-            ArcGymMemory (historical sensations) above. */}
-        <Stack.Screen name="arc-gym/memory/index" options={{ title: "תרגילי זיכרון" }} />
-        <Stack.Screen name="arc-gym/memory/[id]" options={{ title: "תרגיל זיכרון" }} />
-        <Stack.Screen name="arc-gym/memory/[id]/edit" options={{ title: "עריכת תרגיל זיכרון" }} />
-        <Stack.Screen name="arc-gym/memory/[id]/train" options={{ title: "אימון זיכרון" }} />
-        <Stack.Screen name="arc-gym/reminder/[id]/edit" options={{ title: "תזכורת אימון" }} />
-        {/* ARCHI -- ARC Result: Automatic, Optional Suggestion Without
-            Extra Shortcuts task: a third, independent ARC GYM exercise
-            type (arc/arcResult.ts) -- creation/editing/task-linking stay
-            inside ARC GYM (section 7); the automatic suggestion and its
-            quick-practice screen below are reached from outside ARC GYM
-            entirely (post-ARC completion, the 😄 shortcut), never from
-            a Home/floating-cube button of their own (section 2). */}
-        <Stack.Screen name="arc-gym/result/index" options={{ title: "תרגילי הצלחה" }} />
-        <Stack.Screen name="arc-gym/result/[id]" options={{ title: "תרגיל הצלחה" }} />
-        <Stack.Screen name="arc-gym/result/[id]/edit" options={{ title: "עריכת תרגיל הצלחה" }} />
         {/* ARC Focus task: a fourth, independent ARC GYM exercise type --
             settings screen (also reused for re-opening an existing
             scheduled task's own settings, via ?taskId=) -- see
@@ -169,8 +132,6 @@ export default function RootLayout() {
         <Stack.Screen name="arc-gym/focus-exercise/index" options={{ title: "תרגילי Focus שמורים" }} />
         <Stack.Screen name="arc-gym/focus-exercise/[id]" options={{ title: "תרגיל Focus" }} />
         <Stack.Screen name="arc-gym/focus-exercise/[id]/edit" options={{ title: "עריכת תרגיל Focus" }} />
-        <Stack.Screen name="arc-gym/perspective/index" options={{ title: "ARC Perspective" }} />
-        <Stack.Screen name="arc-gym/perspective/[id]" options={{ title: "אירוע" }} />
         <Stack.Screen name="arc-gym/writing/index" options={{ title: "ARC Writing" }} />
         <Stack.Screen name="arc-gym/writing/[id]" options={{ title: "כתיבה" }} />
         <Stack.Screen name="arc-gym/book/[id]" options={{ title: "הספר שלי" }} />
@@ -179,7 +140,6 @@ export default function RootLayout() {
         <Stack.Screen name="arc-gym/video/preview/[id]" options={{ title: "תצוגה מקדימה" }} />
         <Stack.Screen name="arc-gym/video/index" options={{ title: "ספריית הסרטונים שלי" }} />
         <Stack.Screen name="arc-gym/video/[id]" options={{ title: "סרטון" }} />
-        <Stack.Screen name="arc-perspective/[id]" options={{ title: "ARC Perspective" }} />
         {/* ARC Saving, Trigger Management & Quick-Action Buttons task:
             own independent entry card (never nested under arc-gym/*),
             same convention as arc-learning/arc-creativity above. */}
@@ -219,8 +179,6 @@ export default function RootLayout() {
         <Stack.Screen name="arc-creativity/connections/index" options={{ title: "קשרים שמורים" }} />
         <Stack.Screen name="arc-creativity/connections/[id]" options={{ title: "קשר שמור" }} />
         <Stack.Screen name="arc-creativity/overview" options={{ title: "סקירות ממתינות" }} />
-        <Stack.Screen name="arc-result-suggestion" options={{ title: "תרגול הצלחה" }} />
-        <Stack.Screen name="arc-result-practice/[id]" options={{ title: "תרגול הצלחה" }} />
         <Stack.Screen name="self-development/index" options={{ title: "התפתחות אישית" }} />
         <Stack.Screen name="self-development/build" options={{ title: "בניית תוכנית חדשה" }} />
         <Stack.Screen name="today" options={{ title: "תכנון משימות" }} />
@@ -265,17 +223,6 @@ export default function RootLayout() {
         <Stack.Screen name="arc-addiction/profile/[id]" options={{ title: "פרופיל התנהגות" }} />
         <Stack.Screen name="arc-addiction/session" options={{ title: "ARC Addiction" }} />
         <Stack.Screen name="arc-addiction/progress/[id]" options={{ title: "התקדמות" }} />
-        <Stack.Screen name="arc-emotion/index" options={{ title: "ARC Emotion" }} />
-        <Stack.Screen name="arc-emotion/[id]" options={{ title: "מסלול רגשי" }} />
-        {/* ARC Feel progressive training task: reached only from
-            live/NewArcLiveScreen.tsx's own returnToTask(), never picked
-            directly by the trainee. */}
-        <Stack.Screen name="arc-emotion/feel-training/[trackId]" options={{ title: "אימון ARC Feel" }} />
-        <Stack.Screen name="arc-motivation/index" options={{ title: "ARC Motivation" }} />
-        <Stack.Screen name="arc-motivation/[id]" options={{ title: "מסלול מוטיבציה" }} />
-        {/* ARC Act progressive training task: same rationale as
-            arc-emotion/feel-training/[trackId] above. */}
-        <Stack.Screen name="arc-motivation/act-training/[trackId]" options={{ title: "אימון ARC Act" }} />
         <Stack.Screen name="thought-arcs/index" options={{ title: "בניית ARC Thought" }} />
         <Stack.Screen name="thought-arcs/[id]" options={{ title: "עריכת ARC Thought" }} />
         <Stack.Screen name="thought-arcs/live/[id]" options={{ title: "ARC Thought LIVE" }} />

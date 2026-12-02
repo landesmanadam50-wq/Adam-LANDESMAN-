@@ -26,7 +26,6 @@
 
 export type TaskLinkedActionKind =
   | "none"
-  | "arc_behaviour"
   | "arc_learning"
   | "arc_creativity"
   | "arc_focus"
@@ -38,18 +37,11 @@ export type TaskLinkedActionKind =
   | "arc_questions_explore"
   | "write_insight"
   | "organize_insights"
-  | "write_positive_event"
-  // ARC Emotion / ARC Motivation Phase 1 task: the ONE new kind this
-  // phase adds, exactly as this module's own doc comment anticipates --
-  // never a new Task field, never a new live/ActiveTaskScreen.tsx
-  // branch. itemId is a arc/motivationTrack.ts MotivationTrack id, or
-  // null (the floating overlay's ARC Act button falls back to the ARC
-  // Motivation home list to pick/create one -- see resolveLinkedActionStaticRoute).
-  | "motivation_track";
+  | "write_positive_event";
 
 export interface TaskLinkedAction {
   kind: TaskLinkedActionKind;
-  /** The specific topic/exercise/situation/text/chapter/track id within that module, when it has one -- null for "none" and for every kind with no specific item to pick (arc_creativity, arc_diary, arc_questions_write/explore, write_insight, organize_insights, write_positive_event), for arc_focus (resolved to a fresh session id at start time, never stored here), and for motivation_track when no track has been linked yet. */
+  /** The specific topic/exercise/text/chapter id within that module, when it has one -- null for "none" and for every kind with no specific item to pick (arc_creativity, arc_diary, arc_questions_write/explore, write_insight, organize_insights, write_positive_event), and for arc_focus (resolved to a fresh session id at start time, never stored here). */
   itemId: string | null;
 }
 
@@ -69,7 +61,7 @@ export interface LinkedActionRoute {
  * The one central route table. `taskId` is always threaded through as
  * `returnToTaskId` for the kinds that support returning to Task LIVE
  * (every quick-capture-style destination); the ARC-session destinations
- * (arc_behaviour/arc_learning/arc_creativity) instead carry the task's
+ * (arc_learning/arc_creativity) instead carry the task's
  * own real id as their existing round-trip mechanism already expects
  * (live/NewArcLiveScreen.tsx's returnToTask()), unchanged from how
  * every pre-existing taskKind branch already does it.
@@ -78,8 +70,6 @@ export function resolveLinkedActionStaticRoute(action: TaskLinkedAction, taskId:
   switch (action.kind) {
     case "none":
       return null;
-    case "arc_behaviour":
-      return { pathname: "/tasks/[id]/arc", params: action.itemId ? { id: taskId, arcGymSituationId: action.itemId } : { id: taskId } };
     case "arc_learning":
       return { pathname: "/tasks/[id]/arc-learning-review", params: action.itemId ? { id: taskId, topicId: action.itemId } : { id: taskId } };
     case "arc_creativity":
@@ -103,18 +93,6 @@ export function resolveLinkedActionStaticRoute(action: TaskLinkedAction, taskId:
     case "arc_book":
       // Resolved by the caller first -- see module doc above.
       return null;
-    // ARC Emotion / ARC Motivation Phase 1 task: a linked track jumps
-    // straight to its own two-option screen (/arc-motivation/[id]) --
-    // never ARC Emotion's home, never asking again which track. No
-    // track linked yet (itemId null) falls back to ARC Motivation's
-    // home list, for the trainee to pick an existing one or create a
-    // new one, exactly as the floating overlay's ARC Act button needs.
-    // taskId is threaded through either way so the eventual full/
-    // shortened ARC session this leads to still returns to the exact
-    // task that triggered it (data/emotionalCheckInRouting.ts's own
-    // openFullArc/openShortenedArc contract).
-    case "motivation_track":
-      return action.itemId ? { pathname: "/arc-motivation/[id]", params: { id: action.itemId, taskId } } : { pathname: "/arc-motivation", params: { taskId } };
   }
 }
 
@@ -125,13 +103,5 @@ export function hasLinkedAction(action: TaskLinkedAction | null): action is Task
 
 /** Whether a kind needs its own specific item (topic/exercise/situation/text/chapter) picked, for the linking UI's 2-level chip picker. */
 export function linkedActionKindNeedsItem(kind: TaskLinkedActionKind): boolean {
-  return (
-    kind === "arc_behaviour" ||
-    kind === "arc_learning" ||
-    kind === "arc_focus" ||
-    kind === "arc_video" ||
-    kind === "arc_writing" ||
-    kind === "arc_book" ||
-    kind === "motivation_track"
-  );
+  return kind === "arc_learning" || kind === "arc_focus" || kind === "arc_video" || kind === "arc_writing" || kind === "arc_book";
 }

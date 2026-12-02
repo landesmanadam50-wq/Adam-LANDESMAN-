@@ -23,13 +23,11 @@ test("hasLinkedAction is false for null and for kind 'none', true for every othe
 });
 
 test("linkedActionKindNeedsItem is true only for the kinds whose module has more than one specific thing to point at", () => {
-  assert.equal(linkedActionKindNeedsItem("arc_behaviour"), true);
   assert.equal(linkedActionKindNeedsItem("arc_learning"), true);
   assert.equal(linkedActionKindNeedsItem("arc_focus"), true);
   assert.equal(linkedActionKindNeedsItem("arc_video"), true);
   assert.equal(linkedActionKindNeedsItem("arc_writing"), true);
   assert.equal(linkedActionKindNeedsItem("arc_book"), true);
-  assert.equal(linkedActionKindNeedsItem("motivation_track"), true);
   for (const kind of ["none", "arc_creativity", "arc_diary", "arc_questions_write", "arc_questions_explore", "write_insight", "organize_insights", "write_positive_event"] as const) {
     assert.equal(linkedActionKindNeedsItem(kind), false, `${kind} must not require a specific item`);
   }
@@ -41,12 +39,7 @@ test("resolveLinkedActionStaticRoute returns null for 'none', and null for arc_f
   assert.equal(resolveLinkedActionStaticRoute(createTaskLinkedAction("arc_book", "chapter-1"), "task-1"), null);
 });
 
-test("resolveLinkedActionStaticRoute resolves arc_behaviour/arc_learning with and without an itemId -- itemId present adds the specific-item param, absent omits it entirely (never a stray undefined param)", () => {
-  assert.deepEqual(resolveLinkedActionStaticRoute(createTaskLinkedAction("arc_behaviour", "sit-1"), "task-1"), {
-    pathname: "/tasks/[id]/arc",
-    params: { id: "task-1", arcGymSituationId: "sit-1" },
-  });
-  assert.deepEqual(resolveLinkedActionStaticRoute(createTaskLinkedAction("arc_behaviour"), "task-1"), { pathname: "/tasks/[id]/arc", params: { id: "task-1" } });
+test("resolveLinkedActionStaticRoute resolves arc_learning with and without an itemId -- itemId present adds the specific-item param, absent omits it entirely (never a stray undefined param)", () => {
   assert.deepEqual(resolveLinkedActionStaticRoute(createTaskLinkedAction("arc_learning", "topic-1"), "task-1"), {
     pathname: "/tasks/[id]/arc-learning-review",
     params: { id: "task-1", topicId: "topic-1" },
@@ -74,16 +67,4 @@ test("resolveLinkedActionStaticRoute resolves every quick-capture-style kind wit
 
 test("resolveLinkedActionStaticRoute resolves organize_insights with no returnToTaskId -- InsightsCollectionScreen doesn't accept that param today", () => {
   assert.deepEqual(resolveLinkedActionStaticRoute(createTaskLinkedAction("organize_insights"), "task-1"), { pathname: "/insights", params: {} });
-});
-
-// ARC Emotion / ARC Motivation Phase 1 task.
-test("resolveLinkedActionStaticRoute resolves motivation_track with an itemId straight to that track's own screen, carrying taskId for the eventual return-to-task", () => {
-  assert.deepEqual(resolveLinkedActionStaticRoute(createTaskLinkedAction("motivation_track", "track-1"), "task-1"), {
-    pathname: "/arc-motivation/[id]",
-    params: { id: "track-1", taskId: "task-1" },
-  });
-});
-
-test("resolveLinkedActionStaticRoute resolves motivation_track with no itemId to ARC Motivation's home list (pick or create), still carrying taskId", () => {
-  assert.deepEqual(resolveLinkedActionStaticRoute(createTaskLinkedAction("motivation_track"), "task-1"), { pathname: "/arc-motivation", params: { taskId: "task-1" } });
 });

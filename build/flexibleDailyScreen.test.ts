@@ -265,14 +265,11 @@ test("reorder buttons are disabled at the top/bottom of the resolved (and schedu
 
 // --- Unified Emotional Check-In and Task Postponement System, section 1 (ARCHI Home) ---
 
-test("required test 1 (Home check-in options): the FeelingCube shows both remaining smileys, each routed through the SAME shared handleEmotionalCheckInChoice dispatcher used by the widget and the Postponement screen -- the 😄 smiley is deliberately absent here per the To-Do Bank/Cubes task, section 5", () => {
+test("Unified ARC Simplification: the FeelingCube's check-in is a single plain 'קשה לפעול' button routed through the SAME shared handleEmotionalCheckInChoice dispatcher every other remaining entry point already uses -- never an emoji/smiley row", () => {
   assert.match(feelingCubeComponent, /import\s*\{[\s\S]*?handleEmotionalCheckInChoice[\s\S]*?\}\s*from\s*["']\.\.\/\.\.\/data\/emotionalCheckInRouting\.ts["']/);
-  assert.ok(feelingCubeComponent.includes("איך ההרגשה?"));
-  assert.ok(feelingCubeComponent.includes('onPress={() => handleEmotionalCheckInChoice("full_arc")}') && feelingCubeComponent.includes("😟") && feelingCubeComponent.includes("פחות טוב"));
-  assert.ok(
-    feelingCubeComponent.includes('onPress={() => handleEmotionalCheckInChoice("shortened_arc")}') && feelingCubeComponent.includes("🙂") && feelingCubeComponent.includes("סבבה")
-  );
-  assert.ok(!feelingCubeComponent.includes("😄"), "the 😄 smiley must never appear in this cube -- only on Task LIVE's own post-completion button");
+  assert.ok(feelingCubeComponent.includes('onPress={() => handleEmotionalCheckInChoice("full_arc")}'));
+  assert.ok(feelingCubeComponent.includes("קשה לפעול"));
+  assert.ok(!feelingCubeComponent.includes("😟") && !feelingCubeComponent.includes("🙂") && !feelingCubeComponent.includes("😄"), "no mood smiley may appear in this cube any more");
 });
 
 test("the FeelingCube/TaskCube mount only in today mode (ARCHI Home itself) -- a fixed-date instance opened from the Weekly screen never shows them", () => {

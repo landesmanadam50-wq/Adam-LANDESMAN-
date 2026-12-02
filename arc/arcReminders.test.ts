@@ -20,8 +20,8 @@ const NOW = "2026-01-05T12:00:00.000Z";
 
 test("createArcMantraReminder stores only the sourceRef, never a copy of resolved text, and upsert/delete are scoped by id", () => {
   const schedule = createFixedTimesSchedule(["08:00"], [], NOW);
-  const reminder = createArcMantraReminder("arc_memory", { kind: "arc_memory", memoryExerciseId: "mem-1" }, schedule, NOW);
-  assert.equal(reminder.sourceRef.kind, "arc_memory");
+  const reminder = createArcMantraReminder("present_identity", { kind: "present_identity", insightId: null }, schedule, NOW);
+  assert.equal(reminder.sourceRef.kind, "present_identity");
   assert.ok(!("actionText" in reminder.sourceRef));
 
   let list = upsertArcMantraReminderInList([], reminder);

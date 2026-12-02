@@ -94,8 +94,6 @@ export interface TaskDraft {
   taskIsOnPhone: boolean;
   /** Action-Based Tasks task: see Task.linkedAction's own doc -- editable here regardless of isTodoItem (requirement 3's "both fixed tasks and To-Do items"), carried straight through by buildTaskFromDraft. */
   linkedAction: TaskLinkedAction | null;
-  /** Action-Based Tasks task: see Task.linkedArcGymMemoryExerciseIds's own doc. */
-  linkedArcGymMemoryExerciseIds: string[];
 }
 
 export function createEmptyTaskDraft(): TaskDraft {
@@ -141,7 +139,6 @@ export function createEmptyTaskDraft(): TaskDraft {
     todoIsSplittable: true,
     taskIsOnPhone: false,
     linkedAction: null,
-    linkedArcGymMemoryExerciseIds: [],
   };
 }
 
@@ -176,7 +173,6 @@ export function taskDraftFromTask(task: Task): TaskDraft {
     todoIsSplittable: task.todoIsSplittable,
     taskIsOnPhone: task.taskIsOnPhone,
     linkedAction: task.linkedAction,
-    linkedArcGymMemoryExerciseIds: task.linkedArcGymMemoryExerciseIds,
   };
 }
 
@@ -443,7 +439,6 @@ export function buildTaskFromDraft(draft: TaskDraft, base: Task, now: string): T
     todoCompletedMinutes: base.todoCompletedMinutes,
     taskIsOnPhone: draft.taskIsOnPhone,
     linkedAction: draft.linkedAction,
-    linkedArcGymMemoryExerciseIds: draft.linkedArcGymMemoryExerciseIds,
     updatedAt: now,
   };
 }

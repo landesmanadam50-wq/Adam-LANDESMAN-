@@ -443,9 +443,6 @@ export interface ScheduleReminderNotificationInput {
   /** Task-start alarm vibration task, requirement 7: only meaningful for kind "taskScheduledStart" -- the trainee's own saved preference (data/storage.ts's TaskAlarmPreferences), read by the caller and passed in here rather than this module reaching into storage itself. Both default to true (sound AND vibration, requirement 1) when omitted, so every OTHER reminder kind's existing call sites are entirely unaffected. */
   soundEnabled?: boolean;
   vibrationEnabled?: boolean;
-  /** ARCHI -- Unified Development Specification task, Part 2: only meaningful for kind "arcGymReminder" -- which exercise type/id to deep-link to when tapped (app/_layout.tsx's handleReminderResponse). Omitted for every other kind. */
-  arcGymExerciseKind?: "behaviour" | "memory";
-  arcGymExerciseId?: string;
   /** ARC Reminders task: only meaningful for the "arcMantra*"/"arcRecallQuestion" kinds -- which specific ArcMantraReminder/ArcRecallReminder this notification belongs to (arc/arcReminders.ts), so tapping an "arcRecallQuestion" notification (data/reminders.ts's routeTappedReminder) opens that exact reminder's own chat thread. Omitted for every other kind. */
   arcReminderId?: string;
   /** ARC Reminders task: only meaningful for kind "arcRecallQuestion" -- the exact ArcRecallChatMessage (arc/arcReminders.ts) this specific delivered notification corresponds to, so an inline-reply typed from this notification (data/taskAlarm.ts's own handleTaskAlarmEvent) records the answer against the SAME message a tap would open, never a different/ambiguous one. Omitted for every other kind. */
@@ -520,8 +517,6 @@ async function scheduleNativeReminderNotification(input: ScheduleReminderNotific
           arcRequested: String(input.arcRequested),
           ...(input.routineId !== undefined ? { routineId: input.routineId } : {}),
           ...(input.personalDevelopmentProgramId !== undefined ? { personalDevelopmentProgramId: input.personalDevelopmentProgramId } : {}),
-          ...(input.arcGymExerciseKind !== undefined ? { arcGymExerciseKind: input.arcGymExerciseKind } : {}),
-          ...(input.arcGymExerciseId !== undefined ? { arcGymExerciseId: input.arcGymExerciseId } : {}),
           ...(input.arcReminderId !== undefined ? { arcReminderId: input.arcReminderId } : {}),
           ...(input.arcRecallChatMessageId !== undefined ? { arcRecallChatMessageId: input.arcRecallChatMessageId } : {}),
         },
@@ -643,8 +638,6 @@ export async function scheduleReminderNotification(input: ScheduleReminderNotifi
           ...(input.routineId !== undefined ? { routineId: input.routineId } : {}),
           ...(input.personalDevelopmentProgramId !== undefined ? { personalDevelopmentProgramId: input.personalDevelopmentProgramId } : {}),
           ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
-          ...(input.arcGymExerciseKind !== undefined ? { arcGymExerciseKind: input.arcGymExerciseKind } : {}),
-          ...(input.arcGymExerciseId !== undefined ? { arcGymExerciseId: input.arcGymExerciseId } : {}),
         },
       },
       trigger: {

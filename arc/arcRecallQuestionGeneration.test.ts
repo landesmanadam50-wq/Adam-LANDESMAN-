@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  generateArcMemoryRecallQuestion,
   generateInsightRecallQuestion,
   generateInsightRelationshipRecallQuestion,
   generateLearningMaterialRecallQuestion,
@@ -11,7 +10,6 @@ import {
 import type { ArcInsight } from "./arcInsightBelief.ts";
 import type { ArcInsightRelationship } from "./arcWriting.ts";
 import type { ArcLearningInsight } from "./arcLearningInsight.ts";
-import { createArcGymMemoryExercise } from "./arcGym.ts";
 
 const NOW = "2026-01-05T12:00:00.000Z";
 
@@ -77,17 +75,8 @@ test("generateLearningMaterialRecallQuestion asks about mainSentence and reveals
   assert.equal(generateLearningMaterialRecallQuestion(learningInsight({ meaningAnswer: null })), null);
 });
 
-test("generateArcMemoryRecallQuestion asks about the situation and reveals actionText verbatim, null when either half is blank", () => {
-  assert.equal(generateArcMemoryRecallQuestion(null), null);
-  const memory = createArcGymMemoryExercise("mem-1", "אני מרגיש עומס", "לעצור ולנשום שלוש נשימות", NOW);
-  const generated = generateArcMemoryRecallQuestion(memory);
-  assert.equal(generated?.revealText, "לעצור ולנשום שלוש נשימות");
-  assert.equal(generateArcMemoryRecallQuestion(createArcGymMemoryExercise("mem-2", "", "x", NOW)), null);
-});
-
 test("generateRecallQuestion dispatches to the matching generator for each source kind", () => {
   assert.equal(generateRecallQuestion({ kind: "insight", record: insight() })?.revealText, insight().text);
   assert.equal(generateRecallQuestion({ kind: "insight_relationship", record: relationship() })?.revealText, "קבלת הרגש מובילה להתמדה");
   assert.equal(generateRecallQuestion({ kind: "learning_material", record: learningInsight() })?.revealText, "אפשר לפעול גם כשהפחד נוכח.");
-  assert.equal(generateRecallQuestion({ kind: "arc_memory", record: null }), null);
 });

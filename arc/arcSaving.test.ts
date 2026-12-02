@@ -23,7 +23,6 @@ import {
   generateArcSavedBodyOptionId,
   generateArcSavedExerciseId,
   generateArcTriggerId,
-  linkArcGymSituationToTrigger,
   markArcSavedBodyOptionUsed,
   markArcSavedExerciseUsed,
   promoteArcSavedExerciseToBodyOption,
@@ -32,7 +31,6 @@ import {
   removeTriggerFromActiveList,
   reorderActiveTriggerList,
   swapTriggerInActiveList,
-  unlinkArcGymSituationFromTrigger,
   updateArcSavedBodyOption,
   updateArcSavedExercise,
   updateArcTrigger,
@@ -179,11 +177,10 @@ test("scenario 7 continued: null vs empty-string fields never register as a fals
 
 // --- Scenario 8-9: creating a trigger + linking, multiple body options per trigger ---
 
-test("scenario 8 (creating a trigger + linking): createArcTrigger starts with an empty bodyOptionIds list and no link; addBodyOptionToTrigger attaches without creating/mutating the option itself", () => {
+test("scenario 8 (creating a trigger): createArcTrigger starts with an empty bodyOptionIds list; addBodyOptionToTrigger attaches without creating/mutating the option itself", () => {
   const trigger = createArcTrigger(generateArcTriggerId(), "  גירוד באוזן  ", NOW);
   assert.equal(trigger.label, "גירוד באוזן");
   assert.deepEqual(trigger.bodyOptionIds, []);
-  assert.equal(trigger.linkedArcGymSituationId, null);
   const withOption = addBodyOptionToTrigger(trigger, "option-1", LATER);
   assert.deepEqual(withOption.bodyOptionIds, ["option-1"]);
   assert.equal(withOption.updatedAt, LATER);
@@ -283,23 +280,6 @@ test("removeBodyOptionFromTrigger detaches ONE option from this trigger only -- 
 test("removeBodyOptionFromTrigger is a no-op when the option id isn't actually attached", () => {
   const trigger = createArcTrigger(generateArcTriggerId(), "trigger", NOW);
   const after = removeBodyOptionFromTrigger(trigger, "never-attached", LATER);
-  assert.equal(after, trigger);
-});
-
-// --- Linking/unlinking an ARC Gym Behaviour situation ---
-
-test("linkArcGymSituationToTrigger/unlinkArcGymSituationFromTrigger set and clear the optional cross-link, independent of the trigger's own bodyOptionIds", () => {
-  let trigger = createArcTrigger(generateArcTriggerId(), "trigger", NOW);
-  trigger = linkArcGymSituationToTrigger(trigger, "situation-1", NOW);
-  assert.equal(trigger.linkedArcGymSituationId, "situation-1");
-  trigger = unlinkArcGymSituationFromTrigger(trigger, LATER);
-  assert.equal(trigger.linkedArcGymSituationId, null);
-  assert.equal(trigger.updatedAt, LATER);
-});
-
-test("unlinkArcGymSituationFromTrigger is a no-op (same object) when nothing was linked", () => {
-  const trigger = createArcTrigger(generateArcTriggerId(), "trigger", NOW);
-  const after = unlinkArcGymSituationFromTrigger(trigger, LATER);
   assert.equal(after, trigger);
 });
 

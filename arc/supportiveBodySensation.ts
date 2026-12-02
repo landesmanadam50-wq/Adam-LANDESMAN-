@@ -49,9 +49,6 @@ export type SupportiveBodySensationArcTrack = "full" | "shortened" | "mini";
  */
 export interface BodySensationContextSource {
   taskId: string;
-  arcGymSituationId: string | null;
-  arcGymMemoryExerciseId: string | null;
-  arcPerspectiveId: string | null;
   arcFocusPracticeId: string | null;
 }
 
@@ -60,27 +57,15 @@ const STANDALONE_SENTINEL = "__standalone__";
 
 /**
  * Ordered, most-specific-first list of context keys a discovery/suggestion
- * lookup should use. A real task gets "task:<id>" first; additionally,
- * when the task is linked to an ARC Behaviour situation
- * (Task.linkedArcGymSituationId, arc/tasks.ts -- already built for ARC
- * Goal), "arcGymSituation:<id>" is appended, so a situation proactively
- * rehearsed in advance (section 10: ARC Behaviour / Daily Visualization)
- * surfaces its own history as a suggestion during a later real-time,
- * task-linked session with zero extra plumbing. A session with no
- * task/trigger context at all (pure spontaneous, no link) resolves to an
- * empty array -- correctly meaning "no suggestions, nothing to learn
+ * lookup should use. A real task gets "task:<id>" first. A session with
+ * no task/trigger context at all (pure spontaneous, no link) resolves to
+ * an empty array -- correctly meaning "no suggestions, nothing to learn
  * from yet," never an error.
  */
-export function resolveBodySensationContextKeys(source: BodySensationContextSource, linkedArcGymSituationId?: string | null): string[] {
+export function resolveBodySensationContextKeys(source: BodySensationContextSource): string[] {
   const keys: string[] = [];
   if (source.taskId && source.taskId !== STANDALONE_SENTINEL) keys.push(`task:${source.taskId}`);
-  if (source.arcGymSituationId) keys.push(`arcGymSituation:${source.arcGymSituationId}`);
-  if (source.arcGymMemoryExerciseId) keys.push(`arcGymMemory:${source.arcGymMemoryExerciseId}`);
-  if (source.arcPerspectiveId) keys.push(`arcPerspective:${source.arcPerspectiveId}`);
   if (source.arcFocusPracticeId) keys.push(`arcFocusPractice:${source.arcFocusPracticeId}`);
-  if (linkedArcGymSituationId && !keys.includes(`arcGymSituation:${linkedArcGymSituationId}`)) {
-    keys.push(`arcGymSituation:${linkedArcGymSituationId}`);
-  }
   return keys;
 }
 

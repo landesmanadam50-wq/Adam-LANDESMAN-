@@ -1,8 +1,6 @@
-import { SafeAreaView, ScrollView, StyleSheet, Text } from "react-native";
+import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text } from "react-native";
 
 import { handleEmotionalCheckInChoice } from "../data/emotionalCheckInRouting.ts";
-import type { EmotionalCheckInChoice } from "../data/emotionalCheckInRouting.ts";
-import EmotionalCheckInButtons from "./components/EmotionalCheckInButtons.tsx";
 import FlexibleDailyScreen from "../build/FlexibleDailyScreen.tsx";
 
 /**
@@ -16,17 +14,13 @@ import FlexibleDailyScreen from "../build/FlexibleDailyScreen.tsx";
  * the day, per spec sections 1-3, by mounting exactly two existing
  * pieces, never a new data source or a second editing mechanism:
  *
- * 1. The question "איך אתה מרגיש כרגע?" + the SAME 3-smiley
- *    EmotionalCheckInButtons/handleEmotionalCheckInChoice dispatcher
- *    every other check-in surface in this app already uses (Home, the
- *    widget, Postponement, ARC GYM/Memory/Perspective/Saving/Focus) --
+ * 1. Unified ARC Simplification: a single plain "קשה לפעול" button
+ *    through the SAME handleEmotionalCheckInChoice dispatcher every
+ *    other remaining check-in surface in this app already uses --
  *    `returnToReplan: true` is the one extra option, so
  *    live/NewArcLiveScreen.tsx's own returnToTask() comes straight
  *    back here once the exercise finishes, instead of Home or the
- *    task. 😄 ("מעולה") ignores it, exactly like every other
- *    NavigateOptions field resolveAndOpenNextTask doesn't use -- it
- *    opens the current/next task directly, per spec's own "connected
- *    to the existing ARC tracks per the app's current logic."
+ *    task.
  * 2. build/FlexibleDailyScreen.tsx with NO `date` prop (so
  *    `isTodayMode` stays true -- every existing sync behavior in its
  *    own reload() keeps firing verbatim) and `hideHomeOnlyCards` --
@@ -38,20 +32,21 @@ import FlexibleDailyScreen from "../build/FlexibleDailyScreen.tsx";
  *    below the check-in, exactly as on Home.
  */
 export default function ReplanTimeScreen() {
-  function handleCheckIn(choice: EmotionalCheckInChoice) {
-    void handleEmotionalCheckInChoice(choice, null, { returnToReplan: true });
+  // Unified ARC Simplification: the 3-smiley emotional check-in is
+  // removed. A single plain button opens Full ARC, carrying
+  // returnToReplan so the trainee lands back on this exact screen once
+  // the exercise finishes -- same navigation contract as before.
+  function handleHardToAct() {
+    void handleEmotionalCheckInChoice("full_arc", null, { returnToReplan: true });
   }
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>תכנון זמן מחדש</Text>
-        <Text style={styles.prompt}>איך אתה מרגיש כרגע?</Text>
-        <EmotionalCheckInButtons
-          onFullArc={() => handleCheckIn("full_arc")}
-          onShortenedArc={() => handleCheckIn("shortened_arc")}
-          onExcellent={() => handleCheckIn("next_task")}
-        />
+        <Pressable style={styles.hardToActButton} onPress={handleHardToAct}>
+          <Text style={styles.hardToActButtonText}>קשה לפעול</Text>
+        </Pressable>
       </ScrollView>
       <FlexibleDailyScreen hideHomeOnlyCards />
     </SafeAreaView>
@@ -62,5 +57,6 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: "#fff" },
   content: { padding: 16, paddingBottom: 0 },
   title: { fontSize: 20, fontWeight: "700", color: "#222", textAlign: "right" },
-  prompt: { fontSize: 15, color: "#444", textAlign: "right", marginTop: 10 },
+  hardToActButton: { borderWidth: 1, borderColor: "#0a7ea4", borderRadius: 12, paddingVertical: 14, alignItems: "center", marginTop: 12 },
+  hardToActButtonText: { color: "#0a7ea4", fontWeight: "700", fontSize: 15 },
 });

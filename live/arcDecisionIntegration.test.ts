@@ -68,10 +68,9 @@ test("ARC Decision's storage is a single resumable in-progress slot plus an appe
   assert.match(storageModule, /export async function recordArcDecisionHistory/);
 });
 
-test("the ARC Gym entry route and its ArcGymScreen card are registered, alongside every pre-existing ARC Gym route (none removed)", () => {
+test("the ARC Gym entry route and its ArcGymScreen card are registered, alongside every pre-existing KEPT ARC Gym route", () => {
   assert.match(layout, /<Stack\.Screen name="arc-gym\/decision"/);
   assert.match(layout, /<Stack\.Screen name="arc-gym\/arc-focus"/, "ARC Focus's own route must still be registered");
-  assert.match(layout, /<Stack\.Screen name="arc-gym\/memory\/index"/, "ARC Memory's own route must still be registered");
   assert.ok(gymListScreen.includes('router.push("/arc-gym/decision")'));
   assert.ok(decisionRoute.includes("ArcGymDecisionScreen"));
 });

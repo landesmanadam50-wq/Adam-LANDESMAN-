@@ -88,21 +88,6 @@ export interface PurposeManifest {
    * pool exactly as before.
    */
   ownerArcGymGoalId: string | null;
-  /**
-   * ARC Emotion / ARC Motivation Phase 2 task: non-null when this
-   * Manifest is the one, dedicated PurposeManifest owned by a specific
-   * EmotionTrack (arc/emotionTrack.ts) -- created lazily, the first
-   * time that track's trainee defines a new behavior directly from the
-   * track, never shared with another track. Same exclusion-from-the-
-   * random-popup-pool treatment as ownerArcGymGoalId above (see
-   * resolveEligibleManifests), for the exact same reason: it's
-   * intentionally viewed only from inside its own track screen. Mutually
-   * exclusive with ownerMotivationTrackId below and with
-   * ownerArcGymGoalId above -- a manifest has at most one owner.
-   */
-  ownerEmotionTrackId: string | null;
-  /** Same role as ownerEmotionTrackId above, for a MotivationTrack (arc/motivationTrack.ts) instead. */
-  ownerMotivationTrackId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -135,8 +120,6 @@ export function createEmptyPurposeManifest(id: string, now: string): PurposeMani
     focusPointColor: "",
     futureBodyMovement: "",
     ownerArcGymGoalId: null,
-    ownerEmotionTrackId: null,
-    ownerMotivationTrackId: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -160,8 +143,6 @@ export function normalizePurposeManifest(raw: PurposeManifest): PurposeManifest 
     focusPointColor: typeof raw.focusPointColor === "string" ? raw.focusPointColor : "",
     futureBodyMovement: typeof raw.futureBodyMovement === "string" ? raw.futureBodyMovement : "",
     ownerArcGymGoalId: typeof raw.ownerArcGymGoalId === "string" ? raw.ownerArcGymGoalId : null,
-    ownerEmotionTrackId: typeof raw.ownerEmotionTrackId === "string" ? raw.ownerEmotionTrackId : null,
-    ownerMotivationTrackId: typeof raw.ownerMotivationTrackId === "string" ? raw.ownerMotivationTrackId : null,
   };
 }
 
@@ -234,20 +215,9 @@ export function isPurposeManifestComplete(manifest: PurposeManifest): boolean {
  * -- it is intentionally viewed only from inside its own ArcGymGoal
  * screen, never surfaced as a random daily popup. Every pre-existing,
  * ordinary manifest keeps rotating exactly as before.
- *
- * ARC Emotion / ARC Motivation Phase 2 task: a track-owned manifest
- * (ownerEmotionTrackId/ownerMotivationTrackId set) is excluded the same
- * way, for the same reason -- it's intentionally viewed only from
- * inside its own track screen.
  */
 export function resolveEligibleManifests(manifests: PurposeManifest[]): PurposeManifest[] {
-  return manifests.filter(
-    (manifest) =>
-      manifest.ownerArcGymGoalId === null &&
-      manifest.ownerEmotionTrackId === null &&
-      manifest.ownerMotivationTrackId === null &&
-      isPurposeManifestComplete(manifest)
-  );
+  return manifests.filter((manifest) => manifest.ownerArcGymGoalId === null && isPurposeManifestComplete(manifest));
 }
 
 /**

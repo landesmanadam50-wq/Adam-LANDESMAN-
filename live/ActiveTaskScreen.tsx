@@ -121,7 +121,7 @@ import { createArcFocusSession, generateArcFocusPracticeId } from "../arc/arcFoc
 import { loadArcFocusSettings, saveArcFocusSession } from "../data/storage.ts";
 import type { TaskLinkedAction } from "../arc/taskLinkedAction.ts";
 import { resolveLinkedActionStaticRoute } from "../arc/taskLinkedAction.ts";
-import { displayTaskMemoryReminderForTask, recomputeTaskMemoryReminderNotification } from "../data/taskMemoryReminderNotification.ts";
+import { recomputeTaskMemoryReminderNotification } from "../data/taskMemoryReminderNotification.ts";
 import { addPendingContinuousRoutineSmiles, takePendingContinuousRoutineSmiles } from "../data/continuousRoutineGroup.ts";
 import { hasConfiguredActionStages, resolveFirstActionStage, resolveNextActionStage, sumActionStageDurations } from "../arc/taskStage.ts";
 import { advanceStageProgress, createTaskStageProgress, isStageCompleted, markStageCompleted, resolveCompletedDurationMinutes } from "../arc/taskStageProgress.ts";
@@ -1153,22 +1153,9 @@ export default function ActiveTaskScreen({
     // moot -- recomputed fresh against today's updated plan, never left
     // armed/displayed for a moment that already passed.
     void recomputeDynamicPlanningNotification();
-    // Action-Based Tasks task, section 4: starting a task through ANY
-    // path here re-arms the ARC-Memory reminder for whichever
-    // today-scheduled task now has the soonest upcoming one -- same
-    // "called from the exact same mutation sites" discipline as the two
-    // recomputes above. For a To-Do task with no scheduledTime (so no
-    // "5 minutes before" moment can ever be resolved for it), the
-    // reminder is shown immediately instead, right when the task
-    // itself starts.
-    if (effectiveIsTodoItem && !task.scheduledTime && task.linkedArcGymMemoryExerciseIds.length > 0) {
-      void displayTaskMemoryReminderForTask(task.id);
-    } else {
-      void recomputeTaskMemoryReminderNotification();
-    }
     // Resolves "was the task actually started" the moment a real start happens.
     void markSupportiveBodySensationUsagesTaskOutcome(
-      resolveBodySensationContextKeys({ taskId: task.id, arcGymSituationId: null, arcGymMemoryExerciseId: null, arcPerspectiveId: null, arcFocusPracticeId: null }, task.linkedArcGymSituationId ?? null),
+      resolveBodySensationContextKeys({ taskId: task.id, arcFocusPracticeId: null }),
       true,
       new Date().toISOString()
     );
@@ -1215,17 +1202,6 @@ export default function ActiveTaskScreen({
     }
     if (task.taskKind === "arcCreativityReview") {
       router.push({ pathname: "/tasks/[id]/arc-creativity-review", params: { id: task.id } });
-      return;
-    }
-    // ARC Gym + ARC Goal Integration task: the Behaviour+Success
-    // COMBINED scheduled practice (build/ArcGymSituationScreen.tsx's
-    // own "תזמן אימון" action) -- opens Full/Shortened ARC with THIS
-    // real taskId (never the standalone sentinel, unlike every other
-    // arcGymSituationId entry point), so live/NewArcLiveScreen.tsx's
-    // own returnToTask() can find the paired Success (if any) and
-    // practice it next, before finally returning to this exact task.
-    if (task.calendarEntryKind === "arc_gym" && task.linkedArcGymSituationId) {
-      router.push({ pathname: "/tasks/[id]/arc", params: { id: task.id, arcGymSituationId: task.linkedArcGymSituationId } });
       return;
     }
     // Fixed Weekly Routine / Flexible Daily Routine task, direct Break/ARC

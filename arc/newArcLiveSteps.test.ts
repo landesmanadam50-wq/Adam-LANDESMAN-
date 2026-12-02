@@ -543,12 +543,10 @@ test("encoding and acceptance are each exactly ONE page -- the one-mantra-per-st
 // any legacy unpleasant-area data or isActiveTaskLiveOrigin. See
 // arc/actionSelectionInRegulation.test.ts for the full behavioral
 // coverage of this case.
-test("regulation is exactly ONE page, always -- including for arcGymSituationId (nothing to select there) and when isActiveTaskLiveOrigin -- the integrated action-selection section renders together with it on the one page, never a second sub-page", () => {
+test("regulation is exactly ONE page, always -- when isActiveTaskLiveOrigin -- the integrated action-selection section renders together with it on the one page, never a second sub-page", () => {
   assert.equal(stepSubCount("regulation", { ...fresh(), unpleasantBodyArea: "chest" as const }), 1);
   assert.equal(stepSubCount("regulation", { ...fresh(), unpleasantBodyArea: null }), 1);
   assert.equal(stepSubCount("regulation", { ...fresh(), isActiveTaskLiveOrigin: true }), 1);
-  assert.equal(stepSubCount("regulation", { ...fresh(), arcGymSituationId: "sit1" }), 1);
-  assert.equal(stepSubCount("regulation", { ...fresh(), isActiveTaskLiveOrigin: true, arcGymSituationId: "sit1" }), 1);
 });
 
 test("isStepSkippable marks exactly the optional steps, never the required continuity/protocol steps", () => {
@@ -819,14 +817,13 @@ test("a Mini ARC session (Emotional/Combined track) reaches 'complete' directly 
 // section 1: mini_acceptance_transition's own former integrated
 // action-selection sub-screen (subIndex 1) is removed -- it is back
 // to exactly one sub-screen for every Mini ARC session, regardless of
-// isActiveTaskLiveOrigin or arcGymSituationId.
-test("every Mini ARC step has exactly one sub-screen -- the brevity requirement itself (mini_thought and mini_acceptance_transition included), reachable regardless of isActiveTaskLiveOrigin or arcGymSituationId", () => {
+// isActiveTaskLiveOrigin.
+test("every Mini ARC step has exactly one sub-screen -- the brevity requirement itself (mini_thought and mini_acceptance_transition included), reachable regardless of isActiveTaskLiveOrigin", () => {
   const state: NewArcLiveSessionState = { ...fresh(), arcInvocationMode: "plannedMini" };
   for (const step of ["mini_awareness", "mini_thought", "mini_presence", "mini_encoding", "mini_action", "mini_acceptance_transition"] as const) {
     assert.equal(stepSubCount(step, state), 1);
   }
   assert.equal(stepSubCount("mini_acceptance_transition", { ...state, isActiveTaskLiveOrigin: true }), 1);
-  assert.equal(stepSubCount("mini_acceptance_transition", { ...state, arcGymSituationId: "sit1" }), 1);
 });
 
 test("setMiniAcceptanceTransition and setMiniEncoding accept optional/required fields correctly -- mantra/belief may both be blank, area/sensation/movement are the continuity trio", () => {
@@ -1743,15 +1740,15 @@ test("setBodySensationUsageId sets the id once and never overwrites an already-s
   assert.equal(second.bodySensationUsageId, "usage-1", "an already-set usage id must never be overwritten");
 });
 
-// ARC Emotion / ARC Motivation Phase 1 task: stepPreferences is an
-// additive, optional-step-only configuration a personal track may stamp
-// onto a session (arc/stepPreferences.ts). null -- the case for every
-// existing/untracked session, including every test above this point in
-// this file -- must leave thought/interpretation/outside_view behaving
-// exactly as before this task.
+// Unified ARC Simplification: stepPreferences (and the ARC Emotion/
+// Motivation personal tracks that were its only source) are removed.
+// thought/interpretation acceptance are now unconditionally reachable
+// off their own live-checkbox gate, and "outside_view" -- which could
+// only ever be enabled by a track's stepPreferences -- is now
+// permanently unreachable.
 
-test("stepPreferences null: thought/interpretation acceptance reachable exactly as before (regression pin)", () => {
-  let state: NewArcLiveSessionState = { ...fresh(), currentStep: "cognitive_selector", stepPreferences: null };
+test("thought/interpretation acceptance reachable exactly as before (regression pin); outside_view stays unreachable with no track mechanism left to enable it", () => {
+  let state: NewArcLiveSessionState = { ...fresh(), currentStep: "cognitive_selector" };
   state = setCognitiveSelection(state, { thought: true, interpretation: true, urge: false }, NOW);
   assert.equal(state.currentStep, "thought");
   state = setThought(state, "אני לא מספיק מוכן", NOW);
@@ -1762,37 +1759,9 @@ test("stepPreferences null: thought/interpretation acceptance reachable exactly 
   state = setInterpretation(state, "זה סימן שאני לא מתאים", NOW);
   assert.equal(state.currentStep, "interpretation_acceptance");
   state = advance(state, NOW);
-  assert.equal(state.currentStep, "emotion", "outside_view stays unreachable with no track opting in, even though thought/interpretation ran normally");
+  assert.equal(state.currentStep, "emotion", "outside_view is permanently unreachable now");
 });
 
-test("stepPreferences.thoughtAcceptance === false: the 'thought' step is skipped even though the selector checkbox was checked", () => {
-  let state: NewArcLiveSessionState = { ...fresh(), currentStep: "cognitive_selector", stepPreferences: { thoughtAcceptance: false } };
-  state = setCognitiveSelection(state, { thought: true, interpretation: false, urge: false }, NOW);
-  assert.equal(state.currentStep, "emotion", "thought disabled by the track, interpretation/urge unselected -- straight to emotion, never asked for a thought");
-});
-
-test("stepPreferences.interpretationAcceptance === false: the 'interpretation' step is skipped even though the selector checkbox was checked", () => {
-  let state: NewArcLiveSessionState = { ...fresh(), currentStep: "cognitive_selector", stepPreferences: { interpretationAcceptance: false } };
-  state = setCognitiveSelection(state, { thought: false, interpretation: true, urge: false }, NOW);
-  assert.equal(state.currentStep, "emotion", "interpretation disabled by the track, thought/urge unselected -- straight to emotion");
-});
-
-test("stepPreferences.outsideView === true: the new 'outside_view' step becomes reachable, right after interpretation_acceptance and before emotion", () => {
-  let state: NewArcLiveSessionState = { ...fresh(), currentStep: "cognitive_selector", stepPreferences: { outsideView: true } };
-  state = setCognitiveSelection(state, { thought: false, interpretation: false, urge: false }, NOW);
-  assert.equal(state.currentStep, "outside_view", "zero cognitive-branch selections -- outside_view is the next reachable step before emotion");
-  state = advance(state, NOW);
-  assert.equal(state.currentStep, "emotion");
-});
-
-test("stepPreferences.outsideView === true has no effect on a 'shortened' (סבבה) session -- outside_view stays unreachable (defense in depth, same family as cognitive_selector/thought/interpretation)", () => {
-  const state: NewArcLiveSessionState = {
-    ...createNewArcLiveSessionState("t1", "לכתוב דוח", "לפתוח את המחשב", NOW, "shortened"),
-    stepPreferences: { outsideView: true },
-  };
-  assert.equal(resolveNextStep(state).step, "free_breathing");
-});
-
-test("resolveStepOrder(session with stepPreferences) is unaffected -- stepPreferences only gates reachability, never the underlying step array", () => {
+test("resolveStepOrder is unaffected by the removal -- the underlying step array still includes the now-permanently-unreachable 'outside_view'", () => {
   assert.deepEqual(resolveStepOrder("plannedFull"), NEW_ARC_LIVE_STEP_ORDER);
 });

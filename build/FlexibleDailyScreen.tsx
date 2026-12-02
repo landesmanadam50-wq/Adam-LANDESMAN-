@@ -1110,7 +1110,6 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
                   {entry.origin === "weekly" && !entry.isModifiedForToday && <Text style={styles.badgeInherited}>מהשבועי</Text>}
                   {entry.hasConflict && <Text style={styles.badgeConflict}>התנגשות</Text>}
                   {group && <Text style={styles.badgeContinuous}>שגרה רצופה</Text>}
-                  {entry.task.linkedArcGymSituationId && <Text style={styles.badgeGoal}>🏋️ אימון ARC Gym</Text>}
                 </View>
                 {entry.effectiveStartTime && <Text style={styles.entryMeta}>{entry.effectiveStartTime}</Text>}
                 {entry.expectedDurationMinutes !== null && <Text style={styles.entryMeta}>{entry.expectedDurationMinutes} דק&apos;</Text>}

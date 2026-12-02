@@ -18,7 +18,6 @@
  */
 
 import {
-  generateArcMemoryRecallQuestion,
   generateInsightRecallQuestion,
   generateInsightRelationshipRecallQuestion,
   generateLearningMaterialRecallQuestion,
@@ -29,7 +28,6 @@ import type { ArcRecallReminder } from "../arc/arcReminders.ts";
 import { scheduleReminderNotification } from "./notifications.ts";
 import {
   appendArcRecallChatMessageEntry,
-  loadArcGymMemoryExercises,
   loadArcInsightRelationships,
   loadArcInsights,
   loadArcLearningInsights,
@@ -62,11 +60,6 @@ export async function resolveArcRecallSourceQuestion(sourceRef: ArcRecallReminde
       const learningInsights = await loadArcLearningInsights();
       const learningInsight = learningInsights.find((item) => item.id === sourceId) ?? null;
       return generateLearningMaterialRecallQuestion(learningInsight);
-    }
-    case "arc_memory": {
-      const memories = await loadArcGymMemoryExercises();
-      const memory = memories.find((item) => item.id === sourceId) ?? null;
-      return generateArcMemoryRecallQuestion(memory);
     }
   }
 }

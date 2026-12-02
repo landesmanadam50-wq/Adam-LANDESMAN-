@@ -5,7 +5,6 @@ import { router, useFocusEffect } from "expo-router";
 import { resolveTaskCubeData } from "../../data/taskCubeData.ts";
 import type { TaskCubeData } from "../../data/taskCubeData.ts";
 import { handleEmotionalCheckInChoice } from "../../data/emotionalCheckInRouting.ts";
-import { generateArcPerspectiveSessionId } from "../../arc/arcPerspective.ts";
 
 /**
  * live/components/HomeCubes.tsx
@@ -105,16 +104,12 @@ export function TaskCube() {
 }
 
 /**
- * ARCHI -- To-Do Bank + Duration/Split Selection + Home/Entry "Cubes"
- * task, section 5: the "מעולה" smiley is deliberately absent from this
- * cube (it only ever appears after an ACTUAL task completion, on Task
- * LIVE's own post-completion button -- live/ActiveTaskScreen.tsx --
- * untouched by this change). handleEmotionalCheckInChoice itself is
- * the same generic dispatcher every other remaining mood entry point
- * already calls (build/FlexibleDailyScreen.tsx's own former
- * handleCheckIn, the floating overlay, the Android widget) -- removing
- * the "מעולה" button here never touches that shared function or any
- * of its other callers.
+ * Unified ARC Simplification: the 3-smiley emotional check-in row is
+ * replaced by a single plain "קשה לפעול" button, same replacement as
+ * live/ReplanTimeScreen.tsx's own. The ARC
+ * Perspective quick-link is removed (the feature itself is gone).
+ * handleEmotionalCheckInChoice/openUrgeArc stay the same generic
+ * dispatcher every other remaining entry point already calls.
  */
 export function FeelingCube() {
   const [collapsed, setCollapsed] = useState(false);
@@ -127,33 +122,14 @@ export function FeelingCube() {
       </Pressable>
       {!collapsed && (
         <View style={styles.body}>
-          <Text style={styles.feelingQuestion}>איך ההרגשה?</Text>
-          <View style={styles.feelingRow}>
-            <Pressable style={styles.feelingButton} onPress={() => handleEmotionalCheckInChoice("full_arc")}>
-              <Text style={styles.feelingEmoji}>😟</Text>
-              <Text style={styles.feelingLabel}>פחות טוב</Text>
-            </Pressable>
-            <Pressable style={styles.feelingButton} onPress={() => handleEmotionalCheckInChoice("shortened_arc")}>
-              <Text style={styles.feelingEmoji}>🙂</Text>
-              <Text style={styles.feelingLabel}>סבבה</Text>
-            </Pressable>
-          </View>
+          <Pressable style={styles.feelingButton} onPress={() => handleEmotionalCheckInChoice("full_arc")}>
+            <Text style={styles.feelingLabel}>קשה לפעול</Text>
+          </Pressable>
           <Pressable style={styles.arcSaveButton} onPress={() => router.push("/arc-saving/activate")}>
             <Text style={styles.arcSaveButtonText}>+ ARC Save</Text>
           </Pressable>
-          {/* ARCHI -- To-Do Bank + Duration/Split Selection + Home/Entry
-              "Cubes" task, section 5: preserved verbatim from the inline
-              check-in block this cube replaces -- "אין למחוק פונקציות
-              קיימות" (no deleting existing functions), only the "מעולה"
-              button itself was dropped per spec. */}
           <Pressable style={styles.secondaryFeelingButton} onPress={() => handleEmotionalCheckInChoice("urge")}>
             <Text style={styles.secondaryFeelingButtonText}>🧠 מחשבה / דחף</Text>
-          </Pressable>
-          <Pressable
-            style={styles.secondaryFeelingButton}
-            onPress={() => router.push({ pathname: "/arc-perspective/[id]", params: { id: generateArcPerspectiveSessionId(), mode: "real_time" } })}
-          >
-            <Text style={styles.secondaryFeelingButtonText}>🔄 שינוי פרספקטיבה</Text>
           </Pressable>
         </View>
       )}

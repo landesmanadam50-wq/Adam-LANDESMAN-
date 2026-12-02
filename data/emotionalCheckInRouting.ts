@@ -40,13 +40,11 @@ import { router } from "expo-router";
 
 import { findActiveTask } from "../arc/tasks.ts";
 import { STANDALONE_ARC_TASK_ID } from "../arc/newArcLiveTypes.ts";
-import type { ArcGymCheckInChoice } from "../arc/arcGym.ts";
 import type { ArcFocusMoodChoice } from "../arc/arcFocusSession.ts";
-import { hasLinkedArcResult } from "../arc/arcResult.ts";
 import { applyScheduleMode, resolveCurrentTaskState, resolveDailyPlan } from "../arc/dailyPlan.ts";
 import { resolveEffectiveScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import { parseCalendarDate, todayLocalDateString } from "../program/dateUtils.ts";
-import { loadArcResultExercises, loadDailyScheduleModeOverrides, loadTaskOccurrenceCompletions, loadTaskOccurrenceOverrides, loadTasks, loadWeeklyScheduleModeSettings } from "./storage.ts";
+import { loadDailyScheduleModeOverrides, loadTaskOccurrenceCompletions, loadTaskOccurrenceOverrides, loadTasks, loadWeeklyScheduleModeSettings } from "./storage.ts";
 
 // ARCHI -- Two Additions to the Existing Floating Cube task, addition
 // 2: "urge" is a fourth, independent choice -- reuses this exact same
@@ -72,16 +70,6 @@ export type EmotionalCheckInChoice = "full_arc" | "shortened_arc" | "next_task" 
  */
 interface NavigateOptions {
   replace?: boolean;
-  /**
-   * ARC GYM task: set only by ArcGymTrainingScreen's own check-in
-   * (never by Home/widget/Postponement) -- forces openFullArc/
-   * openShortenedArc to the SAME standalone (no real task) convention
-   * every other no-task ARC session already uses, regardless of
-   * whether some UNRELATED task happens to be active right now, and
-   * threads the id through to /tasks/[id]/arc so the session carries
-   * it from creation (see live/NewArcLiveScreen.tsx's own reload()).
-   */
-  arcGymSituationId?: string;
   /**
    * Morning Flow Simplification task, section 1: set only by
    * live/DailyStartupSequenceOverlay.tsx's own "checkin" step -- a
@@ -117,67 +105,21 @@ interface NavigateOptions {
    */
   arcFocusPracticeId?: string;
   /**
-   * ARC Gym + ARC Goal Integration task: set only by
-   * handleArcGymMemoryCheckInChoice below (never by Home/widget/
-   * Postponement) -- the ARC Memory equivalent of arcGymSituationId
-   * above: forces openFullArc/openShortenedArc to the SAME standalone
-   * convention, and threads the id through to /tasks/[id]/arc so the
-   * session carries it from creation (see live/NewArcLiveScreen.tsx's
-   * own reload()/returnToTask()).
-   */
-  arcGymMemoryExerciseId?: string;
-  /**
-   * ARC Perspective task: references the arc/arcPerspective.ts
-   * ArcPerspectiveSession this ARC run is the preliminary (😟/🙂) mood
-   * check-in step for. A sibling param threaded straight through to
-   * /tasks/[id]/arc, persisted on the ARC session itself (its own
-   * arcPerspectiveId field) so live/NewArcLiveScreen.tsx's own
-   * returnToTask() can find and resume the SAME in-progress
-   * ArcPerspectiveSession once this ARC finishes. UNLIKE
-   * arcGymSituationId/arcGymMemoryExerciseId above, this never forces
-   * `id` to the standalone sentinel -- the caller
-   * (handleArcPerspectiveCheckInChoice below) has already resolved the
-   * correct real-or-standalone taskId itself, since a real-time
-   * practice must keep linking to whichever task was already active.
-   */
-  arcPerspectiveId?: string;
-  /**
    * ARC Saving task: references the arc/arcSaving.ts ArcSavedBodyOption
    * this ARC run should pre-fill from, OR the ArcSavedExercise for a
    * standalone "תרגל שוב" (exactly one of the two is ever set). A
    * sibling param threaded straight through to /tasks/[id]/arc,
    * persisted on the ARC session itself (arcSavingBodyOptionId) so
    * arc/newArcLiveSteps.ts's own isStepReachable can skip the body-
-   * region-selection steps. UNLIKE arcGymSituationId/arcGymMemoryExerciseId
-   * above, this never forces `id` to the standalone sentinel -- the
-   * caller (handleArcSavingCheckInChoice below) has already resolved the
-   * correct real-or-standalone taskId itself, since a trigger can be
-   * activated mid-task without disturbing it.
+   * region-selection steps. Never forces `id` to the standalone
+   * sentinel -- the caller (handleArcSavingCheckInChoice below) has
+   * already resolved the correct real-or-standalone taskId itself,
+   * since a trigger can be activated mid-task without disturbing it.
    */
   arcSavingBodyOptionId?: string;
   arcSavingExerciseId?: string;
   /** ARC Saving task, spec section 6's own "בחירת אזורי גוף מחדש" path: set only when picking body regions fresh for an already-known trigger (never pre-fills anything -- see arc/newArcLiveTypes.ts's own doc). Mutually exclusive with the two fields above. */
   arcSavingTriggerIdForNewOption?: string;
-  /**
-   * ARC Emotion / ARC Motivation Phase 1 task: set only by
-   * build/ArcEmotionTrackScreen.tsx's own "משהו מפריע לי"/"אני רוצה
-   * לחזק רגש חיובי" buttons -- a sibling param threaded straight
-   * through to /tasks/[id]/arc, persisted on the ARC session itself
-   * (its own emotionTrackId field) exactly like arcGymSituationId
-   * above. UNLIKE arcGymSituationId, this never forces `id` to the
-   * standalone sentinel -- a personal track can be practiced
-   * standalone OR linked to whatever task is already active, same
-   * shape as arcPerspectiveId. Setting this (or motivationTrackId
-   * below) is also what tells openFullArc/openShortenedArc this is
-   * NOT a plain, generic check-in -- see hasSpecializedTarget below.
-   */
-  emotionTrackId?: string;
-  /** The specific interfering emotion chosen within emotionTrackId above -- omitted on the track's strengthen-the-positive side. */
-  emotionInterfererId?: string;
-  /** Same rationale as emotionTrackId above, for arc/motivationTrack.ts's MotivationTrack -- set only by build/ArcMotivationTrackScreen.tsx's own "קשה לי לפעול"/"אני רוצה לחזק מוטיבציה" buttons. */
-  motivationTrackId?: string;
-  /** The specific difficulty type chosen within motivationTrackId above -- omitted on the track's strengthen-motivation side. */
-  motivationDifficultyId?: string;
 }
 
 /**
@@ -186,44 +128,7 @@ interface NavigateOptions {
  * always contains `id`, which expo-router's generated route types can't
  * see -- so that one shape is accepted explicitly here.
  */
-type NavigateTarget =
-  | Parameters<typeof router.push>[0]
-  | { pathname: "/tasks/[id]/arc"; params: Record<string, string> }
-  | { pathname: "/arc-emotion"; params: Record<string, string> };
-
-/**
- * ARC Emotion / ARC Motivation Phase 1 task, confirmed product
- * decision: ARC Feel (the floating overlay's always-visible blue
- * button) and every legacy "פחות טוב"/"סבבה" entry point now ALWAYS
- * land on ARC Emotion's own home/track-list screen first -- mirroring
- * exactly how ARC Addiction's own home screen already works -- never a
- * track-less generic session. The specialized callers below (ARC GYM/
- * Memory/Focus/Perspective/Saving, and the track screens' own calls
- * once a track+option is chosen) already set one of their own sibling
- * ids, so they correctly stay on the direct /tasks/[id]/arc path and
- * never redirect here.
- */
-function hasSpecializedTarget(options: NavigateOptions): boolean {
-  return !!(
-    options.arcGymSituationId ||
-    options.arcGymMemoryExerciseId ||
-    options.arcFocusPracticeId ||
-    options.arcPerspectiveId ||
-    options.arcSavingBodyOptionId ||
-    options.arcSavingExerciseId ||
-    options.arcSavingTriggerIdForNewOption ||
-    options.emotionTrackId ||
-    options.motivationTrackId
-  );
-}
-
-function navigateToArcEmotionHome(taskId: string | null, options: NavigateOptions): void {
-  const params: Record<string, string> = {};
-  if (taskId) params.taskId = taskId;
-  if (options.returnToReplan) params.returnToReplan = "1";
-  if (options.morningFlowCheckIn) params.morningFlowCheckIn = "1";
-  navigateTo({ pathname: "/arc-emotion", params }, options);
-}
+type NavigateTarget = Parameters<typeof router.push>[0] | { pathname: "/tasks/[id]/arc"; params: Record<string, string> };
 
 function navigateTo(requested: NavigateTarget, options: NavigateOptions): void {
   const target = requested as Parameters<typeof router.push>[0];
@@ -249,22 +154,11 @@ export async function resolveHomeCheckInTaskId(): Promise<string> {
   return findActiveTask(tasks)?.id ?? STANDALONE_ARC_TASK_ID;
 }
 
-/** Full ARC == the existing Full Spontaneous ARC LIVE flow -- never a second engine. `taskId: null` means "resolve the active task, or run standalone" (Home/widget); a real id is used verbatim (Postponement, which already knows the exact task to return to). `options.arcGymSituationId` (ArcGymTrainingScreen only) overrides both: always standalone, with the situation id threaded through. */
+/** Full ARC == the existing Full Spontaneous ARC LIVE flow -- never a second engine. `taskId: null` means "resolve the active task, or run standalone" (Home/widget); a real id is used verbatim (Postponement, which already knows the exact task to return to). */
 export async function openFullArc(taskId: string | null, options: NavigateOptions = {}): Promise<void> {
-  if (!hasSpecializedTarget(options)) {
-    navigateToArcEmotionHome(taskId, options);
-    return;
-  }
-  const id = options.arcGymSituationId || options.arcGymMemoryExerciseId ? STANDALONE_ARC_TASK_ID : taskId ?? (await resolveHomeCheckInTaskId());
+  const id = taskId ?? (await resolveHomeCheckInTaskId());
   const params: Record<string, string> = { id, spontaneous: "1" };
-  if (options.arcGymSituationId) params.arcGymSituationId = options.arcGymSituationId;
-  if (options.arcGymMemoryExerciseId) params.arcGymMemoryExerciseId = options.arcGymMemoryExerciseId;
   if (options.arcFocusPracticeId) params.arcFocusPracticeId = options.arcFocusPracticeId;
-  if (options.arcPerspectiveId) params.arcPerspectiveId = options.arcPerspectiveId;
-  if (options.emotionTrackId) params.emotionTrackId = options.emotionTrackId;
-  if (options.emotionInterfererId) params.emotionInterfererId = options.emotionInterfererId;
-  if (options.motivationTrackId) params.motivationTrackId = options.motivationTrackId;
-  if (options.motivationDifficultyId) params.motivationDifficultyId = options.motivationDifficultyId;
   if (options.arcSavingBodyOptionId) params.arcSavingBodyOptionId = options.arcSavingBodyOptionId;
   if (options.arcSavingExerciseId) params.arcSavingExerciseId = options.arcSavingExerciseId;
   if (options.arcSavingTriggerIdForNewOption) params.arcSavingTriggerIdForNewOption = options.arcSavingTriggerIdForNewOption;
@@ -273,22 +167,11 @@ export async function openFullArc(taskId: string | null, options: NavigateOption
   navigateTo({ pathname: "/tasks/[id]/arc", params }, options);
 }
 
-/** Shortened ARC == the SAME ARC LIVE screen/engine, "shortened" invocation mode -- never a manually-created Mini ARC, never a second engine. Same `taskId`/`options.arcGymSituationId`/`options.morningFlowCheckIn`/`options.returnToReplan` contract as openFullArc above. */
+/** Shortened ARC == the SAME ARC LIVE screen/engine, "shortened" invocation mode -- never a manually-created Mini ARC, never a second engine. Same `taskId`/`options.morningFlowCheckIn`/`options.returnToReplan` contract as openFullArc above. */
 export async function openShortenedArc(taskId: string | null, options: NavigateOptions = {}): Promise<void> {
-  if (!hasSpecializedTarget(options)) {
-    navigateToArcEmotionHome(taskId, options);
-    return;
-  }
-  const id = options.arcGymSituationId || options.arcGymMemoryExerciseId ? STANDALONE_ARC_TASK_ID : taskId ?? (await resolveHomeCheckInTaskId());
+  const id = taskId ?? (await resolveHomeCheckInTaskId());
   const params: Record<string, string> = { id, shortened: "1" };
-  if (options.arcGymSituationId) params.arcGymSituationId = options.arcGymSituationId;
-  if (options.arcGymMemoryExerciseId) params.arcGymMemoryExerciseId = options.arcGymMemoryExerciseId;
   if (options.arcFocusPracticeId) params.arcFocusPracticeId = options.arcFocusPracticeId;
-  if (options.arcPerspectiveId) params.arcPerspectiveId = options.arcPerspectiveId;
-  if (options.emotionTrackId) params.emotionTrackId = options.emotionTrackId;
-  if (options.emotionInterfererId) params.emotionInterfererId = options.emotionInterfererId;
-  if (options.motivationTrackId) params.motivationTrackId = options.motivationTrackId;
-  if (options.motivationDifficultyId) params.motivationDifficultyId = options.motivationDifficultyId;
   if (options.arcSavingBodyOptionId) params.arcSavingBodyOptionId = options.arcSavingBodyOptionId;
   if (options.arcSavingExerciseId) params.arcSavingExerciseId = options.arcSavingExerciseId;
   if (options.arcSavingTriggerIdForNewOption) params.arcSavingTriggerIdForNewOption = options.arcSavingTriggerIdForNewOption;
@@ -317,30 +200,13 @@ export async function openShortenedArc(taskId: string | null, options: NavigateO
  * started, exactly like them.
  */
 export async function openUrgeArc(taskId: string | null, options: NavigateOptions = {}): Promise<void> {
-  const id = options.arcGymSituationId ? STANDALONE_ARC_TASK_ID : taskId ?? (await resolveHomeCheckInTaskId());
+  const id = taskId ?? (await resolveHomeCheckInTaskId());
   const params: Record<string, string> = { id, spontaneous: "1", skipEmotionSelection: "1" };
-  if (options.arcGymSituationId) params.arcGymSituationId = options.arcGymSituationId;
   if (options.morningFlowCheckIn) params.morningFlowCheckIn = "1";
   navigateTo({ pathname: "/tasks/[id]/arc", params }, options);
 }
 
-/**
- * ARCHI -- ARC Result: Automatic, Optional Suggestion Without Extra
- * Shortcuts task, section 4: the one shared check resolveAndOpenNextTask
- * runs, for either of its own two real-task destinations, before
- * actually navigating to it -- never a second, independently-filtered
- * lookup. `options.replace` is the only NavigateOptions field forwarded
- * (the other two -- arcGymSituationId/morningFlowCheckIn -- are never
- * set by a caller of resolveAndOpenNextTask, which always resolves its
- * own target fresh), so the suggestion screen (when shown) still obeys
- * whichever navigation history behavior the caller asked for.
- */
-async function navigateToTaskOrArcResultSuggestion(taskId: string, options: NavigateOptions): Promise<void> {
-  const exercises = await loadArcResultExercises();
-  if (hasLinkedArcResult(exercises, taskId)) {
-    navigateTo({ pathname: "/arc-result-suggestion", params: { taskId } }, options);
-    return;
-  }
+async function navigateToTask(taskId: string, options: NavigateOptions): Promise<void> {
   navigateTo({ pathname: "/tasks/[id]", params: { id: taskId } }, options);
 }
 
@@ -364,7 +230,7 @@ export async function resolveAndOpenNextTask(options: NavigateOptions = {}): Pro
   const tasks = await loadTasks();
   const active = findActiveTask(tasks);
   if (active) {
-    await navigateToTaskOrArcResultSuggestion(active.id, options);
+    await navigateToTask(active.id, options);
     return;
   }
 
@@ -385,7 +251,7 @@ export async function resolveAndOpenNextTask(options: NavigateOptions = {}): Pro
   const target = current ?? next;
 
   if (target) {
-    await navigateToTaskOrArcResultSuggestion(target.task.id, options);
+    await navigateToTask(target.task.id, options);
     return;
   }
 
@@ -428,49 +294,6 @@ export async function handleEmotionalCheckInChoice(choice: EmotionalCheckInChoic
  * opens a real route rather than inventing a second decision layer.
  */
 /**
- * ARC Emotion / ARC Motivation personal-track settings task,
- * requirement 4: `trackContext` is set only when this ARC Behaviour
- * situation is linked to a personal track AND the trainee picked one of
- * the track's own emotion buttons (live/components/TrackEmotionCheckInButtons.tsx,
- * via live/ArcGymTrainingScreen.tsx) -- optional and defaulting to null
- * so every pre-existing, non-track-linked call site (the generic
- * EmotionalCheckInButtons choice) is completely unaffected. Threaded
- * straight into openFullArc/openShortenedArc's own emotionTrackId/
- * emotionInterfererId/motivationTrackId/motivationDifficultyId options,
- * which already accept these alongside arcGymSituationId simultaneously.
- */
-export async function handleArcGymCheckInChoice(
-  choice: ArcGymCheckInChoice,
-  situationId: string,
-  trackContext: { emotionTrackId: string; emotionInterfererId: string | null } | { motivationTrackId: string; motivationDifficultyId: string | null } | null = null
-): Promise<void> {
-  const trackOptions: Partial<NavigateOptions> = trackContext
-    ? "emotionTrackId" in trackContext
-      ? { emotionTrackId: trackContext.emotionTrackId, emotionInterfererId: trackContext.emotionInterfererId ?? undefined }
-      : { motivationTrackId: trackContext.motivationTrackId, motivationDifficultyId: trackContext.motivationDifficultyId ?? undefined }
-    : {};
-  if (choice === "full_arc") return openFullArc(null, { arcGymSituationId: situationId, ...trackOptions });
-  if (choice === "shortened_arc") return openShortenedArc(null, { arcGymSituationId: situationId, ...trackOptions });
-  router.push({ pathname: "/arc-gym/visualize-only/[id]", params: { id: situationId } });
-}
-
-/**
- * ARC Gym + ARC Goal Integration task: the emotional check-in the
- * user's own spec inserted into ARC Memory's flow, between its
- * trigger/noticing steps and its action step -- mirrors
- * handleArcGymCheckInChoice above 1:1 (😟/🙂 route through the EXACT
- * same openFullArc/openShortenedArc, now carrying arcGymMemoryExerciseId
- * instead of arcGymSituationId). 😄 never leaves the Memory screen at
- * all -- it just advances in place to the action step -- so there is no
- * third branch here; live/ArcGymMemoryVisualizationScreen.tsx calls
- * this only for the 😟/🙂 choices.
- */
-export async function handleArcGymMemoryCheckInChoice(choice: "full_arc" | "shortened_arc", exerciseId: string): Promise<void> {
-  if (choice === "full_arc") return openFullArc(null, { arcGymMemoryExerciseId: exerciseId });
-  return openShortenedArc(null, { arcGymMemoryExerciseId: exerciseId });
-}
-
-/**
  * ARC Focus task: the same three-emoji check-in (😟 פחות טוב / 🙂 סבבה /
  * 😄 מעולה), but 😄 means "start ARC Focus directly" (no preliminary ARC
  * at all), never "Next Task" (that meaning is Home/widget-specific) and
@@ -491,35 +314,14 @@ export async function handleArcFocusCheckInChoice(choice: ArcFocusMoodChoice, op
 }
 
 /**
- * ARC Perspective task: the check-in step inserted between ARC
- * Perspective's own "event" step and its "perspective_shift" step --
- * only ever called for 😟/🙂 (😄 "מעולה" never leaves the flow screen at
- * all, same precedent as ARC Memory's own check-in). `options.taskId`
- * is ALWAYS already resolved by the caller (build/ArcPerspectiveFlowScreen.tsx)
- * to either the standalone sentinel (planned/ARC Gym mode) or the
- * session's own captured activeTaskId-or-sentinel (real_time mode, so
- * the active task's own timer/context is preserved) -- this function
- * never re-resolves or overrides it, unlike openFullArc/openShortenedArc's
- * own default `taskId ?? resolveHomeCheckInTaskId()` fallback, which
- * would be wrong here (a null here must never silently resolve to
- * "whichever task happens to be active right now" -- that resolution,
- * when wanted, already happened one level up).
- */
-export async function handleArcPerspectiveCheckInChoice(choice: "full_arc" | "shortened_arc", options: { arcPerspectiveId: string; taskId: string }): Promise<void> {
-  if (choice === "full_arc") return openFullArc(options.taskId, { arcPerspectiveId: options.arcPerspectiveId });
-  return openShortenedArc(options.taskId, { arcPerspectiveId: options.arcPerspectiveId });
-}
-
-/**
  * ARC Saving task: the mood-check-in → ARC round-trip for a trigger-
  * driven (or standalone saved-exercise) ARC Saving activation. Exactly
  * one of `arcSavingBodyOptionId`/`arcSavingExerciseId` is ever set by
  * the caller (build/ArcSavingActivateScreen.tsx) -- never both, never
  * neither. `options.taskId` is ALWAYS already resolved by that caller to
  * either the standalone sentinel or the trainee's own real active task
- * (never forced), same contract as handleArcPerspectiveCheckInChoice
- * above, so a trigger activated mid-task never disturbs that task's own
- * timer/context.
+ * (never forced), so a trigger activated mid-task never disturbs that
+ * task's own timer/context.
  */
 export async function handleArcSavingCheckInChoice(
   choice: "full_arc" | "shortened_arc",

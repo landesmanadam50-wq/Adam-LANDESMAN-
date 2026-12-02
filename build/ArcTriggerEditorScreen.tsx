@@ -8,22 +8,12 @@ import {
   createArcTrigger,
   generateArcSavedBodyOptionId,
   generateArcTriggerId,
-  linkArcGymSituationToTrigger,
   promoteArcSavedExerciseToBodyOption,
   removeBodyOptionFromTrigger,
-  unlinkArcGymSituationFromTrigger,
   updateArcTrigger,
 } from "../arc/arcSaving.ts";
 import type { ArcSavedBodyOption, ArcSavedExercise, ArcTrigger } from "../arc/arcSaving.ts";
-import type { ArcGymSituation } from "../arc/arcGym.ts";
-import {
-  loadArcGymSituations,
-  loadArcSavedBodyOptions,
-  loadArcSavedExercises,
-  loadArcTriggers,
-  upsertArcSavedBodyOptionEntry,
-  upsertArcTriggerEntry,
-} from "../data/storage.ts";
+import { loadArcSavedBodyOptions, loadArcSavedExercises, loadArcTriggers, upsertArcSavedBodyOptionEntry, upsertArcTriggerEntry } from "../data/storage.ts";
 
 /**
  * build/ArcTriggerEditorScreen.tsx (route /arc-saving/trigger/[id], id="new" for creation)
@@ -31,9 +21,7 @@ import {
  * ARC Saving task, spec sections 3-4-15: create/edit one personally-
  * defined trigger, attach/detach ("delete a specific option without
  * deleting the whole trigger," section 15) multiple ArcSavedBodyOption
- * protocols, and optionally cross-link one existing ARC Behaviour
- * (ArcGymSituation) -- mirroring ArcGymSituationScreen.tsx's own linked-
- * exercise picker pattern.
+ * protocols.
  */
 export default function ArcTriggerEditorScreen({ id }: { id: string }) {
   const isNew = id === "new";
@@ -42,30 +30,25 @@ export default function ArcTriggerEditorScreen({ id }: { id: string }) {
   const [descriptionDraft, setDescriptionDraft] = useState("");
   const [bodyOptions, setBodyOptions] = useState<ArcSavedBodyOption[]>([]);
   const [exercises, setExercises] = useState<ArcSavedExercise[]>([]);
-  const [situations, setSituations] = useState<ArcGymSituation[]>([]);
   const [showAttachExisting, setShowAttachExisting] = useState(false);
   const [showPromoteFromExercise, setShowPromoteFromExercise] = useState(false);
-  const [showBehaviourPicker, setShowBehaviourPicker] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      Promise.all([loadArcTriggers(), loadArcSavedBodyOptions(), loadArcSavedExercises(), loadArcGymSituations()]).then(
-        ([triggers, options, loadedExercises, loadedSituations]) => {
-          setBodyOptions(options);
-          setExercises(loadedExercises);
-          setSituations(loadedSituations);
-          if (isNew) {
-            setTrigger(null);
-            setLabelDraft("");
-            setDescriptionDraft("");
-            return;
-          }
-          const found = triggers.find((candidate) => candidate.id === id) ?? null;
-          setTrigger(found);
-          setLabelDraft(found?.label ?? "");
-          setDescriptionDraft(found?.description ?? "");
+      Promise.all([loadArcTriggers(), loadArcSavedBodyOptions(), loadArcSavedExercises()]).then(([triggers, options, loadedExercises]) => {
+        setBodyOptions(options);
+        setExercises(loadedExercises);
+        if (isNew) {
+          setTrigger(null);
+          setLabelDraft("");
+          setDescriptionDraft("");
+          return;
         }
-      );
+        const found = triggers.find((candidate) => candidate.id === id) ?? null;
+        setTrigger(found);
+        setLabelDraft(found?.label ?? "");
+        setDescriptionDraft(found?.description ?? "");
+      });
     }, [id, isNew])
   );
 
@@ -113,24 +96,8 @@ export default function ArcTriggerEditorScreen({ id }: { id: string }) {
     setTrigger(updated);
   }
 
-  async function handleLinkBehaviour(situation: ArcGymSituation) {
-    if (!trigger) return;
-    const updated = linkArcGymSituationToTrigger(trigger, situation.id, new Date().toISOString());
-    await upsertArcTriggerEntry(updated);
-    setTrigger(updated);
-    setShowBehaviourPicker(false);
-  }
-
-  async function handleUnlinkBehaviour() {
-    if (!trigger) return;
-    const updated = unlinkArcGymSituationFromTrigger(trigger, new Date().toISOString());
-    await upsertArcTriggerEntry(updated);
-    setTrigger(updated);
-  }
-
   const attachedOptions = trigger ? bodyOptions.filter((option) => trigger.bodyOptionIds.includes(option.id)) : [];
   const unattachedOptions = trigger ? bodyOptions.filter((option) => !trigger.bodyOptionIds.includes(option.id)) : [];
-  const linkedSituation = trigger?.linkedArcGymSituationId ? situations.find((candidate) => candidate.id === trigger.linkedArcGymSituationId) ?? null : null;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -194,41 +161,6 @@ export default function ArcTriggerEditorScreen({ id }: { id: string }) {
                   </Pressable>
                 )}
               />
-            )}
-
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>ARC Behaviour מקושר</Text>
-            </View>
-            {linkedSituation ? (
-              <View style={styles.row}>
-                <Text style={styles.rowTitle}>{linkedSituation.behaviorText}</Text>
-                <View style={styles.actionRow}>
-                  <Pressable style={styles.secondaryButton} onPress={() => router.push({ pathname: "/arc-gym/situation/[id]", params: { id: linkedSituation.id } })}>
-                    <Text style={styles.secondaryButtonText}>פתח</Text>
-                  </Pressable>
-                  <Pressable style={styles.removeButton} onPress={handleUnlinkBehaviour}>
-                    <Text style={styles.removeButtonText}>הסר קישור</Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : (
-              <>
-                <Pressable style={styles.secondaryButton} onPress={() => setShowBehaviourPicker((v) => !v)}>
-                  <Text style={styles.secondaryButtonText}>קשר ל-ARC Behaviour</Text>
-                </Pressable>
-                {showBehaviourPicker && (
-                  <FlatList
-                    data={situations}
-                    keyExtractor={(item) => item.id}
-                    ListEmptyComponent={<Text style={styles.hint}>אין תרגילי ARC Behaviour שמורים.</Text>}
-                    renderItem={({ item }) => (
-                      <Pressable style={styles.pickerRow} onPress={() => handleLinkBehaviour(item)}>
-                        <Text style={styles.pickerRowText}>{item.behaviorText}</Text>
-                      </Pressable>
-                    )}
-                  />
-                )}
-              </>
             )}
           </>
         )}

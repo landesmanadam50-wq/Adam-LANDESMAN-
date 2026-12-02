@@ -18,11 +18,10 @@
 
 import type { ReminderSchedule } from "./arcReminderSchedule.ts";
 
-export type ArcMantraSubtype = "desired_feeling" | "arc_memory" | "present_identity" | "future_identity";
+export type ArcMantraSubtype = "desired_feeling" | "present_identity" | "future_identity";
 
 export type ArcMantraSourceRef =
   | { kind: "desired_feeling" }
-  | { kind: "arc_memory"; memoryExerciseId: string }
   /** insightId null = "resolve the most recently captured identity-tagged insight at delivery time", never a frozen pick. */
   | { kind: "present_identity"; insightId: string | null }
   | { kind: "future_identity" };
@@ -56,7 +55,7 @@ export function deleteArcMantraReminderFromList(reminders: ArcMantraReminder[], 
   return reminders.filter((reminder) => reminder.id !== id);
 }
 
-export type ArcRecallSourceKind = "insight" | "insight_relationship" | "learning_material" | "arc_memory";
+export type ArcRecallSourceKind = "insight" | "insight_relationship" | "learning_material";
 
 export interface ArcRecallSourceRef {
   kind: ArcRecallSourceKind;

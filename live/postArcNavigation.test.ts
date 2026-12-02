@@ -81,23 +81,29 @@ function returnToTaskBody(): string {
 // mean "the generic, non-overridden destination."
 const GENERIC_DESTINATION_NEEDLE = "await routeToTaskOrArcResultSuggestion(taskId, autoStart);";
 
-// ARCHI -- Adaptive Task Execution & Emotional Persistence task,
-// section 1: the former "selected scheduled task"/"selected temporary
-// action" early-return branches are gone along with the rest of the
-// action-selection UI -- ARC GYM, morning check-in, and standalone are
-// now the only early-return branches before the generic destination.
-test("requirement 10 (extended): the early-return branches (ARC GYM, morning check-in, standalone) are checked in this exact order, each returning before the generic task-linked destination below them -- so each one genuinely OVERRIDES that default, never merely supplementing it", () => {
+// Unified ARC Simplification: ARC GYM's own early-return branch is
+// removed along with the rest of ARC Behaviour/Memory. The remaining
+// early-return branches (arcFocusPracticeId, ARC Saving, returnToReplan,
+// morning check-in, standalone) stay, each still overriding the generic
+// task-linked destination below it.
+test("requirement 10 (extended): the early-return branches (arcFocusPracticeId, ARC Saving, returnToReplan, morning check-in, standalone) are checked in this exact order, each returning before the generic task-linked destination below them -- so each one genuinely OVERRIDES that default, never merely supplementing it", () => {
   const body = returnToTaskBody();
-  const arcGymIndex = body.indexOf("if (session?.arcGymSituationId) {");
+  const arcFocusIndex = body.indexOf("if (session?.arcFocusPracticeId) {");
+  const arcSavingIndex = body.indexOf("if (session?.arcSavingBodyOptionId || session?.arcSavingExerciseId || session?.arcSavingTriggerIdForNewOption) {");
+  const returnToReplanIndex = body.indexOf("if (returnToReplan) {");
   const morningFlowIndex = body.indexOf("if (morningFlowCheckIn) {");
   const standaloneIndex = body.indexOf("if (taskId === STANDALONE_ARC_TASK_ID) {");
   const genericIndex = body.indexOf(GENERIC_DESTINATION_NEEDLE);
-  assert.ok(arcGymIndex !== -1 && morningFlowIndex !== -1 && standaloneIndex !== -1 && genericIndex !== -1);
-  assert.ok(arcGymIndex < morningFlowIndex, "ARC GYM must be checked before morning check-in");
+  assert.ok(arcFocusIndex !== -1 && arcSavingIndex !== -1 && returnToReplanIndex !== -1 && morningFlowIndex !== -1 && standaloneIndex !== -1 && genericIndex !== -1);
+  assert.ok(arcFocusIndex < arcSavingIndex, "arcFocusPracticeId must be checked before ARC Saving");
+  assert.ok(arcSavingIndex < returnToReplanIndex, "ARC Saving must be checked before returnToReplan");
+  assert.ok(returnToReplanIndex < morningFlowIndex, "returnToReplan must be checked before morning check-in");
   assert.ok(morningFlowIndex < standaloneIndex, "morning check-in must be checked before standalone");
   assert.ok(standaloneIndex < genericIndex, "standalone must be checked before the generic task-linked default");
   for (const [branchStart, branchEnd, label] of [
-    [arcGymIndex, morningFlowIndex, "ARC GYM"],
+    [arcFocusIndex, arcSavingIndex, "arcFocusPracticeId"],
+    [arcSavingIndex, returnToReplanIndex, "ARC Saving"],
+    [returnToReplanIndex, morningFlowIndex, "returnToReplan"],
     [morningFlowIndex, standaloneIndex, "morning check-in"],
     [standaloneIndex, genericIndex, "standalone"],
   ] as const) {
@@ -123,17 +129,6 @@ test("requirement 10, 'Scheduled action -> next actionable scheduled task': sinc
   const body = returnToTaskBody();
   assert.ok(!body.includes("resolveNextActionableTask"), "returnToTask itself must never re-derive the next task -- that already happened once, at session creation");
   assert.ok(!body.includes("resolveNextTaskEntry"));
-});
-
-test("requirement 10, 'ARC GYM -> preserve planned practice continuation': routes to the situation's OWN visualize-only screen (never /tasks, never the generic task-linked destination), and only after finishing the training record first -- preserved continuation, not a fresh/duplicated one", () => {
-  const body = returnToTaskBody();
-  const arcGymIndex = body.indexOf("if (session?.arcGymSituationId) {");
-  const nextBranchIndex = body.indexOf("if (morningFlowCheckIn) {");
-  const arcGymBody = body.slice(arcGymIndex, nextBranchIndex);
-  assert.ok(arcGymBody.includes("await finishArcGymTraining(session);"));
-  assert.match(arcGymBody, /pathname:\s*"\/arc-gym\/visualize-only\/\[id\]"/);
-  assert.ok(arcGymBody.includes("id: session.arcGymSituationId"));
-  assert.ok(arcGymBody.includes('recordAlreadyFinished: "1"'));
 });
 
 test("requirement 10, 'Morning check-in -> complete fact+Manifest+preparation before navigating': returns to Home (\"/\"), where live/DailyStartupSequenceOverlay.tsx (never unmounted by this trip) is the one thing that actually resumes fact/Manifest/preparation -- never jumping ahead of that sequence itself", () => {

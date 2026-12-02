@@ -84,12 +84,12 @@ test("required: TaskCube's current-task button distinguishes a break (opens the 
   assert.ok(fnBody.includes('params: { id: currentTask.id, autoStart: "1" }'));
 });
 
-test("required: the 😄 ('מעולה') smiley is absent from FeelingCube -- only 😟/🙂 and '+ ARC Save' remain, all routed through the same shared handleEmotionalCheckInChoice dispatcher", () => {
+test("Unified ARC Simplification: no mood smiley remains on FeelingCube -- a single plain 'קשה לפעול' button and '+ ARC Save' remain, routed through the same shared handleEmotionalCheckInChoice dispatcher", () => {
   const fnIndex = homeCubes.indexOf("export function FeelingCube()");
   const fnBody = homeCubes.slice(fnIndex, homeCubes.indexOf("const styles = StyleSheet.create("));
-  assert.ok(!fnBody.includes("😄"));
-  assert.ok(fnBody.includes("😟"));
-  assert.ok(fnBody.includes("🙂"));
+  assert.ok(!fnBody.includes("😄") && !fnBody.includes("😟") && !fnBody.includes("🙂"));
+  assert.ok(fnBody.includes("קשה לפעול"));
+  assert.ok(fnBody.includes('onPress={() => handleEmotionalCheckInChoice("full_arc")}'));
   assert.ok(fnBody.includes('router.push("/arc-saving/activate")'));
 });
 

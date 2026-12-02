@@ -310,10 +310,7 @@ async function finishOrGiveUpTask(taskId: string, now: Date): Promise<void> {
   const { resolveBodySensationContextKeys } = await import("../arc/supportiveBodySensation.ts");
   const { markSupportiveBodySensationUsagesTaskOutcome } = await import("./storage.ts");
   await markSupportiveBodySensationUsagesTaskOutcome(
-    resolveBodySensationContextKeys(
-      { taskId: entry.task.id, arcGymSituationId: null, arcGymMemoryExerciseId: null, arcPerspectiveId: null, arcFocusPracticeId: null },
-      entry.task.linkedArcGymSituationId ?? null
-    ),
+    resolveBodySensationContextKeys({ taskId: entry.task.id, arcFocusPracticeId: null }),
     false,
     now.toISOString()
   );

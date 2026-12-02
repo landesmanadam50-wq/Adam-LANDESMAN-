@@ -16,7 +16,6 @@
 import type { ArcInsight } from "./arcInsightBelief.ts";
 import type { ArcInsightRelationship } from "./arcWriting.ts";
 import type { ArcLearningInsight } from "./arcLearningInsight.ts";
-import type { ArcGymMemoryExercise } from "./arcGym.ts";
 import type { ArcRecallSourceKind } from "./arcReminders.ts";
 
 export interface GeneratedRecallQuestion {
@@ -43,18 +42,10 @@ export function generateLearningMaterialRecallQuestion(insight: ArcLearningInsig
   return { questionText: `מה המשמעות של: "${mainSentence}"?`, revealText: meaningAnswer };
 }
 
-export function generateArcMemoryRecallQuestion(memory: ArcGymMemoryExercise | null): GeneratedRecallQuestion | null {
-  const situationText = memory?.situationText.trim();
-  const actionText = memory?.actionText.trim();
-  if (!situationText || !actionText) return null;
-  return { questionText: `מה אתה עושה כש${situationText}?`, revealText: actionText };
-}
-
 export type ArcRecallSourceRecord =
   | { kind: "insight"; record: ArcInsight | null }
   | { kind: "insight_relationship"; record: ArcInsightRelationship | null }
-  | { kind: "learning_material"; record: ArcLearningInsight | null }
-  | { kind: "arc_memory"; record: ArcGymMemoryExercise | null };
+  | { kind: "learning_material"; record: ArcLearningInsight | null };
 
 /** One dispatcher over the four generators above, for callers (data/arcRecallDelivery.ts) that already loaded whichever record matches a reminder's own `sourceRef.kind` and just want the one matching question. */
 export function generateRecallQuestion(source: ArcRecallSourceRecord): GeneratedRecallQuestion | null {
@@ -65,8 +56,6 @@ export function generateRecallQuestion(source: ArcRecallSourceRecord): Generated
       return generateInsightRelationshipRecallQuestion(source.record);
     case "learning_material":
       return generateLearningMaterialRecallQuestion(source.record);
-    case "arc_memory":
-      return generateArcMemoryRecallQuestion(source.record);
   }
 }
 

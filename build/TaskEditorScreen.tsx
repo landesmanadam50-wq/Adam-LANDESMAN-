@@ -19,7 +19,6 @@ import { archiveTask, generateTaskId, type Task } from "../arc/tasks.ts";
 import {
   getTask,
   loadArcBuilds,
-  loadArcGymMemoryExercises,
   loadFeelingActionLinks,
   loadInternalActions,
   loadStateProfiles,
@@ -38,7 +37,6 @@ import {
 import { cancelScheduledNotification } from "../data/notifications.ts";
 import { cancelAnyAlarmFor, reconcilePlannedArcAlarms, scheduleTaskAlarm } from "../data/taskAlarm.ts";
 import type { ArcBuild } from "../arc/types.ts";
-import type { ArcGymMemoryExercise } from "../arc/arcGym.ts";
 import { PREPARATION_STATE_IDS, PREPARATION_STATE_LABELS } from "../arc/preparationStates.ts";
 import type { StateProfile } from "../arc/stateProfile.ts";
 import { buildTaskOccurrenceOverride, findTaskOccurrenceOverride, resolveEffectiveOccurrence } from "../arc/taskOccurrenceOverride.ts";
@@ -158,9 +156,6 @@ export default function TaskEditorScreen({
   const [expandedFeelingIds, setExpandedFeelingIds] = useState<Set<string>>(new Set());
   const [newFeelingDraft, setNewFeelingDraft] = useState("");
   const [newActionDraftByFeeling, setNewActionDraftByFeeling] = useState<Record<string, string>>({});
-  /** Action-Based Tasks task, section 4: every existing ArcGymMemoryExercise, for the multi-select "link ARC Memory" chips below -- add/edit/remove is just toggling membership in draft.linkedArcGymMemoryExerciseIds through the normal save path, no separate screen. */
-  const [memoryExercises, setMemoryExercises] = useState<ArcGymMemoryExercise[]>([]);
-
   const reload = useCallback(() => {
     Promise.all([
       isNew ? Promise.resolve(null) : getTask(id),
@@ -171,15 +166,13 @@ export default function TaskEditorScreen({
       loadInternalActions(),
       loadTaskFeelingLinks(),
       loadFeelingActionLinks(),
-      loadArcGymMemoryExercises(),
-    ]).then(([task, builds, profiles, overrides, feelings, actions, feelingLinks, actionLinks, memoryExerciseList]) => {
+    ]).then(([task, builds, profiles, overrides, feelings, actions, feelingLinks, actionLinks]) => {
       setArcBuilds(builds);
       setStateProfiles(profiles);
       setAllFeelings(feelings);
       setAllActions(actions);
       setTaskFeelingLinks(feelingLinks);
       setFeelingActionLinks(actionLinks);
-      setMemoryExercises(memoryExerciseList);
       if (task) {
         setExistingTask(task);
         setDraft(taskDraftFromTask(task));
@@ -556,40 +549,6 @@ export default function TaskEditorScreen({
           value={draft.linkedAction}
           onChange={(linkedAction) => setDraft({ ...draft, linkedAction, taskIsOnPhone: linkedAction && linkedAction.kind !== "none" ? true : draft.taskIsOnPhone })}
         />
-
-        {/*
-          Action-Based Tasks task, section 4: link zero or more ARC
-          Memory trigger/action pairs to this task -- 5 minutes before
-          its resolved start (or immediately at start, for a To-Do item
-          with no scheduled time), each linked exercise fires as a real
-          OS reminder (data/taskMemoryReminderNotification.ts). Add/edit/
-          remove is just toggling membership here and saving normally,
-          no separate screen.
-        */}
-        <Field label="תזכורות ARC Memory (אופציונלי)">
-          <View style={styles.chipRow}>
-            {memoryExercises.length === 0 && <Text style={styles.hint}>אין עדיין תרגילי ARC Memory שמורים.</Text>}
-            {memoryExercises.map((exercise) => {
-              const linked = draft.linkedArcGymMemoryExerciseIds.includes(exercise.id);
-              return (
-                <Pressable
-                  key={exercise.id}
-                  style={[styles.chip, linked && styles.chipSelected]}
-                  onPress={() =>
-                    setDraft({
-                      ...draft,
-                      linkedArcGymMemoryExerciseIds: linked
-                        ? draft.linkedArcGymMemoryExerciseIds.filter((id) => id !== exercise.id)
-                        : [...draft.linkedArcGymMemoryExerciseIds, exercise.id],
-                    })
-                  }
-                >
-                  <Text style={styles.chipText}>{exercise.situationText}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </Field>
 
         <Field label="תאריך מתוכנן (YYYY-MM-DD, רשות)">
           <TextInput

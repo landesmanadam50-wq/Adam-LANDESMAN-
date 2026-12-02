@@ -154,30 +154,11 @@ test("resolveEligibleManifests keeps only complete manifests, preserving order, 
   assert.deepEqual(eligible.map((m) => m.id), ["m1"]);
 });
 
-// --- ARC Emotion / ARC Motivation Phase 2 task: ownerEmotionTrackId/ownerMotivationTrackId ---
-
-test("createEmptyPurposeManifest defaults ownerEmotionTrackId and ownerMotivationTrackId to null, same as ownerArcGymGoalId", () => {
+test("createEmptyPurposeManifest defaults ownerArcGymGoalId to null; the removed Unified ARC Simplification track-owner fields (ownerEmotionTrackId/ownerMotivationTrackId) are gone", () => {
   const manifest = createEmptyPurposeManifest("m1", NOW);
   assert.equal(manifest.ownerArcGymGoalId, null);
-  assert.equal(manifest.ownerEmotionTrackId, null);
-  assert.equal(manifest.ownerMotivationTrackId, null);
-});
-
-test("normalizePurposeManifest backfills ownerEmotionTrackId/ownerMotivationTrackId to null for a manifest saved before those fields existed, never inventing a value", () => {
-  const legacy = { ...completeManifest("m1") } as PurposeManifest;
-  delete (legacy as unknown as Record<string, unknown>).ownerEmotionTrackId;
-  delete (legacy as unknown as Record<string, unknown>).ownerMotivationTrackId;
-  const normalized = normalizePurposeManifest(legacy);
-  assert.equal(normalized.ownerEmotionTrackId, null);
-  assert.equal(normalized.ownerMotivationTrackId, null);
-});
-
-test("resolveEligibleManifests excludes a track-owned manifest (ownerEmotionTrackId or ownerMotivationTrackId set) regardless of completeness, same treatment as a goal-owned one", () => {
-  const emotionOwned = { ...completeManifest("m1"), ownerEmotionTrackId: "emotion-track-1" };
-  const motivationOwned = { ...completeManifest("m2"), ownerMotivationTrackId: "motivation-track-1" };
-  const ordinary = completeManifest("m3");
-  const eligible = resolveEligibleManifests([emotionOwned, motivationOwned, ordinary]);
-  assert.deepEqual(eligible.map((m) => m.id), ["m3"]);
+  assert.ok(!("ownerEmotionTrackId" in manifest));
+  assert.ok(!("ownerMotivationTrackId" in manifest));
 });
 
 test("findEmptyBehaviorSlotIndex finds the first blank behavior slot, or null when all three are filled", () => {

@@ -17,7 +17,6 @@
  */
 
 import type { DailyVisualizationProfile } from "./dailyVisualization.ts";
-import type { ArcGymMemoryExercise } from "./arcGym.ts";
 import type { ArcInsight } from "./arcInsightBelief.ts";
 import type { ArcBuildProfile, DevelopmentLayer } from "./types.ts";
 import { getFutureOrientedMantraLine } from "./futureOrientedMantra.ts";
@@ -27,13 +26,6 @@ export function resolveDesiredFeelingMantra(profile: DailyVisualizationProfile |
   const text = profile?.desiredFeeling.trim();
   if (!text) return null;
   return `אתה רוצה להרגיש בסוף היום: ${text}`;
-}
-
-/** `ArcGymMemoryExercise.actionText` IS the "remember to do X" sentence, read back verbatim, same discipline resolveArcGymMemoryMantraSteps (arc/arcGym.ts) already follows for the in-exercise mantra sequence -- this is a separate, SHORT reminder-style rendering for a push notification, never a rewritten/invented action. */
-export function resolveArcMemoryMantra(memory: ArcGymMemoryExercise | null): string | null {
-  const actionText = memory?.actionText.trim();
-  if (!actionText) return null;
-  return `תזכור: ${actionText}`;
 }
 
 /** The insight's own verbatim text, never restructured into an invented "you are X because Y" template the raw free text doesn't actually support. `null` when no identity-tagged insight has been saved yet (or the pinned one was deleted). */

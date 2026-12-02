@@ -11,26 +11,20 @@ function readSource(relativePath: string): string {
 const screen = readSource("build/InsightWriteScreen.tsx");
 const route = readSource("app/insights/new.tsx");
 const layout = readSource("app/_layout.tsx");
-const widget = readSource("modules/emotional-checkin-widget/android/src/main/java/expo/modules/emotionalcheckinwidget/EmotionalCheckInWidgetProvider.kt");
 
 /**
  * build/insightWriteScreen.test.ts
  *
  * ARCHI -- Three UX Improvements task, Improvement 3 ("Add an 'הוסף
- * תובנה' button to the Android home-screen widget"). The widget
- * button, its PendingIntent, and the deep-link routing were already
- * fully built and tested (data/emotionalCheckInWidget.test.ts,
- * live/floatingTimerOverlayWiring.test.ts, data/floatingTimerOverlay.test.ts)
- * in an earlier task. The one real gap -- build/InsightWriteScreen.tsx
- * and app/insights/new.tsx's own param-parsing -- is covered here,
- * closing section 4, points 7-10 (the widget deep-link routing and
- * insight-creation behavior this screen is the actual destination of).
+ * תובנה' button to the Android home-screen widget"). Unified ARC
+ * Simplification: the Android Home Screen Widget
+ * (modules/emotional-checkin-widget/) is removed wholesale, so the
+ * widget-deep-link-specific coverage goes with it; build/InsightWriteScreen.tsx
+ * and app/insights/new.tsx's own param-parsing/save behavior (points
+ * 8-9 below) are unaffected and keep their own coverage.
  */
 
-// Point 7: the widget's deep-link routing reaches this exact screen.
-test("the widget's own 'הוסף תובנה' PendingIntent deep-links either directly into /insights/new (idle) or through the task route's own addInsight param (active/paused), both of which resolve into THIS screen -- never a second insight-writing screen", () => {
-  assert.ok(widget.includes("archi://insights/new"));
-  assert.ok(widget.includes("addInsight=1"));
+test("the route is registered in app/_layout.tsx and resolves into InsightWriteScreen", () => {
   assert.ok(route.includes("InsightWriteScreen"));
   assert.ok(layout.includes('name="insights/new"'), "the route must be registered in app/_layout.tsx");
 });
@@ -67,12 +61,3 @@ test("the save button is disabled while the draft is blank or a save is already 
   assert.ok(screen.includes("disabled={!text.trim() || saving}"));
 });
 
-// Point 10: preservation of existing widget functionality -- the
-// widget's other buttons/sections are untouched by this task (no code
-// changes were made to the widget for this report; this just confirms
-// their continued presence per the house convention).
-test("the widget's existing mood check-in buttons and current/next-task sections are all still present alongside the insight button", () => {
-  for (const existingId of ["widget_button_full_arc", "widget_button_shortened_arc", "widget_button_next_task", "widget_button_cognitive", "widget_button_insight"]) {
-    assert.ok(widget.includes(existingId), `${existingId} must still be wired up`);
-  }
-});

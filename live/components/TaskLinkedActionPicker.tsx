@@ -4,13 +4,10 @@ import { useFocusEffect } from "expo-router";
 
 import type { TaskLinkedAction, TaskLinkedActionKind } from "../../arc/taskLinkedAction.ts";
 import { createTaskLinkedAction, linkedActionKindNeedsItem } from "../../arc/taskLinkedAction.ts";
-import type { ArcGymSituation } from "../../arc/arcGym.ts";
 import type { ArcLearningTopic } from "../../arc/arcLearningTopic.ts";
 import type { ArcFocusExercise } from "../../arc/arcFocusExercise.ts";
 import type { ArcWritingText, ArcBookChapter } from "../../arc/arcWriting.ts";
-import { loadArcBookChapters, loadArcBooks, loadArcFocusExercises, loadArcGymSituations, loadArcLearningTopics, loadArcWritingTexts } from "../../data/storage.ts";
-import type { MotivationTrack } from "../../arc/motivationTrack.ts";
-import { loadMotivationTracks } from "../../data/motivationTrackStorage.ts";
+import { loadArcBookChapters, loadArcBooks, loadArcFocusExercises, loadArcLearningTopics, loadArcWritingTexts } from "../../data/storage.ts";
 
 /**
  * live/components/TaskLinkedActionPicker.tsx
@@ -28,7 +25,6 @@ import { loadMotivationTracks } from "../../data/motivationTrackStorage.ts";
 
 const KIND_LABELS: Record<TaskLinkedActionKind, string> = {
   none: "משימה רגילה",
-  arc_behaviour: "ARC Behaviour",
   arc_learning: "ARC Learning",
   arc_creativity: "ARC Creativity",
   arc_focus: "ARC Focus",
@@ -41,12 +37,10 @@ const KIND_LABELS: Record<TaskLinkedActionKind, string> = {
   write_insight: "כתיבת תובנה",
   organize_insights: "שיוך תובנות לנושא",
   write_positive_event: "כתיבת אירוע חיובי",
-  motivation_track: "ARC Motivation",
 };
 
 const KIND_ORDER: TaskLinkedActionKind[] = [
   "none",
-  "arc_behaviour",
   "arc_learning",
   "arc_creativity",
   "arc_focus",
@@ -59,7 +53,6 @@ const KIND_ORDER: TaskLinkedActionKind[] = [
   "write_insight",
   "organize_insights",
   "write_positive_event",
-  "motivation_track",
 ];
 
 interface PickerItem {
@@ -68,33 +61,23 @@ interface PickerItem {
 }
 
 export default function TaskLinkedActionPicker({ value, onChange }: { value: TaskLinkedAction | null; onChange: (action: TaskLinkedAction | null) => void }) {
-  const [situations, setSituations] = useState<ArcGymSituation[]>([]);
   const [topics, setTopics] = useState<ArcLearningTopic[]>([]);
   const [focusExercises, setFocusExercises] = useState<ArcFocusExercise[]>([]);
   const [writingTexts, setWritingTexts] = useState<ArcWritingText[]>([]);
   const [bookChapters, setBookChapters] = useState<ArcBookChapter[]>([]);
   const [bookNames, setBookNames] = useState<Record<string, string>>({});
-  const [motivationTracks, setMotivationTracks] = useState<MotivationTrack[]>([]);
 
   useFocusEffect(
     useCallback(() => {
-      Promise.all([
-        loadArcGymSituations(),
-        loadArcLearningTopics(),
-        loadArcFocusExercises(),
-        loadArcWritingTexts(),
-        loadArcBooks(),
-        loadArcBookChapters(),
-        loadMotivationTracks(),
-      ]).then(([loadedSituations, loadedTopics, loadedFocus, loadedTexts, loadedBooks, loadedChapters, loadedMotivationTracks]) => {
-        setSituations(loadedSituations);
-        setTopics(loadedTopics);
-        setFocusExercises(loadedFocus);
-        setWritingTexts(loadedTexts);
-        setBookChapters(loadedChapters);
-        setBookNames(Object.fromEntries(loadedBooks.map((book) => [book.id, book.name])));
-        setMotivationTracks(loadedMotivationTracks);
-      });
+      Promise.all([loadArcLearningTopics(), loadArcFocusExercises(), loadArcWritingTexts(), loadArcBooks(), loadArcBookChapters()]).then(
+        ([loadedTopics, loadedFocus, loadedTexts, loadedBooks, loadedChapters]) => {
+          setTopics(loadedTopics);
+          setFocusExercises(loadedFocus);
+          setWritingTexts(loadedTexts);
+          setBookChapters(loadedChapters);
+          setBookNames(Object.fromEntries(loadedBooks.map((book) => [book.id, book.name])));
+        }
+      );
     }, [])
   );
 
@@ -112,7 +95,7 @@ export default function TaskLinkedActionPicker({ value, onChange }: { value: Tas
     onChange(createTaskLinkedAction(kind, itemId));
   }
 
-  const items: PickerItem[] = resolveItemsForKind(kind, situations, topics, focusExercises, writingTexts, bookChapters, bookNames, motivationTracks);
+  const items: PickerItem[] = resolveItemsForKind(kind, topics, focusExercises, writingTexts, bookChapters, bookNames);
 
   return (
     <View style={styles.block}>
@@ -147,17 +130,13 @@ export default function TaskLinkedActionPicker({ value, onChange }: { value: Tas
 
 function resolveItemsForKind(
   kind: TaskLinkedActionKind,
-  situations: ArcGymSituation[],
   topics: ArcLearningTopic[],
   focusExercises: ArcFocusExercise[],
   writingTexts: ArcWritingText[],
   bookChapters: ArcBookChapter[],
-  bookNames: Record<string, string>,
-  motivationTracks: MotivationTrack[]
+  bookNames: Record<string, string>
 ): PickerItem[] {
   switch (kind) {
-    case "arc_behaviour":
-      return situations.map((situation) => ({ id: situation.id, label: situation.situationDescription || situation.trigger || situation.id }));
     case "arc_learning":
       return topics.map((topic) => ({ id: topic.id, label: topic.title }));
     case "arc_focus":
@@ -168,8 +147,6 @@ function resolveItemsForKind(
       return writingTexts.filter((text) => text.kind === "video_script").map((text) => ({ id: text.id, label: text.title }));
     case "arc_book":
       return bookChapters.map((chapter) => ({ id: chapter.id, label: `${bookNames[chapter.bookId] ?? ""} -- ${chapter.name}` }));
-    case "motivation_track":
-      return motivationTracks.map((track) => ({ id: track.id, label: track.name }));
     default:
       return [];
   }
