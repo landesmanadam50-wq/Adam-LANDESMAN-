@@ -32,8 +32,6 @@ export interface LinkLibraryEntry {
   mode: ArcLinkMode;
   targetType: ArcLinkTargetType | "legacy_generic";
   practiceMode: ArcLinkPracticeMode;
-  /** The ArcGoal id this Link's own weekly action is connected to, when any -- resolved from WeeklyAction.linkedProtocolType === "arc_goal" (see arc/routineLinks.ts's own doc on why this is the existing, single generic reference, never a duplicated field). null for a Personal Development Link with no goal connection. */
-  linkedArcGoalId: string | null;
   /** ARC Mini for every protocol task: the linked MiniArcBuild's own protocol kind ("state"/"urge"/"thought"/"presence"/"belief"/"generic") -- meaningful only for category "mini_arc_link"; null for an "arc_link" entry (which references a full ArcBuild, not a MiniArcBuild). */
   miniArcProtocolKind: "state" | "urge" | "thought" | "presence" | "belief" | "generic" | null;
   /**
@@ -69,8 +67,6 @@ export function buildLinkLibraryEntries(
     const protocolName =
       category === "mini_arc_link" ? (miniArcBuildsById[link.protocolId]?.name ?? "") : (arcBuildsById[link.protocolId]?.name ?? "");
     const trigger = describeTrigger(triggersById[link.triggerId]);
-    const weeklyAction = weeklyActionsById[link.weeklyActionId];
-    const linkedArcGoalId = weeklyAction?.linkedProtocolType === "arc_goal" ? (weeklyAction.linkedProtocolId ?? null) : null;
     const miniArcProtocolKind = category === "mini_arc_link" && miniArcBuildsById[link.protocolId] ? resolveMiniArcProtocolKind(miniArcBuildsById[link.protocolId]) : null;
     const futureLinkBuildId =
       category === "arc_link" ? link.protocolId : miniArcBuildsById[link.protocolId] ? resolveMiniArcParentId(miniArcBuildsById[link.protocolId]) : null;
@@ -82,7 +78,6 @@ export function buildLinkLibraryEntries(
       mode: link.mode,
       targetType: resolveArcLinkTargetType(link),
       practiceMode: resolveArcLinkPracticeModeDefault(link),
-      linkedArcGoalId,
       miniArcProtocolKind,
       futureLinkBuildId,
     };
@@ -92,14 +87,4 @@ export function buildLinkLibraryEntries(
 /** Splits a full library into its two general Link Practice sections -- "ARC Link" and "ARC Mini Link" (spec section 8). Never a third category: category is always exactly one of these two, by construction (buildLinkLibraryEntries above). */
 export function filterLinkLibraryEntries(entries: LinkLibraryEntry[], category: LinkLibraryCategory): LinkLibraryEntry[] {
   return entries.filter((entry) => entry.category === category);
-}
-
-/**
- * Personal Development vs. Goal Achievement task (spec section 12):
- * whether an entry belongs to a Goal Achievement Link (clearly labeled
- * with its goal, per spec section 8) or a Personal Development one
- * (linkedArcGoalId null).
- */
-export function isGoalAchievementEntry(entry: LinkLibraryEntry): boolean {
-  return entry.linkedArcGoalId !== null;
 }

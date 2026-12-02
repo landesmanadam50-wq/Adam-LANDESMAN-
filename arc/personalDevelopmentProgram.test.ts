@@ -13,13 +13,11 @@ import {
   normalizePersonalDevelopmentProgram,
   PERSONAL_DEVELOPMENT_WEEK_META,
   PERSONAL_DEVELOPMENT_WEEK_NUMBERS,
-  resolveArcGoalWeeklyProtocolReference,
   resolveCompatibleArcLinksForProtocol,
   resolveCompatibleMiniArc,
   resolveCurrentWeek,
   resolvePersonalDevelopmentTaskRoute,
   resolvePersonalDevelopmentWeekPlan,
-  resolvePersonalDevelopmentWeeklyProtocolReference,
   resolveWeek,
   resolveWeekReminderFireAt,
   setArcLinkId,
@@ -28,10 +26,7 @@ import {
   setReturnContext,
   upsertPersonalDevelopmentProgramInList,
 } from "./personalDevelopmentProgram.ts";
-import { createFourWeekProgram } from "./fourWeekProgram.ts";
-import { createEmptyArcGoal } from "./types.ts";
-import { createEmptyArcGoalSubGoal } from "./subGoalExecution.ts";
-import type { ArcGoal, FourWeekProgramWeekNumber, PersonalDevelopmentProtocolKind } from "./types.ts";
+import type { FourWeekProgramWeekNumber, PersonalDevelopmentProtocolKind } from "./types.ts";
 import type { MiniArcBuild } from "./miniArc.ts";
 import type { ArcLink } from "./routineLinks.ts";
 
@@ -554,65 +549,3 @@ test("setArcLinkId/setMiniArcLinkId update only their own field", () => {
   assert.equal(withBoth.miniArcLinkId, "minilink-1");
 });
 
-// ---------------------------------------------------------------------------
-// Normalized weekly protocol reference (requirement 2): the same shape
-// for both tracks, without ArcGoal's own four-week program ever being
-// modified or duplicated -- resolveArcGoalWeeklyProtocolReference only
-// ever READS goal.fourWeekProgram/goal.subGoals.
-// ---------------------------------------------------------------------------
-
-test("resolvePersonalDevelopmentWeeklyProtocolReference projects a PD program correctly, with track 'personal_development' and no ArcGoal fields", () => {
-  let program = createPersonalDevelopmentProgram("urge", "urge-1", "הדחף שלי", "2026-01-05", "mini-1", "2026-01-01T00:00:00.000Z");
-  program = setArcLinkId(program, "arclink-1");
-  program = setMiniArcLinkId(program, "minilink-1");
-  const ref = resolvePersonalDevelopmentWeeklyProtocolReference(program);
-  assert.equal(ref.track, "personal_development");
-  assert.equal(ref.protocolKind, "urge");
-  assert.equal(ref.protocolId, "urge-1");
-  assert.equal(ref.linkedMiniArcId, "mini-1");
-  assert.equal(ref.arcLinkId, "arclink-1");
-  assert.equal(ref.miniArcLinkId, "minilink-1");
-  assert.equal(ref.arcGoalId, null);
-  assert.equal(ref.activeSubGoalId, null);
-  assert.equal(ref.name, "הדחף שלי");
-  assert.equal(ref.currentWeek, 1);
-  assert.equal(ref.weekStatus, "active");
-  assert.equal(ref.completedAt, null);
-});
-
-function goalWithFourWeekProgram(): ArcGoal {
-  const goal = createEmptyArcGoal("goal-1", "המטרה שלי", "2026-01-01T00:00:00.000Z");
-  goal.identityProtocolId = "identity-build-1";
-  goal.fourWeekProgram = { ...createFourWeekProgram("2026-01-05"), enabled: true };
-  const subGoal = createEmptyArcGoalSubGoal("goal-1", 0, "2026-01-01T00:00:00.000Z");
-  subGoal.status = "active";
-  goal.subGoals = [subGoal];
-  return goal;
-}
-
-test("resolveArcGoalWeeklyProtocolReference projects an ArcGoal's own four-week program correctly, with track 'goal_achievement', protocolKind 'state', and the active sub-goal id -- never touching arc/fourWeekProgram.ts's own logic", () => {
-  const goal = goalWithFourWeekProgram();
-  const ref = resolveArcGoalWeeklyProtocolReference(goal);
-  assert.ok(ref);
-  assert.equal(ref!.track, "goal_achievement");
-  assert.equal(ref!.protocolKind, "state");
-  assert.equal(ref!.protocolId, "identity-build-1");
-  assert.equal(ref!.arcGoalId, "goal-1");
-  assert.equal(ref!.activeSubGoalId, goal.subGoals![0].id);
-  assert.equal(ref!.name, "המטרה שלי");
-  assert.equal(ref!.currentWeek, 1);
-  assert.equal(ref!.weekStatus, "active");
-});
-
-test("resolveArcGoalWeeklyProtocolReference returns null when the goal has no enabled four-week program or no identityProtocolId", () => {
-  const bare = createEmptyArcGoal("goal-2", "מטרה ריקה", "2026-01-01T00:00:00.000Z");
-  assert.equal(resolveArcGoalWeeklyProtocolReference(bare), null);
-
-  const disabled = goalWithFourWeekProgram();
-  disabled.fourWeekProgram = { ...disabled.fourWeekProgram!, enabled: false };
-  assert.equal(resolveArcGoalWeeklyProtocolReference(disabled), null);
-
-  const noIdentity = goalWithFourWeekProgram();
-  noIdentity.identityProtocolId = null;
-  assert.equal(resolveArcGoalWeeklyProtocolReference(noIdentity), null);
-});

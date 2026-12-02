@@ -56,11 +56,6 @@ test("resolveIdentityApplicability: Self Development follows the explicit identi
   assert.equal(resolveIdentityApplicability("personal_development", false), false);
 });
 
-test("resolveIdentityApplicability: ARC Goal is always true, regardless of identitySelected", () => {
-  assert.equal(resolveIdentityApplicability("goal_achievement", true), true);
-  assert.equal(resolveIdentityApplicability("goal_achievement", false), true);
-});
-
 // ---------------------------------------------------------------------------
 // validateProjectionIdentityRequirement
 // ---------------------------------------------------------------------------
@@ -69,18 +64,6 @@ test("validateProjectionIdentityRequirement: Self Development is always valid, w
   const state = stateProfile();
   assert.deepEqual(validateProjectionIdentityRequirement("personal_development", state, null), { valid: true, source: "new", reason: null });
   assert.deepEqual(validateProjectionIdentityRequirement("personal_development", state, "identity1"), { valid: true, source: "new", reason: null });
-});
-
-test("validateProjectionIdentityRequirement: ARC Goal is valid only when an Identity actually resolves", () => {
-  const state = stateProfile();
-  assert.deepEqual(validateProjectionIdentityRequirement("goal_achievement", state, "identity1"), { valid: true, source: "new", reason: null });
-});
-
-test("validateProjectionIdentityRequirement: ARC Goal without a resolved Identity returns a typed invalid result, never throws", () => {
-  const state = stateProfile();
-  const result = validateProjectionIdentityRequirement("goal_achievement", state, null);
-  assert.equal(result.valid, false);
-  assert.equal(result.reason, "goal_requires_identity");
 });
 
 // ---------------------------------------------------------------------------
@@ -95,11 +78,10 @@ test("resolveFullProjectionContent: delegates content resolution to the Phase 4 
   assert.equal(result.content.action, "לצאת להליכה");
 });
 
-test("resolveFullProjectionContent: identityApplicable follows Self Development selection / Goal-always-mandatory", () => {
+test("resolveFullProjectionContent: identityApplicable follows Self Development selection", () => {
   const state = stateProfile();
   assert.equal(resolveFullProjectionContent(state, null, null, "personal_development", false).identityApplicable, false);
   assert.equal(resolveFullProjectionContent(state, null, null, "personal_development", true).identityApplicable, true);
-  assert.equal(resolveFullProjectionContent(state, null, null, "goal_achievement", false).identityApplicable, true);
 });
 
 test("resolveFullProjectionContent: never mutates its inputs", () => {
@@ -109,7 +91,7 @@ test("resolveFullProjectionContent: never mutates its inputs", () => {
   const stateCopy = JSON.parse(JSON.stringify(state));
   const itemCopy = JSON.parse(JSON.stringify(item));
   const identityCopy = JSON.parse(JSON.stringify(identity));
-  resolveFullProjectionContent(state, item, identity, "goal_achievement", true);
+  resolveFullProjectionContent(state, item, identity, "personal_development", true);
   assert.deepEqual(state, stateCopy);
   assert.deepEqual(item, itemCopy);
   assert.deepEqual(identity, identityCopy);
@@ -209,7 +191,7 @@ test("resolveMiniProjectionContent: never mutates its inputs", () => {
   const stateCopy = JSON.parse(JSON.stringify(state));
   const itemCopy = JSON.parse(JSON.stringify(item));
   const identityCopy = JSON.parse(JSON.stringify(identity));
-  resolveMiniProjectionContent(state, item, identity, "goal_achievement", true);
+  resolveMiniProjectionContent(state, item, identity, "personal_development", true);
   assert.deepEqual(state, stateCopy);
   assert.deepEqual(item, itemCopy);
   assert.deepEqual(identity, identityCopy);
@@ -272,30 +254,6 @@ test("resolveLinkProjectionContent: Self Development with selected Identity incl
   assert.equal(result.identityAction, "לרוץ");
 });
 
-test("resolveLinkProjectionContent: ARC Goal Link includes required Identity cue/action", () => {
-  const state = stateProfile({ primaryIdentityProfileId: "identity1" });
-  const item = createEmptyThoughtInterferenceItem("t1", "x", "prog1", NOW);
-  const identity = identityProfile({ id: "identity1", encodingCue: "מנטרת המטרה", action: "לפעול לקראת המטרה" });
-  const result = resolveLinkProjectionContent(state, item, identity, "goal_achievement", false);
-  assert.equal(result.identityApplicable, true);
-  assert.equal(result.identityCue, "מנטרת המטרה");
-  assert.equal(result.identityAction, "לפעול לקראת המטרה");
-});
-
-test("resolveLinkProjectionContent: ARC Goal Link without a resolved Identity returns typed invalid validation (never silently State-only)", () => {
-  const state = stateProfile({ primaryIdentityProfileId: null });
-  const item = createEmptyThoughtInterferenceItem("t1", "x", "prog1", NOW);
-  const content = resolveLinkProjectionContent(state, item, null, "goal_achievement", false);
-  // Content resolution itself never throws -- identityApplicable is still
-  // true by policy (Goal always requires Identity), but nothing actually
-  // resolved, so the cue/action stay null.
-  assert.equal(content.identityApplicable, true);
-  assert.equal(content.identityCue, null);
-  const validation = validateProjectionIdentityRequirement("goal_achievement", state, null);
-  assert.equal(validation.valid, false);
-  assert.equal(validation.reason, "goal_requires_identity");
-});
-
 test("resolveLinkProjectionContent: never mutates its inputs", () => {
   const state = stateProfile();
   const item = createEmptyEmotionInterferenceItem("e1", "x", "prog1", NOW);
@@ -303,7 +261,7 @@ test("resolveLinkProjectionContent: never mutates its inputs", () => {
   const stateCopy = JSON.parse(JSON.stringify(state));
   const itemCopy = JSON.parse(JSON.stringify(item));
   const identityCopy = JSON.parse(JSON.stringify(identity));
-  resolveLinkProjectionContent(state, item, identity, "goal_achievement", true);
+  resolveLinkProjectionContent(state, item, identity, "personal_development", true);
   assert.deepEqual(state, stateCopy);
   assert.deepEqual(item, itemCopy);
   assert.deepEqual(identity, identityCopy);
@@ -355,25 +313,6 @@ test("resolveActionOnlyProjectionContent: Self Development with selected Identit
   assert.equal(result.identityActionDurationMinutes, 15);
 });
 
-test("resolveActionOnlyProjectionContent: ARC Goal includes mandatory Identity action and duration", () => {
-  const state = stateProfile({ action: "לצאת להליכה", primaryIdentityProfileId: "identity1" });
-  const identity = identityProfile({ id: "identity1", action: "לפעול לקראת המטרה", actionTimerConfig: { durationMinutes: 20 } });
-  const result = resolveActionOnlyProjectionContent(state, null, identity, "goal_achievement", false);
-  assert.equal(result.identityApplicable, true);
-  assert.equal(result.identityAction, "לפעול לקראת המטרה");
-  assert.equal(result.identityActionDurationMinutes, 20);
-});
-
-test("resolveActionOnlyProjectionContent: ARC Goal without a resolved Identity returns typed invalid validation, content stays safely null rather than a silent State-only success", () => {
-  const state = stateProfile({ action: "לצאת להליכה", primaryIdentityProfileId: null });
-  const content = resolveActionOnlyProjectionContent(state, null, null, "goal_achievement", false);
-  assert.equal(content.identityApplicable, true, "still policy-applicable -- Goal always requires Identity");
-  assert.equal(content.identityAction, null, "nothing actually resolved");
-  const validation = validateProjectionIdentityRequirement("goal_achievement", state, null);
-  assert.equal(validation.valid, false);
-  assert.equal(validation.reason, "goal_requires_identity");
-});
-
 test("resolveActionOnlyProjectionContent: no Recognition/Stay/Acceptance/Regulation/Encoding content leaks in -- only action-shaped fields exist on this type", () => {
   const state = stateProfile({ regulationAnchor: "נשימה", encodingCue: "יד על הלב", action: "לצאת להליכה" });
   const result = resolveActionOnlyProjectionContent(state, null, null, "personal_development", false);
@@ -387,7 +326,7 @@ test("resolveActionOnlyProjectionContent: never mutates its inputs", () => {
   const stateCopy = JSON.parse(JSON.stringify(state));
   const itemCopy = JSON.parse(JSON.stringify(item));
   const identityCopy = JSON.parse(JSON.stringify(identity));
-  resolveActionOnlyProjectionContent(state, item, identity, "goal_achievement", true);
+  resolveActionOnlyProjectionContent(state, item, identity, "personal_development", true);
   assert.deepEqual(state, stateCopy);
   assert.deepEqual(item, itemCopy);
   assert.deepEqual(identity, identityCopy);
@@ -403,24 +342,6 @@ test("Mini and Full: explicit Self Development Identity selection controls appli
   const mini = resolveMiniProjectionContent(state, null, null, "personal_development", true);
   assert.equal(full.identityApplicable, true);
   assert.equal(mini.identityApplicable, true);
-});
-
-test("Mini and Full: Goal always requires Identity, regardless of identitySelected", () => {
-  const state = stateProfile();
-  const full = resolveFullProjectionContent(state, null, null, "goal_achievement", false);
-  const mini = resolveMiniProjectionContent(state, null, null, "goal_achievement", false);
-  assert.equal(full.identityApplicable, true);
-  assert.equal(mini.identityApplicable, true);
-});
-
-test("Mini: missing Goal Identity never silently degrades to State-only -- identityApplicable stays true and validation flags it separately", () => {
-  const state = stateProfile({ primaryIdentityProfileId: null });
-  const mini = resolveMiniProjectionContent(state, null, null, "goal_achievement", false);
-  assert.equal(mini.identityApplicable, true);
-  assert.equal(mini.identityCue, null);
-  const validation = validateProjectionIdentityRequirement("goal_achievement", state, null);
-  assert.equal(validation.valid, false);
-  assert.equal(validation.reason, "goal_requires_identity");
 });
 
 // ---------------------------------------------------------------------------
@@ -448,19 +369,6 @@ test("buildProjectionCompletionInput: Self Development, Identity selected -- ide
   }
 });
 
-test("buildProjectionCompletionInput: ARC Goal always builds an identity signal with selected: true, regardless of identitySelected", () => {
-  const input = buildProjectionCompletionInput(
-    "action_only",
-    "goal_achievement",
-    "s3",
-    false,
-    observations({ stateActionReached: true, stateRealActionCompleted: true, identityActionReached: true, identityRealActionCompleted: true })
-  );
-  if (input.projection !== "link") {
-    assert.deepEqual(input.identity, { selected: true, actionReached: true, realActionCompleted: true });
-  }
-});
-
 // --- Integration: the built input evaluates correctly through the real, unmodified evaluateProjectionCompletion ---
 
 test("buildProjectionCompletionInput + evaluateProjectionCompletion: a fully completed Self Development session with Identity selected counts for progression", () => {
@@ -475,12 +383,12 @@ test("buildProjectionCompletionInput + evaluateProjectionCompletion: a fully com
   assert.equal(result.countsForProgression, true);
 });
 
-test("buildProjectionCompletionInput + evaluateProjectionCompletion: a Goal session with the Identity action left incomplete does not count for progression", () => {
+test("buildProjectionCompletionInput + evaluateProjectionCompletion: a Self Development session with the Identity action left incomplete does not count for progression", () => {
   const input = buildProjectionCompletionInput(
     "full",
-    "goal_achievement",
+    "personal_development",
     "s5",
-    false,
+    true,
     observations({ stateActionReached: true, stateRealActionCompleted: true, identityActionReached: true, identityRealActionCompleted: false })
   );
   const result = evaluateProjectionCompletion(input);

@@ -3,16 +3,15 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 
-import { loadArcGoals, loadArcLinks, loadLifeManifestTargets, loadLifeManifests, loadMiniArcBuilds } from "../data/storage.ts";
+import { loadArcLinks, loadLifeManifestTargets, loadLifeManifests, loadMiniArcBuilds } from "../data/storage.ts";
 import {
   createEmptyVisualizationSession,
   getNextVisualizationStage,
   getVisualizationStageCopy,
 } from "../arc/lifeManifestVisualization.ts";
 import type { LifeManifestVisualizationSession, LifeManifestVisualizationStage } from "../arc/lifeManifestVisualization.ts";
-import { findMajorGoalOwner, resolveEffectiveTargetArcGoalId } from "../arc/lifeManifest.ts";
+import { findMajorGoalOwner } from "../arc/lifeManifest.ts";
 import type { MajorGoal, SubGoal, Target } from "../arc/lifeManifest.ts";
-import type { ArcGoal } from "../arc/types.ts";
 import type { ArcLink } from "../arc/routineLinks.ts";
 import { resolveMiniArcParentId } from "../arc/miniArc.ts";
 import type { MiniArcBuild } from "../arc/miniArc.ts";
@@ -28,8 +27,8 @@ import { FUTURE_ARC_LINK_PRACTICE_BUTTON_LABEL } from "../arc/futureArcLink.ts";
  * sequence, mirroring live/MiniArcLiveScreen.tsx's exact shape. Never
  * ArcLiveState/ArcStage. Gratitude choice/scope is session-local only.
  * On "select_next_action," offers the active/given Sub-goal's own
- * Targets and their connected ArcLinks/ArcGoal -- opens the EXISTING
- * one (never creates a duplicate).
+ * Targets and their connected ArcLinks -- opens the EXISTING one
+ * (never creates a duplicate).
  */
 export default function LifeManifestVisualizationScreen() {
   const { majorGoalId, subGoalId } = useLocalSearchParams<{ majorGoalId: string; subGoalId?: string }>();
@@ -38,7 +37,6 @@ export default function LifeManifestVisualizationScreen() {
   const [subGoal, setSubGoal] = useState<SubGoal | null>(null);
   const [manifestId, setManifestId] = useState<string | null>(null);
   const [targets, setTargets] = useState<Target[]>([]);
-  const [arcGoals, setArcGoals] = useState<ArcGoal[]>([]);
   const [arcLinks, setArcLinks] = useState<ArcLink[]>([]);
   const [miniArcBuilds, setMiniArcBuilds] = useState<MiniArcBuild[]>([]);
 
@@ -55,8 +53,8 @@ export default function LifeManifestVisualizationScreen() {
       return;
     }
     let cancelled = false;
-    Promise.all([loadLifeManifests(), loadLifeManifestTargets(), loadArcGoals(), loadArcLinks(), loadMiniArcBuilds()])
-      .then(([manifests, allTargets, allArcGoals, allArcLinks, allMiniArcBuilds]) => {
+    Promise.all([loadLifeManifests(), loadLifeManifestTargets(), loadArcLinks(), loadMiniArcBuilds()])
+      .then(([manifests, allTargets, allArcLinks, allMiniArcBuilds]) => {
         if (cancelled) return;
         const owner = findMajorGoalOwner(manifests, majorGoalId);
         if (!owner) {
@@ -68,7 +66,6 @@ export default function LifeManifestVisualizationScreen() {
         const resolvedSubGoal = subGoalId ? owner.majorGoal.subGoals.find((s) => s.id === subGoalId) ?? null : null;
         setSubGoal(resolvedSubGoal);
         setTargets(allTargets.filter((t) => t.subGoalId === (resolvedSubGoal ? resolvedSubGoal.id : "")));
-        setArcGoals(allArcGoals);
         setArcLinks(allArcLinks);
         setMiniArcBuilds(allMiniArcBuilds);
         setStatus("ready");
@@ -163,9 +160,7 @@ export default function LifeManifestVisualizationScreen() {
 
         {stage === "select_next_action" && (
           <SelectNextActionSection
-            subGoal={subGoal}
             targets={targets}
-            arcGoals={arcGoals}
             arcLinks={arcLinks}
             miniArcBuilds={miniArcBuilds}
             onFinish={() => router.push({ pathname: "/life-manifest/[id]", params: { id: manifestId } })}
@@ -192,14 +187,12 @@ export default function LifeManifestVisualizationScreen() {
 }
 
 function SelectNextActionSection(props: {
-  subGoal: SubGoal | null;
   targets: Target[];
-  arcGoals: ArcGoal[];
   arcLinks: ArcLink[];
   miniArcBuilds: MiniArcBuild[];
   onFinish: () => void;
 }) {
-  const { subGoal, targets, arcGoals, arcLinks, miniArcBuilds, onFinish } = props;
+  const { targets, arcLinks, miniArcBuilds, onFinish } = props;
 
   // ARC completion/Link simplification task (spec sections 1/11/12):
   // opens the SAME single /future-arc-link/[id] screen every other Link
@@ -218,16 +211,10 @@ function SelectNextActionSection(props: {
     router.push({ pathname: "/future-arc-link/[id]", params: { id: futureLinkBuildId, linkId: link.id } });
   }
 
-  function openArcGoal(arcGoalId: string) {
-    router.push({ pathname: "/goals/[id]", params: { id: arcGoalId } });
-  }
-
   return (
     <View>
       {targets.length === 0 && <Text style={styles.hint}>אין יעדים בתת־המטרה הזאת עדיין.</Text>}
       {targets.map((target) => {
-        const effectiveArcGoalId = subGoal ? resolveEffectiveTargetArcGoalId(target, subGoal) : target.connectedArcGoalId;
-        const effectiveArcGoal = effectiveArcGoalId ? arcGoals.find((g) => g.id === effectiveArcGoalId) ?? null : null;
         const links = arcLinks.filter((l) => target.connectedArcLinkIds.includes(l.id) && futureLinkBuildIdFor(l) !== null);
         return (
           <View key={target.id} style={styles.card}>
@@ -237,19 +224,9 @@ function SelectNextActionSection(props: {
                 <Text style={styles.actionButtonText}>{FUTURE_ARC_LINK_PRACTICE_BUTTON_LABEL}</Text>
               </Pressable>
             ))}
-            {effectiveArcGoal && (
-              <Pressable style={styles.actionButton} onPress={() => openArcGoal(effectiveArcGoal.id)}>
-                <Text style={styles.actionButtonText}>להמשיך ל־ARC Goal</Text>
-              </Pressable>
-            )}
           </View>
         );
       })}
-      {subGoal && subGoal.connectedArcGoalId && (
-        <Pressable style={[styles.button, styles.fullWidthButton]} onPress={() => openArcGoal(subGoal.connectedArcGoalId!)}>
-          <Text style={styles.buttonText}>להמשיך ישירות ל־ARC Goal של תת־המטרה</Text>
-        </Pressable>
-      )}
       <Pressable style={styles.backButton} onPress={onFinish}>
         <Text style={styles.backButtonText}>סיום ההדמיה -- חזרה למניפסט</Text>
       </Pressable>

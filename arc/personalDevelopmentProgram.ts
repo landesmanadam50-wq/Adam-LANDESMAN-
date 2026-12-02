@@ -1,9 +1,7 @@
 import { addCalendarDays, isValidCalendarDateString } from "../program/dateUtils.ts";
 import { generatePersonalDevelopmentProgramId, generatePersonalDevelopmentWeekPracticeRecordId } from "./types.ts";
 import type {
-  ArcGoal,
   FourWeekProgramWeekNumber,
-  FourWeekProgramWeekStatus,
   PersonalDevelopmentFourWeekProgram,
   PersonalDevelopmentProgramWeek,
   PersonalDevelopmentProtocolKind,
@@ -12,7 +10,6 @@ import type {
 } from "./types.ts";
 import type { MiniArcBuild } from "./miniArc.ts";
 import type { ArcLink } from "./routineLinks.ts";
-import { resolveActiveSubGoal } from "./subGoalExecution.ts";
 
 /**
  * arc/personalDevelopmentProgram.ts
@@ -452,91 +449,8 @@ export function resolvePersonalDevelopmentTaskRoute(
 }
 
 // ---------------------------------------------------------------------------
-// Normalized weekly protocol reference -- a single, reusable read-model
-// describing "what protocol/Mini/Link this week's card is about" for
-// EITHER track, so a future generic weekly-card renderer never needs to
-// know the internal shape of PersonalDevelopmentFourWeekProgram vs.
-// ArcGoal.fourWeekProgram to display or route one. Purely additive: the
-// ArcGoal-side resolver below only READS ArcGoal/ArcGoalFourWeekProgram/
-// resolveActiveSubGoal (arc/subGoalExecution.ts) -- it never imports
-// from, writes to, or duplicates arc/fourWeekProgram.ts's own logic, so
-// ArcGoal's own four-week progression stays completely unchanged.
-// ---------------------------------------------------------------------------
-
-export type PersonalDevelopmentTrack = "personal_development" | "goal_achievement";
-
-export interface PersonalDevelopmentWeeklyProtocolReference {
-  track: PersonalDevelopmentTrack;
-  protocolKind: PersonalDevelopmentProtocolKind;
-  /** The full protocol's own saved id (an ArcBuild/UrgeArc/ThoughtArc/PresenceArc/BeliefArc id). */
-  protocolId: string;
-  /** The linked ARC Mini's id, when one exists. null when none is linked yet. */
-  linkedMiniArcId: string | null;
-  /** An existing saved ArcLink (protocolType "arc") this reference's own Full Link task should reuse. null when none is linked -- see resolveCompatibleArcLinksForProtocol. */
-  arcLinkId: string | null;
-  /** An existing saved ArcLink (protocolType "mini_arc") this reference's own Mini Link task should reuse. null when none is linked. */
-  miniArcLinkId: string | null;
-  /** The owning ArcGoal's id, only for track "goal_achievement". null for Personal Development. */
-  arcGoalId: string | null;
-  /** The ArcGoal's currently active sub-goal id (resolveActiveSubGoal), only for track "goal_achievement" once sub-goals exist. null otherwise. */
-  activeSubGoalId: string | null;
-  /** The saved program/goal's own display name. */
-  name: string;
-  currentWeek: FourWeekProgramWeekNumber;
-  weekStatus: FourWeekProgramWeekStatus;
-  completedAt: string | null;
-}
-
-/** Projects a PersonalDevelopmentFourWeekProgram into the normalized shape above. Pure, read-only. */
-export function resolvePersonalDevelopmentWeeklyProtocolReference(program: PersonalDevelopmentFourWeekProgram): PersonalDevelopmentWeeklyProtocolReference {
-  return {
-    track: "personal_development",
-    protocolKind: program.protocolKind,
-    protocolId: program.protocolId,
-    linkedMiniArcId: program.linkedMiniArcId,
-    arcLinkId: program.arcLinkId,
-    miniArcLinkId: program.miniArcLinkId,
-    arcGoalId: null,
-    activeSubGoalId: null,
-    name: program.name,
-    currentWeek: program.currentWeek,
-    weekStatus: resolveCurrentWeek(program).status,
-    completedAt: program.completedAt,
-  };
-}
-
-/**
- * Projects an ArcGoal's own fourWeekProgram into the SAME normalized
- * shape -- Goal Achievement is always protocolKind "state" (ArcGoal's
- * four-week program only ever targets goal.identityProtocolId, an
- * ArcBuild -- unchanged by this correction). Returns null when the goal
- * has no enabled four-week program, exactly like every other
- * "nothing to show yet" case in this module (never invented).
- */
-export function resolveArcGoalWeeklyProtocolReference(goal: ArcGoal): PersonalDevelopmentWeeklyProtocolReference | null {
-  const program = goal.fourWeekProgram;
-  if (!program || !program.enabled || !goal.identityProtocolId) return null;
-  const currentWeek = program.weeks[program.currentWeek - 1];
-  return {
-    track: "goal_achievement",
-    protocolKind: "state",
-    protocolId: goal.identityProtocolId,
-    linkedMiniArcId: program.linkedMiniArcId,
-    arcLinkId: null,
-    miniArcLinkId: null,
-    arcGoalId: goal.id,
-    activeSubGoalId: resolveActiveSubGoal(goal)?.id ?? null,
-    name: goal.name,
-    currentWeek: program.currentWeek,
-    weekStatus: currentWeek.status,
-    completedAt: program.completedAt,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// List CRUD -- mirrors arc/arcGoals.ts's own upsertArcGoalInList/
-// deleteArcGoalFromList pattern (pure logic here, data/storage.ts stays a
-// thin AsyncStorage wrapper around it).
+// List CRUD -- pure logic here, data/storage.ts stays a thin
+// AsyncStorage wrapper around it.
 // ---------------------------------------------------------------------------
 
 export function upsertPersonalDevelopmentProgramInList(

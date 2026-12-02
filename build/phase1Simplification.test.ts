@@ -41,13 +41,16 @@ const storage = readSource("data/storage.ts");
 
 // No React Native component test renderer OR real AsyncStorage module
 // exists in this plain-node test environment (every other *.test.ts in
-// this codebase follows the same constraint) -- loadArcBuilds/loadArcGoals/
+// this codebase follows the same constraint) -- loadArcBuilds/
 // loadStateProfiles/loadTasks cannot actually be CALLED here. "Legacy data
 // still loads" is proved the same way the rest of this codebase proves
 // anything that needs the real native module: confirming the loader
 // functions are still exported, untouched, and not stubbed into a no-op.
-test("legacy data still loads -- loadArcBuilds/loadArcGoals/loadStateProfiles/loadTasks are all still exported, real, working functions (none of this was touched or migrated destructively)", () => {
-  for (const fn of ["loadArcBuilds", "loadArcGoals", "loadStateProfiles", "loadTasks"]) {
+// (ARC Goal removal, Unified ARC Simplification: loadArcGoals no longer
+// exists -- arc/arcGoals.ts and its storage functions were removed
+// entirely along with ARC Goal.)
+test("legacy data still loads -- loadArcBuilds/loadStateProfiles/loadTasks are all still exported, real, working functions (none of this was touched or migrated destructively)", () => {
+  for (const fn of ["loadArcBuilds", "loadStateProfiles", "loadTasks"]) {
     assert.match(storage, new RegExp(`export async function ${fn}\\(`), `${fn} must still be exported from data/storage.ts`);
   }
 });
@@ -55,9 +58,7 @@ test("legacy data still loads -- loadArcBuilds/loadArcGoals/loadStateProfiles/lo
 test("legacy screen source files were not deleted", () => {
   const legacyFiles = [
     "build/SelfDevelopmentDashboardScreen.tsx",
-    "build/ReachYourGoalDashboardScreen.tsx",
     "build/ArcBuildListScreen.tsx",
-    "build/ArcGoalListScreen.tsx",
     "build/UrgeArcEditorScreen.tsx",
     "live/ManifestMeditationScreen.tsx",
     "live/CoachingWorkspaceScreen.tsx",
@@ -72,10 +73,13 @@ test("legacy screen source files were not deleted", () => {
   }
 });
 
+// (ARC Goal removal, Unified ARC Simplification: reach-your-goal/index
+// was dropped from this list -- its own screen, build/
+// ReachYourGoalDashboardScreen.tsx, was deleted outright along with ARC
+// Goal, so the route is no longer registered either.)
 test("legacy routes were not deleted -- every one stays registered in app/_layout.tsx", () => {
   const legacyRoutes = [
     "self-development/index",
-    "reach-your-goal/index",
     "build/index",
     "build/\\[id\\]",
     "live/gate",

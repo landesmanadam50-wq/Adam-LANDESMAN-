@@ -64,10 +64,9 @@ test("required: playback from the detail screen routes to the one expo-video scr
   assert.ok(detail.includes('router.push({ pathname: "/arc-gym/video/preview/[id]", params: { id: recording.id } })'));
 });
 
-test("required: the detail screen reuses the SAME ArcInsightPicker/ArcRelationshipPicker components ArcWritingTextScreen/ArcBookDetailScreen already use, plus a hand-rolled goal-linking list in ArcBookDetailScreen's own convention -- never a new, parallel picker UI", () => {
+test("required: the detail screen reuses the SAME ArcInsightPicker/ArcRelationshipPicker components ArcWritingTextScreen/ArcBookDetailScreen already use -- never a new, parallel picker UI", () => {
   assert.ok(detail.includes('import ArcInsightPicker from "../live/components/ArcInsightPicker.tsx";'));
   assert.ok(detail.includes('import ArcRelationshipPicker from "../live/components/ArcRelationshipPicker.tsx";'));
-  assert.ok(detail.includes("linkArcGymGoalToVideoRecording(recording, goalId, now)"));
 });
 
 test("both routes are registered in app/_layout.tsx and forward their params straight through", () => {

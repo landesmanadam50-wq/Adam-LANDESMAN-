@@ -6,12 +6,9 @@ import { router } from "expo-router";
 import {
   appendLifeManifestJournalEntry,
   deleteLifeManifestTarget,
-  getArcGoal,
-  loadArcGoals,
   loadLifeManifestJournal,
   loadLifeManifestTargets,
   loadLifeManifests,
-  upsertArcGoal,
   upsertLifeManifest,
   upsertLifeManifestTarget,
 } from "../data/storage.ts";
@@ -28,7 +25,6 @@ import {
   findSubGoalOwner,
   generateLifeManifestJournalEntryId,
   generateTargetId,
-  resolveEffectiveTargetArcGoalId,
   resolveNextSubGoal,
   upsertMajorGoalInLifeManifest,
 } from "../arc/lifeManifest.ts";
@@ -43,8 +39,6 @@ import type {
   Target,
   TargetStatus,
 } from "../arc/lifeManifest.ts";
-import { createEmptyArcGoal, generateArcGoalId } from "../arc/types.ts";
-import type { ArcGoal } from "../arc/types.ts";
 
 const COMPLETION_MODE_LABELS: Record<SubGoalCompletionMode, string> = {
   manual: "ידני",
@@ -72,9 +66,9 @@ const TENSE_LABELS: Record<AchievedStateMantraTense, string> = {
  * build/LifeManifestSubGoalPanel.tsx
  *
  * Single-page Life Manifest BUILD task: the actual sub-goal management
- * UI (ARC Goal linking -- spec section 1's 5 actions, dates + optional
- * deadline reminders, completion mode, Targets, the Sub-goal completion
- * flow, its own visualization overrides, and its journal), extracted
+ * UI (dates + optional deadline reminders, completion mode, Targets,
+ * the Sub-goal completion flow, its own visualization overrides, and
+ * its journal), extracted
  * out of what used to be build/LifeManifestSubGoalScreen.tsx's own
  * function body so it can be rendered in TWO places instead of one:
  *
@@ -100,13 +94,10 @@ const TENSE_LABELS: Record<AchievedStateMantraTense, string> = {
 export function LifeManifestSubGoalPanel({ subGoalId, embedded = false }: { subGoalId: string | undefined; embedded?: boolean }) {
   const [status, setStatus] = useState<"loading" | "notFound" | "editing">("loading");
   const [manifests, setManifests] = useState<LifeManifest[]>([]);
-  const [arcGoals, setArcGoals] = useState<ArcGoal[]>([]);
   const [targets, setTargets] = useState<Target[]>([]);
   const [journal, setJournal] = useState<LifeManifestJournalEntry[]>([]);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const [linkPickerOpen, setLinkPickerOpen] = useState(false);
-  const [confirmUnlink, setConfirmUnlink] = useState(false);
   const [confirmDeleteTargetId, setConfirmDeleteTargetId] = useState<string | null>(null);
   const [completionOffer, setCompletionOffer] = useState<{ subGoalName: string } | null>(null);
   const [pendingCompletionConfirm, setPendingCompletionConfirm] = useState(false);
@@ -117,19 +108,13 @@ export function LifeManifestSubGoalPanel({ subGoalId, embedded = false }: { subG
       return;
     }
     try {
-      const [allManifests, allArcGoals, allTargets, allJournal] = await Promise.all([
-        loadLifeManifests(),
-        loadArcGoals(),
-        loadLifeManifestTargets(),
-        loadLifeManifestJournal(),
-      ]);
+      const [allManifests, allTargets, allJournal] = await Promise.all([loadLifeManifests(), loadLifeManifestTargets(), loadLifeManifestJournal()]);
       const owner = findSubGoalOwner(allManifests, subGoalId);
       if (!owner) {
         setStatus("notFound");
         return;
       }
       setManifests(allManifests);
-      setArcGoals(allArcGoals);
       setTargets(allTargets.filter((target) => target.subGoalId === subGoalId));
       setJournal(allJournal.filter((entry) => entry.subGoalId === subGoalId));
       setStatus("editing");
@@ -179,48 +164,6 @@ export function LifeManifestSubGoalPanel({ subGoalId, embedded = false }: { subG
   }
 
   // -------------------------------------------------------------------
-  // ARC Goal linking (spec section 1's 5 actions)
-  // -------------------------------------------------------------------
-
-  async function handleLinkExisting(arcGoal: ArcGoal) {
-    persistSubGoalPatch({ connectedArcGoalId: arcGoal.id });
-    await upsertArcGoal({ ...arcGoal, lifeManifestSubGoalId: owner!.subGoal.id, updatedAt: new Date().toISOString() });
-    setLinkPickerOpen(false);
-    reload();
-  }
-
-  async function handleCreateNew() {
-    if (!owner) return;
-    const now = new Date().toISOString();
-    const goal = { ...createEmptyArcGoal(generateArcGoalId(), owner.subGoal.title, now), lifeManifestSubGoalId: owner.subGoal.id };
-    await upsertArcGoal(goal);
-    persistSubGoalPatch({ connectedArcGoalId: goal.id });
-    router.push({ pathname: "/goals/[id]", params: { id: goal.id } });
-  }
-
-  async function handleCreateArcGoalForTarget(target: Target) {
-    if (!owner) return;
-    const now = new Date().toISOString();
-    const goal = { ...createEmptyArcGoal(generateArcGoalId(), target.title, now), lifeManifestSubGoalId: owner.subGoal.id };
-    await upsertArcGoal(goal);
-    await patchTarget(target, { arcGoalLinkMode: "own", connectedArcGoalId: goal.id });
-    router.push({ pathname: "/goals/[id]", params: { id: goal.id } });
-  }
-
-  async function handleUnlink() {
-    if (!owner || !owner.subGoal.connectedArcGoalId) return;
-    const linked = await getArcGoal(owner.subGoal.connectedArcGoalId);
-    if (linked) await upsertArcGoal({ ...linked, lifeManifestSubGoalId: null, updatedAt: new Date().toISOString() });
-    persistSubGoalPatch({ connectedArcGoalId: null });
-    setConfirmUnlink(false);
-    reload();
-  }
-
-  function handleOpenArcGoal(arcGoalId: string) {
-    router.push({ pathname: "/goals/[id]", params: { id: arcGoalId } });
-  }
-
-  // -------------------------------------------------------------------
   // Targets
   // -------------------------------------------------------------------
 
@@ -247,7 +190,6 @@ export function LifeManifestSubGoalPanel({ subGoalId, embedded = false }: { subG
   async function handleCompleteTarget(target: Target) {
     if (!owner) return;
     const now = new Date().toISOString();
-    const effectiveArcGoalId = resolveEffectiveTargetArcGoalId(target, owner.subGoal);
     const updated = await patchTarget(target, { status: "completed", completedAt: now });
 
     await appendLifeManifestJournalEntry({
@@ -257,7 +199,7 @@ export function LifeManifestSubGoalPanel({ subGoalId, embedded = false }: { subG
       majorGoalId: owner.majorGoal.id,
       subGoalId: owner.subGoal.id,
       targetId: updated.id,
-      linkedArcGoalId: effectiveArcGoalId,
+      linkedArcGoalId: null,
       subGoalTitle: owner.subGoal.title,
       targetTitle: updated.title,
       occurredAt: now,
@@ -297,7 +239,7 @@ export function LifeManifestSubGoalPanel({ subGoalId, embedded = false }: { subG
       majorGoalId: owner.majorGoal.id,
       subGoalId: owner.subGoal.id,
       targetId: null,
-      linkedArcGoalId: owner.subGoal.connectedArcGoalId,
+      linkedArcGoalId: null,
       subGoalTitle: owner.subGoal.title,
       targetTitle: null,
       occurredAt: now,
@@ -359,7 +301,6 @@ export function LifeManifestSubGoalPanel({ subGoalId, embedded = false }: { subG
   }
 
   const { manifest, majorGoal, subGoal, order } = owner;
-  const linkedArcGoal = subGoal.connectedArcGoalId ? arcGoals.find((g) => g.id === subGoal.connectedArcGoalId) ?? null : null;
   const canComplete = subGoal.completionMode === "manual" || checkConditionMet(subGoal.completionMode, targets);
 
   const body = (
@@ -367,37 +308,6 @@ export function LifeManifestSubGoalPanel({ subGoalId, embedded = false }: { subG
       {!embedded && <Text style={styles.eyebrow}>{`${majorGoal.title} · תת־מטרה ${order}`}</Text>}
       {!embedded && <Text style={styles.title}>{subGoal.title || "תת־מטרה ללא כותרת"}</Text>}
       {saveError && <Text style={styles.errorText}>{saveError}</Text>}
-
-      {/* --- ARC Goal connection --- */}
-      <Text style={styles.sectionTitle}>ARC Goal מקושר</Text>
-      {linkedArcGoal ? (
-        <View style={styles.card}>
-          <Text style={styles.body}>{linkedArcGoal.name}</Text>
-          <View style={styles.actionsRow}>
-            <Pressable style={styles.actionButton} onPress={() => handleOpenArcGoal(linkedArcGoal.id)}>
-              <Text style={styles.actionButtonText}>לעבור ל־ARC Goal</Text>
-            </Pressable>
-            <Pressable style={styles.actionButton} onPress={() => setLinkPickerOpen(true)}>
-              <Text style={styles.actionButtonText}>להחליף ARC Goal מקושר</Text>
-            </Pressable>
-            <Pressable style={styles.actionButton} onPress={() => setConfirmUnlink(true)}>
-              <Text style={[styles.actionButtonText, styles.deleteText]}>לנתק את הקישור</Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : (
-        <View style={styles.card}>
-          <Text style={styles.hint}>אין ARC Goal מקושר לתת־המטרה הזאת.</Text>
-          <View style={styles.actionsRow}>
-            <Pressable style={styles.actionButton} onPress={() => setLinkPickerOpen(true)}>
-              <Text style={styles.actionButtonText}>לקשר ARC Goal קיים</Text>
-            </Pressable>
-            <Pressable style={styles.actionButton} onPress={handleCreateNew}>
-              <Text style={styles.actionButtonText}>ליצור ARC Goal לתת־המטרה</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
 
       {/* --- Dates + reminders --- */}
       <Text style={styles.sectionTitle}>תאריכים</Text>
@@ -453,12 +363,9 @@ export function LifeManifestSubGoalPanel({ subGoalId, embedded = false }: { subG
           key={target.id}
           target={target}
           subGoal={subGoal}
-          arcGoals={arcGoals}
           onPatch={(patch) => patchTarget(target, patch).then((updated) => reconcileReminderAfterTargetDateChange(updated))}
           onDelete={() => setConfirmDeleteTargetId(target.id)}
           onComplete={() => handleCompleteTarget(target)}
-          onOpenArcGoal={handleOpenArcGoal}
-          onCreateArcGoalForTarget={() => handleCreateArcGoalForTarget(target)}
         />
       ))}
       <Pressable style={[styles.button, styles.fullWidthButton]} onPress={addTarget}>
@@ -624,42 +531,6 @@ export function LifeManifestSubGoalPanel({ subGoalId, embedded = false }: { subG
 
   const modals = (
     <>
-      <Modal visible={linkPickerOpen} transparent animationType="fade" onRequestClose={() => setLinkPickerOpen(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>בחר ARC Goal לקישור</Text>
-            <ScrollView style={{ maxHeight: 300 }}>
-              {arcGoals.length === 0 && <Text style={styles.hint}>עדיין אין לך ARC Goal. אפשר ליצור אחד חדש.</Text>}
-              {arcGoals.map((g) => (
-                <Pressable key={g.id} style={styles.chip} onPress={() => handleLinkExisting(g)}>
-                  <Text style={styles.chipText}>{g.name}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-            <Pressable style={styles.actionButton} onPress={() => setLinkPickerOpen(false)}>
-              <Text style={styles.actionButtonText}>ביטול</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal visible={confirmUnlink} transparent animationType="fade" onRequestClose={() => setConfirmUnlink(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>לנתק את הקישור ל-ARC Goal?</Text>
-            <Text style={styles.body}>ה-ARC Goal עצמו לא יימחק.</Text>
-            <View style={styles.modalButtonRow}>
-              <Pressable style={[styles.button, styles.modalButton]} onPress={handleUnlink}>
-                <Text style={styles.buttonText}>נתק</Text>
-              </Pressable>
-              <Pressable style={styles.actionButton} onPress={() => setConfirmUnlink(false)}>
-                <Text style={styles.actionButtonText}>ביטול</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
       <Modal visible={confirmDeleteTargetId !== null} transparent animationType="fade" onRequestClose={() => setConfirmDeleteTargetId(null)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
@@ -750,17 +621,12 @@ function checkConditionMet(mode: SubGoalCompletionMode, targets: Target[]): bool
 function TargetCard(props: {
   target: Target;
   subGoal: SubGoal;
-  arcGoals: ArcGoal[];
   onPatch: (patch: Partial<Target>) => void;
   onDelete: () => void;
   onComplete: () => void;
-  onOpenArcGoal: (arcGoalId: string) => void;
-  onCreateArcGoalForTarget: () => void;
 }) {
-  const { target, subGoal, arcGoals, onPatch, onDelete, onComplete, onOpenArcGoal, onCreateArcGoalForTarget } = props;
+  const { target, onPatch, onDelete, onComplete } = props;
   const [addToJournalHint, setAddToJournalHint] = useState(false);
-  const effectiveArcGoalId = resolveEffectiveTargetArcGoalId(target, subGoal);
-  const effectiveArcGoal = effectiveArcGoalId ? arcGoals.find((g) => g.id === effectiveArcGoalId) ?? null : null;
 
   return (
     <View style={styles.card}>
@@ -835,41 +701,6 @@ function TargetCard(props: {
           </Pressable>
         ))}
       </View>
-      <Text style={styles.fieldLabel}>ARC Goal</Text>
-      <View style={[styles.chipColumn, styles.chipRow]}>
-        <Pressable style={[styles.chip, target.arcGoalLinkMode === "inherited" && styles.chipSelected]} onPress={() => onPatch({ arcGoalLinkMode: "inherited" })}>
-          <Text style={styles.chipText}>ירושה מתת־המטרה</Text>
-        </Pressable>
-        <Pressable style={[styles.chip, target.arcGoalLinkMode === "own" && styles.chipSelected]} onPress={() => onPatch({ arcGoalLinkMode: "own" })}>
-          <Text style={styles.chipText}>ARC Goal נפרד</Text>
-        </Pressable>
-      </View>
-      {target.arcGoalLinkMode === "own" && (
-        <View style={[styles.chipColumn, styles.chipRow]}>
-          {arcGoals.map((g) => (
-            <Pressable key={g.id} style={[styles.chip, target.connectedArcGoalId === g.id && styles.chipSelected]} onPress={() => onPatch({ connectedArcGoalId: g.id })}>
-              <Text style={styles.chipText}>{g.name}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-      {effectiveArcGoal ? (
-        <Pressable style={styles.actionButton} onPress={() => onOpenArcGoal(effectiveArcGoal.id)}>
-          <Text style={styles.actionButtonText}>לעבור ל־ARC Goal</Text>
-        </Pressable>
-      ) : (
-        <View>
-          <Text style={styles.hint}>ליעד הזה עדיין אין ARC Goal מקושר.</Text>
-          <View style={styles.actionsRow}>
-            <Pressable style={styles.actionButton} onPress={() => onPatch({ arcGoalLinkMode: "own" })}>
-              <Text style={styles.actionButtonText}>לקשר ARC Goal קיים</Text>
-            </Pressable>
-            <Pressable style={styles.actionButton} onPress={onCreateArcGoalForTarget}>
-              <Text style={styles.actionButtonText}>ליצור ARC Goal חדש</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
       <View style={styles.switchRow}>
         <Switch value={target.remindersEnabled} onValueChange={(value) => onPatch({ remindersEnabled: value })} />
         <Text style={styles.fieldLabel}>תזכורות למועד היעד (רשות)</Text>

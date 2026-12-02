@@ -19,7 +19,6 @@ import { archiveTask, generateTaskId, type Task } from "../arc/tasks.ts";
 import {
   getTask,
   loadArcBuilds,
-  loadArcGoals,
   loadArcGymMemoryExercises,
   loadFeelingActionLinks,
   loadInternalActions,
@@ -39,7 +38,6 @@ import {
 import { cancelScheduledNotification } from "../data/notifications.ts";
 import { cancelAnyAlarmFor, reconcilePlannedArcAlarms, scheduleTaskAlarm } from "../data/taskAlarm.ts";
 import type { ArcBuild } from "../arc/types.ts";
-import type { ArcGoal } from "../arc/types.ts";
 import type { ArcGymMemoryExercise } from "../arc/arcGym.ts";
 import { PREPARATION_STATE_IDS, PREPARATION_STATE_LABELS } from "../arc/preparationStates.ts";
 import type { StateProfile } from "../arc/stateProfile.ts";
@@ -82,9 +80,9 @@ function resolveDraftStageTotalMinutes(draft: TaskDraft): number {
  * the exact same data/storage.ts upsertTask as the quick-create path
  * already on TasksListScreen.tsx, which stays untouched.
  *
- * Linked ArcGoal/ArcBuild are chosen from the trainee's own saved
- * records (loadArcGoals/loadArcBuilds) -- a deterministic pick from a
- * real list, never a free-text id field and never inferred.
+ * Linked ArcBuild is chosen from the trainee's own saved records
+ * (loadArcBuilds) -- a deterministic pick from a real list, never a
+ * free-text id field and never inferred.
  */
 export default function TaskEditorScreen({
   id,
@@ -114,7 +112,6 @@ export default function TaskEditorScreen({
     isNew ? { ...createEmptyTaskDraft(), ...(initialScheduledDate ? { scheduledDate: initialScheduledDate } : {}), ...(initialTitle ? { title: initialTitle } : {}), ...(initialIsTodoItem ? { isTodoItem: true, scheduledTime: "" } : {}) } : createEmptyTaskDraft()
   );
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
-  const [arcGoals, setArcGoals] = useState<ArcGoal[]>([]);
   const [arcBuilds, setArcBuilds] = useState<ArcBuild[]>([]);
   const [stateProfiles, setStateProfiles] = useState<StateProfile[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
@@ -167,7 +164,6 @@ export default function TaskEditorScreen({
   const reload = useCallback(() => {
     Promise.all([
       isNew ? Promise.resolve(null) : getTask(id),
-      loadArcGoals(),
       loadArcBuilds(),
       loadStateProfiles(),
       occurrenceDate ? loadTaskOccurrenceOverrides() : Promise.resolve([]),
@@ -176,8 +172,7 @@ export default function TaskEditorScreen({
       loadTaskFeelingLinks(),
       loadFeelingActionLinks(),
       loadArcGymMemoryExercises(),
-    ]).then(([task, goals, builds, profiles, overrides, feelings, actions, feelingLinks, actionLinks, memoryExerciseList]) => {
-      setArcGoals(goals);
+    ]).then(([task, builds, profiles, overrides, feelings, actions, feelingLinks, actionLinks, memoryExerciseList]) => {
       setArcBuilds(builds);
       setStateProfiles(profiles);
       setAllFeelings(feelings);
@@ -943,26 +938,6 @@ export default function TaskEditorScreen({
             </View>
           </Field>
         )}
-
-        <Field label="מטרת ARC Goal מקושרת (רשות)">
-          <View style={styles.chipRow}>
-            <Pressable
-              style={[styles.chip, draft.linkedArcGoalId === null && styles.chipSelected]}
-              onPress={() => setDraft({ ...draft, linkedArcGoalId: null })}
-            >
-              <Text style={styles.chipText}>ללא</Text>
-            </Pressable>
-            {arcGoals.map((goal) => (
-              <Pressable
-                key={goal.id}
-                style={[styles.chip, draft.linkedArcGoalId === goal.id && styles.chipSelected]}
-                onPress={() => setDraft({ ...draft, linkedArcGoalId: goal.id })}
-              >
-                <Text style={styles.chipText}>{goal.name}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </Field>
 
         <Field label="תרגול ARC מקושר (רשות)">
           <View style={styles.chipRow}>

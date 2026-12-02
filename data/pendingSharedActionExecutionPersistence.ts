@@ -5,45 +5,27 @@
  * orchestration layer between arc/pendingSharedActionExecution.ts's own
  * pure state machine and data/storage.ts's PendingSharedActionExecutionStore
  * persistence -- mirrors data/personalDevelopmentRouteProgressPersistence.ts's
- * and data/arcGoalSessionProgressPersistence.ts's own "load -> pure
- * apply -> save" shape.
+ * own "load -> pure apply -> save" shape.
  *
- * commitArcGoalProgressIfReady below is the exact code path that performs
- * the ArcGoal progress write: it gates on
- * arc/pendingSharedActionExecution.ts's own allRequiredActionRolesConfirmed
- * (via markAwaitingProgressCommit), then calls
- * data/arcGoalSessionProgressPersistence.ts's own
- * recordArcGoalSessionCompletion (which itself calls
- * arc/arcGoalSessionProgress.ts's own applyArcGoalSessionCompletionToProgress
- * and, only on a genuinely new "applied" outcome,
- * data/storage.ts's own saveArcGoalSessionProgressStore). Nothing else in
- * this codebase writes to that store.
+ * (ARC Goal removal, Unified ARC Simplification: this module used to
+ * also own commitArcGoalProgressIfReady -- the ArcGoal progress-write
+ * code path -- removed along with ARC Goal, including its own
+ * data/arcGoalSessionProgressPersistence.ts dependency.)
  *
- * Same accepted non-atomicity caveat as the two sibling persistence
+ * Same accepted non-atomicity caveat as the sibling persistence
  * modules: plain load -> update -> save sequences, not atomic
- * transactions, no locking. Restart-safety instead comes from the pending
- * execution's own persisted status: a crash between the
- * "awaiting_progress_commit" save and the progress-store write is
- * recoverable on the next call (see the "awaiting_progress_commit" branch
- * below), because recordArcGoalSessionCompletion's own idempotency ledger
- * (keyed by facts.sessionId) makes re-calling it safe whether or not the
- * earlier attempt's write actually landed.
+ * transactions, no locking.
  */
 
 import { loadPendingSharedActionExecutionStore, savePendingSharedActionExecutionStore } from "./storage.ts";
 import type { PendingSharedActionExecutionStore } from "./storage.ts";
-import { recordArcGoalSessionCompletion } from "./arcGoalSessionProgressPersistence.ts";
-import type { ArcGoalSessionProgressStorageDependencies } from "./arcGoalSessionProgressPersistence.ts";
-import type { RecordArcGoalSessionOutcome } from "../arc/arcGoalSessionProgress.ts";
 import {
   confirmPendingActionRole,
   createPendingSharedActionExecution,
-  markAwaitingProgressCommit,
-  markProgressCommitted,
   resolvePendingSharedActionExecutionKey,
 } from "../arc/pendingSharedActionExecution.ts";
 import type { PendingActionRoleId, PendingSharedActionExecution } from "../arc/pendingSharedActionExecution.ts";
-import type { ArcGoalSharedFacts, LiveSessionTrack } from "../arc/sharedLiveSessionFacts.ts";
+import type { LiveSessionTrack } from "../arc/sharedLiveSessionFacts.ts";
 
 export interface PendingSharedActionExecutionStorageDependencies {
   loadStore: () => Promise<PendingSharedActionExecutionStore>;
@@ -103,67 +85,4 @@ export async function confirmActionRoleAndPersist(
   const confirmed = confirmPendingActionRole(existing, roleId, now);
   await deps.saveStore({ ...store, [key]: confirmed });
   return { kind: "confirmed", execution: confirmed };
-}
-
-export type CommitArcGoalProgressOutcome =
-  | { kind: "committed"; execution: PendingSharedActionExecution; progressOutcome: RecordArcGoalSessionOutcome }
-  | { kind: "already_committed"; execution: PendingSharedActionExecution }
-  | { kind: "not_ready" }
-  | { kind: "no_pending_execution" };
-
-export interface CommitArcGoalProgressDependencies {
-  pending?: PendingSharedActionExecutionStorageDependencies;
-  progress?: ArcGoalSessionProgressStorageDependencies;
-}
-
-/**
- * THE code path that performs the ArcGoal progress write. Always reads
- * the pending execution first -- never writes progress from `facts`
- * alone, however its own outerRunCompleted/terminalCompleted fields are
- * set:
- *
- * - No record for this owner at all -> "no_pending_execution", nothing written.
- * - Already "progress_committed" -> "already_committed", nothing written
- *   again (idempotent on repeated calls, e.g. a retried commit tap).
- * - "awaiting_progress_commit" (a prior call got this far but the process
- *   died before confirming the write) -> resumes from the ALREADY-STORED
- *   completionPayload, calls recordArcGoalSessionCompletion again (safe:
- *   its own countedSessionIds ledger makes this idempotent whether or not
- *   the earlier attempt's write landed), then marks committed.
- * - "action_pending" -> gated by markAwaitingProgressCommit, which itself
- *   refuses ("not_ready") unless every required role in actionQueue is
- *   confirmed. Only past that gate does this function persist the
- *   "awaiting_progress_commit" transition, call
- *   recordArcGoalSessionCompletion, and finally persist "progress_committed".
- */
-export async function commitArcGoalProgressIfReady(
-  ownerId: string,
-  facts: ArcGoalSharedFacts,
-  now: string,
-  deps: CommitArcGoalProgressDependencies = {}
-): Promise<CommitArcGoalProgressOutcome> {
-  const pendingDeps = deps.pending ?? defaultPendingSharedActionExecutionStorageDependencies;
-  const pendingStore = await pendingDeps.loadStore();
-  const key = resolvePendingSharedActionExecutionKey("arc_goal", ownerId);
-  const existing = pendingStore[key];
-  if (!existing) return { kind: "no_pending_execution" };
-
-  if (existing.status === "progress_committed") return { kind: "already_committed", execution: existing };
-
-  if (existing.status === "awaiting_progress_commit") {
-    const resumedFacts = existing.completionPayload!.facts as ArcGoalSharedFacts;
-    const progressOutcome = await recordArcGoalSessionCompletion(resumedFacts, now, deps.progress);
-    const committed = markProgressCommitted(existing, now);
-    await pendingDeps.saveStore({ ...pendingStore, [key]: committed });
-    return { kind: "committed", execution: committed, progressOutcome };
-  }
-
-  const transition = markAwaitingProgressCommit(existing, facts, now);
-  if (transition.kind !== "transitioned") return { kind: "not_ready" };
-  await pendingDeps.saveStore({ ...pendingStore, [key]: transition.execution });
-
-  const progressOutcome = await recordArcGoalSessionCompletion(facts, now, deps.progress);
-  const committed = markProgressCommitted(transition.execution, now);
-  await pendingDeps.saveStore({ ...pendingStore, [key]: committed });
-  return { kind: "committed", execution: committed, progressOutcome };
 }

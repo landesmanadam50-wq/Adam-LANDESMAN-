@@ -3,8 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 
-import { getArcBuild, getArcGoal, getArcLink, getPersonalDevelopmentProgram, loadRoutineTriggers, upsertArcGoal, upsertArcLink, upsertPersonalDevelopmentProgram } from "../data/storage.ts";
-import { addPracticeRecord, clearReturnContext } from "../arc/fourWeekProgram.ts";
+import { getArcBuild, getArcLink, getPersonalDevelopmentProgram, loadRoutineTriggers, upsertArcLink, upsertPersonalDevelopmentProgram } from "../data/storage.ts";
 import { addPracticeRecord as addPdPracticeRecord, clearReturnContext as clearPdReturnContext } from "../arc/personalDevelopmentProgram.ts";
 import {
   buildArcLinkFastSteps,
@@ -62,25 +61,19 @@ type RouteChooserPhase = "kind" | "target" | null;
  * Success-Focus/Negative-Action timers, never auto-closing the session
  * when it reaches zero.
  *
- * Four-Week Program task correction (spec section 10 + "ARCHI ARC Link
- * is its own distinct guided linking practice, never interchangeable
- * with Full ARC"): the optional fourWeekGoalId/fourWeekWeek params --
- * set only by live/ArcGoalFourWeekDashboardScreen.tsx's own "תרגול
- * ARCHI ARC Link" (Week 1) -- always arrive on the LEGACY (no linkId)
- * path. On finishing, this records a kind:"arc_link" practice (never
- * "full_arc" -- tracked completely separately) and returns to the
- * dashboard instead of router.back(). Absent, both legacy completion
- * points below are completely unchanged.
+ * (ARC Goal removal, Unified ARC Simplification: the optional
+ * fourWeekGoalId/fourWeekWeek params this screen used to also accept --
+ * set only by the now-deleted live/ArcGoalFourWeekDashboardScreen.tsx --
+ * are gone. pdProgramId/pdWeek below is the surviving, unrelated
+ * Personal Development equivalent.)
  */
 export default function ArcLinkScreen() {
   const {
     id,
     linkId,
-    fourWeekGoalId,
-    fourWeekWeek,
     pdProgramId,
     pdWeek,
-  } = useLocalSearchParams<{ id: string; linkId?: string; fourWeekGoalId?: string; fourWeekWeek?: string; pdProgramId?: string; pdWeek?: string }>();
+  } = useLocalSearchParams<{ id: string; linkId?: string; pdProgramId?: string; pdWeek?: string }>();
   const [status, setStatus] = useState<"loading" | "notFound" | "noTrigger" | "ready">("loading");
   const [arcBuild, setArcBuild] = useState<ArcBuild | null>(null);
   const [arcLink, setArcLink] = useState<ArcLink | null>(null);
@@ -392,17 +385,6 @@ export default function ArcLinkScreen() {
    * why archi_link is state-only).
    */
   async function finishLegacy() {
-    if (typeof fourWeekGoalId === "string" && id) {
-      const goal = await getArcGoal(fourWeekGoalId);
-      if (goal?.fourWeekProgram) {
-        const now = new Date().toISOString();
-        const week = (Number(fourWeekWeek) || goal.fourWeekProgram.currentWeek) as FourWeekProgramWeekNumber;
-        const updatedProgram = clearReturnContext(addPracticeRecord(goal.fourWeekProgram, week, "arc_link", "ARCHI ARC Link", now));
-        await upsertArcGoal({ ...goal, fourWeekProgram: updatedProgram, updatedAt: now });
-      }
-      router.replace({ pathname: "/goals/live/[goalId]", params: { goalId: fourWeekGoalId } });
-      return;
-    }
     if (typeof pdProgramId === "string" && id) {
       const program = await getPersonalDevelopmentProgram(pdProgramId);
       if (program) {

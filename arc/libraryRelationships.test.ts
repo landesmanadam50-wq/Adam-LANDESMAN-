@@ -97,9 +97,8 @@ test("resolveEffectiveIdentityForInterferenceItem returns null when neither the 
 
 // --- Track rules ---
 
-test("isIdentityOptionalForTrack is true for personal_development, false for goal_achievement", () => {
+test("isIdentityOptionalForTrack is true for personal_development -- the only remaining IdentityExtensionTrack value since ARC Goal removal (Unified ARC Simplification)", () => {
   assert.equal(isIdentityOptionalForTrack("personal_development"), true);
-  assert.equal(isIdentityOptionalForTrack("goal_achievement"), false);
 });
 
 test("isCompleteForGoalTrack requires BOTH a resolved State and Identity id", () => {

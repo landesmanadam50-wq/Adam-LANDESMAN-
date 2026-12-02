@@ -48,21 +48,11 @@ test("routine kind: deep-links to /live with routineId, and fire-and-forget reco
   assert.ok(branchBody.includes('router.push({ pathname: "/live", params: { routineId } });'));
 });
 
-test("arcGoalTarget kind: deep-links straight to the tapped target's own screen, then reconciles that SAME target's own next occurrence", () => {
+test("personalDevelopmentProgramWeek/arcGymReminder kinds each deep-link to their own dedicated screen -- own independent notification per entity, never PendingReminder's one-per-kind model", () => {
   const fnIndex = module_.indexOf("export function routeTappedReminder");
   const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-  const branchIndex = fnBody.indexOf('if (kind === "arcGoalTarget") {');
-  assert.ok(branchIndex !== -1);
-  const branchBody = fnBody.slice(branchIndex, branchIndex + 350);
-  assert.ok(branchBody.includes("getArcGoalTarget(targetId).then((target) => {"));
-  assert.ok(branchBody.includes("if (target) reconcileArcGoalTargetNotification(target);"));
-  assert.ok(branchBody.includes('router.push({ pathname: "/goals/target/[targetId]", params: { targetId } });'));
-});
-
-test("fourWeekProgramWeek/personalDevelopmentProgramWeek/arcGymReminder kinds each deep-link to their own dedicated screen -- own independent notification per entity, never PendingReminder's one-per-kind model", () => {
-  const fnIndex = module_.indexOf("export function routeTappedReminder");
-  const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-  assert.ok(fnBody.includes('router.push({ pathname: "/goals/live/[goalId]", params: { goalId } });'));
+  assert.ok(!fnBody.includes("arcGoalTarget"), "ARC Goal removal (Unified ARC Simplification): the arcGoalTarget kind must be gone");
+  assert.ok(!fnBody.includes("fourWeekProgramWeek"), "ARC Goal removal: the fourWeekProgramWeek kind must be gone");
   assert.ok(fnBody.includes('router.push({ pathname: "/personal-development-program/live/[id]", params: { id: programId } });'));
   assert.ok(fnBody.includes('{ pathname: "/arc-gym/memory/[id]", params: { id: exerciseId } }'));
   assert.ok(fnBody.includes('{ pathname: "/arc-gym/situation/[id]", params: { id: exerciseId } }'));

@@ -127,11 +127,9 @@ import { hasConfiguredActionStages, resolveFirstActionStage, resolveNextActionSt
 import { advanceStageProgress, createTaskStageProgress, isStageCompleted, markStageCompleted, resolveCompletedDurationMinutes } from "../arc/taskStageProgress.ts";
 import type { TaskStageProgress } from "../arc/taskStageProgress.ts";
 import { openFullArc, openShortenedArc, openUrgeArc } from "../data/emotionalCheckInRouting.ts";
-import { loadArcGoals, loadArcGymGoals, loadPurposeManifests } from "../data/storage.ts";
+import { loadPurposeManifests } from "../data/storage.ts";
 import { loadArcBookChapters } from "../data/storage.ts";
-import type { ArcGoal } from "../arc/types.ts";
 import type { PurposeManifest } from "../arc/purposeManifest.ts";
-import type { ArcGymGoal } from "../arc/arcGymGoal.ts";
 import { resolveTaskPurposeContext } from "../arc/taskPurposeContext.ts";
 import TaskPurposeCard from "./components/TaskPurposeCard.tsx";
 import ArcAddictionTaskLiveEntry from "./components/ArcAddictionTaskLiveEntry.tsx";
@@ -377,8 +375,6 @@ export default function ActiveTaskScreen({
    * mounted.
    */
   const [purposeManifests, setPurposeManifests] = useState<PurposeManifest[]>([]);
-  const [purposeArcGymGoals, setPurposeArcGymGoals] = useState<ArcGymGoal[]>([]);
-  const [purposeArcGoals, setPurposeArcGoals] = useState<ArcGoal[]>([]);
 
   const refreshNextScheduledTask = useCallback(async () => {
     // Task sync fix (floating-timer/next-task desync): the real,
@@ -417,14 +413,10 @@ export default function ActiveTaskScreen({
       loadPendingIdentityInsightTaskId(),
       loadArcInsights(),
       loadPurposeManifests(),
-      loadArcGymGoals(),
-      loadArcGoals(),
       loadTaskSplitProgress(),
-    ]).then(([loadedTask, loadedRun, explanationSeen, loadedStageProgress, overrides, pendingInsightTaskId, allInsights, manifests, arcGymGoals, arcGoals, loadedSplitProgress]) => {
+    ]).then(([loadedTask, loadedRun, explanationSeen, loadedStageProgress, overrides, pendingInsightTaskId, allInsights, manifests, loadedSplitProgress]) => {
       setLinkedInsights(allInsights.filter((insight) => insight.taskId === taskId));
       setPurposeManifests(manifests);
-      setPurposeArcGymGoals(arcGymGoals);
-      setPurposeArcGoals(arcGoals);
       // Reflection-before-completion fix: `showIdentityInsightPrompt` is
       // re-derived HERE, from the persisted pending marker, every time
       // this screen loads or regains focus -- never left as a bare
@@ -2123,7 +2115,7 @@ export default function ActiveTaskScreen({
             arc/taskPurposeContext.ts/live/components/TaskPurposeCard.tsx.
             Renders nothing at all when this task has no linked goal and
             no task-level reason/value/identity of its own. */}
-        <TaskPurposeCard context={resolveTaskPurposeContext(task, purposeManifests, purposeArcGymGoals, purposeArcGoals)} />
+        <TaskPurposeCard context={resolveTaskPurposeContext(task, purposeManifests)} />
 
         {showNotificationExplanation && (
           <View style={styles.notificationExplanationBlock}>

@@ -20,11 +20,10 @@ import { router } from "expo-router";
 import { resolveReminderFireDate, resolveReminderRoute } from "../arc/reminders.ts";
 import type { DeferralOption } from "../arc/reminders.ts";
 import { cancelScheduledNotification, scheduleReminderNotification, scheduleTimerCompletionNotification } from "./notifications.ts";
-import { clearPendingReminder, clearTimerRun, getArcGoalTarget, loadPendingReminder, loadTimerRun, savePendingReminder, saveTimerRun } from "./storage.ts";
+import { clearPendingReminder, clearTimerRun, loadPendingReminder, loadTimerRun, savePendingReminder, saveTimerRun } from "./storage.ts";
 import type { PendingReminder, ReminderKind } from "./storage.ts";
 import { generateTimerRunId } from "../arc/actionTimer.ts";
 import { reconcileRoutineNotifications } from "./routines.ts";
-import { reconcileArcGoalTargetNotification } from "./arcGoalTargetReminders.ts";
 
 export { DEFERRAL_OPTIONS, resolveReminderFireDate, resolveReminderRoute } from "../arc/reminders.ts";
 export type { DeferralOption, ReminderRoute } from "../arc/reminders.ts";
@@ -215,21 +214,6 @@ export function routeTappedReminder(data: Record<string, unknown>): void {
     const routineId = typeof data.routineId === "string" ? data.routineId : null;
     reconcileRoutineNotifications();
     if (routineId) router.push({ pathname: "/live", params: { routineId } });
-    return;
-  }
-  if (kind === "arcGoalTarget") {
-    const targetId = typeof data.targetId === "string" ? data.targetId : null;
-    if (targetId) {
-      getArcGoalTarget(targetId).then((target) => {
-        if (target) reconcileArcGoalTargetNotification(target);
-      });
-      router.push({ pathname: "/goals/target/[targetId]", params: { targetId } });
-    }
-    return;
-  }
-  if (kind === "fourWeekProgramWeek") {
-    const goalId = typeof data.arcGoalId === "string" ? data.arcGoalId : null;
-    if (goalId) router.push({ pathname: "/goals/live/[goalId]", params: { goalId } });
     return;
   }
   if (kind === "personalDevelopmentProgramWeek") {

@@ -26,27 +26,19 @@
  * own module doc for why this existing sequence is never touched/
  * reordered by this phase).
  *
- * Track-specific routing (confirmed with the user before Phase 8 began):
+ * Track-specific routing: Personal Development / Self Development is
+ * OPTIONAL. After a State, Urge, Presence, Thought or Belief session
+ * completes, the driving screen shows IDENTITY_EXTENSION_OFFER_QUESTION
+ * ("האם תרצה להמשיך לבניית הזהות ולפעולה?"). The trainee may continue
+ * into this engine or finish the protocol normally -- declining is
+ * never penalized (no lost stars/counters/completion record either
+ * way; the protocol's own normal completion already ran before the
+ * offer is even shown).
  *
- * - Personal Development / Self Development: OPTIONAL. After a State,
- *   Urge, Presence, Thought or Belief session completes, the driving
- *   screen shows IDENTITY_EXTENSION_OFFER_QUESTION ("האם תרצה להמשיך
- *   לבניית הזהות ולפעולה?"). The trainee may continue into this engine
- *   or finish the protocol normally -- declining is never penalized (no
- *   lost stars/counters/completion record either way; the protocol's
- *   own normal completion already ran before the offer is even shown).
- *
- * - Goal Achievement / ARC Goal: MANDATORY. The driving screen never
- *   shows the offer question -- it always enters this engine
- *   automatically, loading the identity build linked to the CURRENT
- *   ArcGoal (goal.identityProtocolId, the one goal-level field --
- *   ArcGoalSubGoal carries no identity field of its own, confirmed by
- *   inspecting that interface) with the active sub-goal
- *   (resolveActiveSubGoal(goal)?.id) carried along purely as CONTEXT,
- *   never a second identity source. Deliberately NOT integrated with
- *   the separate ArcGoalTarget scheduling system -- an explicit scope
- *   boundary to avoid re-deriving a second "what should the identity
- *   action be" mechanism.
+ * (ARC Goal removal, Unified ARC Simplification: this module's own
+ * IdentityExtensionTrack used to also have a "goal_achievement" value
+ * -- the MANDATORY, auto-entering Goal Achievement / ARC Goal track --
+ * removed along with ARC Goal. Only "personal_development" remains.)
  *
  * Personal Development has no stored per-protocol identity link of its
  * own (confirmed: UrgeArc/ThoughtArc/BeliefArc/PresenceArc/
@@ -55,22 +47,22 @@
  * trainee selects when accepting the offer.
  */
 
-import type { ArcBuild, ArcGoal, ArcLiveState, DevelopmentLayer } from "./types.ts";
+import type { ArcBuild, ArcLiveState, DevelopmentLayer } from "./types.ts";
 import { createEmptyLiveState } from "./types.ts";
 import { deriveActiveLayersForArcBuild } from "./arcEngine.ts";
-import { resolveActiveSubGoal } from "./subGoalExecution.ts";
 
-export type IdentityExtensionTrack = "personal_development" | "goal_achievement";
+export type IdentityExtensionTrack = "personal_development";
 
 export const IDENTITY_EXTENSION_OFFER_QUESTION = "האם תרצה להמשיך לבניית הזהות ולפעולה?";
 
-/** Personal Development shows the offer; Goal Achievement never does -- it is mandatory and auto-enters (see module doc). */
+/** Personal Development always shows the offer -- see module doc. */
 export function shouldShowIdentityExtensionOffer(track: IdentityExtensionTrack): boolean {
-  return track === "personal_development";
+  void track;
+  return true;
 }
 
 export interface IdentityExtensionEntry {
-  /** Which ArcBuild's identity layer to resume into -- null when none is resolvable (Goal Achievement with no identityProtocolId configured yet, or Personal Development with no ArcBuild selected). Callers must handle null by not offering/entering the extension, never by inventing a build. */
+  /** Which ArcBuild's identity layer to resume into -- null when none is resolvable (no ArcBuild selected). Callers must handle null by not offering/entering the extension, never by inventing a build. */
   arcBuildId: string | null;
   /** Context only, never a second identity source -- see module doc. Always null for Personal Development. */
   activeSubGoalId: string | null;
@@ -78,21 +70,11 @@ export interface IdentityExtensionEntry {
 
 /**
  * Resolves WHICH ArcBuild's identity layer this extension should
- * continue into, per the track-specific routing above. Pure -- never
- * reads storage itself; the caller loads `goal`/the selected ArcBuild id
- * beforehand.
+ * continue into. Pure -- never reads storage itself; the caller loads
+ * the selected ArcBuild id beforehand.
  */
-export function resolveIdentityExtensionEntry(
-  track: IdentityExtensionTrack,
-  input: { goal?: ArcGoal | null; selectedArcBuildId?: string | null }
-): IdentityExtensionEntry {
-  if (track === "goal_achievement") {
-    const goal = input.goal ?? null;
-    return {
-      arcBuildId: goal?.identityProtocolId ?? null,
-      activeSubGoalId: goal ? resolveActiveSubGoal(goal)?.id ?? null : null,
-    };
-  }
+export function resolveIdentityExtensionEntry(track: IdentityExtensionTrack, input: { selectedArcBuildId?: string | null }): IdentityExtensionEntry {
+  void track;
   return { arcBuildId: input.selectedArcBuildId ?? null, activeSubGoalId: null };
 }
 

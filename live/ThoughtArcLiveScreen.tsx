@@ -39,26 +39,13 @@ type Status = "loading" | "notFound" | "modeChoice" | "runningFull" | "runningMi
  * Full/Mini when a linked Mini exists, generic stage renderer, session
  * log completion record).
  *
- * Optional goalId/subGoalId query params (spec section 25's own
- * "minimum shared context and return routing"): when present, ARC
- * Thought was opened from a Goal Achievement context -- on completion
- * this screen returns to that context (the goal's own four-week
- * dashboard) instead of Home, WITHOUT marking any goal action
- * completed and WITHOUT repeating Stay/Acceptance/Presence/Regulation
- * (this screen never touches the goal's own outer/inner run at all).
- * The full ArcGoalThoughtMapping-style embedded bridge Urge got in
- * Phase 3 is explicitly out of scope this phase (spec: "except for the
- * minimum shared context and return routing required for ARC
- * Thought").
- *
  * Phase 9 (four-week program integration): optional `mode`/`pdProgramId`/
  * `pdWeek` -- same shape and reasoning as live/UrgeArcLiveScreen.tsx's own
  * Phase 9 doc comment.
  */
 export default function ThoughtArcLiveScreen() {
-  const { id, goalId, mode, pdProgramId, pdWeek, returnToTaskId } = useLocalSearchParams<{
+  const { id, mode, pdProgramId, pdWeek, returnToTaskId } = useLocalSearchParams<{
     id: string;
-    goalId?: string;
     mode?: "full" | "mini";
     pdProgramId?: string;
     pdWeek?: string;
@@ -130,10 +117,6 @@ export default function ThoughtArcLiveScreen() {
   function returnAfterCompletion() {
     if (hasPd && typeof pdProgramId === "string") {
       router.replace({ pathname: "/personal-development-program/live/[id]", params: { id: pdProgramId } });
-      return;
-    }
-    if (typeof goalId === "string" && goalId.length > 0) {
-      router.replace({ pathname: "/goals/live/[goalId]", params: { goalId } });
       return;
     }
     if (hasReturnToTask) {
@@ -222,52 +205,32 @@ export default function ThoughtArcLiveScreen() {
   }
 
   if (status === "completeFull" || status === "completeMini") {
-    const hasGoal = typeof goalId === "string" && goalId.length > 0;
-    // Phase 8 Part 2 (Identity Extension): Goal Achievement (goalId
-    // present) is MANDATORY -- the only button shown continues directly
-    // into Identity Extension, never a skip/finish-here alternative.
-    // Personal Development (no goalId) keeps the plain completion via
-    // returnAfterCompletion exactly as before, plus an additional
-    // OPTIONAL button opening live/IdentityExtensionOfferScreen.tsx's
-    // own offer question -- declining there (or never tapping it) is
-    // never penalized.
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.content}>
           <Text style={styles.title}>סיום</Text>
           <Text style={styles.body}>{status === "completeFull" ? "סיימת את ה-ARC Thought." : "סיימת את ה-ARC Mini Thought."}</Text>
-          {hasGoal ? (
-            <Pressable
-              style={[styles.button, styles.fullWidthButton]}
-              onPress={() => router.replace({ pathname: "/identity-extension/live", params: { track: "goal_achievement", goalId: goalId as string } })}
-            >
-              <Text style={styles.buttonText}>המשך לבניית הזהות ולפעולה</Text>
-            </Pressable>
-          ) : (
-            <>
-              <Pressable
-                style={[styles.button, styles.fullWidthButton]}
-                onPress={() =>
-                  router.push({
-                    pathname: "/identity-extension/offer",
-                    params: {
-                      returnTo:
-                        hasPd && typeof pdProgramId === "string"
-                          ? `/personal-development-program/live/${pdProgramId}`
-                          : hasReturnToTask
-                            ? `/tasks/${returnToTaskId}`
-                            : "/self-development",
-                    },
-                  })
-                }
-              >
-                <Text style={styles.buttonText}>כן, להמשיך לבניית הזהות</Text>
-              </Pressable>
-              <Pressable style={[styles.button, styles.secondaryButton, styles.fullWidthButton]} onPress={returnAfterCompletion}>
-                <Text style={styles.secondaryButtonText}>{hasPd ? "לא, סיימתי -- חזרה לתוכנית" : hasReturnToTask ? "לא, סיימתי -- חזרה למשימה" : "לא, סיימתי"}</Text>
-              </Pressable>
-            </>
-          )}
+          <Pressable
+            style={[styles.button, styles.fullWidthButton]}
+            onPress={() =>
+              router.push({
+                pathname: "/identity-extension/offer",
+                params: {
+                  returnTo:
+                    hasPd && typeof pdProgramId === "string"
+                      ? `/personal-development-program/live/${pdProgramId}`
+                      : hasReturnToTask
+                        ? `/tasks/${returnToTaskId}`
+                        : "/self-development",
+                },
+              })
+            }
+          >
+            <Text style={styles.buttonText}>כן, להמשיך לבניית הזהות</Text>
+          </Pressable>
+          <Pressable style={[styles.button, styles.secondaryButton, styles.fullWidthButton]} onPress={returnAfterCompletion}>
+            <Text style={styles.secondaryButtonText}>{hasPd ? "לא, סיימתי -- חזרה לתוכנית" : hasReturnToTask ? "לא, סיימתי -- חזרה למשימה" : "לא, סיימתי"}</Text>
+          </Pressable>
         </View>
       </SafeAreaView>
     );

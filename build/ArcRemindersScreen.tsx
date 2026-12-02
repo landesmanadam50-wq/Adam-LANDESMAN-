@@ -8,7 +8,6 @@ import { createArcMantraReminder, createArcRecallReminder } from "../arc/arcRemi
 import { createSpreadSchedule } from "../arc/arcReminderSchedule.ts";
 import type { ReminderSchedule } from "../arc/arcReminderSchedule.ts";
 import {
-  loadArcGymGoals,
   loadArcGymMemoryExercises,
   loadArcInsightRelationships,
   loadArcInsights,
@@ -17,7 +16,6 @@ import {
   loadArcRecallReminders,
   loadTaskTimerRun,
 } from "../data/storage.ts";
-import type { ArcGymGoal } from "../arc/arcGymGoal.ts";
 import type { ArcGymMemoryExercise } from "../arc/arcGym.ts";
 import type { ArcInsight } from "../arc/arcInsightBelief.ts";
 import type { ArcInsightRelationship } from "../arc/arcWriting.ts";
@@ -34,7 +32,6 @@ const MANTRA_SUBTYPE_LABELS: Record<ArcMantraSubtype, string> = {
   arc_memory: "פעולה מזיכרון ARC",
   present_identity: "תובנת זהות נוכחית",
   future_identity: "זהות עתידית",
-  arc_goal: "המטרה הבאה ב-ARC Goal",
 };
 
 const RECALL_SOURCE_LABELS: Record<ArcRecallSourceKind, string> = {
@@ -89,7 +86,6 @@ export default function ArcRemindersScreen({
   const [pendingMantraSchedule, setPendingMantraSchedule] = useState<ReminderSchedule | null>(null);
   const [pendingRecallSchedule, setPendingRecallSchedule] = useState<ReminderSchedule | null>(null);
 
-  const [goals, setGoals] = useState<ArcGymGoal[]>([]);
   const [memories, setMemories] = useState<ArcGymMemoryExercise[]>([]);
   const [identityInsights, setIdentityInsights] = useState<ArcInsight[]>([]);
   const [allInsights, setAllInsights] = useState<ArcInsight[]>([]);
@@ -116,17 +112,15 @@ export default function ArcRemindersScreen({
       // resolveCurrentAndNextTaskForTransition call.
       const run = await loadTaskTimerRun();
       const activeRun = run && run.kind !== "rest" ? run : null;
-      const [mantraReminders, recallReminders, loadedGoals, loadedMemories, loadedInsights, loadedRelationships, loadedLearning, transition] = await Promise.all([
+      const [mantraReminders, recallReminders, loadedMemories, loadedInsights, loadedRelationships, loadedLearning, transition] = await Promise.all([
         loadArcMantraReminders(),
         loadArcRecallReminders(),
-        loadArcGymGoals(),
         loadArcGymMemoryExercises(),
         loadArcInsights(),
         loadArcInsightRelationships(),
         loadArcLearningInsights(),
         resolveCurrentAndNextTaskForTransition(null, new Date(), activeRun),
       ]);
-      setGoals(loadedGoals);
       setMemories(loadedMemories);
       setAllInsights(loadedInsights);
       setIdentityInsights(loadedInsights.filter((insight) => insight.beliefKind === "identity"));
@@ -317,12 +311,6 @@ export default function ArcRemindersScreen({
                     ))}
                   </View>
                 )}
-                {mantraWizard.subtype === "arc_goal" &&
-                  goals.map((goal) => (
-                    <Pressable key={goal.id} style={styles.pickerRow} onPress={() => pickMantraSource("arc_goal", { kind: "arc_goal", goalId: goal.id })}>
-                      <Text style={styles.pickerRowText}>{goal.title}</Text>
-                    </Pressable>
-                  ))}
                 <Pressable style={styles.cancelButton} onPress={() => setMantraWizard(null)}>
                   <Text style={styles.cancelButtonText}>ביטול</Text>
                 </Pressable>

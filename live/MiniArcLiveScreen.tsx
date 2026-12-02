@@ -3,10 +3,9 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 
-import { getArcBuild, getArcGoal, getBeliefArc, getMiniArcBuild, getPersonalDevelopmentProgram, getThoughtArc, getUrgeArc, upsertArcGoal, upsertPersonalDevelopmentProgram } from "../data/storage.ts";
+import { getArcBuild, getBeliefArc, getMiniArcBuild, getPersonalDevelopmentProgram, getThoughtArc, getUrgeArc, upsertPersonalDevelopmentProgram } from "../data/storage.ts";
 import { getMiniArcPersistentColorLine, getMiniArcStageCopy, getNextMiniArcStage } from "../arc/miniArc.ts";
 import type { MiniArcBuild, MiniArcStage } from "../arc/miniArc.ts";
-import { addPracticeRecord, clearReturnContext } from "../arc/fourWeekProgram.ts";
 import { addPracticeRecord as addPdPracticeRecord, clearReturnContext as clearPdReturnContext } from "../arc/personalDevelopmentProgram.ts";
 import type { FourWeekProgramWeekNumber } from "../arc/types.ts";
 import { resolveMiniStateEncodingContent } from "../arc/stateLive.ts";
@@ -28,29 +27,19 @@ import type { MiniStateEncodingContent } from "../arc/stateLive.ts";
  * per the spec: "Keep it only in the current session") and is never
  * sent during BUILD.
  *
- * Four-Week Program task (spec section 10, "Optional support and
- * return context"): the optional fourWeekGoalId/fourWeekWeek route
- * params -- set only by live/ArcGoalFourWeekDashboardScreen.tsx's own
- * "התחל תרגול" for Week 2/3 -- mean this run was launched FROM that
- * dashboard. On reaching "complete", this logs a practice record onto
- * that same week (instead of a silent no-op) and returns there instead
- * of the default /mini-arc list, exactly mirroring the existing
- * routineId-aware pattern already used by live/LiveSessionScreen.tsx.
- * Absent (every other Mini ARC run, including one launched from
- * anywhere else) leaves this screen's behavior completely unchanged.
+ * (ARC Goal removal, Unified ARC Simplification: this screen used to
+ * also accept optional fourWeekGoalId/fourWeekWeek route params, set
+ * only by the now-deleted live/ArcGoalFourWeekDashboardScreen.tsx --
+ * both gone.)
  *
  * Phase 9 (four-week program integration): optional pdProgramId/pdWeek
- * -- set only by the new Personal Development four-week dashboard's own
- * "mini" task for a "state" protocol -- mirrors fourWeekGoalId/
- * fourWeekWeek exactly, as its own separate pair (see
- * arc/personalDevelopmentProgram.ts's own module doc: the two four-week
- * systems stay completely independent).
+ * -- set only by the Personal Development four-week dashboard's own
+ * "mini" task for a "state" protocol (see
+ * arc/personalDevelopmentProgram.ts's own module doc).
  */
 export default function MiniArcLiveScreen() {
-  const { id, fourWeekGoalId, fourWeekWeek, pdProgramId, pdWeek } = useLocalSearchParams<{
+  const { id, pdProgramId, pdWeek } = useLocalSearchParams<{
     id: string;
-    fourWeekGoalId?: string;
-    fourWeekWeek?: string;
     pdProgramId?: string;
     pdWeek?: string;
   }>();
@@ -93,17 +82,6 @@ export default function MiniArcLiveScreen() {
   }
 
   async function finishAndReturn() {
-    if (typeof fourWeekGoalId === "string" && build) {
-      const goal = await getArcGoal(fourWeekGoalId);
-      if (goal?.fourWeekProgram) {
-        const now = new Date().toISOString();
-        const week = (Number(fourWeekWeek) || goal.fourWeekProgram.currentWeek) as FourWeekProgramWeekNumber;
-        const updatedProgram = clearReturnContext(addPracticeRecord(goal.fourWeekProgram, week, "mini_arc", `Mini ARC -- ${build.name}`, now));
-        await upsertArcGoal({ ...goal, fourWeekProgram: updatedProgram, updatedAt: now });
-      }
-      router.replace({ pathname: "/goals/live/[goalId]", params: { goalId: fourWeekGoalId } });
-      return;
-    }
     if (typeof pdProgramId === "string" && build) {
       const program = await getPersonalDevelopmentProgram(pdProgramId);
       if (program) {

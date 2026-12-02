@@ -99,16 +99,17 @@ function resolveIdentityActionDurationMinutes(identity: IdentityProfile | null, 
  * gating) and from whether a physical Identity action was actually
  * performed (arc/projectionCompletion.ts's own concern).
  *
- * - goal_achievement: always true (Identity is mandatory by policy,
- *   regardless of `identitySelected` -- ARC Goal has no "skip Identity"
- *   choice at all).
- * - personal_development: exactly `identitySelected` -- an explicit,
- *   caller-supplied pure input (never inferred from whether an Identity
- *   happens to resolve, and never from non-empty Identity text -- see
- *   this module's own header doc).
+ * ARC Goal removal (Unified ARC Simplification): IdentityExtensionTrack
+ * now has only one value, "personal_development" -- exactly
+ * `identitySelected`, an explicit, caller-supplied pure input (never
+ * inferred from whether an Identity happens to resolve, and never from
+ * non-empty Identity text -- see this module's own header doc). `track`
+ * stays a parameter (rather than being dropped) so every call site
+ * below needs no signature change.
  */
 export function resolveIdentityApplicability(track: IdentityExtensionTrack, identitySelected: boolean): boolean {
-  return track === "goal_achievement" ? true : identitySelected;
+  void track;
+  return identitySelected;
 }
 
 /**

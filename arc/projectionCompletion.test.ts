@@ -70,64 +70,6 @@ test("Self Development, Identity selected but abandoned: State completion is pre
 });
 
 // ---------------------------------------------------------------------------
-// Full/Mini/Action-only, ARC Goal track -- Identity always mandatory
-// ---------------------------------------------------------------------------
-
-test("ARC Goal: State + Identity both completed -> counts", () => {
-  const input: ProjectionCompletionInput = {
-    projection: "full",
-    track: "goal_achievement",
-    sessionId: "g1",
-    state: { actionReached: true, realActionCompleted: true },
-    identity: { selected: true, actionReached: true, realActionCompleted: true },
-  };
-  const result = evaluateProjectionCompletion(input);
-  assert.equal(result.countsForProgression, true);
-});
-
-test("ARC Goal: State completed but Identity not completed -> a Goal session is NOT fully completed", () => {
-  const input: ProjectionCompletionInput = {
-    projection: "full",
-    track: "goal_achievement",
-    sessionId: "g2",
-    state: { actionReached: true, realActionCompleted: true },
-    identity: { selected: true, actionReached: true, realActionCompleted: false },
-  };
-  const result = evaluateProjectionCompletion(input);
-  assert.equal(result.stateCompleted, true, "partial-progress information (State completion) must still be preserved");
-  assert.equal(result.identityCompleted, false);
-  assert.equal(result.countsForProgression, false);
-});
-
-test("ARC Goal: identity.selected is irrelevant -- Identity is mandatory regardless of the flag", () => {
-  // Even if a caller mistakenly marks identity.selected false for a Goal
-  // session, Identity completion (not the selected flag) still gates
-  // the counter -- Goal never treats Identity as optional.
-  const input: ProjectionCompletionInput = {
-    projection: "full",
-    track: "goal_achievement",
-    sessionId: "g3",
-    state: { actionReached: true, realActionCompleted: true },
-    identity: { selected: false, actionReached: true, realActionCompleted: true },
-  };
-  const result = evaluateProjectionCompletion(input);
-  assert.equal(result.countsForProgression, true);
-});
-
-test("ARC Goal: missing identity input degrades safely to 'not completed', never crashes", () => {
-  const input: ProjectionCompletionInput = {
-    projection: "full",
-    track: "goal_achievement",
-    sessionId: "g4",
-    state: { actionReached: true, realActionCompleted: true },
-    identity: null,
-  };
-  const result = evaluateProjectionCompletion(input);
-  assert.equal(result.identityCompleted, false);
-  assert.equal(result.countsForProgression, false);
-});
-
-// ---------------------------------------------------------------------------
 // Action-only
 // ---------------------------------------------------------------------------
 
@@ -140,26 +82,6 @@ test("Action-only, Self Development, no Identity selected: State action alone co
     identity: null,
   };
   assert.equal(evaluateProjectionCompletion(input).countsForProgression, true);
-});
-
-test("Action-only, ARC Goal: mandatory Identity action must also be completed", () => {
-  const incomplete: ProjectionCompletionInput = {
-    projection: "action_only",
-    track: "goal_achievement",
-    sessionId: "a2",
-    state: { actionReached: true, realActionCompleted: true },
-    identity: { selected: true, actionReached: false, realActionCompleted: false },
-  };
-  assert.equal(evaluateProjectionCompletion(incomplete).countsForProgression, false);
-
-  const complete: ProjectionCompletionInput = {
-    projection: "action_only",
-    track: "goal_achievement",
-    sessionId: "a3",
-    state: { actionReached: true, realActionCompleted: true },
-    identity: { selected: true, actionReached: true, realActionCompleted: true },
-  };
-  assert.equal(evaluateProjectionCompletion(complete).countsForProgression, true);
 });
 
 // ---------------------------------------------------------------------------
@@ -198,7 +120,7 @@ test("Link: missing any one of the three required signals -> does not count", ()
 
   const missingAck: ProjectionCompletionInput = {
     projection: "link",
-    track: "goal_achievement",
+    track: "personal_development",
     sessionId: "l4",
     link: { reachedFinalStage: true, requiredDwellsCompleted: true, completionAcknowledged: false },
   };
@@ -242,7 +164,7 @@ test("applyProjectionCompletionToProgress: the same session id can never increme
 test("applyProjectionCompletionToProgress: a non-qualifying result never increments any counter", () => {
   const result = evaluateProjectionCompletion({
     projection: "full",
-    track: "goal_achievement",
+    track: "personal_development",
     sessionId: "s1",
     state: { actionReached: true, realActionCompleted: true },
     identity: { selected: true, actionReached: false, realActionCompleted: false },

@@ -61,12 +61,9 @@ import {
   clearTimerRun,
   loadScheduledRoutines,
   appendRoutineOccurrenceCompletion,
-  getArcGoal,
-  upsertArcGoal,
   getPersonalDevelopmentProgram,
   upsertPersonalDevelopmentProgram,
 } from "../data/storage.ts";
-import { addPracticeRecord, clearReturnContext } from "../arc/fourWeekProgram.ts";
 import { addPracticeRecord as addPdPracticeRecord, clearReturnContext as clearPdReturnContext } from "../arc/personalDevelopmentProgram.ts";
 import type { ScheduledRoutine, TimerRun } from "../data/storage.ts";
 import { todayLocalDateString } from "../program/dateUtils.ts";
@@ -108,81 +105,39 @@ export default function LiveSessionScreen() {
   const {
     routineId: routineIdParam,
     buildId: buildIdParam,
-    fourWeekGoalId: fourWeekGoalIdParam,
-    fourWeekWeek: fourWeekWeekParam,
     pdProgramId: pdProgramIdParam,
     pdWeek: pdWeekParam,
-    thenIdentityGoalId: thenIdentityGoalIdParam,
     returnToTaskId: returnToTaskIdParam,
   } = useLocalSearchParams<{
     routineId?: string;
     buildId?: string;
-    fourWeekGoalId?: string;
-    fourWeekWeek?: string;
     pdProgramId?: string;
     pdWeek?: string;
-    thenIdentityGoalId?: string;
     returnToTaskId?: string;
   }>();
   const routineId = typeof routineIdParam === "string" ? routineIdParam : null;
   const buildId = typeof buildIdParam === "string" ? buildIdParam : null;
   /**
-   * Phase 9 (four-week program integration): set only by the new
-   * Personal Development four-week dashboard's own "full" task for a
-   * "state" protocol -- mirrors fourWeekGoalId/fourWeekWeek immediately
-   * below exactly, kept as its own separate pair (never merged with the
-   * ArcGoal one, even where both could theoretically be present) since
-   * the two four-week systems stay completely independent (see
-   * arc/personalDevelopmentProgram.ts's own module doc).
+   * Phase 9 (four-week program integration): set only by the Personal
+   * Development four-week dashboard's own "full" task for a "state"
+   * protocol. (ARC Goal removal, Unified ARC Simplification: the
+   * parallel fourWeekGoalId/fourWeekWeek/thenIdentityGoalId params this
+   * screen used to also accept -- set only by the now-deleted
+   * live/ArcGoalFourWeekDashboardScreen.tsx -- are gone; this pdProgramId
+   * pair is the surviving, unrelated equivalent.)
    */
   const pdProgramId = typeof pdProgramIdParam === "string" ? pdProgramIdParam : null;
   const pdWeek = typeof pdWeekParam === "string" ? pdWeekParam : null;
-  /**
-   * Four-Week Program task (spec section 10, "Optional support and
-   * return context"): set only by live/ArcGoalFourWeekDashboardScreen.tsx's
-   * own "התחל תרגול"/"אני צריך עזרה מ-ARCHI" for Week 1/2/4 -- means
-   * this Full ARC run was launched FROM that dashboard. Mirrors the
-   * existing `routine` override below (restartLabel/onRestart) instead
-   * of touching finalizeSession/the resumed-run branches, so every
-   * other completion path (a routine-launched session, a plain LIVE
-   * session with no params at all) is completely unaffected.
-   */
-  const fourWeekGoalId = typeof fourWeekGoalIdParam === "string" ? fourWeekGoalIdParam : null;
-  const fourWeekWeek = typeof fourWeekWeekParam === "string" ? fourWeekWeekParam : null;
-  /**
-   * ARC Goal four-week correction: set ONLY by
-   * live/ArcGoalFourWeekDashboardScreen.tsx's own Week 1 OPTIONAL
-   * internal-support launch, when the trainee picked "state" as their
-   * current need -- a DIFFERENT ArcBuild from the goal's own
-   * identityProtocolId (never the same run fourWeekGoalId above already
-   * covers). Deliberately its own separate param, never reusing/
-   * repurposing fourWeekGoalId (whose existing "return straight to the
-   * dashboard" behavior -- Week 1's own direct identity run, Week 2's
-   * "אני צריך עזרה נוספת" fallback, and the always-available "אני צריך
-   * עזרה מ-ARCHI" button -- is preserved completely unchanged). On
-   * completion, mandatorily continues into the shared Identity Extension
-   * engine (arc/identityExtension.ts, track "goal_achievement") exactly
-   * like the standalone Urge/Thought/Presence/Belief LIVE screens
-   * already do for their own `goalId` param -- never the optional
-   * Personal Development offer, and never a return to the dashboard
-   * directly (Identity Extension's own returnAfterExit already routes
-   * back there once it finishes).
-   */
-  const thenIdentityGoalId = typeof thenIdentityGoalIdParam === "string" ? thenIdentityGoalIdParam : null;
   /**
    * Productivity roadmap, Stage J: set only by live/ActiveTaskScreen.tsx's
    * own "משהו מפריע"/"בוא נעשה ARC עכשיו" buttons (forwarded through
    * build/LiveModeSelectScreen.tsx's "ARC רגיל" push) -- means this
    * session was launched FROM that specific task and must return there
-   * on completion, mirroring the existing fourWeekGoalId/pdProgramId
-   * "optional support and return context" precedent exactly: a brand
-   * new, independent param that only ever changes the PLAIN (no
-   * routine/thenIdentityGoalId/fourWeekGoalId/pdProgramId) completion
-   * path's own destination, never touching any of those other paths.
-   * Scoped to this one entry route for now -- ARC Goal/Mini ARC/
-   * combined Personal Development routes, and the "ARC רגיל" picker's
-   * other button (future-arc-link), do not yet carry this context (see
-   * HEBREW_REWORK_PROGRESS.md).
+   * on completion, mirroring the existing pdProgramId "optional support
+   * and return context" precedent exactly: a brand new, independent
+   * param that only ever changes the PLAIN (no routine/pdProgramId)
+   * completion path's own destination, never touching any of those
+   * other paths.
    */
   const returnToTaskId = typeof returnToTaskIdParam === "string" ? returnToTaskIdParam : null;
   /**
@@ -680,52 +635,12 @@ export default function LiveSessionScreen() {
   };
 
   /**
-   * Four-Week Program task (spec section 10): the fourWeekGoalId-aware
-   * replacement for restart() -- saves the same gratitude/reflection
-   * fields onto the just-finished session log entry (identical to
-   * restart()'s own first step), logs a practice record onto the
-   * launching week, clears the return context, then navigates back to
-   * that week's own LIVE dashboard instead of resetting this screen for
-   * a brand-new session in place.
-   */
-  const returnToFourWeekProgram = () => {
-    const trimmedGratitude = gratitudeText.trim();
-    const trimmedMemoryDetail = gratitudeMemoryDetailText.trim();
-    const trimmedProgressEvidence = progressEvidenceText.trim();
-    // Post-action reflection/imagery task: same star-eligibility
-    // computation as restart() above -- see that function's own doc.
-    const trimmedImprovement = improvementText.trim();
-    const fullReflectionCreditEarned =
-      trimmedImprovement.length > 0 &&
-      session.completedActionImageryFinished &&
-      session.improvedActionImageryFinished &&
-      session.futureLinkAcknowledged;
-    updateLastSessionLogEntryGratitude(
-      trimmedGratitude.length > 0 ? trimmedGratitude : null,
-      trimmedMemoryDetail.length > 0 ? trimmedMemoryDetail : null,
-      trimmedProgressEvidence.length > 0 ? trimmedProgressEvidence : null,
-      trimmedImprovement.length > 0 ? trimmedImprovement : null,
-      fullReflectionCreditEarned
-    ).finally(async () => {
-      if (fourWeekGoalId) {
-        const goal = await getArcGoal(fourWeekGoalId);
-        if (goal?.fourWeekProgram) {
-          const now = new Date().toISOString();
-          const week = (Number(fourWeekWeek) || goal.fourWeekProgram.currentWeek) as FourWeekProgramWeekNumber;
-          const updatedProgram = clearReturnContext(addPracticeRecord(goal.fourWeekProgram, week, "full_arc", "ARC מלא", now));
-          await upsertArcGoal({ ...goal, fourWeekProgram: updatedProgram, updatedAt: now });
-        }
-        router.replace({ pathname: "/goals/live/[goalId]", params: { goalId: fourWeekGoalId } });
-      }
-    });
-  };
-
-  /**
-   * Phase 9 (four-week program integration): the pdProgramId-aware
-   * counterpart to returnToFourWeekProgram above -- identical shape and
-   * reasoning, logging onto a PersonalDevelopmentFourWeekProgram (a
-   * "full" practice record, since this is the "state" protocol kind's
-   * own Full ARC run) instead of an ArcGoal's own ArcGoalFourWeekProgram.
+   * Phase 9 (four-week program integration): saves the same
+   * gratitude/reflection fields onto the just-finished session log entry
+   * (identical to restart()'s own first step), logs a practice record
+   * onto the launching week, clears the return context, then navigates
+   * back to that week's own LIVE dashboard instead of resetting this
+   * screen for a brand-new session in place.
    */
   const returnToPersonalDevelopmentProgram = () => {
     const trimmedGratitude = gratitudeText.trim();
@@ -1057,31 +972,23 @@ export default function LiveSessionScreen() {
           completePrimaryLabel={
             routine
               ? "המשך להתמקדות בהצלחה"
-              : thenIdentityGoalId
-                ? "המשך לבניית הזהות ולפעולה"
-                : fourWeekGoalId
-                  ? "לחזור לתוכנית ארבעת השבועות"
-                  : pdProgramId
-                    ? "לחזור לתוכנית ההתפתחות האישית"
-                    : returnToTaskId
-                      ? "לחזור למשימה"
-                      : undefined
+              : pdProgramId
+                ? "לחזור לתוכנית ההתפתחות האישית"
+                : returnToTaskId
+                  ? "לחזור למשימה"
+                  : undefined
           }
           onCompletePrimary={
             routine
               ? restart
-              : thenIdentityGoalId
-                ? () => router.replace({ pathname: "/identity-extension/live", params: { track: "goal_achievement", goalId: thenIdentityGoalId } })
-                : fourWeekGoalId
-                  ? returnToFourWeekProgram
-                  : pdProgramId
-                    ? returnToPersonalDevelopmentProgram
-                    : returnToTaskId
-                      ? returnToTask
-                      : finishToSelfDevelopment
+              : pdProgramId
+                ? returnToPersonalDevelopmentProgram
+                : returnToTaskId
+                  ? returnToTask
+                  : finishToSelfDevelopment
           }
-          completePracticeAgainLabel={!routine && !thenIdentityGoalId && !fourWeekGoalId && !pdProgramId ? "תרגול שוב" : undefined}
-          onCompletePracticeAgain={!routine && !thenIdentityGoalId && !fourWeekGoalId && !pdProgramId ? restart : undefined}
+          completePracticeAgainLabel={!routine && !pdProgramId ? "תרגול שוב" : undefined}
+          onCompletePracticeAgain={!routine && !pdProgramId ? restart : undefined}
         />
         {/*
           Phase 8 Part 2 (Identity Extension), Personal Development
@@ -1097,7 +1004,7 @@ export default function LiveSessionScreen() {
           four-week-program-launched session -- that track's own identity
           continuation stays optional, unlike ArcGoal's mandatory one.
         */}
-        {stage === "complete" && !routine && !fourWeekGoalId && !thenIdentityGoalId && (
+        {stage === "complete" && !routine && (
           <Pressable
             style={[styles.pickerButton, styles.identityExtensionOfferButton]}
             onPress={() =>

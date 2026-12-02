@@ -142,12 +142,8 @@ export function evaluateProjectionCompletion(input: ProjectionCompletionInput): 
 
   const stateCompleted = input.state.actionReached && input.state.realActionCompleted;
 
-  if (input.track === "goal_achievement") {
-    const identityCompleted = input.identity !== null && input.identity.actionReached && input.identity.realActionCompleted;
-    return { stateCompleted, identityCompleted, countsForProgression: stateCompleted && identityCompleted };
-  }
-
-  // personal_development (Self Development)
+  // personal_development (Self Development) -- the only remaining track
+  // since ARC Goal removal (Unified ARC Simplification).
   const identitySelected = input.identity !== null && input.identity.selected;
   if (!identitySelected) {
     return { stateCompleted, identityCompleted: null, countsForProgression: stateCompleted };

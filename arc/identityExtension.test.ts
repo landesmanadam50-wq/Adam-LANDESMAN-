@@ -13,8 +13,8 @@ import {
   resolveIdentityExtensionEntry,
   shouldShowIdentityExtensionOffer,
 } from "./identityExtension.ts";
-import { createEmptyArcBuildProfile, createEmptyArcGoal, generateArcGoalSubGoalId } from "./types.ts";
-import type { ArcBuild, ArcGoal, ArcGoalSubGoal } from "./types.ts";
+import { createEmptyArcBuildProfile } from "./types.ts";
+import type { ArcBuild } from "./types.ts";
 import { getNextArcStage } from "./arcEngine.ts";
 
 function arcBuild(overrides: Partial<ArcBuild> = {}): ArcBuild {
@@ -32,36 +32,10 @@ function arcBuild(overrides: Partial<ArcBuild> = {}): ArcBuild {
   };
 }
 
-function subGoal(overrides: Partial<ArcGoalSubGoal> = {}): ArcGoalSubGoal {
-  return {
-    id: generateArcGoalSubGoalId(),
-    arcGoalId: "goal-1",
-    name: "תת-מטרה",
-    description: null,
-    order: 0,
-    plannedStartDate: null,
-    plannedCompletionDate: null,
-    actualCompletionDate: null,
-    status: "active",
-    reflection: null,
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    ...overrides,
-  };
-}
-
-function arcGoal(overrides: Partial<ArcGoal> = {}): ArcGoal {
-  return { ...createEmptyArcGoal("goal-1", "מטרה", "2026-01-01T00:00:00.000Z"), ...overrides };
-}
-
 // --- Track-specific offer routing ---
 
-test("Personal Development shows the identity extension offer", () => {
+test("Personal Development shows the identity extension offer -- the only remaining track since ARC Goal removal (Unified ARC Simplification)", () => {
   assert.equal(shouldShowIdentityExtensionOffer("personal_development"), true);
-});
-
-test("Goal Achievement never shows the offer -- it is mandatory and auto-enters", () => {
-  assert.equal(shouldShowIdentityExtensionOffer("goal_achievement"), false);
 });
 
 test("the offer question matches the exact confirmed Hebrew wording", () => {
@@ -70,40 +44,7 @@ test("the offer question matches the exact confirmed Hebrew wording", () => {
 
 // --- resolveIdentityExtensionEntry ---
 
-test("Goal Achievement resolves arcBuildId from goal.identityProtocolId, never a second source", () => {
-  const goal = arcGoal({ identityProtocolId: "identity-build-1" });
-  const entry = resolveIdentityExtensionEntry("goal_achievement", { goal });
-  assert.equal(entry.arcBuildId, "identity-build-1");
-});
-
-test("Goal Achievement carries the active sub-goal id as CONTEXT only", () => {
-  const active = subGoal({ id: "sg-active", status: "active" });
-  const locked = subGoal({ id: "sg-locked", status: "locked", order: 1 });
-  const goal = arcGoal({ identityProtocolId: "identity-build-1", subGoals: [locked, active] });
-  const entry = resolveIdentityExtensionEntry("goal_achievement", { goal });
-  assert.equal(entry.activeSubGoalId, "sg-active");
-});
-
-test("Goal Achievement with no active sub-goal still resolves arcBuildId, with a null sub-goal context", () => {
-  const goal = arcGoal({ identityProtocolId: "identity-build-1", subGoals: [] });
-  const entry = resolveIdentityExtensionEntry("goal_achievement", { goal });
-  assert.equal(entry.arcBuildId, "identity-build-1");
-  assert.equal(entry.activeSubGoalId, null);
-});
-
-test("Goal Achievement with no identityProtocolId configured yet resolves a null arcBuildId, never invents one", () => {
-  const goal = arcGoal({ identityProtocolId: null });
-  const entry = resolveIdentityExtensionEntry("goal_achievement", { goal });
-  assert.equal(entry.arcBuildId, null);
-});
-
-test("Goal Achievement with no goal passed at all resolves safely to nulls, never throws", () => {
-  const entry = resolveIdentityExtensionEntry("goal_achievement", {});
-  assert.equal(entry.arcBuildId, null);
-  assert.equal(entry.activeSubGoalId, null);
-});
-
-test("Personal Development resolves arcBuildId from the caller's own selectedArcBuildId, and its sub-goal context is always null", () => {
+test("Personal Development resolves arcBuildId from the caller's own selectedArcBuildId", () => {
   const entry = resolveIdentityExtensionEntry("personal_development", { selectedArcBuildId: "pd-build-1" });
   assert.equal(entry.arcBuildId, "pd-build-1");
   assert.equal(entry.activeSubGoalId, null);
@@ -112,12 +53,6 @@ test("Personal Development resolves arcBuildId from the caller's own selectedArc
 test("Personal Development with no ArcBuild selected yet resolves a null arcBuildId, never invents one", () => {
   const entry = resolveIdentityExtensionEntry("personal_development", {});
   assert.equal(entry.arcBuildId, null);
-});
-
-test("Personal Development never reads a goal's identityProtocolId, even when one is supplied by mistake", () => {
-  const goal = arcGoal({ identityProtocolId: "identity-build-1" });
-  const entry = resolveIdentityExtensionEntry("personal_development", { goal, selectedArcBuildId: "pd-build-1" });
-  assert.equal(entry.arcBuildId, "pd-build-1");
 });
 
 // --- Resumption adapter: starts directly at "encode", skips the whole preamble ---

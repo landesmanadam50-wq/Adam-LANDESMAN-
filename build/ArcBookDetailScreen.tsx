@@ -4,7 +4,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 
 import type { ArcInsight } from "../arc/arcInsightBelief.ts";
-import type { ArcGymGoal } from "../arc/arcGymGoal.ts";
 import type { ArcBook, ArcBookChapter, ArcInsightRelationship } from "../arc/arcWriting.ts";
 import {
   computeArcBookWordCount,
@@ -12,12 +11,10 @@ import {
   createArcBookChapter,
   deleteArcBookChapterFromList,
   generateArcBookId,
-  linkArcGymGoalToBook,
   linkInsightToBook,
   linkRelationshipToBook,
   resolveChaptersForBook,
   resolveLastEditedChapter,
-  unlinkArcGymGoalFromBook,
   unlinkInsightFromBook,
   unlinkRelationshipFromBook,
   updateArcBook,
@@ -27,7 +24,6 @@ import {
   deleteArcBookChapterEntry,
   loadArcBookChapters,
   loadArcBooks,
-  loadArcGymGoals,
   loadArcInsightRelationships,
   loadArcInsights,
   upsertArcBookChapterEntry,
@@ -64,9 +60,7 @@ export default function ArcBookDetailScreen({ id }: { id: string }) {
   const [chapters, setChapters] = useState<ArcBookChapter[]>([]);
   const [insights, setInsights] = useState<ArcInsight[]>([]);
   const [relationships, setRelationships] = useState<ArcInsightRelationship[]>([]);
-  const [goals, setGoals] = useState<ArcGymGoal[]>([]);
   const [showLinking, setShowLinking] = useState(false);
-  const [showGoalLinking, setShowGoalLinking] = useState(false);
   const [newName, setNewName] = useState("");
   const [newTopic, setNewTopic] = useState("");
   const [newPurpose, setNewPurpose] = useState("");
@@ -74,10 +68,9 @@ export default function ArcBookDetailScreen({ id }: { id: string }) {
 
   useFocusEffect(
     useCallback(() => {
-      Promise.all([loadArcInsights(), loadArcInsightRelationships(), loadArcGymGoals()]).then(([loadedInsights, loadedRelationships, loadedGoals]) => {
+      Promise.all([loadArcInsights(), loadArcInsightRelationships()]).then(([loadedInsights, loadedRelationships]) => {
         setInsights(loadedInsights);
         setRelationships(loadedRelationships);
-        setGoals(loadedGoals);
       });
       if (!isNew) {
         Promise.all([loadArcBooks(), loadArcBookChapters()]).then(([books, allChapters]) => {
@@ -174,12 +167,6 @@ export default function ArcBookDetailScreen({ id }: { id: string }) {
     );
   }
 
-  function toggleGoal(goalId: string) {
-    if (!book) return;
-    const now = new Date().toISOString();
-    persistBook(book.linkedGoalIds.includes(goalId) ? unlinkArcGymGoalFromBook(book, goalId, now) : linkArcGymGoalToBook(book, goalId, now), false);
-  }
-
   const wordCounts = computeArcBookWordCount(chapters, book.id);
   const lastEdited = resolveLastEditedChapter(chapters, book.id);
 
@@ -236,25 +223,6 @@ export default function ArcBookDetailScreen({ id }: { id: string }) {
               </View>
             </View>
           ))}
-        </View>
-
-        <View style={styles.linkingBlock}>
-          <Pressable onPress={() => setShowGoalLinking((prev) => !prev)}>
-            <Text style={styles.sectionTitle}>{showGoalLinking ? "סגור שיוך למטרות" : "שיוך למטרות"}</Text>
-          </Pressable>
-          {goals.filter((goal) => book.linkedGoalIds.includes(goal.id)).map((goal) => (
-            <Text key={goal.id} style={styles.hint}>• {goal.title}</Text>
-          ))}
-          {showGoalLinking &&
-            goals.map((goal) => {
-              const linked = book.linkedGoalIds.includes(goal.id);
-              return (
-                <Pressable key={goal.id} style={styles.chapterRow} onPress={() => toggleGoal(goal.id)}>
-                  <Text style={[styles.hint, linked && styles.hintLinked]}>{goal.title}</Text>
-                  <Text style={styles.hint}>{linked ? "☑" : "☐"}</Text>
-                </Pressable>
-              );
-            })}
         </View>
 
         <Pressable style={styles.linkToggle} onPress={() => setShowLinking((prev) => !prev)}>

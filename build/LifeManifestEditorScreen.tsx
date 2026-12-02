@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 
-import { getLifeManifest, loadArcGoals, loadLifeManifestTargets, upsertLifeManifest } from "../data/storage.ts";
+import { getLifeManifest, loadLifeManifestTargets, upsertLifeManifest } from "../data/storage.ts";
 import {
   createEmptyMajorGoal,
   createEmptySubGoal,
@@ -18,7 +18,6 @@ import {
   upsertSubGoalInMajorGoal,
 } from "../arc/lifeManifest.ts";
 import type { AchievedStateMantraTense, EmbodiedIdentityCue, LifeManifest, LifeManifestEntityStatus, MajorGoal, SubGoal, Target } from "../arc/lifeManifest.ts";
-import type { ArcGoal } from "../arc/types.ts";
 import CollapsibleSection from "./CollapsibleSection.tsx";
 import { LifeManifestSubGoalPanel } from "./LifeManifestSubGoalPanel.tsx";
 
@@ -80,7 +79,6 @@ export default function LifeManifestEditorScreen() {
   const [newMajorGoalTitle, setNewMajorGoalTitle] = useState("");
   const [confirmDeleteMajorGoalId, setConfirmDeleteMajorGoalId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [arcGoals, setArcGoals] = useState<ArcGoal[]>([]);
   const [targets, setTargets] = useState<Target[]>([]);
 
   useEffect(() => {
@@ -94,15 +92,14 @@ export default function LifeManifestEditorScreen() {
       setStatus("notFound");
       return;
     }
-    Promise.all([getLifeManifest(id), loadArcGoals(), loadLifeManifestTargets()])
-      .then(([existing, allArcGoals, allTargets]) => {
+    Promise.all([getLifeManifest(id), loadLifeManifestTargets()])
+      .then(([existing, allTargets]) => {
         if (cancelled) return;
         if (!existing) {
           setStatus("notFound");
           return;
         }
         setManifest(existing);
-        setArcGoals(allArcGoals);
         setTargets(allTargets);
         setStatus("editing");
       })
@@ -260,7 +257,7 @@ export default function LifeManifestEditorScreen() {
                 </View>
               )}
 
-              <ActiveSubGoalDashboard goal={goal} arcGoals={arcGoals} targets={targets} />
+              <ActiveSubGoalDashboard goal={goal} targets={targets} />
 
               <Pressable
                 style={[styles.button, styles.fullWidthButton]}
@@ -442,7 +439,7 @@ export default function LifeManifestEditorScreen() {
                     nested here, collapsed by default (advanced/ongoing
                     management, not a core questionnaire field), so it never
                     requires leaving this page. */}
-                <CollapsibleSection title="ניהול תת־המטרה (ARC Goal, יעדים, תאריכים)">
+                <CollapsibleSection title="ניהול תת־המטרה (יעדים, תאריכים)">
                   <View style={styles.sectionBody}>
                     <LifeManifestSubGoalPanel subGoalId={subGoal.id} embedded />
                   </View>
@@ -617,20 +614,21 @@ export default function LifeManifestEditorScreen() {
 }
 
 /**
- * Sub-goal↔ARC Goal connection task, spec section 8: "Inside the Life
- * Manifest, show: current active Sub-goal; its linked ARC Goal;
- * current Targets; upcoming deadlines... Provide a prominent button:
- * 'להמשיך ל-ARC Goal של תת־המטרה הפעילה'." Shown per Major Goal on the
- * overview screen -- a sibling of its own Pressable card (never nested
- * inside one, so its own button doesn't fight the card's own tap
- * target).
+ * Shows the active Sub-goal, its current Targets, and upcoming
+ * deadlines -- a sibling of its own Pressable card (never nested inside
+ * one, so its own button doesn't fight the card's own tap target).
+ *
+ * (ARC Goal removal, Unified ARC Simplification: this dashboard used to
+ * also show the active Sub-goal's linked ARC Goal, with a button to
+ * continue into it or link one -- removed along with ARC Goal.
+ * SubGoal.connectedArcGoalId stays on the record as harmless, unread
+ * historical data.)
  */
-function ActiveSubGoalDashboard(props: { goal: MajorGoal; arcGoals: ArcGoal[]; targets: Target[] }) {
-  const { goal, arcGoals, targets } = props;
+function ActiveSubGoalDashboard(props: { goal: MajorGoal; targets: Target[] }) {
+  const { goal, targets } = props;
   const active = resolveActiveSubGoal(goal);
   if (!active) return null;
 
-  const linkedArcGoal = active.connectedArcGoalId ? arcGoals.find((g) => g.id === active.connectedArcGoalId) ?? null : null;
   const subGoalTargets = targets.filter((t) => t.subGoalId === active.id);
   const upcoming = [
     ...(active.deadline ? [`תת־המטרה: ${active.deadline}`] : []),
@@ -642,21 +640,12 @@ function ActiveSubGoalDashboard(props: { goal: MajorGoal; arcGoals: ArcGoal[]; t
       <Text style={styles.dashboardText}>{`תת־המטרה הפעילה: ${active.title || "ללא כותרת"}`}</Text>
       <Text style={styles.dashboardText}>{`יעדים: ${subGoalTargets.length}`}</Text>
       {upcoming.length > 0 && <Text style={styles.dashboardText}>{`מועדים קרובים: ${upcoming.join(" · ")}`}</Text>}
-      {linkedArcGoal ? (
-        <Pressable
-          style={styles.actionButton}
-          onPress={() => router.push({ pathname: "/goals/[id]", params: { id: linkedArcGoal.id } })}
-        >
-          <Text style={styles.actionButtonText}>להמשיך ל־ARC Goal של תת־המטרה הפעילה</Text>
-        </Pressable>
-      ) : (
-        <Pressable
-          style={styles.actionButton}
-          onPress={() => router.push({ pathname: "/life-manifest/sub-goal/[subGoalId]", params: { subGoalId: active.id } })}
-        >
-          <Text style={styles.actionButtonText}>לקשר ARC Goal לתת־המטרה הפעילה</Text>
-        </Pressable>
-      )}
+      <Pressable
+        style={styles.actionButton}
+        onPress={() => router.push({ pathname: "/life-manifest/sub-goal/[subGoalId]", params: { subGoalId: active.id } })}
+      >
+        <Text style={styles.actionButtonText}>ניהול תת־המטרה הפעילה</Text>
+      </Pressable>
     </View>
   );
 }

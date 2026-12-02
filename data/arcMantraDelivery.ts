@@ -28,13 +28,12 @@
 import {
   resolveArcMemoryMantra,
   resolveDesiredFeelingMantra,
-  resolveFirstIncompleteObjectiveMantra,
   resolveFutureIdentityMantra,
   resolvePresentIdentityMantra,
 } from "../arc/arcMantraContent.ts";
 import type { ArcMantraReminder } from "../arc/arcReminders.ts";
 import { scheduleReminderNotification } from "./notifications.ts";
-import { loadArcGymGoals, loadArcGymGoalObjectives, loadArcGymMemoryExercises, loadArcInsights, loadDailyVisualizationProfile, loadProfile } from "./storage.ts";
+import { loadArcGymMemoryExercises, loadArcInsights, loadDailyVisualizationProfile, loadProfile } from "./storage.ts";
 import type { ReminderKind } from "./storage.ts";
 
 /** Loads whichever source record(s) the reminder's own subtype/sourceRef names, and resolves the exact text to schedule -- `null` means skip this delivery entirely. */
@@ -61,22 +60,15 @@ export async function resolveArcMantraReminderText(reminder: ArcMantraReminder):
       const profile = await loadProfile();
       return resolveFutureIdentityMantra(profile, "identity");
     }
-    case "arc_goal": {
-      const goalId = reminder.sourceRef.goalId;
-      const [goals, objectives] = await Promise.all([loadArcGymGoals(), loadArcGymGoalObjectives()]);
-      const goal = goals.find((item) => item.id === goalId) ?? null;
-      return resolveFirstIncompleteObjectiveMantra(goal, objectives);
-    }
   }
 }
 
-/** Maps each ArcMantraSubtype to its own ReminderKind (data/storage.ts) -- the 5 distinct `arcMantra*` kinds data/reminders.ts's own routeTappedReminder already matches via `kind.startsWith("arcMantra")`. */
+/** Maps each ArcMantraSubtype to its own ReminderKind (data/storage.ts) -- the 4 distinct `arcMantra*` kinds data/reminders.ts's own routeTappedReminder already matches via `kind.startsWith("arcMantra")`. */
 const MANTRA_SUBTYPE_TO_REMINDER_KIND: Record<ArcMantraReminder["subtype"], ReminderKind> = {
   desired_feeling: "arcMantraDesiredFeeling",
   arc_memory: "arcMantraMemory",
   present_identity: "arcMantraPresentIdentity",
   future_identity: "arcMantraFutureIdentity",
-  arc_goal: "arcMantraGoal",
 };
 
 /**

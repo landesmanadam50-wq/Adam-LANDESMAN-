@@ -25,10 +25,8 @@ import {
   WEEKLY_SPACED_GAP_PRESETS,
 } from "../arc/weeklyScheduleMode.ts";
 import type { WeeklyScheduleMode } from "../arc/weeklyScheduleMode.ts";
-import type { ArcGymGoal } from "../arc/arcGymGoal.ts";
 import {
   deleteTask,
-  loadArcGymGoals,
   loadDailyScheduleModeOverrides,
   loadTaskOccurrenceCompletions,
   loadTaskOccurrenceOverrides,
@@ -68,9 +66,6 @@ export default function WeeklyRoutineScreen() {
   const [weekdaySettings, setWeekdaySettings] = useState<Record<number, WeeklyScheduleMode>>({});
   const [weekStartLocal, setWeekStartLocal] = useState(() => resolveWeekStartLocalDate(todayLocalDateString(new Date())));
   const [customGapDraftByWeekday, setCustomGapDraftByWeekday] = useState<Record<number, string>>({});
-  /** ARC Gym + ARC Goal Integration task: read-only, for the additive goal-title badge on each task card below -- never affects scheduling/ordering. */
-  const [arcGymGoals, setArcGymGoals] = useState<ArcGymGoal[]>([]);
-
   // ARCHI -- Weekly-Template To-Do Tasks task: a To-Do row's own manual
   // drag-reorder, scoped per weekday-column -- copied verbatim from
   // build/FlexibleDailyScreen.tsx's own rowLayoutsRef/dragTranslateY/
@@ -85,10 +80,9 @@ export default function WeeklyRoutineScreen() {
   const dragTranslateY = useRef(new Animated.Value(0)).current;
 
   const reload = useCallback(() => {
-    Promise.all([loadTasks(), loadWeeklyScheduleModeSettings(), loadArcGymGoals()]).then(([loaded, settings, goals]) => {
+    Promise.all([loadTasks(), loadWeeklyScheduleModeSettings()]).then(([loaded, settings]) => {
       setTasks(loaded.filter((task) => task.status !== "archived"));
       setWeekdaySettings(settings);
-      setArcGymGoals(goals);
     });
   }, []);
 
@@ -377,9 +371,6 @@ export default function WeeklyRoutineScreen() {
                       <Text style={styles.taskTitle}>{task.title}</Text>
                       {task.scheduledTime && <Text style={styles.taskMeta}>{task.scheduledTime}</Text>}
                       {task.expectedDurationMinutes !== null && <Text style={styles.taskMeta}>{task.expectedDurationMinutes} דק&apos;</Text>}
-                      {task.arcGymGoalId && (
-                        <Text style={styles.taskGoalBadge}>🎯 {arcGymGoals.find((goal) => goal.id === task.arcGymGoalId)?.title ?? "מטרת ARC"}</Text>
-                      )}
                       {task.linkedArcGymSituationId && <Text style={styles.taskGoalBadge}>🏋️ אימון ARC Gym</Text>}
                     </Pressable>
                     <View style={styles.reorderColumn}>

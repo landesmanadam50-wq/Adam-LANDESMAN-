@@ -21,8 +21,6 @@ import type { ArcGymMemoryExercise } from "./arcGym.ts";
 import type { ArcInsight } from "./arcInsightBelief.ts";
 import type { ArcBuildProfile, DevelopmentLayer } from "./types.ts";
 import { getFutureOrientedMantraLine } from "./futureOrientedMantra.ts";
-import type { ArcGymGoal, ArcGymGoalObjective } from "./arcGymGoal.ts";
-import { resolveFirstIncompleteArcGymGoalObjective } from "./arcGymGoal.ts";
 
 /** `DailyVisualizationProfile.desiredFeeling` is "" until the trainee ever sets it -- that's "nothing to show yet," never an empty mantra. */
 export function resolveDesiredFeelingMantra(profile: DailyVisualizationProfile | null): string | null {
@@ -50,12 +48,4 @@ export function resolvePresentIdentityMantra(insight: ArcInsight | null): string
 export function resolveFutureIdentityMantra(profile: Pick<ArcBuildProfile, "identityFutureOrientedMantra"> | null, layer: DevelopmentLayer = "identity"): string | null {
   if (!profile) return null;
   return getFutureOrientedMantraLine(profile, layer);
-}
-
-/** Wraps the new resolveFirstIncompleteArcGymGoalObjective (arc/arcGymGoal.ts) -- null once every objective is complete, or the goal has none yet, exactly mirroring that resolver's own null case rather than inventing a "you're all done" line here (the ARC Task Reminders screen's own "all done" message, §6.4 of the plan, is the one place that owns that wording). */
-export function resolveFirstIncompleteObjectiveMantra(goal: ArcGymGoal | null, objectives: ArcGymGoalObjective[]): string | null {
-  if (!goal) return null;
-  const next = resolveFirstIncompleteArcGymGoalObjective(objectives, goal.id);
-  if (!next) return null;
-  return `היעד הקרוב שלך ב"${goal.title}": ${next.title}`;
 }

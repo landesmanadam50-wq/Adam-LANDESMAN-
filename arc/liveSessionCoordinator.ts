@@ -283,9 +283,9 @@ export type LiveSessionCoordinatorOutcome =
  *
  *   1. Require session.currentArcStage === "complete" (the real terminal
  *      transition) -- otherwise "session_not_complete".
- *   2. Exclude ARC Goal (context.track === "goal_achievement") --
- *      otherwise "goal_track_excluded". Checked before anything else
- *      below is even read.
+ *   2. (ARC Goal removal, Unified ARC Simplification: step 2 used to
+ *      exclude context.track === "goal_achievement" here -- no longer
+ *      reachable, since IdentityExtensionTrack now has only one value.)
  *   3. Require a StateProfile -- otherwise "missing_state_profile"
  *      (defensive; unreachable through the typed API).
  *   4. Require a supported projection -- otherwise "unsupported_projection"
@@ -335,9 +335,12 @@ export async function recordCompletedLiveSession(
     return { kind: "session_not_complete" };
   }
 
-  if (context.track === "goal_achievement") {
-    return { kind: "goal_track_excluded" };
-  }
+  // ARC Goal removal (Unified ARC Simplification): IdentityExtensionTrack
+  // now has only one value, "personal_development" -- the "goal_achievement"
+  // exclusion this step used to check can never fire any more. The
+  // "goal_track_excluded" outcome kind stays (see the defensive
+  // exhaustiveness guard below) so this function's return type doesn't
+  // need to change.
 
   if (!context.state) {
     return { kind: "missing_state_profile" };

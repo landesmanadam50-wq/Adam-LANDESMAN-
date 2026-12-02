@@ -27,17 +27,14 @@ import { getIsoWeekKey } from "../data/weeklyStats.ts";
 import type { ArcLinkTriggerType } from "./bodyImagery.ts";
 
 /**
- * Routine <-> ARC Goal linking task: "arc_goal" extends the one existing
- * generic protocol-reference field a WeeklyAction already carries
- * (linkedProtocolId/linkedProtocolType below) -- deliberately NOT a
- * separate linkedGoalId field, since the current data model's one
- * generic reference already fits (an ArcGoal id is just another kind of
- * value linkedProtocolId can hold). A WeeklyAction linked to "arc" or
- * "mini_arc" is completely unaffected: this is purely an additive union
- * member, and every existing stored WeeklyAction record keeps loading
- * and starting exactly as it already does.
+ * A WeeklyAction's own protocol reference (linkedProtocolId/
+ * linkedProtocolType below).
+ *
+ * (ARC Goal removal, Unified ARC Simplification: RoutineProtocolType
+ * used to also carry an "arc_goal" member -- removed along with ARC
+ * Goal.)
  */
-export type RoutineProtocolType = "arc" | "mini_arc" | "arc_goal";
+export type RoutineProtocolType = "arc" | "mini_arc";
 export type ArcLinkMode = "with_archi" | "without_archi";
 
 /**

@@ -15,8 +15,6 @@ import { generateArcBuildId } from "../arc/types.ts";
 import type {
   ArcBuild,
   ArcBuildProfile,
-  ArcGoal,
-  ArcGoalTarget,
   ArcProgramProgress,
   BeliefArc,
   PersonalDevelopmentFourWeekProgram,
@@ -32,9 +30,6 @@ import { splitProfileIntoArcBuilds } from "../arc/arcEngine.ts";
 import { deleteArcBuildFromList, upsertArcBuildInList } from "../arc/arcBuilds.ts";
 import { deleteMiniArcFromList, upsertMiniArcInList } from "../arc/miniArc.ts";
 import type { MiniArcBuild } from "../arc/miniArc.ts";
-import { deleteArcGoalFromList, normalizeArcGoal, upsertArcGoalInList } from "../arc/arcGoals.ts";
-import { deleteArcGoalTargetFromList, upsertArcGoalTargetInList } from "../arc/subGoalExecution.ts";
-import type { ArcGoalTargetOccurrenceCompletion } from "../arc/subGoalExecution.ts";
 import { deleteUrgeArcFromList, normalizeUrgeArc, upsertUrgeArcInList } from "../arc/urgeArcs.ts";
 import { deleteThoughtArcFromList, normalizeThoughtArc, upsertThoughtArcInList } from "../arc/thoughtArcs.ts";
 import { deleteBeliefArcFromList, normalizeBeliefArc, upsertBeliefArcInList } from "../arc/beliefArcs.ts";
@@ -80,8 +75,6 @@ import {
 import type { MappingProgressionStore } from "../arc/reactiveProactiveProgression.ts";
 import type { PersonalDevelopmentRouteProgress } from "../arc/personalDevelopmentRouteProgress.ts";
 import { normalizePersonalDevelopmentRouteProgress } from "../arc/personalDevelopmentRouteProgress.ts";
-import type { ArcGoalSessionProgress } from "../arc/arcGoalSessionProgress.ts";
-import { normalizeArcGoalSessionProgress } from "../arc/arcGoalSessionProgress.ts";
 import type { PendingSharedActionExecution } from "../arc/pendingSharedActionExecution.ts";
 import { deleteTaskFromList, normalizeTask, upsertTaskInList } from "../arc/tasks.ts";
 import type { Task } from "../arc/tasks.ts";
@@ -119,8 +112,6 @@ import {
 } from "../arc/arcGym.ts";
 import type { ArcResultExercise } from "../arc/arcResult.ts";
 import { normalizeArcResultExercise, upsertArcResultExerciseInList } from "../arc/arcResult.ts";
-import type { ArcGymGoal, ArcGymGoalObjective } from "../arc/arcGymGoal.ts";
-import { upsertArcGymGoalInList, upsertArcGymGoalObjectiveInList } from "../arc/arcGymGoal.ts";
 import type { ArcMantraReminder, ArcRecallChatMessage, ArcRecallReminder, ArcTaskReminderSettings } from "../arc/arcReminders.ts";
 import {
   createDefaultArcTaskReminderSettings,
@@ -219,9 +210,7 @@ const PILOT_STARTED_AT_KEY = "archi.pilotStartedAt.v1";
 const ARC_BUILDS_KEY = "archi.arcBuilds.v1";
 /** Mini ARC task: a brand-new, independent collection -- never read/written by any full-ARC code path, never migrated from or into ARC_BUILDS_KEY/PROFILE_KEY. Deleting/editing/duplicating a Mini ARC can never affect a full ArcBuild, and vice versa. */
 const MINI_ARC_BUILDS_KEY = "archi.miniArcBuilds.v1";
-/** ARC Goal task: a brand-new, independent collection, storing only REFERENCES to existing ArcBuilds (never their content) -- see arc/types.ts's ArcGoal doc. No legacy migration: there is no prior data format for ARC Goal, so an absent key simply means "no ARC Goals yet". Deleting/editing an ArcGoal never touches ARC_BUILDS_KEY/PROFILE_KEY/MINI_ARC_BUILDS_KEY, and vice versa. */
-const ARC_GOALS_KEY = "archi.arcGoals.v1";
-/** Urge route task: a brand-new, independent collection storing full UrgeArc records -- never read/written by regular ARC, Mini ARC, or ARC Goal's own key. No legacy migration: there is no prior data format for UrgeArc, so an absent key simply means "no Urge ARCs yet". ArcGoal.urgeMappings only ever stores a UrgeArc's id, never its content -- deleting/editing a UrgeArc never touches ARC_GOALS_KEY, and vice versa. */
+/** Urge route task: a brand-new, independent collection storing full UrgeArc records -- never read/written by regular ARC or Mini ARC. No legacy migration: there is no prior data format for UrgeArc, so an absent key simply means "no Urge ARCs yet". */
 const ARC_URGE_ARCS_KEY = "archi.urgeArcs.v1";
 /** Life Manifest task: a brand-new, independent top-level collection -- Major Goals and Sub-goals nest inside each LifeManifest record; Targets (below) are a separate flat store. Never read/written by ARC/ArcGoal/MiniArc/UrgeArc/ArcLink/routine code -- REFERENCES those by plain id only (see arc/lifeManifest.ts's own module doc). No legacy migration: there is no prior data format, so an absent key simply means "no Life Manifests yet". */
 const LIFE_MANIFESTS_KEY = "archi.lifeManifests.v1";
@@ -243,9 +232,8 @@ const PERSONAL_DEVELOPMENT_ROUTE_CONFIGS_KEY = "archi.personalDevelopmentRouteCo
 const PROGRESSION_MAPPING_STORE_KEY = "archi.progressionMappingStore.v1";
 /** Adaptive ARC architecture task, Phase 15: a brand-new key storing the whole PersonalDevelopmentRouteProgressStore (arc/personalDevelopmentRouteProgress.ts) as one plain JSON object map, keyed by PersonalDevelopmentRouteConfig.id -- deliberately separate from PROGRESSION_MAPPING_STORE_KEY (that store is keyed by a single-InterferenceItem/StateProfile mapping key and belongs to the unrelated Stage 1-4 legacy progression system; combined multi-factor sessions never write to it). No legacy migration: an absent key simply means "no combined-route sessions counted yet" -- every existing PersonalDevelopmentRouteConfig loads with zero progress. Never read/written by any other key above. */
 const PERSONAL_DEVELOPMENT_ROUTE_PROGRESS_KEY = "archi.personalDevelopmentRouteProgress.v1";
-const ARC_GOAL_SESSION_PROGRESS_KEY = "archi.arcGoalSessionProgress.v1";
 const PENDING_SHARED_ACTION_EXECUTION_KEY = "archi.pendingSharedActionExecution.v1";
-/** ARCHI productivity task, Stage 1 foundation: a brand-new, independent collection of Task records (arc/tasks.ts) -- a trainee's own to-do items, never read/written by any existing ARC/ArcGoal/MiniArc/UrgeArc/Life Manifest/routine key. References ArcGoal only by id (linkedArcGoalId), never duplicates its content, same "reference, never duplicate" convention as ARC_GOALS_KEY. No legacy migration: there is no prior data format for Task, so an absent key simply means "no tasks yet". */
+/** ARCHI productivity task, Stage 1 foundation: a brand-new, independent collection of Task records (arc/tasks.ts) -- a trainee's own to-do items, never read/written by any existing ARC/MiniArc/UrgeArc/Life Manifest/routine key. No legacy migration: there is no prior data format for Task, so an absent key simply means "no tasks yet". */
 const TASKS_KEY = "archi.tasks.v1";
 /** ARCHI productivity task, Stage 1 foundation: the Task journal -- append-only, exact mirror of LIFE_MANIFEST_JOURNAL_KEY's own shape/guarantees (see data/taskJournal.ts's module doc). Never read/written by TASKS_KEY or any other key above. */
 const TASK_JOURNAL_KEY = "archi.taskJournal.v1";
@@ -453,111 +441,9 @@ export async function deleteMiniArcBuild(id: string): Promise<void> {
   await saveMiniArcBuilds(deleteMiniArcFromList(builds, id));
 }
 
-/**
- * ARC Goal task: an independent collection, parallel to loadMiniArcBuilds
- * above -- same "no legacy migration, defensive parse degrades to an
- * empty list rather than crashing" shape.
- *
- * Urge route task: every parsed goal is run through normalizeArcGoal so
- * fields added after a goal was first saved (urgeMappings, and each
- * mapping's miniArcId/executionMode/identityProtocolId/goalAction) always
- * come back with their safe defaults -- callers never need to null-check
- * these themselves.
- */
-export async function loadArcGoals(): Promise<ArcGoal[]> {
-  const raw = await AsyncStorage.getItem(ARC_GOALS_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as ArcGoal[];
-    return Array.isArray(parsed) ? parsed.map(normalizeArcGoal) : [];
-  } catch (error) {
-    console.warn("[storage] Stored ARC Goals are not valid JSON -- returning an empty list rather than crashing.", error);
-    return [];
-  }
-}
-
-/** Always the FULL list -- callers read-modify-write, matching saveArcBuilds/saveMiniArcBuilds' own style. */
-export async function saveArcGoals(goals: ArcGoal[]): Promise<void> {
-  await AsyncStorage.setItem(ARC_GOALS_KEY, JSON.stringify(goals));
-}
-
-export async function getArcGoal(id: string): Promise<ArcGoal | null> {
-  const goals = await loadArcGoals();
-  return goals.find((goal) => goal.id === id) ?? null;
-}
-
-/** Upserts by id -- see arc/arcGoals.ts's upsertArcGoalInList. Updates the one matching goal in place, never touching any other goal's own fields, or appends it as new. */
-export async function upsertArcGoal(goal: ArcGoal): Promise<void> {
-  const goals = await loadArcGoals();
-  await saveArcGoals(upsertArcGoalInList(goals, goal));
-}
-
-/** Removes exactly the one matching ArcGoal (by id) -- see arc/arcGoals.ts's deleteArcGoalFromList. Every other ArcGoal (and every referenced ArcBuild, which this never touches) is left completely untouched; a no-op if the id doesn't match any goal. */
-export async function deleteArcGoal(id: string): Promise<void> {
-  const goals = await loadArcGoals();
-  await saveArcGoals(deleteArcGoalFromList(goals, id));
-}
-
-/**
- * Sub-goal execution task: a separate flat store for ArcGoalTarget
- * (referenced by arcGoalId/subGoalId, never nested inside ArcGoal) --
- * same "flat list + foreign key" convention as LIFE_MANIFEST_TARGETS_KEY
- * above, and a completely independent collection from it (a Life
- * Manifest Target and an ArcGoal execution Target are different entities
- * that happen to share a similar shape). A missing/corrupt key always
- * loads as an empty list, never a crash and never invented data.
- */
-const ARC_GOAL_TARGETS_KEY = "archi.arcGoalTargets.v1";
-/** Sub-goal execution task: append-only, per-occurrence completion record for a RECURRING ArcGoalTarget -- exact mirror of RoutineOccurrenceCompletion's own shape/guarantees (see that interface's own doc): completing today's occurrence of target A never marks yesterday's, tomorrow's, or any other target's occurrence complete. */
-const ARC_GOAL_TARGET_OCCURRENCE_COMPLETIONS_KEY = "archi.arcGoalTargetOccurrenceCompletions.v1";
 /** Phase 9: Personal Development's own four-week programs -- see arc/personalDevelopmentProgram.ts's own module doc. */
 const PERSONAL_DEVELOPMENT_PROGRAMS_KEY = "archi.personalDevelopmentPrograms.v1";
 
-export async function loadArcGoalTargets(): Promise<ArcGoalTarget[]> {
-  const raw = await AsyncStorage.getItem(ARC_GOAL_TARGETS_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as ArcGoalTarget[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (error) {
-    console.warn("[storage] Stored ArcGoal Targets are not valid JSON -- returning an empty list rather than crashing.", error);
-    return [];
-  }
-}
-
-/** Always the FULL list -- callers read-modify-write, matching saveLifeManifestTargets/saveArcGoals' own style. */
-export async function saveArcGoalTargets(targets: ArcGoalTarget[]): Promise<void> {
-  await AsyncStorage.setItem(ARC_GOAL_TARGETS_KEY, JSON.stringify(targets));
-}
-
-export async function getArcGoalTarget(id: string): Promise<ArcGoalTarget | null> {
-  const targets = await loadArcGoalTargets();
-  return targets.find((target) => target.id === id) ?? null;
-}
-
-/** Upserts by id -- see arc/subGoalExecution.ts's upsertArcGoalTargetInList. */
-export async function upsertArcGoalTarget(target: ArcGoalTarget): Promise<void> {
-  const targets = await loadArcGoalTargets();
-  await saveArcGoalTargets(upsertArcGoalTargetInList(targets, target));
-}
-
-/** Removes exactly the one matching ArcGoalTarget (by id) -- see arc/subGoalExecution.ts's deleteArcGoalTargetFromList. A no-op if the id doesn't match any target. Callers are responsible for also cancelling its scheduled notification first (data/arcGoalTargetReminders.ts's cancelArcGoalTargetNotification) -- this function never does I/O beyond AsyncStorage itself. */
-export async function deleteArcGoalTarget(id: string): Promise<void> {
-  const targets = await loadArcGoalTargets();
-  await saveArcGoalTargets(deleteArcGoalTargetFromList(targets, id));
-}
-
-export async function loadArcGoalTargetOccurrenceCompletions(): Promise<ArcGoalTargetOccurrenceCompletion[]> {
-  const raw = await AsyncStorage.getItem(ARC_GOAL_TARGET_OCCURRENCE_COMPLETIONS_KEY);
-  return raw ? (JSON.parse(raw) as ArcGoalTargetOccurrenceCompletion[]) : [];
-}
-
-/** Records one occurrence as done -- never removes or rewrites any earlier entry, so completion history survives app restarts and one target's completion can never affect another's. */
-export async function appendArcGoalTargetOccurrenceCompletion(entry: ArcGoalTargetOccurrenceCompletion): Promise<void> {
-  const existing = await loadArcGoalTargetOccurrenceCompletions();
-  existing.push(entry);
-  await AsyncStorage.setItem(ARC_GOAL_TARGET_OCCURRENCE_COMPLETIONS_KEY, JSON.stringify(existing));
-}
 
 /**
  * Phase 9: Personal Development's own four-week programs -- a brand-new,
@@ -1803,8 +1689,6 @@ export type ReminderKind =
   | "routine"
   | "lifeManifestSubGoal"
   | "lifeManifestTarget"
-  | "arcGoalTarget"
-  | "fourWeekProgramWeek"
   | "personalDevelopmentProgramWeek"
   /** Hebrew BUILD/LIVE rework spec, page 4: fires once a task's own timer completes (or would complete) while the app is backgrounded/the screen isn't open -- tapping it deep-links to that task's own screen (app/_layout.tsx's handleReminderResponse), which then shows the 3-choice end-of-timer prompt itself. Spec's own sanctioned fallback for "if not all three choices can be shown in the notification, tapping it opens the choice screen". */
   | "taskTimerEnded"
@@ -1814,14 +1698,13 @@ export type ReminderKind =
   | "postponedTaskReturn"
   /** Productivity upgrade task, requirement 2: fires at a "planned" task's own scheduledDate/scheduledTime (or, for a recurring task, its next qualifying day) -- "it's time to start this task." Tapping deep-links straight to that task's own screen (app/_layout.tsx's handleReminderResponse), same as the other task-kind reminders above. Reuses Task.notificationId/notificationScheduledFor -- a task only ever has ONE pending task-level notification at a time (this, taskTimerEnded's own active-timer notification lives on TaskTimerRun instead, restTimerEnded likewise, or postponedTaskReturn once postponed), so no new field was needed. */
   | "taskScheduledStart"
-  /** ARCHI -- Unified Development Specification task, Part 2 ("ARC GYM REMINDERS"): own independent notification per ArcGymReminder (arc/arcGym.ts), never PendingReminder's one-per-kind model -- same "own notification per entity" treatment as "arcGoalTarget"/"routine" above. Tapping deep-links straight to the named exercise's own detail screen (never Task LIVE, never a timer -- this reminder kind never imposes one). */
+  /** ARCHI -- Unified Development Specification task, Part 2 ("ARC GYM REMINDERS"): own independent notification per ArcGymReminder (arc/arcGym.ts), never PendingReminder's one-per-kind model -- same "own notification per entity" treatment as "routine" above. Tapping deep-links straight to the named exercise's own detail screen (never Task LIVE, never a timer -- this reminder kind never imposes one). */
   | "arcGymReminder"
   /** ARC Reminders task: one independent notification per ArcMantraReminder (arc/arcReminders.ts) -- own-notification-per-entity, same treatment as "arcGymReminder"/"routine" above, never PendingReminder's one-per-kind model (a trainee may have several mantra reminders of the same subtype at once). Never interruptive of an active session in the sense that matters here -- it still goes through the SAME busy-state-respecting native path every other non-current-task kind does (deliberately NOT added to CURRENT_TASK_REMINDER_KINDS below), so it is automatically suppressed while a task/ARC session is already active, satisfying "must never disrupt an active ARC session" by construction. */
   | "arcMantraDesiredFeeling"
   | "arcMantraMemory"
   | "arcMantraPresentIdentity"
   | "arcMantraFutureIdentity"
-  | "arcMantraGoal"
   /** ARC Reminders task: one independent notification per ArcRecallReminder -- same own-notification-per-entity treatment as the mantra kinds above. Tapping opens the WhatsApp-style recall chat screen for this reminder (data/reminders.ts's routeTappedReminder); an inline reply is handled separately, by the native RemoteInput background-event path (data/arcRecallDelivery.ts), never through this tap-routing function at all. */
   | "arcRecallQuestion";
 
@@ -2130,40 +2013,6 @@ export async function loadPersonalDevelopmentRouteProgressStore(): Promise<Perso
 /** Always the FULL store. Never catches its own AsyncStorage.setItem failure -- a genuine write failure propagates to the caller exactly like every other saveX function here, never silently swallowed. */
 export async function savePersonalDevelopmentRouteProgressStore(store: PersonalDevelopmentRouteProgressStore): Promise<void> {
   await AsyncStorage.setItem(PERSONAL_DEVELOPMENT_ROUTE_PROGRESS_KEY, JSON.stringify(store));
-}
-
-// ---------------------------------------------------------------------------
-// Adaptive ARC architecture task (unified PD/ARC Goal), Phase 3: the
-// per-goal ArcGoal LIVE-session progress store -- ArcGoal's own analog of
-// PersonalDevelopmentRouteProgressStore above, keyed by ArcGoal.id, a
-// wholly separate store from it (see arc/arcGoalSessionProgress.ts's own
-// header doc for why).
-// ---------------------------------------------------------------------------
-
-export type ArcGoalSessionProgressStore = Record<string, ArcGoalSessionProgress>;
-
-export async function loadArcGoalSessionProgressStore(): Promise<ArcGoalSessionProgressStore> {
-  const raw = await AsyncStorage.getItem(ARC_GOAL_SESSION_PROGRESS_KEY);
-  if (!raw) return {};
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    const isPlainObject = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
-    if (!isPlainObject) return {};
-    const store = parsed as ArcGoalSessionProgressStore;
-    const normalized: ArcGoalSessionProgressStore = {};
-    for (const [arcGoalId, progress] of Object.entries(store)) {
-      normalized[arcGoalId] = normalizeArcGoalSessionProgress(progress);
-    }
-    return normalized;
-  } catch (error) {
-    console.warn("[storage] Stored ArcGoal session progress store is not valid JSON -- returning an empty store rather than crashing.", error);
-    return {};
-  }
-}
-
-/** Always the FULL store. Never catches its own AsyncStorage.setItem failure -- a genuine write failure propagates to the caller exactly like every other saveX function here, never silently swallowed. */
-export async function saveArcGoalSessionProgressStore(store: ArcGoalSessionProgressStore): Promise<void> {
-  await AsyncStorage.setItem(ARC_GOAL_SESSION_PROGRESS_KEY, JSON.stringify(store));
 }
 
 // ---------------------------------------------------------------------------
@@ -3675,68 +3524,10 @@ export async function saveArcFocusPracticeRecord(record: ArcFocusPracticeRecord)
 }
 
 // ---------------------------------------------------------------------------
-// ARC Gym + ARC Goal Integration task: ArcGymGoal/ArcGymGoalObjective/
-// ArcFocusExercise -- all brand-new keys, nothing pre-existing to
-// backfill. ArcGymMemoryCheckInProgress is a single resumable slot,
-// mirroring loadArcFocusSession's own convention above.
+// ARC Gym Integration task: ArcFocusExercise -- a brand-new key, nothing
+// pre-existing to backfill. ArcGymMemoryCheckInProgress is a single
+// resumable slot, mirroring loadArcFocusSession's own convention above.
 // ---------------------------------------------------------------------------
-
-const ARC_GYM_GOALS_KEY = "archi.arcGymGoals.v1";
-
-export async function loadArcGymGoals(): Promise<ArcGymGoal[]> {
-  const raw = await AsyncStorage.getItem(ARC_GYM_GOALS_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as ArcGymGoal[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (error) {
-    console.warn("[storage] Stored ArcGymGoals are not valid JSON -- returning an empty list rather than crashing.", error);
-    return [];
-  }
-}
-
-async function saveArcGymGoals(goals: ArcGymGoal[]): Promise<void> {
-  await AsyncStorage.setItem(ARC_GYM_GOALS_KEY, JSON.stringify(goals));
-}
-
-export async function upsertArcGymGoalEntry(goal: ArcGymGoal): Promise<void> {
-  const goals = await loadArcGymGoals();
-  await saveArcGymGoals(upsertArcGymGoalInList(goals, goal));
-}
-
-export async function deleteArcGymGoalEntry(id: string): Promise<void> {
-  const goals = await loadArcGymGoals();
-  await saveArcGymGoals(goals.filter((goal) => goal.id !== id));
-}
-
-const ARC_GYM_GOAL_OBJECTIVES_KEY = "archi.arcGymGoalObjectives.v1";
-
-export async function loadArcGymGoalObjectives(): Promise<ArcGymGoalObjective[]> {
-  const raw = await AsyncStorage.getItem(ARC_GYM_GOAL_OBJECTIVES_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as ArcGymGoalObjective[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (error) {
-    console.warn("[storage] Stored ArcGymGoalObjectives are not valid JSON -- returning an empty list rather than crashing.", error);
-    return [];
-  }
-}
-
-/** Exported (not wrapped) so callers doing a bulk operation across one goal's objectives -- e.g. reorderArcGymGoalObjectives's own full-list return -- can save directly, same convention as saveManifestGoals above. */
-export async function saveArcGymGoalObjectives(objectives: ArcGymGoalObjective[]): Promise<void> {
-  await AsyncStorage.setItem(ARC_GYM_GOAL_OBJECTIVES_KEY, JSON.stringify(objectives));
-}
-
-export async function upsertArcGymGoalObjectiveEntry(objective: ArcGymGoalObjective): Promise<void> {
-  const objectives = await loadArcGymGoalObjectives();
-  await saveArcGymGoalObjectives(upsertArcGymGoalObjectiveInList(objectives, objective));
-}
-
-export async function deleteArcGymGoalObjectiveEntry(id: string): Promise<void> {
-  const objectives = await loadArcGymGoalObjectives();
-  await saveArcGymGoalObjectives(objectives.filter((objective) => objective.id !== id));
-}
 
 const ARC_FOCUS_EXERCISES_KEY = "archi.arcFocusExercises.v1";
 

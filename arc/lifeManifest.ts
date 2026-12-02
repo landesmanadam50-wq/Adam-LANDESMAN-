@@ -89,20 +89,8 @@ export interface Target {
   status: TargetStatus;
   /** Sub-goal↔ARC Goal connection task: set the moment status transitions into "completed" -- "save the exact completion date and time" (section 6). Never cleared/overwritten afterward by anything other than an explicit un-complete action (not offered by this task). */
   completedAt: string | null;
-  /** REFERENCE to an ArcBuild targeting "identity" (an "identity protocol") -- never a copy of its content. Same reference-by-id convention as ArcGoal.identityProtocolId. */
+  /** REFERENCE to an ArcBuild targeting "identity" (an "identity protocol") -- never a copy of its content. */
   connectedIdentityProtocolId: string | null;
-  /** REFERENCE to an ArcGoal.id. Its effective value for display/navigation is resolved via resolveEffectiveTargetArcGoalId -- read this raw field only when arcGoalLinkMode is "own". */
-  connectedArcGoalId: string | null;
-  /**
-   * Sub-goal↔ARC Goal connection task (section 4): "inherited" (default)
-   * means this Target has no ARC Goal of its own -- it follows whatever
-   * the owning Sub-goal is connected to, resolved live (never copied) via
-   * resolveEffectiveTargetArcGoalId. "own" means connectedArcGoalId above
-   * is this Target's own explicit choice, independent of the Sub-goal's.
-   * Switching a Sub-goal's own connectedArcGoalId never silently changes
-   * a Target already set to "own".
-   */
-  arcGoalLinkMode: "inherited" | "own";
   /** REFERENCEs to ArcBuild(s) targeting "state" (supportive-state protocols). A single protocol may support several Targets -- never duplicated here, only referenced. */
   connectedSupportiveProtocolIds: string[];
   /** REFERENCEs to ArcLink.id -- an existing ArcLink, never a duplicate ArcLink record. */
@@ -175,8 +163,6 @@ export interface SubGoal {
   title: string;
   description: string | null;
   status: SubGoalStatus;
-  /** REFERENCE to an ArcGoal.id -- resolved via data/storage.ts's getArcGoal, never copied. Every Target under this Sub-goal with arcGoalLinkMode "inherited" resolves to this same id (resolveEffectiveTargetArcGoalId). */
-  connectedArcGoalId: string | null;
   /** Sub-goal↔ARC Goal connection task, section 3: optional start date/deadline (ISO date strings). */
   startDate: string | null;
   deadline: string | null;
@@ -284,7 +270,6 @@ export function createEmptySubGoal(id: string, title: string, now: string): SubG
     title,
     description: null,
     status: "draft",
-    connectedArcGoalId: null,
     startDate: null,
     deadline: null,
     completedAt: null,
@@ -342,8 +327,6 @@ export function createEmptyTarget(id: string, subGoalId: string, title: string, 
     status: "draft",
     completedAt: null,
     connectedIdentityProtocolId: null,
-    connectedArcGoalId: null,
-    arcGoalLinkMode: "inherited",
     connectedSupportiveProtocolIds: [],
     connectedArcLinkIds: [],
     remindersEnabled: false,
@@ -388,8 +371,6 @@ export function normalizeTarget(target: Target): Target {
     status: target.status ?? "draft",
     completedAt: target.completedAt ?? null,
     connectedIdentityProtocolId: target.connectedIdentityProtocolId ?? null,
-    connectedArcGoalId: target.connectedArcGoalId ?? null,
-    arcGoalLinkMode: target.arcGoalLinkMode ?? "inherited",
     connectedSupportiveProtocolIds: target.connectedSupportiveProtocolIds ?? [],
     connectedArcLinkIds: target.connectedArcLinkIds ?? [],
     remindersEnabled: target.remindersEnabled ?? false,
@@ -403,7 +384,6 @@ export function normalizeSubGoal(subGoal: SubGoal): SubGoal {
     ...subGoal,
     description: subGoal.description ?? null,
     status: subGoal.status ?? "draft",
-    connectedArcGoalId: subGoal.connectedArcGoalId ?? null,
     startDate: subGoal.startDate ?? null,
     deadline: subGoal.deadline ?? null,
     completedAt: subGoal.completedAt ?? null,
@@ -600,18 +580,6 @@ export function resolveNextSubGoal(majorGoal: MajorGoal, afterSubGoalId: string)
   return null;
 }
 
-/**
- * A Target's EFFECTIVE connected ArcGoal id -- "inherited" (the default)
- * resolves live to the owning Sub-goal's own connectedArcGoalId (never
- * copied onto the Target itself); "own" resolves to the Target's own
- * connectedArcGoalId, completely independent of the Sub-goal's. Pass the
- * Target's actual owning SubGoal (by subGoalId) -- this function doesn't
- * look it up itself, staying pure/total.
- */
-export function resolveEffectiveTargetArcGoalId(target: Target, subGoal: SubGoal): string | null {
-  return target.arcGoalLinkMode === "own" ? target.connectedArcGoalId : subGoal.connectedArcGoalId;
-}
-
 /** True when `targets` is non-empty and every non-archived Target in it is "completed" -- feeds SubGoalCompletionMode "all_targets". An archived Target is excluded from the requirement (it's no longer "required"). Empty/all-archived input is never considered "all complete" (nothing to complete yet). */
 export function allRequiredTargetsComplete(targets: Target[]): boolean {
   const required = targets.filter((target) => target.status !== "archived");
@@ -781,29 +749,3 @@ export function deleteTargetFromList(targets: Target[], id: string): Target[] {
   return targets.filter((target) => target.id !== id);
 }
 
-// ---------------------------------------------------------------------------
-// ArcGoal <-> Life Manifest Sub-goal contribution (Adaptive ARC
-// architecture task, unified PD/ARC Goal, method-completion correction):
-// "how the result contributes to the Manifest," resolved for
-// arc/arcGoalEngine.ts's own getGoalConnectionStepCopy. Pure -- takes the
-// already-loaded LifeManifest[] (this module never imports data/) and
-// the goal's own ArcGoal.lifeManifestSubGoalId; returns null whenever
-// there is no link at all, or the linked Sub-goal has since been
-// deleted -- never a stale/fabricated title.
-// ---------------------------------------------------------------------------
-
-export interface LifeManifestContribution {
-  majorGoalTitle: string;
-  subGoalTitle: string;
-}
-
-export function resolveLifeManifestContributionForArcGoal(manifests: LifeManifest[], lifeManifestSubGoalId: string | null | undefined): LifeManifestContribution | null {
-  if (!lifeManifestSubGoalId) return null;
-  for (const manifest of manifests) {
-    for (const majorGoal of manifest.majorGoals) {
-      const subGoal = majorGoal.subGoals.find((candidate) => candidate.id === lifeManifestSubGoalId);
-      if (subGoal) return { majorGoalTitle: majorGoal.title, subGoalTitle: subGoal.title };
-    }
-  }
-  return null;
-}

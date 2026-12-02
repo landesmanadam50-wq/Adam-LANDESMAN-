@@ -14,13 +14,11 @@ import { resetDayOccurrenceOverrides } from "../arc/weeklyRoutine.ts";
 import { resolveEffectiveScheduleMode, WEEKLY_SPACED_GAP_PRESETS } from "../arc/weeklyScheduleMode.ts";
 import type { WeeklyScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import { isTaskTimerRunStale } from "../arc/taskTimer.ts";
-import type { ArcGymGoal } from "../arc/arcGymGoal.ts";
 import type { ArcTrigger } from "../arc/arcSaving.ts";
 import {
   deleteTask,
   getTask,
   loadActiveArcTriggerIds,
-  loadArcGymGoals,
   loadArcTriggers,
   loadDailyScheduleModeOverrides,
   loadFloatingTimerOverlayPreferences,
@@ -189,13 +187,11 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
    */
   const [overlayActive, setOverlayActive] = useState(false);
   const [togglingOverlay, setTogglingOverlay] = useState(false);
-  /** ARC Gym + ARC Goal Integration task: read-only, for the additive goal-title badge on each row below -- never affects scheduling/ordering. */
-  const [arcGymGoals, setArcGymGoals] = useState<ArcGymGoal[]>([]);
   /** ARC Saving task, section 11: the trainee's own currently-active trigger shortcuts, in display order -- reloaded on every focus, same convention as showHomeInsightButton above, so a change made via "עריכת טריגרים" is reflected the instant the trainee comes back to Home. */
   const [activeTriggers, setActiveTriggers] = useState<ArcTrigger[]>([]);
 
   const reload = useCallback(async () => {
-    const [tasks, overrides, completions, weekdaySettings, dateModeOverrides, groupsForDate, showInsightButton, overlayPreferences, goals, allTriggers, activeTriggerIds] =
+    const [tasks, overrides, completions, weekdaySettings, dateModeOverrides, groupsForDate, showInsightButton, overlayPreferences, allTriggers, activeTriggerIds] =
       await Promise.all([
         loadTasks(),
         loadTaskOccurrenceOverrides(),
@@ -205,11 +201,9 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
         loadContinuousRoutineGroupsForDate(dateLocal),
         loadShowHomeInsightButtonSetting(),
         loadFloatingTimerOverlayPreferences(),
-        loadArcGymGoals(),
         loadArcTriggers(),
         loadActiveArcTriggerIds(),
       ]);
-    setArcGymGoals(goals);
     setActiveTriggers(activeTriggerIds.map((id) => allTriggers.find((trigger) => trigger.id === id)).filter((trigger): trigger is ArcTrigger => !!trigger));
     setShowHomeInsightButton(showInsightButton);
     setOverlayActive(overlayPreferences.enabled);
@@ -1116,9 +1110,6 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
                   {entry.origin === "weekly" && !entry.isModifiedForToday && <Text style={styles.badgeInherited}>מהשבועי</Text>}
                   {entry.hasConflict && <Text style={styles.badgeConflict}>התנגשות</Text>}
                   {group && <Text style={styles.badgeContinuous}>שגרה רצופה</Text>}
-                  {entry.task.arcGymGoalId && (
-                    <Text style={styles.badgeGoal}>🎯 {arcGymGoals.find((goal) => goal.id === entry.task.arcGymGoalId)?.title ?? "מטרת ARC"}</Text>
-                  )}
                   {entry.task.linkedArcGymSituationId && <Text style={styles.badgeGoal}>🏋️ אימון ARC Gym</Text>}
                 </View>
                 {entry.effectiveStartTime && <Text style={styles.entryMeta}>{entry.effectiveStartTime}</Text>}

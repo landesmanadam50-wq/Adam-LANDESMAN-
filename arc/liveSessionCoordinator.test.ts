@@ -198,15 +198,6 @@ test("a session that never reached its real terminal 'complete' transition is re
   assert.equal(getSaveCalls(), 0);
 });
 
-test("ARC Goal (goal_achievement) is rejected before any persistence call is made", async () => {
-  const ctx = createLiveSessionCoordinatorContext(createContextInput({ track: "goal_achievement" }));
-  const { deps, getLoadCalls, getSaveCalls } = createInMemoryDeps();
-  const outcome = await recordCompletedLiveSession(ctx, completeLiveState(), deps);
-  assert.deepEqual(outcome, { kind: "goal_track_excluded" });
-  assert.equal(getLoadCalls(), 0, "rejected before Phase 8's persistence layer is ever reached");
-  assert.equal(getSaveCalls(), 0);
-});
-
 // ---------------------------------------------------------------------------
 // 11-15: supported/unsupported projections
 // ---------------------------------------------------------------------------
@@ -360,7 +351,6 @@ test("recordCompletedLiveSession never mutates its inputs", async () => {
 test("no coordinator-level rejected outcome ever performs a storage write", async () => {
   const scenarios: Array<{ ctx: LiveSessionCoordinatorContext; session: ArcLiveState }> = [
     { ctx: createLiveSessionCoordinatorContext(createContextInput()), session: completeLiveState({ currentArcStage: "act" }) }, // session_not_complete
-    { ctx: createLiveSessionCoordinatorContext(createContextInput({ track: "goal_achievement" })), session: completeLiveState() }, // goal_track_excluded
     {
       ctx: { ...createLiveSessionCoordinatorContext(createContextInput()), state: null as unknown as StateProfile },
       session: completeLiveState(),

@@ -4,14 +4,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 
 import type { ArcInsight } from "../arc/arcInsightBelief.ts";
-import type { ArcGymGoal } from "../arc/arcGymGoal.ts";
 import type { ArcInsightRelationship, ArcVideoRecording, ArcWritingText } from "../arc/arcWriting.ts";
 import {
-  linkArcGymGoalToVideoRecording,
   linkInsightToVideoRecording,
   linkRelationshipToVideoRecording,
   publishArcVideoRecording,
-  unlinkArcGymGoalFromVideoRecording,
   unlinkInsightFromVideoRecording,
   unlinkRelationshipFromVideoRecording,
   unpublishArcVideoRecording,
@@ -20,7 +17,6 @@ import {
 import { deleteRecordingFile } from "../arc/arcVideoFile.ts";
 import {
   deleteArcVideoRecordingEntry,
-  loadArcGymGoals,
   loadArcInsightRelationships,
   loadArcInsights,
   loadArcVideoRecordings,
@@ -50,20 +46,17 @@ export default function ArcVideoDetailScreen({ id }: { id: string }) {
   const [script, setScript] = useState<ArcWritingText | null>(null);
   const [insights, setInsights] = useState<ArcInsight[]>([]);
   const [relationships, setRelationships] = useState<ArcInsightRelationship[]>([]);
-  const [goals, setGoals] = useState<ArcGymGoal[]>([]);
   const [showLinking, setShowLinking] = useState(false);
-  const [showGoalLinking, setShowGoalLinking] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      Promise.all([loadArcVideoRecordings(), loadArcWritingTexts(), loadArcInsights(), loadArcInsightRelationships(), loadArcGymGoals()]).then(
-        ([recordings, texts, loadedInsights, loadedRelationships, loadedGoals]) => {
+      Promise.all([loadArcVideoRecordings(), loadArcWritingTexts(), loadArcInsights(), loadArcInsightRelationships()]).then(
+        ([recordings, texts, loadedInsights, loadedRelationships]) => {
           const found = recordings.find((candidate) => candidate.id === id) ?? null;
           setRecording(found);
           setScript(found ? texts.find((candidate) => candidate.id === found.scriptId) ?? null : null);
           setInsights(loadedInsights);
           setRelationships(loadedRelationships);
-          setGoals(loadedGoals);
         }
       );
     }, [id])
@@ -153,12 +146,6 @@ export default function ArcVideoDetailScreen({ id }: { id: string }) {
     );
   }
 
-  function toggleGoal(goalId: string) {
-    if (!recording) return;
-    const now = new Date().toISOString();
-    persist(recording.linkedGoalIds.includes(goalId) ? unlinkArcGymGoalFromVideoRecording(recording, goalId, now) : linkArcGymGoalToVideoRecording(recording, goalId, now), false);
-  }
-
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -223,29 +210,6 @@ export default function ArcVideoDetailScreen({ id }: { id: string }) {
             />
           </View>
         )}
-
-        <View style={styles.goalSection}>
-          <Text style={styles.sectionTitle}>שיוך למטרות</Text>
-          {goals
-            .filter((goal) => recording.linkedGoalIds.includes(goal.id))
-            .map((goal) => (
-              <Text key={goal.id} style={styles.hint}>
-                • {goal.title}
-              </Text>
-            ))}
-          <Pressable onPress={() => setShowGoalLinking((prev) => !prev)}>
-            <Text style={styles.linkToggleText}>{showGoalLinking ? "סגור" : "שייך למטרה"}</Text>
-          </Pressable>
-          {showGoalLinking &&
-            goals.map((goal) => {
-              const linked = recording.linkedGoalIds.includes(goal.id);
-              return (
-                <Pressable key={goal.id} style={styles.chapterRow} onPress={() => toggleGoal(goal.id)}>
-                  <Text style={[styles.hint, linked && styles.hintLinked]}>{goal.title}</Text>
-                </Pressable>
-              );
-            })}
-        </View>
 
         <Pressable style={styles.deleteButton} onPress={handleDelete}>
           <Text style={styles.deleteButtonText}>🗑 מחק סרטון</Text>

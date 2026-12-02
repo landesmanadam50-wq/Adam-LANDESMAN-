@@ -7,11 +7,9 @@ import {
   clearArcGymBodySensationMemory,
   describeArcGymReminderSchedule,
   linkArcPerspectiveToArcGymSituation,
-  linkGoalToArcGymSituation,
   listArcGymRemindersForExercise,
   listArcGymTrainingRecordsForSituation,
   unlinkArcPerspectiveFromArcGymSituation,
-  unlinkGoalFromArcGymSituation,
 } from "../arc/arcGym.ts";
 import type { ArcGymCheckInChoice, ArcGymMemory, ArcGymReminder, ArcGymSituation, ArcGymTrainingRecord } from "../arc/arcGym.ts";
 import type { ArcPerspectiveSession } from "../arc/arcPerspective.ts";
@@ -20,11 +18,9 @@ import { BODY_SCAN_REGION_LABELS } from "../arc/bodyScanRegions.ts";
 import { BODY_REGION_LABELS } from "../arc/bodyRegionRoles.ts";
 import { findPairedArcResultForSituation, pairArcResultWithBehaviour, unpairArcResultFromBehaviour } from "../arc/arcResult.ts";
 import type { ArcResultExercise } from "../arc/arcResult.ts";
-import type { ArcGymGoal } from "../arc/arcGymGoal.ts";
 import { createEmptyTask, generateTaskId } from "../arc/tasks.ts";
 import type { Task } from "../arc/tasks.ts";
 import {
-  loadArcGymGoals,
   loadArcGymMemories,
   loadArcGymReminders,
   loadArcGymSituations,
@@ -70,8 +66,6 @@ export default function ArcGymSituationScreen({ id }: { id: string }) {
   const [resultExercises, setResultExercises] = useState<ArcResultExercise[]>([]);
   const [scheduledTask, setScheduledTask] = useState<Task | null>(null);
   const [showResultPicker, setShowResultPicker] = useState(false);
-  const [goals, setGoals] = useState<ArcGymGoal[]>([]);
-  const [showGoalLinking, setShowGoalLinking] = useState(false);
   const [perspectiveSessions, setPerspectiveSessions] = useState<ArcPerspectiveSession[]>([]);
   const [showPerspectivePicker, setShowPerspectivePicker] = useState(false);
   const [linkedTriggers, setLinkedTriggers] = useState<ArcTrigger[]>([]);
@@ -84,10 +78,9 @@ export default function ArcGymSituationScreen({ id }: { id: string }) {
       loadArcGymReminders(),
       loadArcResultExercises(),
       loadTasks(),
-      loadArcGymGoals(),
       loadArcPerspectiveSessions(),
       loadArcTriggers(),
-    ]).then(([situations, memories, trainingRecords, allReminders, allResults, allTasks, allGoals, allPerspectiveSessions, allTriggers]) => {
+    ]).then(([situations, memories, trainingRecords, allReminders, allResults, allTasks, allPerspectiveSessions, allTriggers]) => {
       const found = situations.find((candidate) => candidate.id === id) ?? null;
       setSituation(found);
       setMemory(memories.find((candidate) => candidate.situationId === id) ?? null);
@@ -95,22 +88,12 @@ export default function ArcGymSituationScreen({ id }: { id: string }) {
       setReminders(listArcGymRemindersForExercise(allReminders, "behaviour", id));
       setResultExercises(allResults);
       setScheduledTask(allTasks.find((task) => task.linkedArcGymSituationId === id) ?? null);
-      setGoals(allGoals);
       setPerspectiveSessions(allPerspectiveSessions.filter((session) => session.completedAt !== null));
       setLinkedTriggers(allTriggers.filter((trigger) => trigger.linkedArcGymSituationId === id));
     });
   }, [id]);
 
   useFocusEffect(reload);
-
-  async function toggleGoalLink(goalId: string) {
-    if (!situation) return;
-    const now = new Date().toISOString();
-    const linked = situation.linkedGoalIds.includes(goalId);
-    const updated = linked ? unlinkGoalFromArcGymSituation(situation, goalId, now) : linkGoalToArcGymSituation(situation, goalId, now);
-    await upsertArcGymSituationEntry(updated);
-    setSituation(updated);
-  }
 
   /**
    * ARC Perspective task, section 7: links FROM the Behaviour side --
@@ -320,39 +303,6 @@ export default function ArcGymSituationScreen({ id }: { id: string }) {
         <Pressable style={styles.secondaryButton} onPress={scheduleTraining}>
           <Text style={styles.secondaryButtonText}>{scheduledTask ? "ערוך תזמון אימון" : "תזמן אימון"}</Text>
         </Pressable>
-
-        <View style={styles.remindersBlock}>
-          <View style={styles.remindersHeaderRow}>
-            <Text style={styles.sectionTitle}>שיוך למטרות</Text>
-            <Pressable onPress={() => setShowGoalLinking((prev) => !prev)}>
-              <Text style={styles.linkText}>{showGoalLinking ? "סגור" : "ניהול שיוך"}</Text>
-            </Pressable>
-          </View>
-          {goals.filter((goal) => situation.linkedGoalIds.includes(goal.id)).length === 0 && <Text style={styles.hint}>התרגיל הזה עדיין לא משויך לאף מטרה.</Text>}
-          {goals
-            .filter((goal) => situation.linkedGoalIds.includes(goal.id))
-            .map((goal) => (
-              <Text key={goal.id} style={styles.reminderText}>
-                • {goal.title}
-              </Text>
-            ))}
-          {showGoalLinking && (
-            <FlatList
-              data={goals}
-              keyExtractor={(item) => item.id}
-              style={styles.taskPickerList}
-              renderItem={({ item }) => {
-                const linked = situation.linkedGoalIds.includes(item.id);
-                return (
-                  <Pressable style={styles.reminderRow} onPress={() => toggleGoalLink(item.id)}>
-                    <Text style={[styles.reminderText, linked && styles.goalPickerTextLinked]}>{item.title}</Text>
-                    <Text style={styles.hint}>{linked ? "☑" : "☐"}</Text>
-                  </Pressable>
-                );
-              }}
-            />
-          )}
-        </View>
 
         {/*
          * ARC Perspective task, section 7.5: bidirectional link with

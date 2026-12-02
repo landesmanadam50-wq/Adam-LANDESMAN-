@@ -186,20 +186,6 @@ test("[6] duplicate_session performs no second save", async () => {
   assert.equal(mem.getSaveCalls(), 1, "the duplicate attempt never triggers a second save");
 });
 
-test("[7] Goal exclusion performs no save", async () => {
-  const mem = createInMemoryDeps();
-  const outcome = await recordRegularProgressionSession(context(), regularInput({ track: "goal_achievement", completion: { ...fullCompletion("g1"), track: "goal_achievement" } }), mem.deps);
-  assert.deepEqual(outcome, { kind: "not_eligible", reason: "goal_track_excluded" });
-  assert.equal(mem.getSaveCalls(), 0);
-});
-
-test("[7] Goal exclusion for Stage 3 performs no save", async () => {
-  const mem = createInMemoryDeps();
-  const outcome = await recordStage3ProgressionSession(context(), stage3Input({ track: "goal_achievement" }), mem.deps);
-  assert.deepEqual(outcome, { kind: "not_eligible", reason: "goal_track_excluded" });
-  assert.equal(mem.getSaveCalls(), 0);
-});
-
 // ---------------------------------------------------------------------------
 // [8] Idempotency across a simulated reload
 // ---------------------------------------------------------------------------

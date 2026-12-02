@@ -436,10 +436,6 @@ export interface ScheduleReminderNotificationInput {
   arcRequested: boolean;
   /** Only meaningful for kind "routine" (data/storage.ts's ScheduledRoutine) -- which specific routine this notification belongs to, so tapping it (app/_layout.tsx's handleReminderResponse) opens the correct routine's LIVE flow rather than a generic one. Omitted for every other kind. */
   routineId?: string;
-  /** Sub-goal execution task: only meaningful for kind "arcGoalTarget" -- which specific ArcGoalTarget this notification belongs to, so tapping it deep-links straight to that target's own screen (spec section 9: "Deep-link to the exact target"), never a generic one. Omitted for every other kind. */
-  targetId?: string;
-  /** Sub-goal execution task: only meaningful for kind "fourWeekProgramWeek" -- which ArcGoal's own four-week dashboard to open. Omitted for every other kind. */
-  arcGoalId?: string;
   /** Phase 9: only meaningful for kind "personalDevelopmentProgramWeek" -- which Personal Development program's own four-week dashboard to open. Omitted for every other kind. */
   personalDevelopmentProgramId?: string;
   /** Hebrew BUILD/LIVE rework spec: only meaningful for kind "taskTimerEnded" -- which specific Task this notification belongs to, so tapping it deep-links straight to that task's own screen. Omitted for every other kind. */
@@ -523,8 +519,6 @@ async function scheduleNativeReminderNotification(input: ScheduleReminderNotific
           kind: input.kind,
           arcRequested: String(input.arcRequested),
           ...(input.routineId !== undefined ? { routineId: input.routineId } : {}),
-          ...(input.targetId !== undefined ? { targetId: input.targetId } : {}),
-          ...(input.arcGoalId !== undefined ? { arcGoalId: input.arcGoalId } : {}),
           ...(input.personalDevelopmentProgramId !== undefined ? { personalDevelopmentProgramId: input.personalDevelopmentProgramId } : {}),
           ...(input.arcGymExerciseKind !== undefined ? { arcGymExerciseKind: input.arcGymExerciseKind } : {}),
           ...(input.arcGymExerciseId !== undefined ? { arcGymExerciseId: input.arcGymExerciseId } : {}),
@@ -647,8 +641,6 @@ export async function scheduleReminderNotification(input: ScheduleReminderNotifi
           kind: input.kind,
           arcRequested: input.arcRequested,
           ...(input.routineId !== undefined ? { routineId: input.routineId } : {}),
-          ...(input.targetId !== undefined ? { targetId: input.targetId } : {}),
-          ...(input.arcGoalId !== undefined ? { arcGoalId: input.arcGoalId } : {}),
           ...(input.personalDevelopmentProgramId !== undefined ? { personalDevelopmentProgramId: input.personalDevelopmentProgramId } : {}),
           ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
           ...(input.arcGymExerciseKind !== undefined ? { arcGymExerciseKind: input.arcGymExerciseKind } : {}),

@@ -23,7 +23,7 @@ import {
   resolveIdentityExtensionEntry,
 } from "../arc/identityExtension.ts";
 import type { IdentityExtensionActionMode, IdentityExtensionTrack } from "../arc/identityExtension.ts";
-import { appendSessionLogEntry, getArcBuild, getArcGoal, loadSessionLog, updateLastSessionLogEntryGratitude } from "../data/storage.ts";
+import { appendSessionLogEntry, getArcBuild, loadSessionLog, updateLastSessionLogEntryGratitude } from "../data/storage.ts";
 import { DEFERRAL_OPTIONS, scheduleFutureSuccessFocus } from "../data/reminders.ts";
 import {
   advanceLiveSession,
@@ -60,11 +60,10 @@ const ALTERNATIVE_ACTION_DURATION_MINUTES = [5, 10, 15, 20, 30];
  * and the "Scheduled" terminal confirmation, both owned entirely by this
  * screen and arc/identityExtension.ts, never by arc/arcEngine.ts.
  *
- * Params: track ("personal_development" | "goal_achievement"),
- * arcBuildId (personal_development -- already resolved by
- * live/IdentityExtensionOfferScreen.tsx's own picker/creation flow),
- * goalId (goal_achievement -- this screen resolves goal.identityProtocolId
- * + the active sub-goal itself, via resolveIdentityExtensionEntry).
+ * Params: track ("personal_development" -- the only remaining value
+ * since ARC Goal removal, Unified ARC Simplification), arcBuildId
+ * (already resolved by live/IdentityExtensionOfferScreen.tsx's own
+ * picker/creation flow).
  *
  * Scheduled-action requirement: choosing "Scheduled" NEVER advances past
  * the action-mode chooser -- no Action Imagery, no timed Action, no
@@ -74,13 +73,11 @@ const ALTERNATIVE_ACTION_DURATION_MINUTES = [5, 10, 15, 20, 30];
  * complete tail exactly as any other identity-target session would.
  */
 export default function IdentityExtensionScreen() {
-  const { track: trackParam, arcBuildId: arcBuildIdParam, goalId: goalIdParam } = useLocalSearchParams<{
+  const { arcBuildId: arcBuildIdParam } = useLocalSearchParams<{
     track?: string;
     arcBuildId?: string;
-    goalId?: string;
   }>();
-  const track: IdentityExtensionTrack = trackParam === "goal_achievement" ? "goal_achievement" : "personal_development";
-  const goalId = typeof goalIdParam === "string" ? goalIdParam : null;
+  const track: IdentityExtensionTrack = "personal_development";
 
   const [status, setStatus] = useState<Status>("loading");
   const [arcBuild, setArcBuild] = useState<ArcBuild | null>(null);
@@ -108,13 +105,7 @@ export default function IdentityExtensionScreen() {
     useCallback(() => {
       let cancelled = false;
       async function load() {
-        let resolvedArcBuildId: string | null = null;
-        if (track === "goal_achievement") {
-          const goal = goalId ? await getArcGoal(goalId) : null;
-          resolvedArcBuildId = resolveIdentityExtensionEntry("goal_achievement", { goal }).arcBuildId;
-        } else {
-          resolvedArcBuildId = typeof arcBuildIdParam === "string" ? arcBuildIdParam : null;
-        }
+        const resolvedArcBuildId = resolveIdentityExtensionEntry(track, { selectedArcBuildId: typeof arcBuildIdParam === "string" ? arcBuildIdParam : null }).arcBuildId;
         const build = resolvedArcBuildId ? await getArcBuild(resolvedArcBuildId) : null;
         if (cancelled) return;
         if (!build || !isIdentityExtensionEligible(build)) {
@@ -142,17 +133,13 @@ export default function IdentityExtensionScreen() {
       return () => {
         cancelled = true;
       };
-    }, [track, arcBuildIdParam, goalId])
+    }, [track, arcBuildIdParam])
   );
 
   const profile = arcBuild?.profile ?? null;
   const activeLayers = arcBuild ? resolveIdentityExtensionActiveLayers(arcBuild) : [];
 
   function returnAfterExit() {
-    if (goalId) {
-      router.replace({ pathname: "/goals/live/[goalId]", params: { goalId } });
-      return;
-    }
     router.replace("/self-development");
   }
 
@@ -244,11 +231,7 @@ export default function IdentityExtensionScreen() {
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.content}>
           <Text style={styles.title}>לא נמצאה זהות מוגדרת להמשך</Text>
-          <Text style={styles.body}>
-            {track === "goal_achievement"
-              ? "למטרה הזו עדיין אין פרוטוקול זהות מקושר, או שאין בו פעולת זהות מוגדרת."
-              : "לא נבחרה זהות עם פעולה מוגדרת להמשך."}
-          </Text>
+          <Text style={styles.body}>לא נבחרה זהות עם פעולה מוגדרת להמשך.</Text>
           <Pressable style={[styles.button, styles.fullWidthButton]} onPress={returnAfterExit}>
             <Text style={styles.buttonText}>חזרה</Text>
           </Pressable>
@@ -264,7 +247,7 @@ export default function IdentityExtensionScreen() {
           <Text style={styles.title}>סיום</Text>
           <Text style={styles.body}>סיימת את בניית הזהות והפעולה.</Text>
           <Pressable style={[styles.button, styles.fullWidthButton]} onPress={returnAfterExit}>
-            <Text style={styles.buttonText}>{goalId ? "חזרה למטרה" : "חזרה להתפתחות אישית"}</Text>
+            <Text style={styles.buttonText}>חזרה להתפתחות אישית</Text>
           </Pressable>
         </View>
       </SafeAreaView>

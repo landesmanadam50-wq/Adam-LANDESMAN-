@@ -60,9 +60,8 @@ test("Stage AD: archiving requires an explicit confirm step -- the archive butto
   assert.ok(editorScreen.includes("onPress={handleArchive}"), "the modal's own confirm button is the only place handleArchive is actually wired to a press");
 });
 
-test("TaskEditorScreen offers linked ArcGoal/ArcBuild as a deterministic pick from the trainee's own saved records, never a free-text id field", () => {
-  assert.match(editorScreen, /import\s*\{[\s\S]*?loadArcBuilds[\s\S]*?loadArcGoals[\s\S]*?\}\s*from\s*["']\.\.\/data\/storage\.ts["']/);
-  assert.ok(editorScreen.includes("arcGoals.map((goal)"));
+test("TaskEditorScreen offers linked ArcBuild as a deterministic pick from the trainee's own saved records, never a free-text id field", () => {
+  assert.match(editorScreen, /import\s*\{[\s\S]*?loadArcBuilds[\s\S]*?\}\s*from\s*["']\.\.\/data\/storage\.ts["']/);
   assert.ok(editorScreen.includes("arcBuilds.map((build)"));
 });
 

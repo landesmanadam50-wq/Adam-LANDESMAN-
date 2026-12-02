@@ -443,33 +443,6 @@ test("[23]/[24] Available stages progress from [1] to [1,2] to [1,2,3] to [1,2,3
 });
 
 // ---------------------------------------------------------------------------
-// [25]-[27] Goal exclusion
-// ---------------------------------------------------------------------------
-
-test("[25] Goal regular session returns goal_track_excluded", () => {
-  const outcome = applyRegularSessionToProgression({}, context(), regularInput({ track: "goal_achievement", completion: { ...fullCompletion("g1"), track: "goal_achievement" } }));
-  assert.deepEqual(outcome, { kind: "not_eligible", reason: "goal_track_excluded" });
-});
-
-test("[25] Goal Stage 3 session returns goal_track_excluded", () => {
-  const outcome = applyStage3SessionToProgression({}, context(), stage3Input({ track: "goal_achievement" }));
-  assert.deepEqual(outcome, { kind: "not_eligible", reason: "goal_track_excluded" });
-});
-
-test("[26] Goal leaves the exact store reference untouched", () => {
-  const originalStore: MappingProgressionStore = { "existing-key": createEmptyMappingProgressionCounters() };
-  const outcome = applyRegularSessionToProgression(originalStore, context(), regularInput({ track: "goal_achievement", completion: { ...fullCompletion("g2"), track: "goal_achievement" } }));
-  assert.equal(outcome.kind, "not_eligible");
-  assert.equal(originalStore["existing-key"].stage1.completedFullCount, 0, "the pre-existing entry is untouched");
-});
-
-test("[27] Goal exclusion happens before key resolution/counter creation -- the store gains no new key", () => {
-  const store: MappingProgressionStore = {};
-  applyRegularSessionToProgression(store, context({ state: stateProfile({ id: "goal-state" }) }), regularInput({ track: "goal_achievement", completion: { ...fullCompletion("g3"), track: "goal_achievement" } }));
-  assert.deepEqual(store, {}, "no key was ever created for the Goal-track attempt");
-});
-
-// ---------------------------------------------------------------------------
 // [28] Public APIs do not accept a caller-supplied key
 // ---------------------------------------------------------------------------
 

@@ -44,15 +44,15 @@ test("LiveModeSelectScreen reads returnToTaskId and forwards it onto the ARC ×¨×
   assert.ok(liveModeSelect.includes("returnToTaskId ? { buildId: selectedBuild.id, returnToTaskId } : { buildId: selectedBuild.id }"));
 });
 
-test("LiveSessionScreen reads returnToTaskId as its own independent param, mirroring the fourWeekGoalId/pdProgramId precedent", () => {
+test("LiveSessionScreen reads returnToTaskId as its own independent param, mirroring the pdProgramId precedent", () => {
   assert.match(liveSession, /returnToTaskId:\s*returnToTaskIdParam,/);
   assert.ok(liveSession.includes('const returnToTaskId = typeof returnToTaskIdParam === "string" ? returnToTaskIdParam : null;'));
 });
 
-test("returnToTaskId only changes the PLAIN completion path's destination -- routine/thenIdentityGoalId/fourWeekGoalId/pdProgramId all still take priority, unaffected", () => {
+test("returnToTaskId only changes the PLAIN completion path's destination -- routine/pdProgramId all still take priority, unaffected", () => {
   const primaryIndex = liveSession.indexOf("onCompletePrimary={");
   const primaryBlock = liveSession.slice(primaryIndex, primaryIndex + 700);
-  const order = ["routine", "thenIdentityGoalId", "fourWeekGoalId", "pdProgramId", "returnToTaskId", "finishToSelfDevelopment"];
+  const order = ["routine", "pdProgramId", "returnToTaskId", "finishToSelfDevelopment"];
   let lastIndex = -1;
   for (const token of order) {
     const index = primaryBlock.indexOf(token, lastIndex + 1);

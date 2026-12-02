@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 
 import type { ArcBuild, FourWeekProgramWeekNumber } from "../arc/types.ts";
-import { getArcBuild, getArcGoal, getArcLink, getPersonalDevelopmentProgram, loadRoutineTriggers, upsertArcGoal, upsertPersonalDevelopmentProgram } from "../data/storage.ts";
+import { getArcBuild, getArcLink, getPersonalDevelopmentProgram, loadRoutineTriggers, upsertPersonalDevelopmentProgram } from "../data/storage.ts";
 import { resolveArcLinkTarget } from "../arc/arcLink.ts";
 import {
   FUTURE_ARC_LINK_FUTURE_GRATITUDE_PROMPT,
@@ -25,7 +25,6 @@ import {
 } from "../arc/futureArcLink.ts";
 import type { FutureArcLinkContent, FutureArcLinkStage } from "../arc/futureArcLink.ts";
 import { resolveDwellSecondsFor } from "../arc/dwellTimes.ts";
-import { addPracticeRecord as addGoalPracticeRecord, clearReturnContext as clearGoalReturnContext } from "../arc/fourWeekProgram.ts";
 import { addPracticeRecord as addPdPracticeRecord, clearReturnContext as clearPdReturnContext } from "../arc/personalDevelopmentProgram.ts";
 import { useDwellCountdown } from "./screens.tsx";
 
@@ -64,20 +63,14 @@ export default function FutureArcLinkScreen() {
   const {
     id,
     linkId,
-    fourWeekGoalId: fourWeekGoalIdParam,
-    fourWeekWeek: fourWeekWeekParam,
     pdProgramId: pdProgramIdParam,
     pdWeek: pdWeekParam,
   } = useLocalSearchParams<{
     id: string;
     linkId?: string;
-    fourWeekGoalId?: string;
-    fourWeekWeek?: string;
     pdProgramId?: string;
     pdWeek?: string;
   }>();
-  const fourWeekGoalId = typeof fourWeekGoalIdParam === "string" ? fourWeekGoalIdParam : null;
-  const fourWeekWeek = typeof fourWeekWeekParam === "string" ? fourWeekWeekParam : null;
   const pdProgramId = typeof pdProgramIdParam === "string" ? pdProgramIdParam : null;
   const pdWeek = typeof pdWeekParam === "string" ? pdWeekParam : null;
 
@@ -144,18 +137,6 @@ export default function FutureArcLinkScreen() {
   async function finishWithRealAction() {
     if (build && content) {
       const now = new Date().toISOString();
-      if (fourWeekGoalId) {
-        const goal = await getArcGoal(fourWeekGoalId);
-        if (goal?.fourWeekProgram) {
-          const week = (Number(fourWeekWeek) || goal.fourWeekProgram.currentWeek) as FourWeekProgramWeekNumber;
-          const updatedProgram = clearGoalReturnContext(
-            addGoalPracticeRecord(goal.fourWeekProgram, week, "future_arc_link", `${FUTURE_ARC_LINK_TITLE} -- ${content.actionLabel}`, now)
-          );
-          await upsertArcGoal({ ...goal, fourWeekProgram: updatedProgram, updatedAt: now });
-        }
-        router.replace({ pathname: "/goals/live/[goalId]", params: { goalId: fourWeekGoalId } });
-        return;
-      }
       if (pdProgramId) {
         const program = await getPersonalDevelopmentProgram(pdProgramId);
         if (program) {
@@ -266,7 +247,7 @@ export default function FutureArcLinkScreen() {
           <View>
             <Text style={styles.title}>סיום</Text>
             <PrimaryButton label={FUTURE_ARC_LINK_START_ACTION_LABEL} onPress={finishWithRealAction} />
-            {(fourWeekGoalId || pdProgramId) && (
+            {pdProgramId && (
               <Pressable style={styles.secondaryButton} onPress={finishWithRealAction}>
                 <Text style={styles.secondaryButtonText}>{FUTURE_ARC_LINK_SCHEDULE_LATER_LABEL}</Text>
               </Pressable>

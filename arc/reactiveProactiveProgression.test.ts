@@ -40,9 +40,8 @@ function applyManyStage1Mini(counters: MappingProgressionCounters, count: number
 // isEligibleForProgressionCounters
 // ---------------------------------------------------------------------------
 
-test("isEligibleForProgressionCounters is true only for personal_development", () => {
+test("isEligibleForProgressionCounters is true for personal_development -- the only remaining IdentityExtensionTrack value since ARC Goal removal (Unified ARC Simplification)", () => {
   assert.equal(isEligibleForProgressionCounters("personal_development"), true);
-  assert.equal(isEligibleForProgressionCounters("goal_achievement"), false);
 });
 
 // ---------------------------------------------------------------------------

@@ -26,19 +26,17 @@ const taskEditorScreen = readSource("build/TaskEditorScreen.tsx");
 const purposeManifestEngine = readSource("arc/purposeManifest.ts");
 const purposeManifestEditorScreen = readSource("build/PurposeManifestEditorScreen.tsx");
 
-test("ActiveTaskScreen loads the three goal-source collections (PurposeManifest/ArcGymGoal/ArcGoal) inside reload() -- refreshed on every focus, never a one-time fetch", () => {
+test("ActiveTaskScreen loads the PurposeManifest goal-source collection inside reload() -- refreshed on every focus, never a one-time fetch (ARC Goal removal, Unified ARC Simplification: ArcGymGoal/ArcGoal are no longer goal sources)", () => {
   const reloadIndex = activeTaskScreen.indexOf("const reload = useCallback");
   const reloadBody = activeTaskScreen.slice(reloadIndex, reloadIndex + 1200);
   assert.ok(reloadBody.includes("loadPurposeManifests()"));
-  assert.ok(reloadBody.includes("loadArcGymGoals()"));
-  assert.ok(reloadBody.includes("loadArcGoals()"));
+  assert.ok(!reloadBody.includes("loadArcGymGoals()"));
+  assert.ok(!reloadBody.includes("loadArcGoals()"));
   assert.ok(reloadBody.includes("setPurposeManifests(manifests)"));
-  assert.ok(reloadBody.includes("setPurposeArcGymGoals(arcGymGoals)"));
-  assert.ok(reloadBody.includes("setPurposeArcGoals(arcGoals)"));
 });
 
 test("the TaskPurposeCard is rendered from the SAME `task` state every other reader of this screen uses -- never a second, independently-tracked task reference, so switching tasks or a removed-for-today occurrence is reflected automatically", () => {
-  assert.ok(activeTaskScreen.includes("<TaskPurposeCard context={resolveTaskPurposeContext(task, purposeManifests, purposeArcGymGoals, purposeArcGoals)} />"));
+  assert.ok(activeTaskScreen.includes("<TaskPurposeCard context={resolveTaskPurposeContext(task, purposeManifests)} />"));
 });
 
 test("the purpose card sits above the timer block and below the current-action label -- 'above the timer, below the current action' per the spec's own layout", () => {

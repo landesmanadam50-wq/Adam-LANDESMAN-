@@ -29,7 +29,6 @@ const SCREENS_WITH_LOADING_HINT = [
   "live/CoachingSessionPrepScreen.tsx",
   "live/TaskInsightsScreen.tsx",
   "build/ArcBuildListScreen.tsx",
-  "build/ArcGoalListScreen.tsx",
 ];
 
 test("Stage AD: every previously-silent loading guard now shows a visible 'טוען...' hint, never a blank screen", () => {

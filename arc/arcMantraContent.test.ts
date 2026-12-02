@@ -4,14 +4,12 @@ import assert from "node:assert/strict";
 import {
   resolveArcMemoryMantra,
   resolveDesiredFeelingMantra,
-  resolveFirstIncompleteObjectiveMantra,
   resolveFutureIdentityMantra,
   resolvePresentIdentityMantra,
 } from "./arcMantraContent.ts";
 import { createEmptyDailyVisualizationProfile } from "./dailyVisualization.ts";
 import { createArcGymMemoryExercise } from "./arcGym.ts";
 import type { ArcInsight } from "./arcInsightBelief.ts";
-import { createArcGymGoal, createArcGymGoalObjective, toggleArcGymGoalObjectiveCompleted } from "./arcGymGoal.ts";
 
 const NOW = "2026-01-05T12:00:00.000Z";
 
@@ -59,18 +57,4 @@ test("resolveFutureIdentityMantra wraps getFutureOrientedMantraLine unchanged --
   assert.equal(resolveFutureIdentityMantra({ identityFutureOrientedMantra: null }), null);
   const line = resolveFutureIdentityMantra({ identityFutureOrientedMantra: "מאמן מוצלח" });
   assert.ok(line?.includes("מאמן מוצלח"));
-});
-
-test("resolveFirstIncompleteObjectiveMantra names the goal and its first not-yet-completed objective, and is null once the goal has no objectives left or none at all", () => {
-  assert.equal(resolveFirstIncompleteObjectiveMantra(null, []), null);
-  const goal = createArcGymGoal("g1", "קורס אימון אישי", null, "m1", NOW);
-  assert.equal(resolveFirstIncompleteObjectiveMantra(goal, []), null);
-
-  let objectives = [createArcGymGoalObjective("g1", "לסיים את המודול הראשון", 0, NOW)];
-  const mantra = resolveFirstIncompleteObjectiveMantra(goal, objectives);
-  assert.ok(mantra?.includes("קורס אימון אישי"));
-  assert.ok(mantra?.includes("לסיים את המודול הראשון"));
-
-  objectives = toggleArcGymGoalObjectiveCompleted(objectives, objectives[0].id, NOW);
-  assert.equal(resolveFirstIncompleteObjectiveMantra(goal, objectives), null);
 });

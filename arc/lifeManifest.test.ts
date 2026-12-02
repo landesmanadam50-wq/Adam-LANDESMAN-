@@ -30,13 +30,11 @@ import {
   resolveActiveSubGoal,
   resolveAchievedStateMantraForSubGoal,
   resolveDeadlineReminderFireAt,
-  resolveEffectiveTargetArcGoalId,
   resolveEmbodiedIdentityCueForSubGoal,
   normalizeLifeManifest,
   normalizeMajorGoal,
   normalizeSubGoal,
   normalizeTarget,
-  resolveLifeManifestContributionForArcGoal,
   resolveNextDeadlineReminder,
   resolveNextSubGoal,
   upsertLifeManifestInList,
@@ -108,7 +106,6 @@ test("createEmptyTarget starts with safe defaults -- currentProgress 0, status d
   assert.equal(t.currentProgress, 0);
   assert.equal(t.status, "draft");
   assert.equal(t.connectedIdentityProtocolId, null);
-  assert.equal(t.connectedArcGoalId, null);
   assert.deepEqual(t.connectedSupportiveProtocolIds, []);
   assert.deepEqual(t.connectedArcLinkIds, []);
 });
@@ -511,25 +508,8 @@ test("reordering Sub-goals never changes completedAt or status -- history surviv
 });
 
 // ---------------------------------------------------------------------------
-// Sub-goal↔ARC Goal connection task: Target ARC Goal resolution + progress
+// Target progress
 // ---------------------------------------------------------------------------
-
-test("resolveEffectiveTargetArcGoalId resolves to the Sub-goal's own connectedArcGoalId when inherited (the default)", () => {
-  const t = target({ arcGoalLinkMode: "inherited", connectedArcGoalId: "own-goal-never-used" });
-  const sg = subGoal({ connectedArcGoalId: "subgoal-goal" });
-  assert.equal(resolveEffectiveTargetArcGoalId(t, sg), "subgoal-goal");
-});
-
-test("resolveEffectiveTargetArcGoalId resolves to the Target's own connectedArcGoalId when arcGoalLinkMode is 'own', ignoring the Sub-goal's", () => {
-  const t = target({ arcGoalLinkMode: "own", connectedArcGoalId: "own-goal" });
-  const sg = subGoal({ connectedArcGoalId: "subgoal-goal-never-used" });
-  assert.equal(resolveEffectiveTargetArcGoalId(t, sg), "own-goal");
-});
-
-test("resolveEffectiveTargetArcGoalId returns null when the effective source has no ArcGoal linked", () => {
-  assert.equal(resolveEffectiveTargetArcGoalId(target({ arcGoalLinkMode: "inherited" }), subGoal({ connectedArcGoalId: null })), null);
-  assert.equal(resolveEffectiveTargetArcGoalId(target({ arcGoalLinkMode: "own", connectedArcGoalId: null }), subGoal()), null);
-});
 
 test("allRequiredTargetsComplete is true only when every non-archived Target is completed, and false for an empty/all-archived list", () => {
   assert.equal(allRequiredTargetsComplete([]), false);
@@ -706,7 +686,6 @@ test("normalizeMajorGoal never overwrites an already-configured embodiedIdentity
 test("normalizeSubGoal backfills every field the Sub-goal <-> ARC Goal connection task and the visualization task added, to their documented safe defaults", () => {
   const legacySubGoal = { id: "sg1", title: "תת מטרה", status: "active", createdAt: NOW, updatedAt: NOW } as unknown as SubGoal;
   const normalized = normalizeSubGoal(legacySubGoal);
-  assert.equal(normalized.connectedArcGoalId, null);
   assert.equal(normalized.completionMode, "manual");
   assert.equal(normalized.remindersEnabled, false);
   assert.equal(normalized.useSharedEmbodiedCue, true);
@@ -722,7 +701,6 @@ test("normalizeSubGoal backfills every field the Sub-goal <-> ARC Goal connectio
 test("normalizeTarget backfills every field the Sub-goal <-> ARC Goal connection task added, to their documented safe defaults", () => {
   const legacyTarget = { id: "t1", subGoalId: "sg1", title: "יעד", createdAt: NOW, updatedAt: NOW } as unknown as Target;
   const normalized = normalizeTarget(legacyTarget);
-  assert.equal(normalized.arcGoalLinkMode, "inherited");
   assert.equal(normalized.remindersEnabled, false);
   assert.equal(normalized.status, "draft");
   assert.equal(normalized.currentProgress, 0);
@@ -738,27 +716,4 @@ test("normalizeLifeManifest normalizes every Major Goal on the manifest, and bac
   const m = manifest({ majorGoals: [legacyGoal] });
   const normalized = normalizeLifeManifest(m);
   assert.deepEqual(normalized.majorGoals[0].embodiedIdentityCue, createEmptyEmbodiedIdentityCue());
-});
-
-// --- Method-completion correction: ArcGoal <-> Life Manifest contribution (arc/arcGoalEngine.ts's getGoalConnectionStepCopy) ---
-
-test("resolveLifeManifestContributionForArcGoal returns null for a null/undefined lifeManifestSubGoalId -- never fabricates a contribution for an unlinked ArcGoal", () => {
-  const m = manifest({ majorGoals: [majorGoal({ subGoals: [subGoal({ id: "sg1" })] })] });
-  assert.equal(resolveLifeManifestContributionForArcGoal([m], null), null);
-  assert.equal(resolveLifeManifestContributionForArcGoal([m], undefined), null);
-});
-
-test("resolveLifeManifestContributionForArcGoal finds the owning Major Goal and returns both titles for a matching Sub-goal id, across manifests and major goals", () => {
-  const target = subGoal({ id: "sg-target", title: "לרוץ 5 קילומטר" });
-  const owningMajorGoal = majorGoal({ id: "mg-owner", title: "בריאות", subGoals: [subGoal({ id: "sg-other" }), target] });
-  const otherManifest = manifest({ id: "lm-other", majorGoals: [majorGoal({ id: "mg-unrelated", subGoals: [subGoal({ id: "sg-unrelated" })] })] });
-  const owningManifest = manifest({ id: "lm-owner", majorGoals: [owningMajorGoal] });
-
-  const contribution = resolveLifeManifestContributionForArcGoal([otherManifest, owningManifest], "sg-target");
-  assert.deepEqual(contribution, { majorGoalTitle: "בריאות", subGoalTitle: "לרוץ 5 קילומטר" });
-});
-
-test("resolveLifeManifestContributionForArcGoal returns null when the linked Sub-goal has since been deleted -- never a stale title", () => {
-  const m = manifest({ majorGoals: [majorGoal({ subGoals: [subGoal({ id: "sg1" })] })] });
-  assert.equal(resolveLifeManifestContributionForArcGoal([m], "sg-deleted"), null);
 });

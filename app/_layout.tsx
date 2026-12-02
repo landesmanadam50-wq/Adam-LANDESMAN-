@@ -166,12 +166,6 @@ export default function RootLayout() {
             arc/arcFocusSession.ts's own module doc. */}
         <Stack.Screen name="arc-gym/arc-focus" options={{ title: "ARC Focus" }} />
         <Stack.Screen name="arc-gym/decision" options={{ title: "ARC Decision" }} />
-        <Stack.Screen name="arc-gym/goal/index" options={{ title: "מטרות ARC" }} />
-        <Stack.Screen name="arc-gym/goal/[id]" options={{ title: "מטרת ARC" }} />
-        <Stack.Screen name="arc-gym/goal/[id]/edit" options={{ title: "עריכת מטרת ARC" }} />
-        <Stack.Screen name="arc-gym/goal/[id]/objectives" options={{ title: "יעדים" }} />
-        <Stack.Screen name="arc-gym/goal/[id]/tasks" options={{ title: "משימות מעשיות" }} />
-        <Stack.Screen name="arc-gym/goal/[id]/exercises" options={{ title: "תרגילים מקושרים" }} />
         <Stack.Screen name="arc-gym/focus-exercise/index" options={{ title: "תרגילי Focus שמורים" }} />
         <Stack.Screen name="arc-gym/focus-exercise/[id]" options={{ title: "תרגיל Focus" }} />
         <Stack.Screen name="arc-gym/focus-exercise/[id]/edit" options={{ title: "עריכת תרגיל Focus" }} />
@@ -229,7 +223,6 @@ export default function RootLayout() {
         <Stack.Screen name="arc-result-practice/[id]" options={{ title: "תרגול הצלחה" }} />
         <Stack.Screen name="self-development/index" options={{ title: "התפתחות אישית" }} />
         <Stack.Screen name="self-development/build" options={{ title: "בניית תוכנית חדשה" }} />
-        <Stack.Screen name="reach-your-goal/index" options={{ title: "השגת מטרה" }} />
         <Stack.Screen name="today" options={{ title: "תכנון משימות" }} />
         <Stack.Screen name="routine-week" options={{ title: "שבוע קבוע" }} />
         <Stack.Screen name="routine-day" options={{ title: "היום הגמיש" }} />
@@ -307,15 +300,6 @@ export default function RootLayout() {
         <Stack.Screen name="identity-extension/live" options={{ title: "בניית הזהות והפעולה" }} />
         <Stack.Screen name="personal-development-program/index" options={{ title: "תוכניות התפתחות אישית" }} />
         <Stack.Screen name="personal-development-program/live/[id]" options={{ title: "תוכנית התפתחות אישית" }} />
-        <Stack.Screen name="goals/index" options={{ title: "מטרות ARC Goal" }} />
-        <Stack.Screen name="goals/[id]" options={{ title: "עריכת מטרה" }} />
-        <Stack.Screen name="goals/live/[goalId]" options={{ title: "תוכנית ארבעת השבועות" }} />
-        <Stack.Screen name="goals/mini-identity/[goalId]" options={{ title: "זהות קצרה לפעולה" }} />
-        <Stack.Screen name="goals/execution/[goalId]" options={{ title: "ביצוע המטרה" }} />
-        <Stack.Screen name="goals/target/[targetId]" options={{ title: "יעד" }} />
-        <Stack.Screen name="calendar/index" options={{ title: "לוח שנה" }} />
-        <Stack.Screen name="arc-goal/select" options={{ title: "מה תרצה לתרגל?" }} />
-        <Stack.Screen name="arc-goal/live/[goalId]" options={{ title: "ARC Goal LIVE" }} />
         <Stack.Screen name="life-manifest/index" options={{ title: "מניפסט החיים שלי" }} />
         <Stack.Screen name="life-manifest/[id]" options={{ title: "עריכת מניפסט חיים" }} />
         <Stack.Screen name="life-manifest/sub-goal/[subGoalId]" options={{ title: "ניהול תת־מטרה" }} />

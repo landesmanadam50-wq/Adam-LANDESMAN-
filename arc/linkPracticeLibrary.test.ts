@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { buildLinkLibraryEntries, filterLinkLibraryEntries, isGoalAchievementEntry } from "./linkPracticeLibrary.ts";
+import { buildLinkLibraryEntries, filterLinkLibraryEntries } from "./linkPracticeLibrary.ts";
 import type { ArcLink, RoutineTrigger, WeeklyAction } from "./routineLinks.ts";
 import type { ArcBuild } from "./types.ts";
 import { createEmptyArcBuildProfile } from "./types.ts";
@@ -120,22 +120,6 @@ test("buildLinkLibraryEntries never mutates or copies the underlying ArcLink rec
   assert.equal(entries[0].link, link);
 });
 
-test("a Goal Achievement Link (its weekly action linked to an arc_goal) resolves linkedArcGoalId, and isGoalAchievementEntry is true", () => {
-  const goalLinkedAction = weeklyAction({ id: "wa-goal", linkedProtocolType: "arc_goal", linkedProtocolId: "goal-1" });
-  const link = arcLink({ weeklyActionId: "wa-goal" });
-  const entries = buildLinkLibraryEntries([link], { "arcbuild-1": arcBuild() }, {}, { "trig-1": trigger() }, { "wa-goal": goalLinkedAction });
-  assert.equal(entries[0].linkedArcGoalId, "goal-1");
-  assert.ok(isGoalAchievementEntry(entries[0]));
-});
-
-test("a Personal Development Link (its weekly action has no arc_goal link) has linkedArcGoalId null, and isGoalAchievementEntry is false", () => {
-  const plainAction = weeklyAction({ id: "wa-plain" });
-  const link = arcLink({ weeklyActionId: "wa-plain" });
-  const entries = buildLinkLibraryEntries([link], { "arcbuild-1": arcBuild() }, {}, { "trig-1": trigger() }, { "wa-plain": plainAction });
-  assert.equal(entries[0].linkedArcGoalId, null);
-  assert.ok(!isGoalAchievementEntry(entries[0]));
-});
-
 test("buildLinkLibraryEntries resolves targetType via resolveArcLinkTargetType -- 'legacy_generic' for a Link with no targetType, the exact stored value otherwise", () => {
   const legacy = arcLink({ id: "legacy" });
   const withTarget = arcLink({ id: "typed", targetType: "belief" });
@@ -162,22 +146,6 @@ test("buildLinkLibraryEntries resolves miniArcProtocolKind only for 'mini_arc_li
   );
   assert.equal(entries.find((e) => e.link.id === "l1")!.miniArcProtocolKind, null);
   assert.equal(entries.find((e) => e.link.id === "l2")!.miniArcProtocolKind, "urge");
-});
-
-test("buildLinkLibraryEntries includes Links from both Personal Development and Goal Achievement in the same list, distinguishable by linkedArcGoalId", () => {
-  const goalAction = weeklyAction({ id: "wa-goal", linkedProtocolType: "arc_goal", linkedProtocolId: "goal-1" });
-  const plainAction = weeklyAction({ id: "wa-plain" });
-  const links = [arcLink({ id: "l1", weeklyActionId: "wa-goal" }), arcLink({ id: "l2", weeklyActionId: "wa-plain" })];
-  const entries = buildLinkLibraryEntries(
-    links,
-    { "arcbuild-1": arcBuild() },
-    {},
-    { "trig-1": trigger() },
-    { "wa-goal": goalAction, "wa-plain": plainAction }
-  );
-  assert.equal(entries.length, 2);
-  assert.equal(entries.find((e) => e.link.id === "l1")!.linkedArcGoalId, "goal-1");
-  assert.equal(entries.find((e) => e.link.id === "l2")!.linkedArcGoalId, null);
 });
 
 test("buildLinkLibraryEntries never renders 'undefined'/'null' in resolved trigger text, even for a stale/missing triggerId", () => {

@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 
-import { getArcGoal, getArcLink, getMiniArcBuild, getPersonalDevelopmentProgram, getThoughtArc, loadRoutineTriggers, upsertArcGoal, upsertArcLink, upsertPersonalDevelopmentProgram } from "../data/storage.ts";
+import { getArcLink, getMiniArcBuild, getPersonalDevelopmentProgram, getThoughtArc, loadRoutineTriggers, upsertArcLink, upsertPersonalDevelopmentProgram } from "../data/storage.ts";
 import { buildMiniArcLinkStartConfirmationStep, buildProtocolSpecificMiniArcLinkSteps } from "../arc/miniArcLink.ts";
 import type { MiniArcLinkStep } from "../arc/miniArcLink.ts";
 import { resolveMiniThoughtContent } from "../arc/thoughtLive.ts";
@@ -11,13 +11,12 @@ import { hasConfiguredTrigger } from "../arc/bodyImagery.ts";
 import { describeTrigger, resolveLinkTimerStyle, resolveRoutineTrigger } from "../arc/routineLinks.ts";
 import type { ArcLink } from "../arc/routineLinks.ts";
 import { todayLocalDateString } from "../program/dateUtils.ts";
-import { addPracticeRecord, clearReturnContext } from "../arc/fourWeekProgram.ts";
 import {
   addPracticeRecord as addPdPracticeRecord,
   clearReturnContext as clearPdReturnContext,
   isSpeedFluencyWeek,
 } from "../arc/personalDevelopmentProgram.ts";
-import type { ArcGoalWeekPracticeRecord, FourWeekProgramWeekNumber } from "../arc/types.ts";
+import type { FourWeekProgramWeekNumber } from "../arc/types.ts";
 import BodyImageryStep from "./BodyImageryStep.tsx";
 import { LinkTimerDisplay } from "./LinkTimerDisplay.tsx";
 
@@ -31,20 +30,10 @@ import { LinkTimerDisplay } from "./LinkTimerDisplay.tsx";
  * itself once finished. Mini ARC has no route choice (no state/identity
  * distinction) -- unlike ARC Link, there's no chooser phase here.
  *
- * Four-Week Program task correction: THIS SAME SCREEN backs TWO
- * distinct linking practices that must never be tracked as one --
- * Week 2's "Mini ARCHI Link" (links the trigger to starting the linked
- * Mini ARC in ARCHI) and Week 3's "Mini ARC Link" (the shorter, learned
- * link toward the real-world action, Mini ARC used only when needed).
- * The optional fourWeekGoalId/fourWeekWeek/fourWeekKind params -- set
- * only by live/ArcGoalFourWeekDashboardScreen.tsx's own "תרגול Mini
- * ARCHI Link" (Week 2, fourWeekKind="mini_archi_link") and "Mini ARC
- * Link" (Week 3, fourWeekKind="mini_arc_link") -- tell completePractice
- * exactly which one this run was, so it logs the CORRECT kind and
- * returns to the dashboard instead of router.back(). Absent
- * fourWeekKind defaults to this screen's own original "mini_arc_link"
- * semantic. Absent fourWeekGoalId entirely, completePractice is
- * completely unchanged.
+ * (ARC Goal removal, Unified ARC Simplification: this screen used to
+ * also back TWO ArcGoal-specific linking practices via optional
+ * fourWeekGoalId/fourWeekWeek/fourWeekKind params, set only by the
+ * now-deleted live/ArcGoalFourWeekDashboardScreen.tsx -- both gone.)
  *
  * Phase 9 (four-week program integration): optional pdProgramId/pdWeek
  * -- set only by the new Personal Development four-week dashboard's own
@@ -58,12 +47,9 @@ import { LinkTimerDisplay } from "./LinkTimerDisplay.tsx";
  * own module doc).
  */
 export default function MiniArcLinkScreen() {
-  const { id, linkId, fourWeekGoalId, fourWeekWeek, fourWeekKind, pdProgramId, pdWeek } = useLocalSearchParams<{
+  const { id, linkId, pdProgramId, pdWeek } = useLocalSearchParams<{
     id: string;
     linkId?: string;
-    fourWeekGoalId?: string;
-    fourWeekWeek?: string;
-    fourWeekKind?: string;
     pdProgramId?: string;
     pdWeek?: string;
   }>();
@@ -153,20 +139,6 @@ export default function MiniArcLinkScreen() {
         updatedAt: new Date().toISOString(),
       };
       await upsertArcLink(updated);
-    }
-    if (typeof fourWeekGoalId === "string") {
-      const goal = await getArcGoal(fourWeekGoalId);
-      if (goal?.fourWeekProgram) {
-        const now = new Date().toISOString();
-        const week = (Number(fourWeekWeek) || goal.fourWeekProgram.currentWeek) as FourWeekProgramWeekNumber;
-        const kind: ArcGoalWeekPracticeRecord["kind"] =
-          fourWeekKind === "mini_archi_link" ? "mini_archi_link" : "mini_arc_link";
-        const label = kind === "mini_archi_link" ? "Mini ARCHI Link" : "Mini ARC Link";
-        const updatedProgram = clearReturnContext(addPracticeRecord(goal.fourWeekProgram, week, kind, label, now));
-        await upsertArcGoal({ ...goal, fourWeekProgram: updatedProgram, updatedAt: now });
-      }
-      router.replace({ pathname: "/goals/live/[goalId]", params: { goalId: fourWeekGoalId } });
-      return;
     }
     if (typeof pdProgramId === "string") {
       const program = await getPersonalDevelopmentProgram(pdProgramId);
