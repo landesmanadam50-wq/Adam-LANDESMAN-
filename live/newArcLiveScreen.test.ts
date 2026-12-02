@@ -49,15 +49,14 @@ test("entry: the end-of-timer 'צריך ARC' choice is gone -- there is no more 
 // points ("😟 פחות טוב"/"🙂 סבבה") that replaced the old "צריך ARC"
 // button; productivity upgrade requirement 4 (pause the work timer
 // first, never clearing/discarding the run) is unchanged.
-test("entry: ARC remains accessible while the task timer is active via the mood-based buttons; productivity upgrade requirement 4: it pauses the task's own work timer first (reusing handlePause, never a duplicated pause path, never clearing/discarding the run)", () => {
+test("entry: the new unified Act Now flow remains accessible while the task timer is active via the mood-based button; productivity upgrade requirement 4: it pauses the task's own work timer first (reusing handlePause, never a duplicated pause path, never clearing/discarding the run)", () => {
   const activeBlockIndex = activeTaskScreen.indexOf("!timerEnded && !restRun && timerRun && !timerRunEnded && status && (");
   const activeBlock = activeTaskScreen.slice(activeBlockIndex, activeBlockIndex + 4500);
-  assert.match(activeBlock, /openFullArc\(task\.id\)/);
-  assert.match(activeBlock, /openShortenedArc\(task\.id\)/);
-  const arcButtonIndex = activeBlock.indexOf("openFullArc(task.id)");
+  assert.match(activeBlock, /pathname: "\/act-now", params: \{ taskId: task\.id \}/);
+  const arcButtonIndex = activeBlock.indexOf('pathname: "/act-now"');
   const nearbyBefore = activeBlock.slice(Math.max(0, arcButtonIndex - 300), arcButtonIndex);
-  assert.ok(!nearbyBefore.includes("clearTaskTimerRun()"), "entering ARC from an active timer must never clear/discard that timer's run");
-  assert.ok(nearbyBefore.includes("await handlePause()"), "entering ARC from an active timer must pause the task's own work timer, via the exact same handlePause() the explicit pause button uses");
+  assert.ok(!nearbyBefore.includes("clearTaskTimerRun()"), "entering the flow from an active timer must never clear/discard that timer's run");
+  assert.ok(nearbyBefore.includes("await handlePause()"), "entering the flow from an active timer must pause the task's own work timer, via the exact same handlePause() the explicit pause button uses");
 });
 
 test("persistence: loadNewArcLiveSession/saveNewArcLiveSession/clearNewArcLiveSession are all exported and mirror the exact single-slot shape of loadTaskTimerRun/saveTaskTimerRun/clearTaskTimerRun", () => {
@@ -383,7 +382,7 @@ test("the dwell timer only ever delays enabling Continue -- it never auto-advanc
 test("the screen accepts an optional plannedArcId prop, defaulting to null for every ad-hoc entry point (mid-task buttons, end-of-timer choice)", () => {
   assert.match(
     screen,
-    /plannedArcId = null,\s*autoStartAfter = false,\s*arcFocusPracticeId = null,\s*arcSavingBodyOptionId = null,\s*arcSavingExerciseId = null,\s*arcSavingTriggerIdForNewOption = null,\s*morningFlowCheckIn = false,\s*returnToReplan = false,?\s*\}:\s*\{\s*taskId: string;\s*startMode\?: ArcInvocationMode;[\s\S]*?skipEmotionSelection\?: boolean;\s*plannedArcId\?: string \| null;\s*autoStartAfter\?: boolean;/
+    /plannedArcId = null,\s*autoStartAfter = false,\s*arcFocusPracticeId = null,\s*morningFlowCheckIn = false,\s*returnToReplan = false,?\s*\}:\s*\{\s*taskId: string;\s*startMode\?: ArcInvocationMode;[\s\S]*?skipEmotionSelection\?: boolean;\s*plannedArcId\?: string \| null;\s*autoStartAfter\?: boolean;/
   );
 });
 

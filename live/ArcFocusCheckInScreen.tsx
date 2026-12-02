@@ -13,11 +13,9 @@ import { STANDALONE_ARC_TASK_ID } from "../arc/newArcLiveTypes.ts";
  * "direct" (third) choice did -- dispatches through
  * data/emotionalCheckInRouting.ts's handleArcFocusCheckInChoice, which
  * goes straight into ARC Focus itself, unaffected by this rewrite.
- * "קשה לי להתחיל" is a Stage-2 compile-safety placeholder only -- the
- * real Act Now flow doesn't exist until Stage 3 -- so it just returns
- * to Task LIVE (this screen is always reached via router.push from
- * live/ActiveTaskScreen.tsx's performStart(), so there is always a
- * screen to go back to) rather than starting anything.
+ * "קשה לי להתחיל" opens the new unified "קשה לפעול" (Act Now) flow
+ * (live/ActNowFlowScreen.tsx via the /act-now route), scoped to this
+ * exact task when one is real (never the standalone sentinel).
  */
 export default function ArcFocusCheckInScreen({ id, arcFocusPracticeId }: { id: string; arcFocusPracticeId: string }) {
   function chooseReady() {
@@ -25,9 +23,9 @@ export default function ArcFocusCheckInScreen({ id, arcFocusPracticeId }: { id: 
     handleArcFocusCheckInChoice("direct", { arcFocusPracticeId, returnToTaskId });
   }
 
-  // TODO(Stage 3): replace with the real Act Now flow once it exists.
   function chooseHardToStart() {
-    router.back();
+    const taskId = id === STANDALONE_ARC_TASK_ID ? null : id;
+    router.push(taskId ? { pathname: "/act-now", params: { taskId } } : "/act-now");
   }
 
   return (

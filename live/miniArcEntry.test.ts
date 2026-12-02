@@ -22,7 +22,7 @@ const route = readSource("app/tasks/[id]/arc.tsx");
 const screen = readSource("live/NewArcLiveScreen.tsx");
 
 test("the route reads 'mini'/'spontaneous'/'shortened' params and resolves them to exactly one startMode, never guessing from anything else", () => {
-  assert.match(route, /const \{\s*id,\s*mini,\s*spontaneous,\s*shortened,\s*skipEmotionSelection,\s*plannedArcId,\s*autoStartAfter,\s*arcFocusPracticeId,\s*arcSavingBodyOptionId,\s*arcSavingExerciseId,\s*arcSavingTriggerIdForNewOption,\s*morningFlowCheckIn,\s*returnToReplan,?\s*\}\s*=\s*useLocalSearchParams/);
+  assert.match(route, /const \{\s*id,\s*mini,\s*spontaneous,\s*shortened,\s*skipEmotionSelection,\s*plannedArcId,\s*autoStartAfter,\s*arcFocusPracticeId,\s*morningFlowCheckIn,\s*returnToReplan,?\s*\}\s*=\s*useLocalSearchParams/);
   assert.ok(route.includes("startMode={resolveStartMode(mini, spontaneous, shortened)}"));
   assert.match(route, /if \(mini === "1"\) return "plannedMini";/);
   assert.match(route, /if \(spontaneous === "1"\) return "spontaneous";/);
@@ -47,10 +47,10 @@ test("the screen only applies startMode when creating a FRESH session -- an exis
 // mini_* step/setter stay fully intact for legacy in-flight sessions,
 // but there is no longer any discovery/creation entry point for a
 // fresh one.
-test("Task LIVE no longer offers a dedicated 'Mini ARC' button, nor any Mini-vs-Full-ARC choice -- the '😟 פחות טוב' mood button opens Full ARC directly, pausing the timer first", () => {
+test("Task LIVE no longer offers a dedicated 'Mini ARC' button, nor any Mini-vs-Full-ARC choice, nor the old mood smileys -- the single 'קשה לפעול' mood button opens the new Act Now flow directly, pausing the timer first", () => {
   assert.ok(!activeTaskScreen.includes(">Mini ARC<"), "the old dedicated Mini ARC button is gone");
   assert.ok(!activeTaskScreen.includes("openMiniOrFullArcChoice"), "the removed choice screen is never dispatched from here");
-  const moodButtonIndex = activeTaskScreen.indexOf("openFullArc(task.id)");
+  const moodButtonIndex = activeTaskScreen.indexOf('pathname: "/act-now", params: { taskId: task.id }');
   assert.ok(moodButtonIndex !== -1);
   const nearbyBefore = activeTaskScreen.slice(Math.max(0, moodButtonIndex - 300), moodButtonIndex);
   assert.ok(nearbyBefore.includes("await handlePause()"));

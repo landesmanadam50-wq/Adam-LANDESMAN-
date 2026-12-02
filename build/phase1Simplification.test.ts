@@ -200,7 +200,7 @@ test("ARC never opens BUILD -- the mood-row ARC entry points (openFullArc/openSh
   const shortenedArcBody = routing.slice(shortenedArcIndex, shortenedArcIndex + 1900);
   assert.ok(shortenedArcBody.includes('pathname: "/tasks/[id]/arc"'));
   assert.ok(!shortenedArcBody.includes('"/build'));
-  assert.ok(activeTaskScreen.includes("openFullArc(task.id)") && activeTaskScreen.includes("openShortenedArc(task.id)"));
+  assert.ok(activeTaskScreen.includes('pathname: "/act-now", params: { taskId: task.id }'), "Unified ARC Simplification: the mood-row entry point now opens the new Act Now flow, scoped to this task");
   assert.match(layout, /<Stack\.Screen name="tasks\/\[id\]\/arc"/);
   // Simplified-architecture task, Phase 2: the new ARC LIVE screen itself
   // never forwards into BUILD or the old LIVE chooser at any point.

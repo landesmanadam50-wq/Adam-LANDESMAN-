@@ -105,11 +105,14 @@ export function TaskCube() {
 
 /**
  * Unified ARC Simplification: the 3-smiley emotional check-in row is
- * replaced by a single plain "קשה לפעול" button, same replacement as
- * live/ReplanTimeScreen.tsx's own. The ARC
+ * replaced by a single plain "קשה לפעול" button, opening the new
+ * unified Act Now flow (/act-now, standalone) directly -- never the
+ * old engine. The old "+ ARC Save" quick-action is removed entirely
+ * (its own trigger-centric picker screen is gone; the new per-task
+ * auto-apply model has no picker UI for this cube to open). The ARC
  * Perspective quick-link is removed (the feature itself is gone).
- * handleEmotionalCheckInChoice/openUrgeArc stay the same generic
- * dispatcher every other remaining entry point already calls.
+ * openUrgeArc stays the same generic dispatcher every other remaining
+ * entry point already calls (ARC Urge stays independent).
  */
 export function FeelingCube() {
   const [collapsed, setCollapsed] = useState(false);
@@ -122,11 +125,8 @@ export function FeelingCube() {
       </Pressable>
       {!collapsed && (
         <View style={styles.body}>
-          <Pressable style={styles.feelingButton} onPress={() => handleEmotionalCheckInChoice("full_arc")}>
+          <Pressable style={styles.feelingButton} onPress={() => router.push("/act-now")}>
             <Text style={styles.feelingLabel}>קשה לפעול</Text>
-          </Pressable>
-          <Pressable style={styles.arcSaveButton} onPress={() => router.push("/arc-saving/activate")}>
-            <Text style={styles.arcSaveButtonText}>+ ARC Save</Text>
           </Pressable>
           <Pressable style={styles.secondaryFeelingButton} onPress={() => handleEmotionalCheckInChoice("urge")}>
             <Text style={styles.secondaryFeelingButtonText}>🧠 מחשבה / דחף</Text>

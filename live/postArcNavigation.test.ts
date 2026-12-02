@@ -82,27 +82,26 @@ function returnToTaskBody(): string {
 const GENERIC_DESTINATION_NEEDLE = "await routeToTaskOrArcResultSuggestion(taskId, autoStart);";
 
 // Unified ARC Simplification: ARC GYM's own early-return branch is
-// removed along with the rest of ARC Behaviour/Memory. The remaining
-// early-return branches (arcFocusPracticeId, ARC Saving, returnToReplan,
-// morning check-in, standalone) stay, each still overriding the generic
-// task-linked destination below it.
-test("requirement 10 (extended): the early-return branches (arcFocusPracticeId, ARC Saving, returnToReplan, morning check-in, standalone) are checked in this exact order, each returning before the generic task-linked destination below them -- so each one genuinely OVERRIDES that default, never merely supplementing it", () => {
+// removed along with the rest of ARC Behaviour/Memory, and ARC Saving's
+// own early-return branch is removed along with the rest of the old
+// trigger-centric ARC Save model. The remaining early-return branches
+// (arcFocusPracticeId, returnToReplan, morning check-in, standalone)
+// stay, each still overriding the generic task-linked destination
+// below it.
+test("requirement 10 (extended): the early-return branches (arcFocusPracticeId, returnToReplan, morning check-in, standalone) are checked in this exact order, each returning before the generic task-linked destination below them -- so each one genuinely OVERRIDES that default, never merely supplementing it", () => {
   const body = returnToTaskBody();
   const arcFocusIndex = body.indexOf("if (session?.arcFocusPracticeId) {");
-  const arcSavingIndex = body.indexOf("if (session?.arcSavingBodyOptionId || session?.arcSavingExerciseId || session?.arcSavingTriggerIdForNewOption) {");
   const returnToReplanIndex = body.indexOf("if (returnToReplan) {");
   const morningFlowIndex = body.indexOf("if (morningFlowCheckIn) {");
   const standaloneIndex = body.indexOf("if (taskId === STANDALONE_ARC_TASK_ID) {");
   const genericIndex = body.indexOf(GENERIC_DESTINATION_NEEDLE);
-  assert.ok(arcFocusIndex !== -1 && arcSavingIndex !== -1 && returnToReplanIndex !== -1 && morningFlowIndex !== -1 && standaloneIndex !== -1 && genericIndex !== -1);
-  assert.ok(arcFocusIndex < arcSavingIndex, "arcFocusPracticeId must be checked before ARC Saving");
-  assert.ok(arcSavingIndex < returnToReplanIndex, "ARC Saving must be checked before returnToReplan");
+  assert.ok(arcFocusIndex !== -1 && returnToReplanIndex !== -1 && morningFlowIndex !== -1 && standaloneIndex !== -1 && genericIndex !== -1);
+  assert.ok(arcFocusIndex < returnToReplanIndex, "arcFocusPracticeId must be checked before returnToReplan");
   assert.ok(returnToReplanIndex < morningFlowIndex, "returnToReplan must be checked before morning check-in");
   assert.ok(morningFlowIndex < standaloneIndex, "morning check-in must be checked before standalone");
   assert.ok(standaloneIndex < genericIndex, "standalone must be checked before the generic task-linked default");
   for (const [branchStart, branchEnd, label] of [
-    [arcFocusIndex, arcSavingIndex, "arcFocusPracticeId"],
-    [arcSavingIndex, returnToReplanIndex, "ARC Saving"],
+    [arcFocusIndex, returnToReplanIndex, "arcFocusPracticeId"],
     [returnToReplanIndex, morningFlowIndex, "returnToReplan"],
     [morningFlowIndex, standaloneIndex, "morning check-in"],
     [standaloneIndex, genericIndex, "standalone"],

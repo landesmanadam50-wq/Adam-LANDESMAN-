@@ -56,14 +56,14 @@ test("section 1: the mount effect's own 'no active session' and error-fallback p
   assert.ok(precedingContext.includes("morningFlowState.awaitingArcCompletion"), 'the one allowed setStep("fact") must be gated on the persisted morning-flow resume flag, never reachable unconditionally');
 });
 
-test("section 1: the checkin step asks the exact required question and offers all 3 smileys", () => {
+test("section 1 (Unified ARC Simplification): the checkin step asks the exact required question and offers exactly 2 plain-text buttons, no smileys", () => {
   const checkinIndex = overlay.indexOf('{step === "checkin" &&');
   const checkinBody = overlay.slice(checkinIndex, checkinIndex + 900);
   assert.ok(checkinBody.includes("איך אתה מרגיש כרגע?"));
-  assert.ok(checkinBody.includes('handleCheckInArc("full_arc")'));
-  assert.ok(checkinBody.includes('handleCheckInArc("shortened_arc")'));
+  assert.ok(checkinBody.includes("handleCheckInHardToAct"));
   assert.ok(checkinBody.includes("handleCheckInContinue"));
-  assert.ok(checkinBody.includes("😟") && checkinBody.includes("🙂") && checkinBody.includes("😄"));
+  assert.ok(checkinBody.includes("קשה לי להתחיל") && checkinBody.includes("אני מוכן"));
+  assert.ok(!checkinBody.includes("😟") && !checkinBody.includes("🙂") && !checkinBody.includes("😄"));
 });
 
 test("section 1: 'מעולה' continues the sequence DIRECTLY (step -> fact) -- never resolving a next task the way the Home check-in bar's own third choice does", () => {
@@ -73,12 +73,12 @@ test("section 1: 'מעולה' continues the sequence DIRECTLY (step -> fact) -- 
   assert.ok(!fnBody.includes("resolveAndOpenNextTask"), "the morning-flow checkin's third choice must never reuse Home's 'find the next task' meaning");
 });
 
-test("section 1: 'פחות טוב'/'סבבה' hide the Modal immediately and route through the EXACT SAME shared handleEmotionalCheckInChoice/openFullArc/openShortenedArc Home's own check-in bar and the widget already use, tagged morningFlowCheckIn", () => {
-  const fnIndex = overlay.indexOf('function handleCheckInArc(choice: "full_arc" | "shortened_arc")');
+test("section 1 (Unified ARC Simplification): 'קשה לי להתחיל' hides the Modal immediately and opens the new unified Act Now flow (/act-now, standalone)", () => {
+  const fnIndex = overlay.indexOf("function handleCheckInHardToAct()");
   const fnBody = overlay.slice(fnIndex, overlay.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes('setAwaitingCheckInReturn(true);'));
   assert.ok(fnBody.includes('setStep("none");'), "the Modal must be hidden immediately, synchronously, before the async navigation even starts");
-  assert.ok(fnBody.includes("handleEmotionalCheckInChoice(choice, null, { morningFlowCheckIn: true });"));
+  assert.ok(fnBody.includes('router.push("/act-now");'));
 });
 
 test("section 1: openFullArc/openShortenedArc thread morningFlowCheckIn into the /tasks/[id]/arc params exactly like arcGymSituationId -- never a second, parallel ARC-launching mechanism", () => {
@@ -89,7 +89,7 @@ test("section 1: openFullArc/openShortenedArc thread morningFlowCheckIn into the
 });
 
 test("section 1: the /tasks/[id]/arc route parses morningFlowCheckIn and threads it straight through to NewArcLiveScreen, alongside (never replacing) the existing params", () => {
-  assert.match(arcRoute, /arcFocusPracticeId,\s*arcSavingBodyOptionId,\s*arcSavingExerciseId,\s*arcSavingTriggerIdForNewOption,\s*morningFlowCheckIn,\s*returnToReplan,?\s*\}\s*=\s*useLocalSearchParams/);
+  assert.match(arcRoute, /arcFocusPracticeId,\s*morningFlowCheckIn,\s*returnToReplan,?\s*\}\s*=\s*useLocalSearchParams/);
   assert.ok(arcRoute.includes('morningFlowCheckIn={morningFlowCheckIn === "1"}'));
 });
 

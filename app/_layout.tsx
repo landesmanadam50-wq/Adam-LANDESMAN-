@@ -146,11 +146,6 @@ export default function RootLayout() {
         <Stack.Screen name="arc-reminders/index" options={{ title: "ARC Reminders" }} />
         <Stack.Screen name="arc-reminders/settings" options={{ title: "הגדרות ARC Reminders" }} />
         <Stack.Screen name="arc-recall/chat/[reminderId]" options={{ title: "שיח זכירה" }} />
-        <Stack.Screen name="arc-saving/index" options={{ title: "ARC Saving" }} />
-        <Stack.Screen name="arc-saving/trigger/[id]" options={{ title: "טריגר" }} />
-        <Stack.Screen name="arc-saving/active-triggers" options={{ title: "עריכת טריגרים" }} />
-        <Stack.Screen name="arc-saving/activate" options={{ title: "ARC Save" }} />
-        <Stack.Screen name="arc-saving/review" options={{ title: "ARC Saving" }} />
         {/* ARC Learning + ARC Creativity + Integrated Spaced Repetition
             task: ARC Learning is a fully independent system from ARC
             Gym/ARC Goal, reached only from its own home card (never
@@ -338,6 +333,12 @@ export default function RootLayout() {
             itself -- both taskKind-agnostic, reached for a real
             scheduled task OR a standalone quick-start alike. */}
         <Stack.Screen name="tasks/[id]/arc-focus/check-in" options={{ title: "בדיקה רגשית" }} />
+        {/* ARCHI -- Unified ARC Simplification, Stage 3: the new "קשה
+            לפעול" (Act Now) flow -- an optional taskId query param
+            scopes it to a specific task's own saved exercise/small-
+            action timer; omitted entirely for a standalone launch
+            (e.g. from the floating overlay with no active task). */}
+        <Stack.Screen name="act-now" options={{ title: "קשה לפעול" }} />
         <Stack.Screen name="tasks/[id]/arc-focus" options={{ title: "ARC Focus" }} />
         {/* ARC Learning + ARC Creativity + Integrated Spaced Repetition
             task, section 9: review tasks reached via performStart's own

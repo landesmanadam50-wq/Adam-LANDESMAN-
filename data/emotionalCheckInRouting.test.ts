@@ -162,10 +162,10 @@ test("required: NavigateOptions gains a returnToReplan field, and both openFullA
   assert.ok(shortenedFnBody.includes('if (options.returnToReplan) params.returnToReplan = "1";'));
 });
 
-test("required: live/ReplanTimeScreen.tsx's own single 'קשה לפעול' button calls the shared handleEmotionalCheckInChoice dispatcher with returnToReplan: true -- never a second, separately-authored ARC-routing mechanism", () => {
+test("required: live/ReplanTimeScreen.tsx's own single 'קשה לפעול' button opens the new unified Act Now flow (/act-now) directly -- never a second, separately-authored ARC-routing mechanism", () => {
   const replanScreen = readSource("live/ReplanTimeScreen.tsx");
-  assert.match(replanScreen, /import \{ handleEmotionalCheckInChoice \} from "\.\.\/data\/emotionalCheckInRouting\.ts";/);
-  assert.ok(replanScreen.includes('void handleEmotionalCheckInChoice("full_arc", null, { returnToReplan: true });'));
+  assert.ok(replanScreen.includes('router.push("/act-now");'));
+  assert.ok(!replanScreen.includes("handleEmotionalCheckInChoice"));
 });
 
 test("required: openUrgeArc never forwards returnToReplan -- the combined מחשבה/דחף shortcut is not one of Replan's own 3 smileys", () => {
@@ -178,37 +178,6 @@ test("required: resolveAndOpenNextTask ('😄 מעולה') never reads/forwards 
   const fnIndex = module_.indexOf("export async function resolveAndOpenNextTask(");
   const fnBody = module_.slice(fnIndex, module_.indexOf("\nexport async function handleEmotionalCheckInChoice", fnIndex));
   assert.ok(!fnBody.includes("returnToReplan"));
-});
-
-// --- ARC Saving, Trigger Management & Quick-Action Buttons task ---
-
-test("openFullArc/openShortenedArc both thread arcSavingBodyOptionId/arcSavingExerciseId/arcSavingTriggerIdForNewOption through to their own params, and never add them to the standalone-forcing condition -- a trigger activated mid-task must never disturb that task's own timer", () => {
-  for (const fnName of ["export async function openFullArc(", "export async function openShortenedArc("]) {
-    const fnIndex = module_.indexOf(fnName);
-    const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-    assert.ok(fnBody.includes("if (options.arcSavingBodyOptionId) params.arcSavingBodyOptionId = options.arcSavingBodyOptionId;"));
-    assert.ok(fnBody.includes("if (options.arcSavingExerciseId) params.arcSavingExerciseId = options.arcSavingExerciseId;"));
-    assert.ok(fnBody.includes("if (options.arcSavingTriggerIdForNewOption) params.arcSavingTriggerIdForNewOption = options.arcSavingTriggerIdForNewOption;"));
-    assert.ok(
-      fnBody.includes("const id = taskId ?? (await resolveHomeCheckInTaskId());"),
-      "none of the three ARC Saving fields must ever be added to the standalone-forcing condition"
-    );
-  }
-});
-
-test("handleArcSavingCheckInChoice forwards the caller's own ALREADY-RESOLVED taskId verbatim to openFullArc/openShortenedArc -- same contract as handleArcPerspectiveCheckInChoice, since build/ArcSavingActivateScreen.tsx has already resolved real-or-standalone before calling this", () => {
-  const fnIndex = module_.indexOf("export async function handleArcSavingCheckInChoice(");
-  const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-  assert.ok(fnBody.includes('if (choice === "full_arc") return openFullArc(options.taskId, navOptions);'));
-  assert.ok(fnBody.includes("return openShortenedArc(options.taskId, navOptions);"));
-});
-
-test("handleArcSavingCheckInChoice only forwards whichever of the 3 ARC Saving fields is actually set -- never passing a null through as a literal param (which would otherwise read as the string 'null' in the URL)", () => {
-  const fnIndex = module_.indexOf("export async function handleArcSavingCheckInChoice(");
-  const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-  assert.ok(fnBody.includes("if (options.arcSavingBodyOptionId) navOptions.arcSavingBodyOptionId = options.arcSavingBodyOptionId;"));
-  assert.ok(fnBody.includes("if (options.arcSavingExerciseId) navOptions.arcSavingExerciseId = options.arcSavingExerciseId;"));
-  assert.ok(fnBody.includes("if (options.arcSavingTriggerIdForNewOption) navOptions.arcSavingTriggerIdForNewOption = options.arcSavingTriggerIdForNewOption;"));
 });
 
 // Unified ARC Simplification: ARC Emotion/ARC Motivation (and their

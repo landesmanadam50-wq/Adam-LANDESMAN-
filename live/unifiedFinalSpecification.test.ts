@@ -128,7 +128,7 @@ test("6. Emotion selection is skipped ONLY for the new combined-shortcut entry p
 });
 
 test("7. The shared FeelingCube's own check-in button is unaffected by the combined shortcut's own skipEmotionSelection param. The 😄 smiley never existed on this cube -- it still exists, unchanged, on Task LIVE's own post-completion button.", () => {
-  assert.ok(feelingCubeComponent.includes('onPress={() => handleEmotionalCheckInChoice("full_arc")}'));
+  assert.ok(feelingCubeComponent.includes('onPress={() => router.push("/act-now")}'));
   assert.ok(!feelingCubeComponent.includes("😄"));
   const activeTaskScreen = readSource("live/ActiveTaskScreen.tsx");
   assert.ok(activeTaskScreen.includes("😄 מעולה"), "the 😄 smiley must still exist, unchanged, on Task LIVE's own post-completion button");

@@ -1,6 +1,6 @@
 import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text } from "react-native";
+import { router } from "expo-router";
 
-import { handleEmotionalCheckInChoice } from "../data/emotionalCheckInRouting.ts";
 import FlexibleDailyScreen from "../build/FlexibleDailyScreen.tsx";
 
 /**
@@ -15,12 +15,10 @@ import FlexibleDailyScreen from "../build/FlexibleDailyScreen.tsx";
  * pieces, never a new data source or a second editing mechanism:
  *
  * 1. Unified ARC Simplification: a single plain "קשה לפעול" button
- *    through the SAME handleEmotionalCheckInChoice dispatcher every
- *    other remaining check-in surface in this app already uses --
- *    `returnToReplan: true` is the one extra option, so
- *    live/NewArcLiveScreen.tsx's own returnToTask() comes straight
- *    back here once the exercise finishes, instead of Home or the
- *    task.
+ *    opening the new unified Act Now flow (/act-now, standalone) --
+ *    since this screen pushes the route (never replaces), the flow's
+ *    own "return" action (router.back()) naturally lands back here
+ *    once the trainee finishes, no special navigation hint needed.
  * 2. build/FlexibleDailyScreen.tsx with NO `date` prop (so
  *    `isTodayMode` stays true -- every existing sync behavior in its
  *    own reload() keeps firing verbatim) and `hideHomeOnlyCards` --
@@ -33,11 +31,9 @@ import FlexibleDailyScreen from "../build/FlexibleDailyScreen.tsx";
  */
 export default function ReplanTimeScreen() {
   // Unified ARC Simplification: the 3-smiley emotional check-in is
-  // removed. A single plain button opens Full ARC, carrying
-  // returnToReplan so the trainee lands back on this exact screen once
-  // the exercise finishes -- same navigation contract as before.
+  // removed. A single plain button opens the new Act Now flow.
   function handleHardToAct() {
-    void handleEmotionalCheckInChoice("full_arc", null, { returnToReplan: true });
+    router.push("/act-now");
   }
 
   return (

@@ -1635,47 +1635,6 @@ test("every other existing Full ARC entry point (לא נעים/סבבה/direct t
   assert.equal(shortened.skipEmotionSelection, false);
 });
 
-// --- ARC Saving, Trigger Management & Quick-Action Buttons task ---
-
-test("arcSavingBodyOptionId/arcSavingExerciseId: a trigger-activated session walks straight from body_scan to dwelling (then acceptance), skipping body_scan_contraction entirely -- the trainee never re-selects contraction regions a saved option already answered, but can still dwell in the pre-filled sensation (ARCHI -- Adaptive ARC Method & Action Readiness task: dwelling is revived for this full-depth \"פחות טוב\" session, reachability untouched by arcSaving's own skip, which only ever concerned the SELECTION screens)", () => {
-  const withOption: NewArcLiveSessionState = { ...fresh(), currentStep: "body_scan", arcSavingBodyOptionId: "option-1" };
-  const { step } = resolveNextStep(withOption);
-  assert.equal(step, "dwelling");
-  const { step: afterDwelling } = resolveNextStep({ ...withOption, currentStep: "dwelling", subIndex: 0 });
-  assert.equal(afterDwelling, "acceptance");
-});
-
-test("arcSavingBodyOptionId/arcSavingExerciseId: from acceptance, body_scan_opening_region and supportive_area_select are both skipped -- the walk lands on acceptance_part_two, never re-asking for the opening/support region a saved option already answered", () => {
-  const withOption: NewArcLiveSessionState = { ...fresh(), currentStep: "acceptance", arcSavingBodyOptionId: "option-1" };
-  const { step } = resolveNextStep(withOption);
-  assert.equal(step, "acceptance_part_two");
-});
-
-test("arcSavingExerciseId has the exact same skip effect as arcSavingBodyOptionId -- 'תרגל שוב' on a standalone saved exercise skips body-region re-selection the same way a trigger's body option does", () => {
-  const withExercise: NewArcLiveSessionState = { ...fresh(), currentStep: "body_scan", arcSavingExerciseId: "exercise-1" };
-  const { step } = resolveNextStep(withExercise);
-  assert.equal(step, "dwelling");
-});
-
-test("arcSaving skip has ZERO effect once past the skipped region-selection screens -- regulation and every step after it are reached exactly like any other Full ARC session (the trainee can still see/adjust the pre-filled sensation/movement there)", () => {
-  const withOption: NewArcLiveSessionState = { ...fresh(), currentStep: "acceptance_part_two", arcSavingBodyOptionId: "option-1" };
-  const without: NewArcLiveSessionState = { ...fresh(), currentStep: "acceptance_part_two" };
-  assert.deepEqual(resolveNextStep(withOption), resolveNextStep(without));
-});
-
-test("arcSavingTriggerIdForNewOption (the 'בחירת אזורי גוף מחדש' path) has NO skip effect at all -- a fresh-regions session walks through body_scan_contraction/body_scan_opening_region exactly like an ordinary session, since there is no pre-existing body option to reuse", () => {
-  const freshRegions: NewArcLiveSessionState = { ...fresh(), currentStep: "body_scan", arcSavingTriggerIdForNewOption: "trigger-1" };
-  const ordinary: NewArcLiveSessionState = { ...fresh(), currentStep: "body_scan" };
-  assert.deepEqual(resolveNextStep(freshRegions), resolveNextStep(ordinary));
-});
-
-test("arcSavingBodyOptionId/arcSavingExerciseId default to null for every pre-existing call site -- createNewArcLiveSessionState never requires them, purely additive", () => {
-  const state = createNewArcLiveSessionState("t1", "לכתוב דוח", "לפתוח את המחשב", NOW, "spontaneous");
-  assert.equal(state.arcSavingBodyOptionId, null);
-  assert.equal(state.arcSavingExerciseId, null);
-  assert.equal(state.arcSavingTriggerIdForNewOption, null);
-});
-
 // ARCHI -- Body-Sensation Discovery & Four-Component Learning task:
 // "sensation_effect_check"/"mini_sensation_effect_check" must never be
 // forced -- a session that never set supportiveBodyArea/supportiveSensation

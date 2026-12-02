@@ -148,12 +148,15 @@ test("required test 14: live/NewArcLiveScreen.tsx's returnToTask() checks arcFoc
   assert.ok(branchBody.includes("id: taskId"), "must preserve whatever taskId is already in scope (real task or the standalone sentinel) -- never force it");
 });
 
-test("Unified ARC Simplification: the mood check-in screen offers exactly 2 plain-text choices -- 'קשה לי להתחיל' (Stage-2 placeholder, no-op back) and 'אני מוכן' (dispatches 'direct' through handleArcFocusCheckInChoice, same as the old 😄 choice) -- never a third/emoji choice", () => {
+test("Unified ARC Simplification: the mood check-in screen offers exactly 2 plain-text choices -- 'קשה לי להתחיל' (opens the new /act-now flow, scoped to this task when real) and 'אני מוכן' (dispatches 'direct' through handleArcFocusCheckInChoice, same as the old 😄 choice) -- never a third/emoji choice", () => {
   assert.ok(arcFocusCheckInScreen.includes('handleArcFocusCheckInChoice("direct", { arcFocusPracticeId, returnToTaskId });'));
   assert.ok(arcFocusCheckInScreen.includes("קשה לי להתחיל"));
   assert.ok(arcFocusCheckInScreen.includes("אני מוכן"));
   assert.ok(!arcFocusCheckInScreen.includes("😟") && !arcFocusCheckInScreen.includes("🙂") && !arcFocusCheckInScreen.includes("😄"));
-  assert.ok(arcFocusCheckInScreen.includes("router.back();"), "the placeholder 'קשה לי להתחיל' path must be a no-op back, never starting anything that doesn't exist yet");
+  const chooseHardToStartIndex = arcFocusCheckInScreen.indexOf("function chooseHardToStart()");
+  const chooseHardToStartBody = arcFocusCheckInScreen.slice(chooseHardToStartIndex, chooseHardToStartIndex + 250);
+  assert.ok(chooseHardToStartBody.includes('pathname: "/act-now"'), "'קשה לי להתחיל' must open the real Act Now flow, not a placeholder");
+  assert.ok(chooseHardToStartBody.includes("taskId"));
 });
 
 test("required test 16: ArcFocusSettingsScreen's scheduling path creates a real Task (taskKind 'arcFocus') with the EXACT SAME recipe build/FlexibleDailyScreen.tsx's own handleAddDirect uses -- buildTaskFromDraft + upsertTask + reconcileTaskAlarms -- never a second task-creation mechanism or a second calendar/record", () => {

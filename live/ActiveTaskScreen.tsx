@@ -126,7 +126,7 @@ import { addPendingContinuousRoutineSmiles, takePendingContinuousRoutineSmiles }
 import { hasConfiguredActionStages, resolveFirstActionStage, resolveNextActionStage, sumActionStageDurations } from "../arc/taskStage.ts";
 import { advanceStageProgress, createTaskStageProgress, isStageCompleted, markStageCompleted, resolveCompletedDurationMinutes } from "../arc/taskStageProgress.ts";
 import type { TaskStageProgress } from "../arc/taskStageProgress.ts";
-import { openFullArc, openShortenedArc, openUrgeArc } from "../data/emotionalCheckInRouting.ts";
+import { openUrgeArc } from "../data/emotionalCheckInRouting.ts";
 import { loadPurposeManifests } from "../data/storage.ts";
 import { loadArcBookChapters } from "../data/storage.ts";
 import type { PurposeManifest } from "../arc/purposeManifest.ts";
@@ -734,16 +734,27 @@ export default function ActiveTaskScreen({
     setContinuationLoop(exited);
   }
 
-  /** "No -> ARC": `enterArc`'s own no-op-if-already-"arc" guard (arc/taskContinuationLoop.ts) makes this safe to call even if something fires it twice. "urge" reuses the existing openUrgeArc entry point (the floating cube's own "מחשבה/דחף" shortcut) while still recording the SAME "full" track the ordinary "😟 פחות טוב" button already does, since ArcTrackChosen only models full/shortened/none and the urge entry is the Full-ARC engine in its spontaneous+skipEmotionSelection mode -- documented in the final report as the closest-fit mapping. */
-  async function handleContinuationArc(track: "full" | "shortened" | "urge") {
+  /**
+   * "No -> ARC": `enterArc`'s own no-op-if-already-"arc" guard
+   * (arc/taskContinuationLoop.ts) makes this safe to call even if
+   * something fires it twice. Unified ARC Simplification: "hard_to_act"
+   * replaces the old "full"/"shortened" pair -- it always opens the new
+   * unified Act Now flow (/act-now), still recorded as the "full" track
+   * on the continuation-loop state itself (that pure module's own
+   * lastArcTrack field only ever models full/shortened/none, and is
+   * left completely untouched here -- "full" is simply the closest-fit
+   * record of "an ARC-like exercise was done"). "urge" keeps reusing
+   * the existing openUrgeArc entry point unchanged (ARC Urge stays
+   * independent).
+   */
+  async function handleContinuationArc(track: "hard_to_act" | "urge") {
     if (!continuationLoop) return;
     const nowIso = new Date().toISOString();
-    const entered = enterArc(continuationLoop, track === "urge" ? "full" : track, nowIso);
+    const entered = enterArc(continuationLoop, "full", nowIso);
     await saveTaskContinuationLoop(entered);
     setContinuationLoop(entered);
-    if (track === "full") await openFullArc(continuationLoop.activeTaskId);
-    else if (track === "urge") await openUrgeArc(continuationLoop.activeTaskId);
-    else await openShortenedArc(continuationLoop.activeTaskId);
+    if (track === "urge") await openUrgeArc(continuationLoop.activeTaskId);
+    else router.push({ pathname: "/act-now", params: { taskId: continuationLoop.activeTaskId } });
   }
 
   /** "No -> להקטין": mirrors live/TaskAdaptationScreen.tsx's own buildAdaptedTaskDraft+clamp+upsertTask idiom inline (never navigating away mid-loop, so no already-accumulated segment/worked-time context is ever at risk of being lost in a round trip) -- the ORIGINAL task (continuationLoop.taskId) is never mutated; `activeTaskId` becomes the new shrunk child's id, and this screen navigates to ITS OWN route for that child id (autoStart=1) so every existing reader that keys off `task.id`/the single-slot TaskTimerRun's own `taskId` (the floating overlay, the alarm-conflict checks, isActiveTaskStillCurrent) stays internally consistent -- never a timer whose `taskId` disagrees with the mounted screen's own `task.id`, the exact class of bug already fixed once in this codebase (see arc/taskTimer.ts's own isAnotherTaskActive doc). */
@@ -2246,11 +2257,8 @@ export default function ActiveTaskScreen({
               <Pressable style={styles.chip} onPress={() => setShowContinuationShrink(true)}>
                 <Text style={styles.chipText}>להקטין את המשימה</Text>
               </Pressable>
-              <Pressable style={styles.chip} onPress={() => handleContinuationArc("full")}>
-                <Text style={styles.chipText}>ARC פחות טוב</Text>
-              </Pressable>
-              <Pressable style={styles.chip} onPress={() => handleContinuationArc("shortened")}>
-                <Text style={styles.chipText}>ARC סבבה</Text>
+              <Pressable style={styles.chip} onPress={() => handleContinuationArc("hard_to_act")}>
+                <Text style={styles.chipText}>קשה לפעול</Text>
               </Pressable>
               <Pressable style={styles.chip} onPress={() => handleContinuationArc("urge")}>
                 <Text style={styles.chipText}>מחשבה / דחף</Text>
@@ -2324,44 +2332,25 @@ export default function ActiveTaskScreen({
                 </Pressable>
               )}
             </View>
-            {/* ARCHI -- Consolidated Implementation Request, Part 12.1/12.2:
-                the old "צריך ARC"/"Mini ARC" pair is replaced by the SAME
-                two mood-based entry points Home/the widget/the floating
-                cube already use -- "😟 פחות טוב" and "🙂 סבבה" (the
-                updated Shortened ARC, directly). Never "😄 מעולה" here --
-                that one only ever appears after actual completion
-                (Part 12.3/12.4, below). Same pause-first discipline the
-                old buttons already used (the exact same handlePause() the
-                explicit "השהיה" button uses, never a duplicated pause
-                path), and the real task id is passed through explicitly
-                (never null), so no second/duplicate ARC session is ever
-                created and the active task/timer context is preserved --
-                returning lands back here with the timer already paused,
-                ready for an explicit "המשך" tap.
-                ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth
-                Tracks task: "😟 פחות טוב" now opens Full ARC directly
-                (openFullArc) instead of the removed Mini-vs-Full-ARC
-                choice screen -- depth is decided automatically by the
-                new time rating, so there is no manual choice left to
-                make here. */}
+            {/* Unified ARC Simplification: the old mood-check-in pair
+                ("😟 פחות טוב"/"🙂 סבבה") is replaced by a single plain
+                "קשה לפעול" button, opening the new unified Act Now flow
+                scoped to this exact task. Same pause-first discipline
+                as before (the exact same handlePause() the explicit
+                "השהיה" button uses), and the real task id is passed
+                through explicitly (never null) so the exercise and its
+                small-action timer are linked to THIS task -- returning
+                lands back here with the timer already paused, ready
+                for an explicit "המשך" tap. */}
             <View style={styles.moodButtonRow}>
               <Pressable
                 style={styles.secondaryButton}
                 onPress={async () => {
                   await handlePause();
-                  openFullArc(task.id);
+                  router.push({ pathname: "/act-now", params: { taskId: task.id } });
                 }}
               >
-                <Text style={styles.secondaryButtonText}>😟 פחות טוב</Text>
-              </Pressable>
-              <Pressable
-                style={styles.secondaryButton}
-                onPress={async () => {
-                  await handlePause();
-                  openShortenedArc(task.id);
-                }}
-              >
-                <Text style={styles.secondaryButtonText}>🙂 סבבה</Text>
+                <Text style={styles.secondaryButtonText}>קשה לפעול</Text>
               </Pressable>
             </View>
 

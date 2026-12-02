@@ -29,7 +29,6 @@ import { resolveStartupManifestSelection, type ResolvedDailyManifest } from "../
 import { isDailyVisualizationNeededNow } from "../data/dailyVisualization.ts";
 import { resolveTodaysScheduledPlan } from "../data/dailyPlan.ts";
 import { scheduleTaskAlarm } from "../data/taskAlarm.ts";
-import { handleEmotionalCheckInChoice } from "../data/emotionalCheckInRouting.ts";
 import { todayLocalDateString } from "../program/dateUtils.ts";
 import ManifestVisualizationCard from "./ManifestVisualizationCard.tsx";
 import { FeelingCube, TaskCube } from "./components/HomeCubes.tsx";
@@ -405,28 +404,22 @@ export default function DailyStartupSequenceOverlay() {
       logStartupStep("awaitingCheckInReturn just set but the trainee hasn't actually left '/' yet -- not a genuine return, ignoring (this is the confirmed race fix)");
       return;
     }
+    // Unified ARC Simplification: the old engine-specific "wait for
+    // genuine ARC completion" check (loadNewArcLiveSession/
+    // isNewArcLiveSessionStale) no longer applies -- the new Act Now
+    // flow never touches that session slot at all. A genuine round
+    // trip away from "/" and back (the race-fix guard above) is the
+    // only signal this screen still needs or can meaningfully check.
+    logStartupStep("back on '/' after a genuine round trip -- resuming at step -> fact");
+    setAwaitingCheckInReturn(false);
     (async () => {
-      let arcSession: Awaited<ReturnType<typeof loadNewArcLiveSession>> = null;
-      try {
-        arcSession = await loadNewArcLiveSession();
-      } catch (error) {
-        console.warn("[DailyStartupSequenceOverlay] Failed to check the ARC session's own completion status on returning to '/' -- treating it as still active rather than risking a premature advance.", error);
-        return;
-      }
-      const arcStillActive = arcSession !== null && !isNewArcLiveSessionStale(arcSession, new Date());
-      if (arcStillActive) {
-        logStartupStep("back on '/' but the checkin's ARC session is still unfinished -- NOT advancing, waiting for genuine completion");
-        return;
-      }
-      logStartupStep("back on '/' after the checkin's ARC pathway genuinely finished -- resuming at step -> fact");
-      setAwaitingCheckInReturn(false);
       try {
         await saveMorningFlowCheckInState({ awaitingArcCompletion: false });
       } catch (error) {
         console.warn("[DailyStartupSequenceOverlay] Failed to clear the persisted morning-flow pending flag -- a later cold start may re-check it harmlessly.", error);
       }
-      setStep("fact");
     })();
+    setStep("fact");
   }, [pathname, awaitingCheckInReturn]);
 
   /**
@@ -469,15 +462,27 @@ export default function DailyStartupSequenceOverlay() {
     setStep("checkin");
   }
 
-  /** "😄 מעולה" -- continues the sequence directly, never resolving a next task the way the Home check-in bar's own third choice does. */
+  /** "אני מוכן" -- continues the sequence directly, never resolving a next task the way the Home check-in bar's own third choice does. */
   function handleCheckInContinue() {
     logStartupStep("checkin: continuing directly -- step -> fact");
     setStep("fact");
   }
 
-  /** "😟 פחות טוב" / "🙂 סבבה" -- hides the Modal immediately (never left showing over the ARC screen) and routes through the EXACT same shared openFullArc/openShortenedArc Home's own check-in bar and the widget already use, tagged morningFlowCheckIn so NewArcLiveScreen.tsx's own returnToTask() comes back to "/" instead of its ordinary destination. */
-  function handleCheckInArc(choice: "full_arc" | "shortened_arc") {
-    logStartupStep("checkin: routing through shared ARC check-in", { choice });
+  /**
+   * Unified ARC Simplification: "קשה לי להתחיל" -- hides the Modal
+   * immediately (never left showing over the Act Now screen) and opens
+   * the new unified "קשה לפעול" flow (/act-now, standalone -- no
+   * taskId, since this is the morning check-in, not tied to any one
+   * scheduled task yet). Still uses the SAME awaitingCheckInReturn/
+   * hasLeftHomeSinceCheckInRef round-trip tracking as before (so the
+   * psychology fact never appears while Act Now is simultaneously
+   * launching), simplified to resume the moment the trainee genuinely
+   * returns to "/" -- the old engine-specific "wait for genuine ARC
+   * completion" check (loadNewArcLiveSession/isNewArcLiveSessionStale)
+   * no longer applies, since Act Now never touches that session slot.
+   */
+  function handleCheckInHardToAct() {
+    logStartupStep("checkin: routing to the new Act Now flow");
     // Reset BEFORE setAwaitingCheckInReturn(true) -- see that ref's own
     // doc comment and the pathname-watcher effect above for the exact
     // race this closes: the trainee has not left "/" yet at this point.
@@ -485,15 +490,15 @@ export default function DailyStartupSequenceOverlay() {
     setAwaitingCheckInReturn(true);
     setStep("none");
     // Persisted (never just the in-memory state above) so the pending
-    // morning step survives the OS killing the app mid-ARC -- see
+    // morning step survives the OS killing the app mid-flow -- see
     // data/storage.ts's own MorningFlowCheckInState doc comment.
     // Fire-and-forget: a failed write here only risks not resuming
     // correctly after a very rare process kill, never the navigation
     // itself, which must never wait on it.
     void saveMorningFlowCheckInState({ awaitingArcCompletion: true }).catch((error) => {
-      console.warn("[DailyStartupSequenceOverlay] Failed to persist the pending morning-flow ARC state.", error);
+      console.warn("[DailyStartupSequenceOverlay] Failed to persist the pending morning-flow Act Now state.", error);
     });
-    handleEmotionalCheckInChoice(choice, null, { morningFlowCheckIn: true });
+    router.push("/act-now");
   }
 
   /** Manifest Upgrade task: Popup 2's own onClose, now continuing into the planning-decision step (section 3) instead of finishing the whole sequence directly -- "preserve the daily psychology fact and Manifest popups," never skipping straight past planning. */
@@ -746,17 +751,11 @@ export default function DailyStartupSequenceOverlay() {
           <View style={styles.card}>
             <Text style={styles.title}>איך אתה מרגיש כרגע?</Text>
             <View style={styles.checkInRow}>
-              <Pressable style={styles.checkInButton} onPress={() => handleCheckInArc("full_arc")}>
-                <Text style={styles.checkInEmoji}>😟</Text>
-                <Text style={styles.checkInLabel}>פחות טוב</Text>
-              </Pressable>
-              <Pressable style={styles.checkInButton} onPress={() => handleCheckInArc("shortened_arc")}>
-                <Text style={styles.checkInEmoji}>🙂</Text>
-                <Text style={styles.checkInLabel}>סבבה</Text>
+              <Pressable style={styles.checkInButton} onPress={handleCheckInHardToAct}>
+                <Text style={styles.checkInLabel}>קשה לי להתחיל</Text>
               </Pressable>
               <Pressable style={styles.checkInButton} onPress={handleCheckInContinue}>
-                <Text style={styles.checkInEmoji}>😄</Text>
-                <Text style={styles.checkInLabel}>מעולה</Text>
+                <Text style={styles.checkInLabel}>אני מוכן</Text>
               </Pressable>
             </View>
           </View>

@@ -53,34 +53,30 @@ test("step 2 (checkin) -> step 3 (fact): the 😄 'Excellent' choice (handleChec
   assert.ok(overlay.includes('<Pressable style={styles.checkInButton} onPress={handleCheckInContinue}>'));
 });
 
-test("step 2 (checkin) -> 😟/🙂 ARC branches -> back to step 3 (fact): choosing Full/Shortened ARC pauses the sequence (step -> 'none'), and the pathname-resume effect brings it back to 'fact' (never re-asking the check-in, never skipping straight to planning) ONLY once the ARC exercise has genuinely finished -- never merely because the trainee is back on '/' for any reason", () => {
-  const fnIndex = overlay.indexOf("function handleCheckInArc(");
-  const fnEnd = overlay.indexOf("handleEmotionalCheckInChoice(choice, null", fnIndex);
+test("step 2 (checkin) -> 'קשה לי להתחיל' -> back to step 3 (fact): opening the new Act Now flow pauses the sequence (step -> 'none'), and the pathname-resume effect brings it back to 'fact' (never re-asking the check-in, never skipping straight to planning) the moment the trainee genuinely returns to '/'", () => {
+  const fnIndex = overlay.indexOf("function handleCheckInHardToAct(");
+  const fnEnd = overlay.indexOf('router.push("/act-now");', fnIndex);
   const fnBody = overlay.slice(fnIndex, fnEnd);
   assert.ok(fnBody.includes("setAwaitingCheckInReturn(true);"));
   assert.ok(fnBody.includes('setStep("none");'));
 
   const resumeEffectIndex = overlay.indexOf("if (!awaitingCheckInReturn) return;");
-  const resumeEffectBody = overlay.slice(resumeEffectIndex, resumeEffectIndex + 2700);
-  // Full ARC Sequence Update + Morning Flow Navigation Correction task:
-  // genuine completion is told apart from mid-session abandonment by
-  // re-checking the persisted ARC session itself (returnToTask() always
-  // clears it on real completion, before navigating back here) --
-  // never an unconditional "we're on '/', so it must be done."
-  assert.ok(resumeEffectBody.includes("arcSession = await loadNewArcLiveSession();"));
-  assert.ok(resumeEffectBody.includes("const arcStillActive = arcSession !== null && !isNewArcLiveSessionStale(arcSession, new Date());"));
-  assert.ok(resumeEffectBody.includes("if (arcStillActive) {"));
-  const stillActiveBranch = resumeEffectBody.slice(resumeEffectBody.indexOf("if (arcStillActive) {"), resumeEffectBody.indexOf("if (arcStillActive) {") + 250);
-  assert.ok(!stillActiveBranch.includes('setStep("fact")'), "must NOT advance to 'fact' while the ARC session is still active/unfinished");
-  assert.ok(stillActiveBranch.includes("return;"));
-  assert.ok(resumeEffectBody.includes('setStep("fact");'), "the genuine-completion path (after the still-active check) must still land on 'fact'");
-});
-
-test("checkpoint (Part 2, rule 3/12): abandoning ARC mid-session (back button or any other way to leave without finishing) never marks the morning check-in completed and never discards the resumable ARC session -- the pathname-resume effect's own 'still active' branch leaves awaitingCheckInReturn untouched (still true) so it re-checks again next time, and never calls clearNewArcLiveSession/completeSession itself", () => {
-  const resumeEffectIndex = overlay.indexOf("if (!awaitingCheckInReturn) return;");
-  const resumeEffectBody = overlay.slice(resumeEffectIndex, resumeEffectIndex + 2700);
-  assert.ok(!resumeEffectBody.includes("clearNewArcLiveSession"), "this effect must never itself clear the ARC session -- only returnToTask() does that, on genuine completion");
-  assert.ok(!resumeEffectBody.includes("setAwaitingCheckInReturn(false)") || resumeEffectBody.indexOf("setAwaitingCheckInReturn(false)") > resumeEffectBody.indexOf("if (arcStillActive) {"), "setAwaitingCheckInReturn(false) must only run on the genuine-completion path, after the still-active check has already returned early");
+  // The two existing race-fix guard blocks (pathname !== "/" /
+  // !hasLeftHomeSinceCheckInRef) come first, and the earlier one's own
+  // historical comment legitimately still mentions loadNewArcLiveSession
+  // (explaining the OLD bug it fixed) -- so the "never re-checks the
+  // old engine's session" assertion below must only look PAST both
+  // guards, at the Unified ARC Simplification's own simplified logic.
+  const simplifiedLogicIndex = overlay.indexOf("// Unified ARC Simplification: the old engine-specific", resumeEffectIndex);
+  assert.ok(simplifiedLogicIndex !== -1);
+  const setStepFactIndex = overlay.indexOf('setStep("fact");', simplifiedLogicIndex);
+  assert.ok(setStepFactIndex !== -1);
+  const resumeEffectBody = overlay.slice(simplifiedLogicIndex, setStepFactIndex + 'setStep("fact");'.length);
+  assert.ok(resumeEffectBody.includes('setAwaitingCheckInReturn(false);'));
+  // Not a bare-identifier check -- this block's own comment legitimately
+  // still NAMES loadNewArcLiveSession once, explaining why the real call
+  // is gone; only the real CALL must be absent.
+  assert.ok(!resumeEffectBody.includes("loadNewArcLiveSession()"), "must never re-check the old engine's own session slot, which the new flow never touches");
 });
 
 test("step 3 (fact) -> step 4 (manifest): the fact card's own 'המשך' button calls continueToManifest, which always lands on 'manifest' (success or failure alike -- the catch branch still sets the step in its finally block, so a failed Manifest resolution can never leave the sequence stuck on the fact card)", () => {

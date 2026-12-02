@@ -28,10 +28,10 @@ test("Unified ARC Simplification: the 3-smiley check-in is gone, replaced by a s
   assert.ok(screen.includes("קשה לפעול"));
 });
 
-test("required: the button routes through the shared handleEmotionalCheckInChoice dispatcher (full_arc) with returnToReplan: true, never a second, separately-authored ARC-routing mechanism", () => {
+test("required: the button opens the new unified Act Now flow (/act-now, standalone) -- since this screen pushes (never replaces) the route, the flow's own router.back() naturally returns here, never a second, separately-authored ARC-routing mechanism", () => {
   const fnIndex = screen.indexOf("function handleHardToAct(");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
-  assert.ok(fnBody.includes('void handleEmotionalCheckInChoice("full_arc", null, { returnToReplan: true });'));
+  assert.ok(fnBody.includes('router.push("/act-now");'));
 });
 
 test("required (section 2): below the check-in, mounts build/FlexibleDailyScreen.tsx with NO date prop (so isTodayMode stays true, keeping every existing sync behavior in its own reload()) and hideHomeOnlyCards -- never a second, parallel day-plan data source", () => {

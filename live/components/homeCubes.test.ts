@@ -84,13 +84,14 @@ test("required: TaskCube's current-task button distinguishes a break (opens the 
   assert.ok(fnBody.includes('params: { id: currentTask.id, autoStart: "1" }'));
 });
 
-test("Unified ARC Simplification: no mood smiley remains on FeelingCube -- a single plain 'קשה לפעול' button and '+ ARC Save' remain, routed through the same shared handleEmotionalCheckInChoice dispatcher", () => {
+test("Unified ARC Simplification: no mood smiley remains on FeelingCube -- a single plain 'קשה לפעול' button opens the new unified Act Now flow, and the old '+ ARC Save' quick-action is gone entirely", () => {
   const fnIndex = homeCubes.indexOf("export function FeelingCube()");
   const fnBody = homeCubes.slice(fnIndex, homeCubes.indexOf("const styles = StyleSheet.create("));
   assert.ok(!fnBody.includes("😄") && !fnBody.includes("😟") && !fnBody.includes("🙂"));
   assert.ok(fnBody.includes("קשה לפעול"));
-  assert.ok(fnBody.includes('onPress={() => handleEmotionalCheckInChoice("full_arc")}'));
-  assert.ok(fnBody.includes('router.push("/arc-saving/activate")'));
+  assert.ok(fnBody.includes('onPress={() => router.push("/act-now")}'));
+  assert.ok(!fnBody.includes("arc-saving"));
+  assert.ok(!fnBody.includes("ARC Save"));
 });
 
 test("required: each cube collapses/expands independently (its own local useState), and its header/title stays visible while collapsed", () => {

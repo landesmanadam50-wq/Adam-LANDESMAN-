@@ -14,12 +14,9 @@ import { resetDayOccurrenceOverrides } from "../arc/weeklyRoutine.ts";
 import { resolveEffectiveScheduleMode, WEEKLY_SPACED_GAP_PRESETS } from "../arc/weeklyScheduleMode.ts";
 import type { WeeklyScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import { isTaskTimerRunStale } from "../arc/taskTimer.ts";
-import type { ArcTrigger } from "../arc/arcSaving.ts";
 import {
   deleteTask,
   getTask,
-  loadActiveArcTriggerIds,
-  loadArcTriggers,
   loadDailyScheduleModeOverrides,
   loadFloatingTimerOverlayPreferences,
   loadShowHomeInsightButtonSetting,
@@ -187,11 +184,9 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
    */
   const [overlayActive, setOverlayActive] = useState(false);
   const [togglingOverlay, setTogglingOverlay] = useState(false);
-  /** ARC Saving task, section 11: the trainee's own currently-active trigger shortcuts, in display order -- reloaded on every focus, same convention as showHomeInsightButton above, so a change made via "עריכת טריגרים" is reflected the instant the trainee comes back to Home. */
-  const [activeTriggers, setActiveTriggers] = useState<ArcTrigger[]>([]);
 
   const reload = useCallback(async () => {
-    const [tasks, overrides, completions, weekdaySettings, dateModeOverrides, groupsForDate, showInsightButton, overlayPreferences, allTriggers, activeTriggerIds] =
+    const [tasks, overrides, completions, weekdaySettings, dateModeOverrides, groupsForDate, showInsightButton, overlayPreferences] =
       await Promise.all([
         loadTasks(),
         loadTaskOccurrenceOverrides(),
@@ -201,10 +196,7 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
         loadContinuousRoutineGroupsForDate(dateLocal),
         loadShowHomeInsightButtonSetting(),
         loadFloatingTimerOverlayPreferences(),
-        loadArcTriggers(),
-        loadActiveArcTriggerIds(),
       ]);
-    setActiveTriggers(activeTriggerIds.map((id) => allTriggers.find((trigger) => trigger.id === id)).filter((trigger): trigger is ArcTrigger => !!trigger));
     setShowHomeInsightButton(showInsightButton);
     setOverlayActive(overlayPreferences.enabled);
     setContinuousGroups(groupsForDate);
@@ -853,24 +845,6 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
             never deleted, only reorganized. */}
         {isTodayMode && !hideHomeOnlyCards && <AddInfoMenu showHomeInsightButton={showHomeInsightButton} />}
 
-        {/* ARC Saving task, section 11: the trainee's own currently-
-            active trigger shortcuts -- tapping one opens the SAME
-            activate flow "+ ARC Save" opens, pre-selecting that trigger
-            so the trainee skips straight to its own body-option/mood
-            choice (never auto-starting ARC on its own, per section 8). */}
-        {isTodayMode && !hideHomeOnlyCards && activeTriggers.length > 0 && (
-          <View style={styles.activeTriggersBlock}>
-            <Text style={styles.activeTriggersTitle}>הטריגרים שלי כרגע</Text>
-            <View style={styles.activeTriggersRow}>
-              {activeTriggers.map((trigger) => (
-                <Pressable key={trigger.id} style={styles.activeTriggerChip} onPress={() => router.push({ pathname: "/arc-saving/activate", params: { triggerId: trigger.id } })}>
-                  <Text style={styles.activeTriggerChipText}>{trigger.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        )}
-
         {isTodayMode && !hideHomeOnlyCards && (
           <View style={styles.settingsRow}>
             <Pressable style={styles.settingsLink} onPress={() => router.push("/settings")}>
@@ -899,9 +873,6 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
             </Pressable>
             <Pressable style={styles.settingsLink} onPress={() => router.push("/positive-memories")}>
               <Text style={styles.settingsLinkText}>📖 אירועים חיוביים</Text>
-            </Pressable>
-            <Pressable style={styles.settingsLink} onPress={() => router.push("/arc-saving")}>
-              <Text style={styles.settingsLinkText}>💾 ARC Saving</Text>
             </Pressable>
           </View>
         )}

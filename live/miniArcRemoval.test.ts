@@ -50,8 +50,8 @@ test("handleEmotionalCheckInChoice('full_arc') calls openFullArc directly again 
   assert.ok(fnBody.includes('if (choice === "full_arc") return openFullArc(taskId, options);'));
 });
 
-test("ActiveTaskScreen's own '😟 פחות טוב' mood button opens Full ARC directly too, pausing the timer first, same as every other entry point", () => {
-  const moodButtonIndex = activeTaskScreen.indexOf("openFullArc(task.id);");
+test("ActiveTaskScreen's own 'קשה לפעול' mood button opens the new Act Now flow directly, pausing the timer first, same as every other entry point", () => {
+  const moodButtonIndex = activeTaskScreen.indexOf('router.push({ pathname: "/act-now", params: { taskId: task.id } });');
   assert.ok(moodButtonIndex !== -1);
   const nearbyBefore = activeTaskScreen.slice(Math.max(0, moodButtonIndex - 300), moodButtonIndex);
   assert.ok(nearbyBefore.includes("await handlePause()"));

@@ -54,15 +54,14 @@ test("Part 3 (superseded): Screen Two's exact required Hebrew explanation ('כח
 
 // --- Part 12.1/12.3: Task LIVE mood-button row ------------------------
 
-test("Part 12.1 (ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks task): the active-task moodButtonRow contains EXACTLY the two required mood buttons ('😟 פחות טוב' and '🙂 סבבה'), each with its own onPress dispatching openFullArc/openShortenedArc after pausing the timer -- never a third button sharing the row, and never the removed Mini-vs-Full-ARC choice", () => {
+test("Unified ARC Simplification: the active-task moodButtonRow contains EXACTLY ONE 'קשה לפעול' button, opening the new unified Act Now flow scoped to this task after pausing the timer -- never the old smiley pair, never the removed Mini-vs-Full-ARC choice", () => {
   const rowIndex = activeTaskScreen.indexOf("<View style={styles.moodButtonRow}>");
   assert.ok(rowIndex !== -1);
   const rowEnd = activeTaskScreen.indexOf("</View>", activeTaskScreen.indexOf("</View>", rowIndex) + 1);
   const row = activeTaskScreen.slice(rowIndex, rowEnd);
-  assert.match(row, /😟 פחות טוב/);
-  assert.match(row, /🙂 סבבה/);
-  assert.match(row, /await handlePause\(\);\s*\n\s*openFullArc\(task\.id\);/);
-  assert.match(row, /await handlePause\(\);\s*\n\s*openShortenedArc\(task\.id\);/);
+  assert.ok(!row.includes("😟 פחות טוב") && !row.includes("🙂 סבבה"));
+  assert.match(row, /קשה לפעול/);
+  assert.match(row, /await handlePause\(\);\s*\n\s*router\.push\(\{ pathname: "\/act-now", params: \{ taskId: task\.id \} \}\);/);
   assert.ok(!row.includes("openMiniOrFullArcChoice"), "the removed choice screen must never be dispatched from here again");
 });
 

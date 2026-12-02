@@ -290,6 +290,19 @@ export interface Task {
    */
   taskIsOnPhone: boolean;
   /**
+   * ARCHI -- Unified ARC Simplification, Stage 3: the id of this task's
+   * own saved "קשה לפעול" (Act Now) exercise (arc/actNowSaving.ts's own
+   * ActNowSnapshot), once one has been completed for it -- null until
+   * then, and for every pre-existing task. When set, starting the flow
+   * for this task auto-offers "זה מה שהגדרת בפעם הקודמת -- המשך / ערוך"
+   * instead of re-asking the 3-question goal-setting intro from
+   * scratch. A deleted-in-the-meantime snapshot (never actually
+   * possible today, since nothing deletes an ActNowSnapshot, but kept
+   * null-safe regardless) simply falls back to the ordinary, un-pre-
+   * filled flow -- never a crash.
+   */
+  savedActNowExerciseId: string | null;
+  /**
    * Smart To-Do List task: true marks this Task as a To-Do item -- no
    * fixed start time, lives only in the Flexible Daily Schedule's own
    * "To-Do List" tab rather than the chronological scheduled-task
@@ -461,6 +474,7 @@ export function createEmptyTask(id: string, title: string, firstAction: string, 
     arcWritingChapterId: null,
     linkedAction: null,
     taskIsOnPhone: false,
+    savedActNowExerciseId: null,
     isTodoItem: false,
     todoUrgency: 5,
     todoImportance: 5,
@@ -529,6 +543,7 @@ export function normalizeTask(task: Task): Task {
     arcWritingChapterId: task.arcWritingChapterId ?? null,
     linkedAction: task.linkedAction ?? null,
     taskIsOnPhone: task.taskIsOnPhone ?? false,
+    savedActNowExerciseId: task.savedActNowExerciseId ?? null,
     isTodoItem: task.isTodoItem ?? false,
     todoUrgency: task.todoUrgency ?? 5,
     todoImportance: task.todoImportance ?? 5,

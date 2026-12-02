@@ -34,9 +34,6 @@ export default function TaskArc() {
     plannedArcId,
     autoStartAfter,
     arcFocusPracticeId,
-    arcSavingBodyOptionId,
-    arcSavingExerciseId,
-    arcSavingTriggerIdForNewOption,
     morningFlowCheckIn,
     returnToReplan,
   } = useLocalSearchParams<{
@@ -55,9 +52,6 @@ export default function TaskArc() {
     plannedArcId?: string;
     autoStartAfter?: string;
     arcFocusPracticeId?: string;
-    arcSavingBodyOptionId?: string;
-    arcSavingExerciseId?: string;
-    arcSavingTriggerIdForNewOption?: string;
     morningFlowCheckIn?: string;
     returnToReplan?: string;
   }>();
@@ -69,9 +63,6 @@ export default function TaskArc() {
       plannedArcId={plannedArcId ?? null}
       autoStartAfter={autoStartAfter === "1"}
       arcFocusPracticeId={arcFocusPracticeId ?? null}
-      arcSavingBodyOptionId={arcSavingBodyOptionId ?? null}
-      arcSavingExerciseId={arcSavingExerciseId ?? null}
-      arcSavingTriggerIdForNewOption={arcSavingTriggerIdForNewOption ?? null}
       morningFlowCheckIn={morningFlowCheckIn === "1"}
       returnToReplan={returnToReplan === "1"}
     />

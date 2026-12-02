@@ -342,28 +342,9 @@ import {
   savePersonalName,
   upsertArcBelief,
   upsertPlannedArc,
-  loadArcSavedBodyOptions,
-  loadArcSavedExercises,
-  saveArcSavingPendingReview,
   loadSupportiveBodySensationUsages,
   appendSupportiveBodySensationUsageEntry,
-  upsertArcTriggerEntry,
-  upsertArcSavedExerciseEntry,
-  upsertArcSavedBodyOptionEntry,
 } from "../data/storage.ts";
-import {
-  applyArcBodyProtocolSnapshotToSession,
-  captureArcBodyProtocolSnapshot,
-  findArcSavedBodyOptionById,
-  findArcSavedExerciseById,
-  createArcSavedExercise,
-  generateArcSavedExerciseId,
-  generateArcSavedBodyOptionId,
-  promoteArcSavedExerciseToBodyOption,
-  createArcTrigger,
-  generateArcTriggerId,
-  addBodyOptionToTrigger,
-} from "../arc/arcSaving.ts";
 import { createArcInsight, createLearnedBelief, generateArcBeliefId, generateArcInsightId } from "../arc/arcInsightBelief.ts";
 import type { ArcBelief } from "../arc/arcInsightBelief.ts";
 import { createPlannedArcFromSession, generatePlannedArcId, hasDraftForExercise, resolvePlannedArcPrefillFields } from "../arc/plannedArc.ts";
@@ -416,9 +397,6 @@ export default function NewArcLiveScreen({
   plannedArcId = null,
   autoStartAfter = false,
   arcFocusPracticeId = null,
-  arcSavingBodyOptionId = null,
-  arcSavingExerciseId = null,
-  arcSavingTriggerIdForNewOption = null,
   morningFlowCheckIn = false,
   returnToReplan = false,
 }: {
@@ -430,12 +408,6 @@ export default function NewArcLiveScreen({
   autoStartAfter?: boolean;
   /** ARC Focus task: non-null only when this session is the preliminary ARC (😟/🙂 check-in choice) for a planned arc/arcFocusSession.ts ArcFocusSession -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.arcFocusPracticeId. Never forces taskId to the standalone sentinel -- the real/standalone taskId passed above is always preserved untouched. */
   arcFocusPracticeId?: string | null;
-  /** ARC Saving task: non-null only when this session was started from a trigger's own chosen arc/arcSaving.ts ArcSavedBodyOption (build/ArcSavingActivateScreen.tsx) -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.arcSavingBodyOptionId. Same shape as arcFocusPracticeId: never forces taskId to the standalone sentinel. Mutually exclusive with arcSavingExerciseId below -- at most one is ever set. */
-  arcSavingBodyOptionId?: string | null;
-  /** ARC Saving task: non-null only for a standalone "תרגל שוב" on an existing ArcSavedExercise (build/ArcSavingScreen.tsx) -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.arcSavingExerciseId. */
-  arcSavingExerciseId?: string | null;
-  /** ARC Saving task: non-null only for the "בחירת אזורי גוף מחדש" path (build/ArcSavingActivateScreen.tsx) -- see arc/newArcLiveTypes.ts's own doc on NewArcLiveSessionState.arcSavingTriggerIdForNewOption. Never pre-fills anything. */
-  arcSavingTriggerIdForNewOption?: string | null;
   /** Morning Flow Simplification task: true only when this session was started from live/DailyStartupSequenceOverlay.tsx's own "checkin" step -- a pure navigation hint (never persisted on the session itself) read only by returnToTask() below. */
   morningFlowCheckIn?: boolean;
   /** ARCHI -- Replan Time task: true only when this session was started from live/ReplanTimeScreen.tsx's own 3-smiley check-in -- a pure navigation hint (never persisted on the session itself, same shape as morningFlowCheckIn above) read only by returnToTask() below, which checks it FIRST (before morningFlowCheckIn) so the trainee always lands back on the Replan screen, never Home. */
@@ -626,11 +598,9 @@ export default function NewArcLiveScreen({
       loadArcBeliefs(),
       loadInternalActionTimerRun(),
       loadTaskTimerRun(),
-      loadArcSavedBodyOptions(),
-      loadArcSavedExercises(),
       loadSupportiveBodySensationUsages(),
     ]).then(
-      ([task, existing, items, beliefs, internalActionRun, taskTimerRun, arcSavedBodyOptions, arcSavedExercises, bodySensationUsages]) => {
+      ([task, existing, items, beliefs, internalActionRun, taskTimerRun, bodySensationUsages]) => {
       if (!task) return;
       setInternalActionRun(internalActionRun);
       const now = nowDate.toISOString();
@@ -650,16 +620,6 @@ export default function NewArcLiveScreen({
       // reflect how this session STARTED, not the timer's live status at
       // the moment Encoding happens to be reached.
       const isActiveTaskLiveOrigin = !!taskTimerRun && taskTimerRun.taskId === taskId;
-      // ARC Saving task: resolved ONCE here (the IO layer) -- exactly one of the two is ever non-null
-      // (the caller, build/ArcSavingActivateScreen.tsx/ArcSavingScreen.tsx,
-      // never sets both). A deleted-in-the-meantime option/exercise falls
-      // back to null -- never inventing data for a vanished one, same
-      // convention as plannedArcId's own "no longer exists" fallback.
-      const arcSavingSnapshot = arcSavingBodyOptionId
-        ? findArcSavedBodyOptionById(arcSavedBodyOptions, arcSavingBodyOptionId)?.snapshot ?? null
-        : arcSavingExerciseId
-          ? findArcSavedExerciseById(arcSavedExercises, arcSavingExerciseId)?.snapshot ?? null
-          : null;
 
       // What's actually being requested right now -- either a specific
       // saved PlannedArc (plannedArcId), prefilled exactly the way
@@ -675,17 +635,11 @@ export default function NewArcLiveScreen({
             arcInvocationMode: requestedItem.kind === "mini" ? "plannedMini" : "plannedFull",
             sourcePlannedArcId: requestedItem.id,
             arcFocusPracticeId: null,
-            arcSavingBodyOptionId: null,
-            arcSavingExerciseId: null,
-            arcSavingTriggerIdForNewOption: null,
           }
         : {
             arcInvocationMode: startMode,
             sourcePlannedArcId: null,
             arcFocusPracticeId,
-            arcSavingBodyOptionId,
-            arcSavingExerciseId,
-            arcSavingTriggerIdForNewOption,
           };
       const buildFresh = (buildNow: string): NewArcLiveSessionState => {
         const base = requestedItem
@@ -717,25 +671,7 @@ export default function NewArcLiveScreen({
         // ArcFocusSession once this ARC finishes, never a second/
         // duplicated practice context.
         const withArcFocus = arcFocusPracticeId ? { ...base, arcFocusPracticeId } : base;
-        // ARC Saving task: the id is stamped unconditionally (same as
-        // every parallel field above, for returnToTask() to find its way
-        // back), and -- unlike those -- the body/sensation/regulation
-        // snapshot is also applied here, ONCE, at creation, so
-        // isStepReachable's own arcSavingBodyOptionId skip-branches (see
-        // arc/newArcLiveSteps.ts) have real pre-filled data to skip past.
-        // A null arcSavingSnapshot (option/exercise deleted in the
-        // meantime) still stamps the id -- the trainee simply walks the
-        // ordinary, un-pre-filled body-selection steps instead, never a
-        // crash or a silently invented snapshot.
-        const withArcSavingId = arcSavingBodyOptionId
-          ? { ...withArcFocus, arcSavingBodyOptionId }
-          : arcSavingExerciseId
-            ? { ...withArcFocus, arcSavingExerciseId }
-            : arcSavingTriggerIdForNewOption
-              ? { ...withArcFocus, arcSavingTriggerIdForNewOption }
-              : withArcFocus;
-        const withArcSaving = arcSavingSnapshot ? applyArcBodyProtocolSnapshotToSession(withArcSavingId, arcSavingSnapshot) : withArcSavingId;
-        return { ...withArcSaving, isActiveTaskLiveOrigin };
+        return { ...withArcFocus, isActiveTaskLiveOrigin };
       };
       const requestedLabel = describeArcSessionConfig(request, requestedItem?.name ?? null);
 
@@ -775,9 +711,6 @@ export default function NewArcLiveScreen({
             arcInvocationMode: existingUnfinished.arcInvocationMode,
             sourcePlannedArcId: existingUnfinished.sourcePlannedArcId,
             arcFocusPracticeId: existingUnfinished.arcFocusPracticeId,
-            arcSavingBodyOptionId: existingUnfinished.arcSavingBodyOptionId,
-            arcSavingExerciseId: existingUnfinished.arcSavingExerciseId,
-            arcSavingTriggerIdForNewOption: existingUnfinished.arcSavingTriggerIdForNewOption,
           },
           existingPlannedArcName
         ),
@@ -785,7 +718,7 @@ export default function NewArcLiveScreen({
         buildRequested: () => buildFresh(new Date().toISOString()),
       });
     });
-  }, [taskId, startMode, skipEmotionSelection, plannedArcId, arcFocusPracticeId, arcSavingBodyOptionId, arcSavingExerciseId, arcSavingTriggerIdForNewOption]);
+  }, [taskId, startMode, skipEmotionSelection, plannedArcId, arcFocusPracticeId]);
 
   function resumeExistingSession() {
     if (!conflict) return;
@@ -998,29 +931,6 @@ export default function NewArcLiveScreen({
     })();
   }, [session?.currentStep, session?.bodySensationUsageId]);
 
-  /**
-   * ARCHI -- Body-Sensation Discovery & Four-Component Learning task,
-   * section 9: the "save this case for later ARC Behaviour practice"
-   * quick-exit action -- captures the current session's own body
-   * protocol and files it as a reusable ARC Saving trigger/body option,
-   * never an ArcGymSituation (no real Manifest behavior exists in this
-   * context to attach one to correctly). Always creates a fresh
-   * trigger -- this codebase has no existing "find the trigger for
-   * this task" lookup to dedupe against, and inventing one here would
-   * risk silently merging two unrelated cases.
-   */
-  async function handleSaveForLaterPractice() {
-    if (!session) return;
-    const now = new Date().toISOString();
-    const snapshot = captureArcBodyProtocolSnapshot(session);
-    const exercise = createArcSavedExercise(generateArcSavedExerciseId(), session.taskTitle || "תרגול שמור", snapshot, session.arcInvocationMode === "shortened" ? "shortened" : "full", session.createdAt, now);
-    await upsertArcSavedExerciseEntry(exercise);
-    const bodyOption = promoteArcSavedExerciseToBodyOption(exercise, generateArcSavedBodyOptionId(), exercise.label, now);
-    await upsertArcSavedBodyOptionEntry(bodyOption);
-    const trigger = addBodyOptionToTrigger(createArcTrigger(generateArcTriggerId(), session.taskTitle || session.triggerText || "מקרה שנשמר", now), bodyOption.id, now);
-    await upsertArcTriggerEntry(trigger);
-  }
-
   /** "אירוע אחר": re-selects a different eligible documented memory for the same feeling, never fabricating one. */
   const handlePositiveMemoryEncodingAnother = useCallback(async () => {
     if (!session || !positiveMemoryForEncoding) return;
@@ -1150,34 +1060,6 @@ export default function NewArcLiveScreen({
     // re-pick, no second session.
     if (session?.arcFocusPracticeId) {
       router.replace({ pathname: "/tasks/[id]/arc-focus", params: { id: taskId, arcFocusPracticeId: session.arcFocusPracticeId } });
-      return;
-    }
-    // ARC Saving task: this ARC run was launched from a trigger's own
-    // chosen ArcSavedBodyOption (or a standalone ArcSavedExercise's own
-    // "תרגל שוב") -- never resolved as a normal task completion. The
-    // final, possibly-edited snapshot is captured and handed to the
-    // single-slot pending-review record (saveArcSavingPendingReview);
-    // build/ArcSavingReviewScreen.tsx reads it once on its next focus
-    // and runs the real divergence check there (never here -- this
-    // function stays a plain navigation call, no Alert). `taskId` is
-    // carried through UNCHANGED, same as arcFocusPracticeId above --
-    // never forced, so a trigger activated mid-task returns to that
-    // exact task.
-    if (session?.arcSavingBodyOptionId || session?.arcSavingExerciseId || session?.arcSavingTriggerIdForNewOption) {
-      await saveArcSavingPendingReview({
-        bodyOptionId: session.arcSavingBodyOptionId,
-        exerciseId: session.arcSavingExerciseId,
-        triggerIdForNewOption: session.arcSavingTriggerIdForNewOption,
-        finalSnapshot: captureArcBodyProtocolSnapshot(session),
-        activeTaskId: taskId === STANDALONE_ARC_TASK_ID ? null : taskId,
-        completedAt: new Date().toISOString(),
-      });
-      // A single, static route -- never a per-id dynamic segment -- since
-      // there is only ever at most one pending ArcSavingPendingReview at
-      // a time (same "one resumable slot" convention as every other
-      // in-progress record in this codebase); the review screen reads it
-      // directly rather than trusting a route param for its own logic.
-      router.replace("/arc-saving/review");
       return;
     }
     // ARCHI -- Replan Time task: checked BEFORE morningFlowCheckIn below
@@ -3409,14 +3291,6 @@ export default function NewArcLiveScreen({
           <View style={styles.navRow}>
             <Pressable onPress={() => commit(bailToComplete(session, now))}>
               <Text style={styles.linkText}>פעולה בכל מקרה</Text>
-            </Pressable>
-            <Pressable
-              onPress={async () => {
-                await handleSaveForLaterPractice();
-                commit(bailToComplete(session, now));
-              }}
-            >
-              <Text style={styles.linkText}>שמירה לתרגול מאוחר יותר</Text>
             </Pressable>
           </View>
         )}

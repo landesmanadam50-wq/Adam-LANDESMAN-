@@ -88,14 +88,13 @@ test("exiting an in-loop break ALWAYS returns to the SAME continuation menu (exi
   assert.ok(screen.includes("if (continuationLoop && continuationLoop.phase === \"break\") {\n                    await handleExitLoopBreak();"));
 });
 
-test("in-loop ARC: enterArc's own no-op-if-already-arc guard is relied on (never a second guard here), and the three ARC entry points (full/shortened/urge) all reuse the existing routing module -- never a second ARC chooser", () => {
+test("Unified ARC Simplification: in-loop ARC entry collapses to 'hard_to_act'/'urge' -- enterArc's own no-op-if-already-arc guard is relied on (never a second guard here), 'hard_to_act' opens the new Act Now flow directly, and 'urge' reuses the existing openUrgeArc entry point -- never a second ARC chooser", () => {
   const fnIndex = screen.indexOf("async function handleContinuationArc");
   const fnBody = screen.slice(fnIndex, fnIndex + 700);
-  assert.ok(fnBody.includes('enterArc(continuationLoop, track === "urge" ? "full" : track, nowIso)'));
-  assert.ok(fnBody.includes("await openFullArc(continuationLoop.activeTaskId);"));
+  assert.ok(fnBody.includes('enterArc(continuationLoop, "full", nowIso)'));
   assert.ok(fnBody.includes("await openUrgeArc(continuationLoop.activeTaskId);"));
-  assert.ok(fnBody.includes("await openShortenedArc(continuationLoop.activeTaskId);"));
-  assert.ok(screen.includes('import { openFullArc, openShortenedArc, openUrgeArc } from "../data/emotionalCheckInRouting.ts";'));
+  assert.ok(fnBody.includes('pathname: "/act-now", params: { taskId: continuationLoop.activeTaskId }'));
+  assert.ok(screen.includes('import { openUrgeArc } from "../data/emotionalCheckInRouting.ts";'));
 });
 
 test("in-loop task shrinking mirrors live/TaskAdaptationScreen.tsx's own idiom inline (buildAdaptedTaskDraft + clamp + upsertTask) -- the ORIGINAL task is never mutated, and the new child task's own id becomes the loop's activeTaskId before navigating there with autoStart=1", () => {
@@ -152,8 +151,7 @@ test("the continuation menu itself is only rendered while the loop is idle (choo
   assert.ok(menuBlock.includes("handleContinuationSuggestedShorter"));
   assert.ok(menuBlock.includes("handleContinuationAnotherSegment"));
   assert.ok(menuBlock.includes("handleContinuationBreak(minutes)"));
-  assert.ok(menuBlock.includes('handleContinuationArc("full")'));
-  assert.ok(menuBlock.includes('handleContinuationArc("shortened")'));
+  assert.ok(menuBlock.includes('handleContinuationArc("hard_to_act")'));
   assert.ok(menuBlock.includes('handleContinuationArc("urge")'));
   assert.ok(menuBlock.includes("handleContinuationFinish"));
   assert.ok(menuBlock.includes("setShowContinuationShrink(true)"));

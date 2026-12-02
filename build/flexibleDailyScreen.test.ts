@@ -265,9 +265,8 @@ test("reorder buttons are disabled at the top/bottom of the resolved (and schedu
 
 // --- Unified Emotional Check-In and Task Postponement System, section 1 (ARCHI Home) ---
 
-test("Unified ARC Simplification: the FeelingCube's check-in is a single plain 'קשה לפעול' button routed through the SAME shared handleEmotionalCheckInChoice dispatcher every other remaining entry point already uses -- never an emoji/smiley row", () => {
-  assert.match(feelingCubeComponent, /import\s*\{[\s\S]*?handleEmotionalCheckInChoice[\s\S]*?\}\s*from\s*["']\.\.\/\.\.\/data\/emotionalCheckInRouting\.ts["']/);
-  assert.ok(feelingCubeComponent.includes('onPress={() => handleEmotionalCheckInChoice("full_arc")}'));
+test("Unified ARC Simplification: the FeelingCube's check-in is a single plain 'קשה לפעול' button opening the new unified Act Now flow (/act-now) directly -- never an emoji/smiley row, never the old engine", () => {
+  assert.ok(feelingCubeComponent.includes('onPress={() => router.push("/act-now")}'));
   assert.ok(feelingCubeComponent.includes("קשה לפעול"));
   assert.ok(!feelingCubeComponent.includes("😟") && !feelingCubeComponent.includes("🙂") && !feelingCubeComponent.includes("😄"), "no mood smiley may appear in this cube any more");
 });
@@ -606,14 +605,13 @@ test("required: the screen gains an optional hideHomeOnlyCards prop defaulting t
   assert.match(screen, /export default function FlexibleDailyScreen\(\{ date = null, hideHomeOnlyCards = false \}: \{ date\?: string \| null; hideHomeOnlyCards\?: boolean \}\)/);
 });
 
-test("required: every Home-only decorative/entry card (cubes, floating-overlay toggle, Daily Visualization card, morning-alarm link, AddInfoMenu, active-triggers block, settings row, ARC GYM/Learning/Creativity cards) is additionally gated on !hideHomeOnlyCards, on top of its existing isTodayMode gate", () => {
+test("required: every Home-only decorative/entry card (cubes, floating-overlay toggle, Daily Visualization card, morning-alarm link, AddInfoMenu, settings row, ARC GYM/Learning/Creativity cards) is additionally gated on !hideHomeOnlyCards, on top of its existing isTodayMode gate", () => {
   const gatedBlocks = [
     "{isTodayMode && !hideHomeOnlyCards && (\n          <>\n            <TaskCube />",
     "{isTodayMode && !hideHomeOnlyCards && (\n          <Pressable\n            style={[styles.overlayToggleButton,",
     "{isTodayMode && !hideHomeOnlyCards && (\n          <Pressable style={styles.dailyVisualizationCard}",
     "{isTodayMode && !hideHomeOnlyCards && (\n          <Pressable style={styles.morningAlarmLink}",
     '{isTodayMode && !hideHomeOnlyCards && <AddInfoMenu showHomeInsightButton={showHomeInsightButton} />}',
-    "{isTodayMode && !hideHomeOnlyCards && activeTriggers.length > 0 && (",
     "{isTodayMode && !hideHomeOnlyCards && (\n          <View style={styles.settingsRow}>",
     "{isTodayMode && !hideHomeOnlyCards && (\n          <Pressable style={styles.arcGymCard}",
     "{isTodayMode && !hideHomeOnlyCards && (\n          <Pressable style={styles.arcLearningCard}",

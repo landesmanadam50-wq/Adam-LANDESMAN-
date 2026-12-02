@@ -11,6 +11,6 @@ test("resolveTimeConstrainedOptions returns nothing when depth hasn't been decid
   assert.deepEqual(resolveTimeConstrainedOptions(null), []);
 });
 
-test("resolveTimeConstrainedOptions offers accept/act-anyway/save-for-later for short-depth practice", () => {
-  assert.deepEqual(resolveTimeConstrainedOptions("short"), ["accept", "act_anyway", "save_for_later"]);
+test("resolveTimeConstrainedOptions offers accept/act-anyway for short-depth practice", () => {
+  assert.deepEqual(resolveTimeConstrainedOptions("short"), ["accept", "act_anyway"]);
 });

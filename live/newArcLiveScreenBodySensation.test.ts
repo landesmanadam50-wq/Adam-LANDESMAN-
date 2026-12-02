@@ -47,18 +47,8 @@ test("mini_acceptance_transition offers past-sensation suggestion chips that onl
   assert.ok(body.includes("setMiniMovementDraft(suggestion.movementLabel)"));
 });
 
-test("a time-crunch row offers act-anyway and save-for-later, gated on resolveTimeConstrainedOptions, never forcing repeated practice", () => {
+test("a time-crunch row offers act-anyway, gated on resolveTimeConstrainedOptions, never forcing repeated practice", () => {
   assert.ok(module_.includes("resolveTimeConstrainedOptions(session.arcPracticeDepth)"));
   assert.ok(module_.includes("bailToComplete(session, now)"));
-  assert.ok(module_.includes("handleSaveForLaterPractice()"));
 });
 
-test("handleSaveForLaterPractice never fabricates a new ArcGymSituation -- it only creates a standalone trigger/exercise/body-option chain", () => {
-  const start = module_.indexOf("async function handleSaveForLaterPractice");
-  assert.ok(start !== -1);
-  const end = module_.indexOf("function ", start + 40);
-  const body = module_.slice(start, end === -1 ? start + 2500 : end);
-  assert.ok(!body.includes("createArcGymSituation"));
-  assert.ok(body.includes("createArcSavedExercise("));
-  assert.ok(body.includes("createArcTrigger("));
-});
