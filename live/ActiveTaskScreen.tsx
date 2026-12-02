@@ -77,6 +77,7 @@ import { cancelScheduledNotification } from "../data/notifications.ts";
 import { armTaskTimerEndAlarm, cancelAnyAlarmFor, cancelTaskTimerEndAlarm, scheduleTaskAlarm } from "../data/taskAlarm.ts";
 import { isScreenLockedOrOffAsync, showFloatingTimerOverlay, showIdleFloatingOverlayPanel, updateFloatingTimerOverlay } from "../data/floatingTimerOverlay.ts";
 import { displayProactiveSupportNotification } from "../data/proactiveSupportNotification.ts";
+import { displayActNowBlockingAlert, resolveShouldBlockForTask } from "../data/actNowBlockingAlert.ts";
 import type { NextScheduledTaskForOverlay } from "../arc/floatingTimerOverlayPayload.ts";
 import { playBreakStartSound, playTimerCompletionSound } from "../data/timerSound.ts";
 import { resolveTaskClockTime } from "../arc/todaySchedule.ts";
@@ -121,7 +122,7 @@ import { createArcFocusSession, generateArcFocusPracticeId } from "../arc/arcFoc
 import { loadArcFocusSettings, saveArcFocusSession } from "../data/storage.ts";
 import type { TaskLinkedAction } from "../arc/taskLinkedAction.ts";
 import { resolveLinkedActionStaticRoute } from "../arc/taskLinkedAction.ts";
-import { recomputeTaskMemoryReminderNotification } from "../data/taskMemoryReminderNotification.ts";
+import { recomputeTaskMemoryReminderNotification } from "../data/taskActionReminderNotification.ts";
 import { addPendingContinuousRoutineSmiles, takePendingContinuousRoutineSmiles } from "../data/continuousRoutineGroup.ts";
 import { hasConfiguredActionStages, resolveFirstActionStage, resolveNextActionStage, sumActionStageDurations } from "../arc/taskStage.ts";
 import { advanceStageProgress, createTaskStageProgress, isStageCompleted, markStageCompleted, resolveCompletedDurationMinutes } from "../arc/taskStageProgress.ts";
@@ -905,6 +906,16 @@ export default function ActiveTaskScreen({
       isScreenLockedOrOffAsync().then((lockedOrOff) => {
         if (lockedOrOff) return;
         void displayProactiveSupportNotification(activeTaskId, new Date());
+        // ARCHI -- Unified ARC Simplification, Stage 4: the "left the
+        // app during an active task" trigger for the new, more
+        // assertive blocking "לפעול עכשיו" alert -- resolveShouldBlockForTask
+        // is the ONE gate (checks taskIsOnPhone, screen-off is already
+        // handled above, already-in-an-exercise, planned break, task
+        // ended/cancelled), never duplicated/re-derived here.
+        const now = new Date();
+        void resolveShouldBlockForTask(task, "left_app", now).then((shouldBlock) => {
+          if (shouldBlock) void displayActNowBlockingAlert(task, "left_app", now);
+        });
       });
     });
     return () => subscription.remove();

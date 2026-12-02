@@ -62,6 +62,7 @@ import type { FreeTimeWindow } from "../arc/freeTimeWindow.ts";
 import { selectPositiveMemoryForTaskSuccess } from "../arc/positiveMemorySelection.ts";
 import { recordPositiveMemorySelection } from "../arc/positiveMemorySelectionHistory.ts";
 import { resolveTaskNotStartedAlert } from "../arc/taskNotStartedAlert.ts";
+import { fireActNowBlockingAlertForNotStartedTask } from "./actNowBlockingAlert.ts";
 import { markTaskOccurrenceRemoved } from "../arc/taskOccurrenceOverride.ts";
 import type { TaskTimerRun } from "../arc/taskTimer.ts";
 import { todayLocalDateString } from "../program/dateUtils.ts";
@@ -274,6 +275,15 @@ export async function recomputeTaskNotStartedNotification(now: Date = new Date()
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const moveWindow = resolveFreeTimeWindowsAfter(windows, nowMinutes, due.task.expectedDurationMinutes ?? 0)[0] ?? null;
   await displayTaskNotStartedNotification(due, moveWindow, now);
+
+  // ARCHI -- Unified ARC Simplification, Stage 4: the "didn't start a
+  // task on time" trigger for the new, more assertive blocking "לפעול
+  // עכשיו" alert -- reuses this exact same `due` decision (never a
+  // second, re-derived "is a task overdue" check), firing alongside
+  // the quiet notification above rather than replacing it.
+  // fireActNowBlockingAlertForNotStartedTask re-verifies
+  // resolveShouldBlockForTask itself before ever displaying anything.
+  await fireActNowBlockingAlertForNotStartedTask(due.task.id, now);
 }
 
 /**

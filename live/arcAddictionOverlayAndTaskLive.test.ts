@@ -65,9 +65,12 @@ test("native: the second line has its own wall-clock countdown and ticker", () =
 test("native: the second line is visible in collapsed and expanded modes and opens the session", () => {
   // ARC Urge task: pillTextView is now wrapped (with the new urgeArcButtonTextView)
   // in its own pillRow, added to the container in pillTextView's own old place.
-  // ARC Feel/Act/Urge Floating-Overlay Redesign task: a new arcSubMenuRow
-  // sibling now sits between pillRow and secondaryView.
-  assert.match(service, /addView\(pillRow\)\n\s+addView\(arcSubMenuRow\)\n\s+addView\(secondaryView\)\n\s+addView\(expandedContent\)/);
+  // ARC Unified Simplification task, Stage 4: the ARC submenu
+  // (arcSubMenuRow) that used to sit between pillRow and secondaryView is
+  // gone entirely -- its ARC Feel/ARC Act buttons were removed in Stage 2,
+  // and ARC Urge/the new "קשה לפעול" button both live directly in pillRow.
+  assert.match(service, /addView\(pillRow\)\n\s+addView\(secondaryView\)\n\s+addView\(expandedContent\)/);
+  assert.ok(!service.includes("arcSubMenuRow"));
   assert.match(service, /archi:\/\/arc-addiction\/session/);
   const up = service.slice(service.indexOf("MotionEvent.ACTION_UP ->"));
   assert.ok(up.indexOf("downOnSecondary") < up.indexOf("} else if (collapsed) {"));

@@ -177,11 +177,6 @@ export default function SettingsScreen() {
           <Text style={styles.fieldLabel}>צליל עדין בתחילת הפסקה (עבודה מחולקת)</Text>
         </View>
 
-        <Text style={styles.sectionTitle}>קיצורי דרך</Text>
-        <Pressable style={styles.secondaryButton} onPress={() => router.push("/tasks/emotional-checkin-settings")}>
-          <Text style={styles.secondaryButtonText}>הוסף כפתורי ARC למסך הבית ולמסך הנעילה</Text>
-        </Pressable>
-
         <Text style={styles.sectionTitle}>ARC Reminders</Text>
         <Pressable style={styles.secondaryButton} onPress={() => router.push("/arc-reminders")}>
           <Text style={styles.secondaryButtonText}>ניהול תזכורות ARC</Text>

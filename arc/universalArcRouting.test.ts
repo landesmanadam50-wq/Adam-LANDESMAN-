@@ -47,14 +47,11 @@ function fresh(mode: NewArcLiveSessionState["arcInvocationMode"] = "plannedFull"
   return { ...createNewArcLiveSessionState("t1", "לכתוב דוח", "לפתוח את המחשב", NOW, mode), currentStep: "cognitive_selector" };
 }
 
-// --- Scenario 1: Android home-screen/lock-screen shortcut entry point -----
-
-test("scenario 1: the settings screen exposes both the home-screen widget-pin button and the lock-screen toggle under one combined entry, gated by isHomeScreenWidgetPinSupported -- see build/emotionalCheckInNotificationSettingsScreen.test.ts for the full regression coverage", () => {
-  const screen = readSource("build/EmotionalCheckInNotificationSettingsScreen.tsx");
-  assert.ok(screen.includes(">הוסף כפתורי ARC למסך הבית ולמסך הנעילה<"));
-  assert.ok(screen.includes("isHomeScreenWidgetPinSupported"));
-  assert.ok(screen.includes("<Switch value={settings.enabled} onValueChange={handleToggle} />"), "the lock-screen toggle must still be present in the same combined screen");
-});
+// --- Scenario 1 (Android home-screen widget-pin + lock-screen toggle
+// settings screen) removed by the ARCHI -- Unified ARC Simplification
+// task: both the Android Home Screen Widget and the lock-screen
+// emotional check-in notification (and their combined settings screen)
+// were deleted outright -- "all the smiley check-in tracks everywhere."
 
 // --- Scenario 2: mood routing (pre-existing, untouched by this task) ------
 

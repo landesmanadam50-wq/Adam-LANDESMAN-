@@ -8,7 +8,6 @@ import notifee from "@notifee/react-native";
 
 import { routeTappedReminder } from "../data/reminders.ts";
 import { handleTaskAlarmEvent, registerTaskAlarmForegroundService } from "../data/taskAlarm.ts";
-import { syncEmotionalCheckInNotification } from "../data/emotionalCheckInNotification.ts";
 import { syncMorningAlarm } from "../data/morningAlarm.ts";
 import { topUpRemindersIfNeeded } from "../data/arcReminderScheduler.ts";
 import { ARC_ADDICTION_SESSION_ROUTE, consumeArcAddictionPendingOpen, loadCurrentAddictionSession } from "../data/arcAddictionSession.ts";
@@ -77,13 +76,6 @@ export default function RootLayout() {
     const subscription = Notifications.addNotificationResponseReceivedListener(handleReminderResponse);
     // Task-alarm task: the app is already open (foreground) when an alarm action/press happens -- onBackgroundEvent above covers the killed/backgrounded case, this covers the rest. Same handleTaskAlarmEvent either way.
     const unsubscribeTaskAlarm = notifee.onForegroundEvent(handleTaskAlarmEvent);
-    // Nine Functional Improvements task, Improvement 8: re-syncs the
-    // quiet lock-screen check-in notification on every cold start --
-    // shows/refreshes it if the trainee has it enabled, removes any
-    // leftover one if they've since disabled it (e.g. between app
-    // updates). Fire-and-forget, same as every other startup
-    // reconciliation call in this effect.
-    syncEmotionalCheckInNotification();
     // Nine Functional Improvements task, Improvement 9: re-syncs the
     // morning alarm on every cold start -- this is what makes a time/
     // weekday-recurrence change, a device reboot, or a timezone change
@@ -293,7 +285,6 @@ export default function RootLayout() {
         <Stack.Screen name="positive-memories/[id]" options={{ title: "אירוע חיובי" }} />
         <Stack.Screen name="positive-memories/draft/[draftId]" options={{ title: "תיעוד אירוע" }} />
         {/* Nine Functional Improvements task, Improvement 8. */}
-        <Stack.Screen name="tasks/emotional-checkin-settings" options={{ title: "בדיקת מצב רגשי במסך הנעילה" }} />
         {/* Nine Functional Improvements task, Improvement 9. */}
         <Stack.Screen name="tasks/morning-alarm-settings" options={{ title: "שעון מעורר להכנה יומית" }} />
         <Stack.Screen name="coaching/index" options={{ title: "סדנת אימון" }} />
@@ -339,6 +330,8 @@ export default function RootLayout() {
             action timer; omitted entirely for a standalone launch
             (e.g. from the floating overlay with no active task). */}
         <Stack.Screen name="act-now" options={{ title: "קשה לפעול" }} />
+        {/* ARCHI -- Unified ARC Simplification, Stage 4: the blocking "לפעול עכשיו" alert's own full-screen UI (data/actNowBlockingAlert.ts's own fullScreenAction target) -- headerShown: false, same convention as tasks/[id]/alarm above, since this screen renders its own emergency-exit affordance instead of relying on the native header's back button (which its own BackHandler override would otherwise fight). */}
+        <Stack.Screen name="act-now-block" options={{ title: "לפעול עכשיו", headerShown: false }} />
         <Stack.Screen name="tasks/[id]/arc-focus" options={{ title: "ARC Focus" }} />
         {/* ARC Learning + ARC Creativity + Integrated Spaced Repetition
             task, section 9: review tasks reached via performStart's own

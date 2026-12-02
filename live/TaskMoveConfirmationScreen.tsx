@@ -13,7 +13,7 @@ import { recomputeFreeTimeWindowNotification } from "../data/freeTimeWindowNotif
 import { loadTaskOccurrenceOverrides, upsertTask, upsertTaskOccurrenceOverrideEntry } from "../data/storage.ts";
 import { recomputeTaskNotStartedNotification } from "../data/taskNotStartedNotification.ts";
 import { recomputeReplanTimeNotification } from "../data/replanTimeNotification.ts";
-import { recomputeTaskMemoryReminderNotification } from "../data/taskMemoryReminderNotification.ts";
+import { recomputeTaskMemoryReminderNotification } from "../data/taskActionReminderNotification.ts";
 import { recomputeDynamicPlanningNotification } from "../data/dynamicPlanningNotification.ts";
 
 /**

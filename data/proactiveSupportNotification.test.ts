@@ -46,30 +46,29 @@ test("reuses EMOTIONAL_CHECKIN_CHANNEL_ID -- no new channel -- same quiet, LOW-i
   assert.ok(!fnBody.includes("AlarmType"));
 });
 
-test("exactly 3 real action buttons -- 😟/🙂/🧠 מחשבה-דחף -- per the user's explicit decision on the Android 3-button cap; 😄 מעולה is NOT one of them", () => {
+test("ARCHI -- Unified ARC Simplification: exactly 2 real action buttons -- קשה לפעול / 🧠 מחשבה-דחף -- the old 😟/🙂 smiley rating is gone, replaced by a single Act Now action; ARC Urge stays independent", () => {
   const fnIndex = module_.indexOf("export async function displayProactiveSupportNotification");
   const actionsIndex = module_.indexOf("actions: [", fnIndex);
-  const actionsBody = module_.slice(actionsIndex, actionsIndex + 400);
-  assert.ok(actionsBody.includes('{ title: "😟 פחות טוב", pressAction: { id: ACTION_LESS_GOOD } }'));
-  assert.ok(actionsBody.includes('{ title: "🙂 סבבה", pressAction: { id: ACTION_OK } }'));
+  const actionsBody = module_.slice(actionsIndex, actionsIndex + 300);
+  assert.ok(actionsBody.includes('{ title: "קשה לפעול", pressAction: { id: ACTION_ACT_NOW } }'));
   assert.ok(actionsBody.includes('{ title: "🧠 מחשבה / דחף", pressAction: { id: ACTION_URGE } }'));
-  assert.ok(!actionsBody.includes("😄"), "😄 מעולה must never be one of the 3 direct buttons -- it is the body tap");
+  assert.ok(!actionsBody.includes("😟") && !actionsBody.includes("🙂") && !actionsBody.includes("😄"), "no smiley rating buttons may remain");
 });
 
-test("the body text explicitly tells the trainee that tapping the notification itself opens 😄 מעולה, per the user's explicit request", () => {
+test("the body text no longer references the old smiley rating, and still explains the body tap continues the task", () => {
   const fnIndex = module_.indexOf("export async function displayProactiveSupportNotification");
   const fnBody = module_.slice(fnIndex, fnIndex + 900);
-  assert.ok(fnBody.includes("😄 מעולה"));
-  assert.ok(fnBody.includes("האם יש מחשבה או דחף שמפריעים לך לבצע את המשימה"));
-  assert.ok(fnBody.includes("איך אתה מרגיש כרגע"));
+  assert.ok(!fnBody.includes("😄") && !fnBody.includes("😟") && !fnBody.includes("🙂"));
+  assert.ok(fnBody.includes("קשה לך לפעול"));
+  assert.ok(fnBody.includes("לחיצה על ההתראה עצמה ממשיכה במשימה"));
 });
 
-test("the 3 actions route through the SAME shared handleEmotionalCheckInChoice dispatcher, each with the explicit taskId -- never a new decision layer", () => {
+test("'קשה לפעול' opens the new unified Act Now flow directly (/act-now) with this task's id; '🧠 מחשבה / דחף' still routes through the shared handleEmotionalCheckInChoice('urge', taskId) dispatcher, unchanged", () => {
+  assert.match(module_, /import \{ router \} from "expo-router";/);
   assert.match(module_, /import \{ handleEmotionalCheckInChoice \} from "\.\/emotionalCheckInRouting\.ts";/);
   const handlerIndex = module_.indexOf("export async function handleProactiveSupportNotificationEvent");
-  const handlerBody = module_.slice(handlerIndex, handlerIndex + 1400);
-  assert.ok(handlerBody.includes('if (actionId === ACTION_LESS_GOOD) {\n      await handleEmotionalCheckInChoice("full_arc", taskId);'));
-  assert.ok(handlerBody.includes('if (actionId === ACTION_OK) {\n      await handleEmotionalCheckInChoice("shortened_arc", taskId);'));
+  const handlerBody = module_.slice(handlerIndex, handlerIndex + 1200);
+  assert.ok(handlerBody.includes('if (actionId === ACTION_ACT_NOW) {\n      router.push({ pathname: "/act-now", params: { taskId } });'));
   assert.ok(handlerBody.includes('if (actionId === ACTION_URGE) {\n      await handleEmotionalCheckInChoice("urge", taskId);'));
 });
 

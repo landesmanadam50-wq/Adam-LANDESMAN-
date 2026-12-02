@@ -37,7 +37,7 @@ import { isConsecutiveSelection, type ContinuousRoutineGroup } from "../arc/cont
 import { reconcileTaskAlarms } from "../data/taskAlarm.ts";
 import { recomputeTaskNotStartedNotification } from "../data/taskNotStartedNotification.ts";
 import { recomputeReplanTimeNotification } from "../data/replanTimeNotification.ts";
-import { recomputeTaskMemoryReminderNotification } from "../data/taskMemoryReminderNotification.ts";
+import { recomputeTaskMemoryReminderNotification } from "../data/taskActionReminderNotification.ts";
 import { recomputeFreeTimeWindowNotification } from "../data/freeTimeWindowNotification.ts";
 import { recomputeDynamicPlanningNotification } from "../data/dynamicPlanningNotification.ts";
 import { isDailyVisualizationCompletedNow } from "../data/dailyVisualization.ts";
@@ -819,13 +819,6 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
           </Pressable>
         )}
 
-        {/* ARCHI -- Unified 7-Part Update task, Part 7.1/7.3: a clearly
-            visible general Settings entry, and a prominent, dedicated
-            shortcut-activation button -- both additive to (never
-            replacing) every existing link on this screen. The shortcut
-            button reuses the existing, already-correct home/lock-
-            screen setup screen (/tasks/emotional-checkin-settings)
-            verbatim -- "do not create a duplicate settings system." */}
         {/*
          * ARC Saving, Trigger Management & Quick-Action Buttons task,
          * section 7+11: the four quick-action buttons, restyled with a
@@ -849,9 +842,6 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
           <View style={styles.settingsRow}>
             <Pressable style={styles.settingsLink} onPress={() => router.push("/settings")}>
               <Text style={styles.settingsLinkText}>⚙️ הגדרות</Text>
-            </Pressable>
-            <Pressable style={styles.settingsLink} onPress={() => router.push("/tasks/emotional-checkin-settings")}>
-              <Text style={styles.settingsLinkText}>📱 הוסף כפתורי ARC למסך הטלפון</Text>
             </Pressable>
             {/*
              * ARCHI -- Unified Development Specification task, Part 10

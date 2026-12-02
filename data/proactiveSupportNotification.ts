@@ -1,30 +1,30 @@
 /**
  * data/proactiveSupportNotification.ts
  *
- * ARCHI -- Proactive Support During Task LIVE task, sections 1-4: a
- * task-specific sibling of data/emotionalCheckInNotification.ts, fired
+ * ARCHI -- Proactive Support During Task LIVE task, sections 1-4: fired
  * at the two moments a trainee is most likely to be wrestling with a
  * thought, an urge, or a dip in motivation mid-task -- pausing the
  * timer (live/ActiveTaskScreen.tsx's handlePause), or leaving the app
- * while the timer is running (the new AppState listener there). Every
- * action still routes through the SAME shared
- * data/emotionalCheckInRouting.ts's handleEmotionalCheckInChoice this
- * app already uses everywhere else -- this module never decides
- * anything new, it only decides WHEN to ask, with an explicit taskId
- * always carried through (never null, unlike the generic check-in).
+ * while the timer is running (the AppState listener there). This
+ * module never decides anything new, it only decides WHEN to ask, with
+ * an explicit taskId always carried through.
  *
- * Android allows at most 3 notification action buttons. Per the user's
- * own explicit decision: the 3 real buttons are 😟 פחות טוב / 🙂 סבבה /
- * 🧠 מחשבה-דחף; "😄 מעולה" is demoted to the notification's own BODY
- * TAP, with the body text explicitly telling the trainee what tapping
- * it does. The body tap dismisses the notification and re-foregrounds
- * Task LIVE for the same active task (handleEmotionalCheckInChoice's
- * own "next_task" branch, verified to ignore taskId and just resolve
- * whatever task is currently active -- which, mid-task, is this exact
- * task, and route `/tasks/[id]` IS Task LIVE itself, with no autoStart,
- * so the timer and remaining duration are never touched, and the task
- * is never completed, restarted, or switched) -- unconditionally; the
- * other three options (😟/🙂/🧠 מחשבה-דחף) are unaffected by any of this.
+ * ARCHI -- Unified ARC Simplification task: the old 3-way smiley rating
+ * (😟 פחות טוב / 🙂 סבבה, routed into the now-removed full/shortened ARC
+ * depth choice) is replaced by ONE "קשה לפעול" action, opening the new
+ * unified Act Now flow (/act-now) for this exact task. ARC Urge stays
+ * independent per the user's own explicit instruction -- its own
+ * action (🧠 מחשבה / דחף, unchanged, still routed through
+ * data/emotionalCheckInRouting.ts's openUrgeArc) is untouched. The
+ * body tap keeps meaning "continue -- nothing is wrong," dismissing the
+ * notification and re-foregrounding Task LIVE for the same active task
+ * (handleEmotionalCheckInChoice's own "next_task" branch, verified to
+ * ignore taskId and just resolve whatever task is currently active --
+ * which, mid-task, is this exact task, and route `/tasks/[id]` IS Task
+ * LIVE itself, with no autoStart, so the timer and remaining duration
+ * are never touched, and the task is never completed, restarted, or
+ * switched) -- unconditionally; the other action is unaffected by any
+ * of this.
  *
  * `task.taskIsOnPhone` (per the user's own explicit clarification) is
  * checked ONCE, inside displayProactiveSupportNotification below --
@@ -43,6 +43,7 @@
 
 import notifee, { AndroidVisibility, EventType } from "@notifee/react-native";
 import type { Event } from "@notifee/react-native";
+import { router } from "expo-router";
 
 import { ensureEmotionalCheckInChannelAsync, ensureNotifeePermissionAsync, EMOTIONAL_CHECKIN_CHANNEL_ID } from "./alarmChannel.ts";
 import { handleEmotionalCheckInChoice } from "./emotionalCheckInRouting.ts";
@@ -50,8 +51,7 @@ import { getTask } from "./storage.ts";
 
 const PROACTIVE_SUPPORT_NOTIFICATION_ID = "archi-proactive-support-notification";
 
-const ACTION_LESS_GOOD = "proactive_support_less_good";
-const ACTION_OK = "proactive_support_ok";
+const ACTION_ACT_NOW = "proactive_support_act_now";
 const ACTION_URGE = "proactive_support_urge";
 
 /**
@@ -92,7 +92,7 @@ export async function displayProactiveSupportNotification(taskId: string, now: D
     await notifee.displayNotification({
       id: PROACTIVE_SUPPORT_NOTIFICATION_ID,
       title: "איך הולך עם המשימה?",
-      body: "האם יש מחשבה או דחף שמפריעים לך לבצע את המשימה? איך אתה מרגיש כרגע?\n\nלחיצה על ההתראה עצמה = 😄 מעולה — להמשיך במשימה.",
+      body: "קשה לך לפעול? יש גם דחף או מחשבה שמפריעים?\n\nלחיצה על ההתראה עצמה ממשיכה במשימה.",
       data: { kind: "proactiveSupport", taskId },
       android: {
         channelId: EMOTIONAL_CHECKIN_CHANNEL_ID,
@@ -100,8 +100,7 @@ export async function displayProactiveSupportNotification(taskId: string, now: D
         autoCancel: true,
         pressAction: { id: "default" },
         actions: [
-          { title: "😟 פחות טוב", pressAction: { id: ACTION_LESS_GOOD } },
-          { title: "🙂 סבבה", pressAction: { id: ACTION_OK } },
+          { title: "קשה לפעול", pressAction: { id: ACTION_ACT_NOW } },
           { title: "🧠 מחשבה / דחף", pressAction: { id: ACTION_URGE } },
         ],
       },
@@ -134,12 +133,8 @@ export async function handleProactiveSupportNotificationEvent(event: Event): Pro
   if (event.type === EventType.ACTION_PRESS) {
     const actionId = event.detail.pressAction?.id;
     await cancelProactiveSupportNotification();
-    if (actionId === ACTION_LESS_GOOD) {
-      await handleEmotionalCheckInChoice("full_arc", taskId);
-      return;
-    }
-    if (actionId === ACTION_OK) {
-      await handleEmotionalCheckInChoice("shortened_arc", taskId);
+    if (actionId === ACTION_ACT_NOW) {
+      router.push({ pathname: "/act-now", params: { taskId } });
       return;
     }
     if (actionId === ACTION_URGE) {
@@ -148,11 +143,11 @@ export async function handleProactiveSupportNotificationEvent(event: Event): Pro
     return;
   }
 
-  // EventType.PRESS: a bare tap on the notification body -- the
-  // demoted-to-body-tap "😄 מעולה". Unconditional: taskIsOnPhone is
-  // checked once, at SEND time (displayProactiveSupportNotification
-  // above) -- a notification that exists was, by construction, sent
-  // while taskIsOnPhone was false, so this branch never re-checks it.
+  // EventType.PRESS: a bare tap on the notification body -- "continue,
+  // nothing is wrong." Unconditional: taskIsOnPhone is checked once, at
+  // SEND time (displayProactiveSupportNotification above) -- a
+  // notification that exists was, by construction, sent while
+  // taskIsOnPhone was false, so this branch never re-checks it.
   // Dismisses and re-foregrounds Task LIVE for the same active task,
   // never completing, restarting, or switching it, and never touching
   // the timer or its remaining duration (see this file's own doc).

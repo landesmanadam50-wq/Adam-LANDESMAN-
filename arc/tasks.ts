@@ -303,6 +303,21 @@ export interface Task {
    */
   savedActNowExerciseId: string | null;
   /**
+   * ARCHI -- Unified ARC Simplification, Stage 4: replaces the removed
+   * ARC Memory track (arc/arcGym.ts's ArcGymMemoryExercise) with a
+   * plain behavioral reminder living directly on the Task, same
+   * precedent as taskIsOnPhone/savedActNowExerciseId above. The free-
+   * text trigger ("כשאני מרגיש צורך לפתוח את הטלפון בזמן הלימודים") the
+   * trainee wants to notice, paired with actionReactionText below.
+   * null for every pre-existing task and whenever this reminder isn't
+   * set up for a task.
+   */
+  actionTriggerText: string | null;
+  /** The free-text action the trainee wants to take in response to actionTriggerText above (e.g. "אני מניח את הטלפון בצד וממשיך לקרוא"). null whenever actionTriggerText is null. */
+  actionReactionText: string | null;
+  /** True shows the trigger+action together in a system notification 5 minutes before this task starts (data/taskActionReminderNotification.ts) -- false (the default) keeps the reminder visible only on the task itself, never as a notification. Meaningless (and ignored) while actionTriggerText is null. */
+  actionReminderEnabled: boolean;
+  /**
    * Smart To-Do List task: true marks this Task as a To-Do item -- no
    * fixed start time, lives only in the Flexible Daily Schedule's own
    * "To-Do List" tab rather than the chronological scheduled-task
@@ -475,6 +490,9 @@ export function createEmptyTask(id: string, title: string, firstAction: string, 
     linkedAction: null,
     taskIsOnPhone: false,
     savedActNowExerciseId: null,
+    actionTriggerText: null,
+    actionReactionText: null,
+    actionReminderEnabled: false,
     isTodoItem: false,
     todoUrgency: 5,
     todoImportance: 5,
@@ -544,6 +562,9 @@ export function normalizeTask(task: Task): Task {
     linkedAction: task.linkedAction ?? null,
     taskIsOnPhone: task.taskIsOnPhone ?? false,
     savedActNowExerciseId: task.savedActNowExerciseId ?? null,
+    actionTriggerText: task.actionTriggerText ?? null,
+    actionReactionText: task.actionReactionText ?? null,
+    actionReminderEnabled: task.actionReminderEnabled ?? false,
     isTodoItem: task.isTodoItem ?? false,
     todoUrgency: task.todoUrgency ?? 5,
     todoImportance: task.todoImportance ?? 5,

@@ -177,10 +177,13 @@ class OverlayService : Service() {
     // אירוע חיובי" shortcut.
     private const val ADD_POSITIVE_EVENT_TAP_DEBOUNCE_MS = 1500L
     // ARC Saving, Trigger Management & Quick-Action Buttons task,
-    // section 7: the SAME source-level debounce discipline, for the two
-    // new quick-action shortcuts ("➕ משימה"/"💾 ARC Save").
+    // section 7: the SAME source-level debounce discipline, for the new
+    // quick-action shortcut ("➕ משימה"). Its sibling "💾 ARC Save"
+    // shortcut (and ARC_SAVING_OPEN_DEBOUNCE_MS) was removed by the ARC
+    // Unified Simplification task, Stage 4 -- the old trigger-centric
+    // ARC Save model it opened (build/ArcSavingActivateScreen.tsx) no
+    // longer exists.
     private const val ADD_TASK_TAP_DEBOUNCE_MS = 1500L
-    private const val ARC_SAVING_OPEN_DEBOUNCE_MS = 1500L
     private const val SECONDARY_TAP_DEBOUNCE_MS = 1500L
     private const val SECONDARY_BACKGROUND = "#CC2E7D32"
     // ARC Urge task: a new, always-visible (collapsed AND expanded)
@@ -192,18 +195,14 @@ class OverlayService : Service() {
     // shortcut distinct from every other row's own translucent/solid-
     // green styling.
     private const val URGE_ARC_BACKGROUND = "#FFD32F2F"
-    // ARC Emotion / ARC Motivation Phase 1 task: two more always-visible
-    // pillRow buttons, same solid/opaque convention as URGE_ARC_BACKGROUND
-    // above -- blue for ARC Feel, green for ARC Act.
-    private const val ARC_FEEL_BACKGROUND = "#FF1565C0"
-    private const val ARC_ACT_BACKGROUND = "#FF2E7D32"
-    // ARC Feel/Act/Urge Floating-Overlay Redesign task: the single "ARC"
-    // toggle pill replacing the 3 always-visible ARC Feel/Act/Urge pills
-    // above -- those three still exist unchanged (same text/color/debounce),
-    // just relocated into the new collapsible arcSubMenuRow below. A
-    // distinct purple, neither red/blue/green so it's never mistaken for
-    // one of the three choices it reveals.
-    private const val ARC_TOGGLE_BACKGROUND = "#FF6A1B9A"
+    // ARC Unified Simplification task, Stage 4: ARC Feel/ARC Act (and
+    // the "ARC" submenu toggle that used to reveal them alongside ARC
+    // Urge) are gone -- their tracks were removed in Stage 2. In their
+    // place, ONE always-visible pillRow pill, "קשה לפעול" (Act Now),
+    // opening the new unified arc/actNowFlow.ts flow directly. Same
+    // blue ARC_FEEL_BACKGROUND used, renamed to reflect its new purpose.
+    private const val ACT_NOW_BACKGROUND = "#FF1565C0"
+    private const val ACT_NOW_OPEN_DEBOUNCE_MS = 1500L
     // Section 7's own "רקע ירוק מלא ואחיד" requirement: the ONE shared
     // solid (fully opaque, never translucent like every other row's own
     // #CC... background) green hex for all four quick-action buttons --
@@ -258,13 +257,11 @@ class OverlayService : Service() {
   // אירוע חיובי," always available, both idle and active/paused.
   private var positiveEventView: TextView? = null
   // ARC Saving, Trigger Management & Quick-Action Buttons task, section
-  // 7: the two new quick-action rows -- "➕ משימה" (task-independent,
-  // same convention as arcGymView) and "💾 ARC Save" (opens the
-  // trigger-activation picker). Both share the SAME solid-green
-  // background as insightView/positiveEventView above, which this task
-  // also restyles in place.
+  // 7: "➕ משימה" (task-independent, same convention as arcGymView).
+  // Its sibling "💾 ARC Save" quick-action (arcSavingView) was removed
+  // by the ARC Unified Simplification task, Stage 4, along with the
+  // old trigger-centric ARC Save model it opened.
   private var addTaskView: TextView? = null
-  private var arcSavingView: TextView? = null
   // ARCHI -- Collapsible and Expandable Modes task: `pillView` is the
   // tiny collapsed-mode summary (timer or next-task time); `expandedContentView`
   // wraps EVERYTHING this task already built (the collapse button's own
@@ -276,20 +273,16 @@ class OverlayService : Service() {
   private var pillView: TextView? = null
   // ARC Urge task: always visible beside pillView (both collapsed and
   // expanded) -- never toggled by setCollapsed(), unlike pillView itself.
+  // ARC Unified Simplification task, Stage 4: ARC Urge stays an
+  // independent pillRow sibling exactly as before -- only ARC Feel/
+  // ARC Act (and the submenu toggle that used to reveal all three
+  // together) are gone.
   private var urgeArcButtonView: TextView? = null
-  // ARC Emotion / ARC Motivation Phase 1 task: two more always-visible
-  // pillRow siblings, same convention as urgeArcButtonView above --
-  // blue (ARC Feel -> ARC Emotion) and green (ARC Act -> ARC Motivation).
-  private var arcFeelButtonView: TextView? = null
-  private var arcActButtonView: TextView? = null
-  // ARC Feel/Act/Urge Floating-Overlay Redesign task: the single "ARC"
-  // pillRow toggle, always visible (collapsed and expanded) same as
-  // urgeArcButtonView/arcFeelButtonView/arcActButtonView above -- tapping
-  // it reveals/hides arcSubMenuRowView below, which now actually holds
-  // those three buttons (moved out of pillRow, never deleted).
-  private var arcToggleButtonView: TextView? = null
-  private var arcSubMenuRowView: View? = null
-  private var arcMenuExpanded: Boolean = false
+  // ARC Unified Simplification task, Stage 4: ONE new always-visible
+  // pillRow sibling, "קשה לפעול" (Act Now), replacing the removed ARC
+  // Feel/ARC Act pills and the "ARC" submenu toggle that used to reveal
+  // them -- a single button no longer earns that toggle's complexity.
+  private var actNowButtonView: TextView? = null
   private var expandedContentView: View? = null
   private var collapseButtonView: TextView? = null
   private var overlayParams: WindowManager.LayoutParams? = null
@@ -302,10 +295,8 @@ class OverlayService : Service() {
   private var lastArcGymOpenAtMs: Long = 0L
   private var lastPositiveEventTapAtMs: Long = 0L
   private var lastAddTaskTapAtMs: Long = 0L
-  private var lastArcSavingOpenAtMs: Long = 0L
   private var lastUrgeArcTapAtMs: Long = 0L
-  private var lastArcFeelTapAtMs: Long = 0L
-  private var lastArcActTapAtMs: Long = 0L
+  private var lastActNowTapAtMs: Long = 0L
 
   private var taskId: String = ""
   private var title: String = ""
@@ -534,42 +525,24 @@ class OverlayService : Service() {
   }
 
   /**
-   * ARC Emotion / ARC Motivation Phase 1 task: opens ARC Emotion's own
-   * EXISTING home/track-list screen (build/ArcEmotionHomeScreen.tsx)
-   * directly -- same shape as openArcAddictionUrge above (debounced
-   * Intent.ACTION_VIEW deep link, no task-timer field ever touched).
-   * UNLIKE openArcAddictionUrge, no returnToTaskId param is passed --
-   * the active-task resolution happens entirely in JS (same
-   * resolveHomeCheckInTaskId() every other "פחות טוב"/"סבבה" entry
-   * point already uses), so this stays a single, parameter-free deep
-   * link.
+   * ARC Unified Simplification task, Stage 4: opens the new unified
+   * arc/actNowFlow.ts flow (live/ActNowFlowScreen.tsx via
+   * app/act-now.tsx) directly -- replaces openArcFeel/openArcAct
+   * (ARC Emotion/ARC Motivation, removed in Stage 2). Same shape as
+   * openArcAddictionUrge above: debounced Intent.ACTION_VIEW deep
+   * link, task context (when a task is active) carried as a plain
+   * `taskId` query param -- the exact param name
+   * live/ActNowFlowScreen.tsx/app/act-now.tsx itself reads -- never a
+   * second, parallel task-context mechanism. No task-timer field is
+   * ever touched: the task timer keeps running independently exactly
+   * like ARC Urge already does.
    */
-  private fun openArcFeel() {
+  private fun openActNow() {
     val now = System.currentTimeMillis()
-    if (now - lastArcFeelTapAtMs < URGE_ARC_OPEN_DEBOUNCE_MS) return
-    lastArcFeelTapAtMs = now
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("archi://arc-emotion")).apply {
-      setPackage(packageName)
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    try {
-      startActivity(intent)
-    } catch (_: Exception) {
-      // No matching activity -- nothing more this side can do.
-    }
-  }
-
-  /**
-   * Same shape as openArcFeel above, for ARC Motivation's own home
-   * screen (build/ArcMotivationHomeScreen.tsx) -- which itself resolves
-   * the active task and auto-detects its linked motivation track, if
-   * any (see that screen's own doc comment).
-   */
-  private fun openArcAct() {
-    val now = System.currentTimeMillis()
-    if (now - lastArcActTapAtMs < URGE_ARC_OPEN_DEBOUNCE_MS) return
-    lastArcActTapAtMs = now
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("archi://arc-motivation")).apply {
+    if (now - lastActNowTapAtMs < ACT_NOW_OPEN_DEBOUNCE_MS) return
+    lastActNowTapAtMs = now
+    val uri = if (taskId.isEmpty()) "archi://act-now" else "archi://act-now?taskId=$taskId"
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
       setPackage(packageName)
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
@@ -1059,20 +1032,6 @@ class OverlayService : Service() {
         setBackgroundColor(Color.parseColor(QUICK_ACTION_BACKGROUND))
       }
 
-      // --- ARC Saving, Trigger Management & Quick-Action Buttons task,
-      // section 8+12: "+ ARC Save" -- the fourth quick-action, opening
-      // the trigger-activation picker. Task-independent at the deep-link
-      // level (no taskId threaded through) -- the destination screen
-      // itself resolves the real-or-standalone task, same convention as
-      // every other ARC Saving entry point.
-      val arcSavingTextView = TextView(this).apply {
-        text = "+ ARC Save"
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        setPadding(14, 10, 14, 10)
-        setBackgroundColor(Color.parseColor(QUICK_ACTION_BACKGROUND))
-      }
-
       // --- Collapsible and Expandable Modes task: a clearly visible
       // collapse button, its own distinct row at the TOP of the
       // expanded panel (so it's the first thing seen, never buried
@@ -1104,7 +1063,6 @@ class OverlayService : Service() {
         addView(questionTextView)
         addView(addTaskTextView)
         addView(positiveEventTextView)
-        addView(arcSavingTextView)
         addView(arcGymTextView)
       }
 
@@ -1134,61 +1092,28 @@ class OverlayService : Service() {
         setPadding(14, 8, 14, 8)
         setBackgroundColor(Color.parseColor(URGE_ARC_BACKGROUND))
       }
-      // ARC Emotion / ARC Motivation Phase 1 task: two more always-
-      // visible pills beside ARC Urge above -- same "never toggles with
-      // collapsed/expanded, reachable even outside the app" shape.
-      // ARC Feel opens ARC Emotion's own home/track-list screen
-      // (openArcFeel); ARC Act opens ARC Motivation's, which itself
-      // auto-detects the current task's own linked track
-      // (build/ArcMotivationHomeScreen.tsx) -- neither ever reads or
-      // writes any task-timer field, so the task timer keeps running
-      // independently exactly like ARC Urge already does.
-      val arcFeelButtonTextView = TextView(this).apply {
-        text = "ARC Feel"
+      // ARC Unified Simplification task, Stage 4: ONE new always-visible
+      // pillRow pill, "קשה לפעול" (Act Now), replacing the removed ARC
+      // Feel/ARC Act pills (their tracks were deleted in Stage 2) and the
+      // "ARC" submenu toggle that used to reveal them alongside ARC
+      // Urge -- a single button no longer earns that toggle's
+      // complexity, so urgeArcButtonTextView and this one both sit
+      // directly in pillRow now, always visible, never behind a toggle.
+      // Opens the new unified arc/actNowFlow.ts flow (app/act-now.tsx)
+      // via openActNow() below.
+      val actNowButtonTextView = TextView(this).apply {
+        text = "קשה לפעול"
         setTextColor(Color.WHITE)
         textSize = 12f
         setPadding(14, 8, 14, 8)
-        setBackgroundColor(Color.parseColor(ARC_FEEL_BACKGROUND))
-      }
-      val arcActButtonTextView = TextView(this).apply {
-        text = "ARC Act"
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        setPadding(14, 8, 14, 8)
-        setBackgroundColor(Color.parseColor(ARC_ACT_BACKGROUND))
-      }
-      // ARC Feel/Act/Urge Floating-Overlay Redesign task: the single
-      // "ARC" toggle that now lives in pillRow instead of the three
-      // buttons above -- they move into arcSubMenuRow below, initially
-      // hidden, revealed by tapping this one button.
-      val arcToggleButtonTextView = TextView(this).apply {
-        text = "ARC"
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        setPadding(14, 8, 14, 8)
-        setBackgroundColor(Color.parseColor(ARC_TOGGLE_BACKGROUND))
+        setBackgroundColor(Color.parseColor(ACT_NOW_BACKGROUND))
       }
       val pillRow = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         addView(pillTextView)
-        addView(arcToggleButtonTextView)
-      }
-      // The 3 sub-buttons, relocated here unchanged (same text/color/
-      // debounce, same tap handlers) -- a sibling of pillRow, never
-      // nested inside expandedContent, so its own visibility is
-      // completely independent of collapsed/expanded: the ARC menu
-      // behaves identically either way, "must work from the Android
-      // Native Overlay (outside the app)" included. Starts GONE --
-      // "a second tap on ARC closes the menu" implies the first tap
-      // must start it closed.
-      val arcSubMenuRow = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        addView(arcFeelButtonTextView)
-        addView(arcActButtonTextView)
         addView(urgeArcButtonTextView)
-        visibility = View.GONE
+        addView(actNowButtonTextView)
       }
 
       // ARC Addiction second line: visible in BOTH collapsed and expanded
@@ -1204,7 +1129,6 @@ class OverlayService : Service() {
       val container = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         addView(pillRow)
-        addView(arcSubMenuRow)
         addView(secondaryView)
         addView(expandedContent)
       }
@@ -1264,12 +1188,9 @@ class OverlayService : Service() {
         positiveEventTextView,
         collapseButtonTextView,
         addTaskTextView,
-        arcSavingTextView,
         secondaryView,
         urgeArcButtonTextView,
-        arcFeelButtonTextView,
-        arcActButtonTextView,
-        arcToggleButtonTextView,
+        actNowButtonTextView,
         params
       )
 
@@ -1285,13 +1206,9 @@ class OverlayService : Service() {
       arcGymView = arcGymTextView
       positiveEventView = positiveEventTextView
       addTaskView = addTaskTextView
-      arcSavingView = arcSavingTextView
       pillView = pillTextView
       urgeArcButtonView = urgeArcButtonTextView
-      arcFeelButtonView = arcFeelButtonTextView
-      arcActButtonView = arcActButtonTextView
-      arcToggleButtonView = arcToggleButtonTextView
-      arcSubMenuRowView = arcSubMenuRow
+      actNowButtonView = actNowButtonTextView
       expandedContentView = expandedContent
       collapseButtonView = collapseButtonTextView
       secondaryTextView = secondaryView
@@ -1322,13 +1239,9 @@ class OverlayService : Service() {
       arcGymView = null
       positiveEventView = null
       addTaskView = null
-      arcSavingView = null
       pillView = null
       urgeArcButtonView = null
-      arcFeelButtonView = null
-      arcActButtonView = null
-      arcToggleButtonView = null
-      arcSubMenuRowView = null
+      actNowButtonView = null
       expandedContentView = null
       collapseButtonView = null
       overlayParams = null
@@ -1394,12 +1307,9 @@ class OverlayService : Service() {
     positiveEventView: View,
     collapseButtonView: View,
     addTaskView: View,
-    arcSavingView: View,
     secondaryView: View,
     urgeArcButtonView: View,
-    arcFeelButtonView: View,
-    arcActButtonView: View,
-    arcToggleButtonView: View,
+    actNowButtonView: View,
     params: WindowManager.LayoutParams
   ) {
     var initialX = 0
@@ -1415,12 +1325,9 @@ class OverlayService : Service() {
     var downOnPositiveEvent = false
     var downOnCollapseButton = false
     var downOnAddTask = false
-    var downOnArcSaving = false
     var downOnSecondary = false
     var downOnUrgeArc = false
-    var downOnArcFeel = false
-    var downOnArcAct = false
-    var downOnArcToggle = false
+    var downOnActNow = false
 
     view.setOnTouchListener { _, event ->
       val wm = windowManager ?: return@setOnTouchListener false
@@ -1439,12 +1346,9 @@ class OverlayService : Service() {
           downOnPositiveEvent = isPointInsideView(view, positiveEventView, event.x, event.y)
           downOnCollapseButton = isPointInsideView(view, collapseButtonView, event.x, event.y)
           downOnAddTask = isPointInsideView(view, addTaskView, event.x, event.y)
-          downOnArcSaving = isPointInsideView(view, arcSavingView, event.x, event.y)
           downOnSecondary = isPointInsideView(view, secondaryView, event.x, event.y)
           downOnUrgeArc = isPointInsideView(view, urgeArcButtonView, event.x, event.y)
-          downOnArcFeel = isPointInsideView(view, arcFeelButtonView, event.x, event.y)
-          downOnArcAct = isPointInsideView(view, arcActButtonView, event.x, event.y)
-          downOnArcToggle = isPointInsideView(view, arcToggleButtonView, event.x, event.y)
+          downOnActNow = isPointInsideView(view, actNowButtonView, event.x, event.y)
           true
         }
         MotionEvent.ACTION_MOVE -> {
@@ -1482,29 +1386,14 @@ class OverlayService : Service() {
             // ARC Urge task: same precedent as downOnSecondary right
             // above -- the button is visible while collapsed too, so its
             // own tap must be checked before the collapsed->expand rule.
-            // ARC Feel/Act/Urge Floating-Overlay Redesign task: picking
-            // a sub-button both opens its practice AND closes the ARC
-            // menu -- never leaving it open over whatever opens next.
             openArcAddictionUrge()
-            setArcMenuExpanded(false)
-          } else if (downOnArcFeel) {
-            // ARC Emotion / ARC Motivation Phase 1 task: same precedent
-            // as downOnUrgeArc right above -- ARC Feel/ARC Act are also
-            // pillRow siblings, visible while collapsed too.
-            openArcFeel()
-            setArcMenuExpanded(false)
-          } else if (downOnArcAct) {
-            openArcAct()
-            setArcMenuExpanded(false)
-          } else if (downOnArcToggle) {
-            // ARC Feel/Act/Urge Floating-Overlay Redesign task: the one
-            // "ARC" pill replacing the 3 always-visible pills -- checked
-            // at the SAME tier as downOnUrgeArc/downOnArcFeel/downOnArcAct
-            // above (before the collapsed->expand rule), since it too is
-            // a pillRow sibling visible while collapsed. A second tap
-            // (menu already open) closes it again -- a plain toggle,
-            // never calling setArcMenuExpanded(false) unconditionally.
-            setArcMenuExpanded(!arcMenuExpanded)
+          } else if (downOnActNow) {
+            // ARC Unified Simplification task, Stage 4: same precedent
+            // as downOnUrgeArc right above -- actNowButtonView is also a
+            // pillRow sibling, visible while collapsed too, and no
+            // submenu to close anymore (the "ARC" toggle it replaced is
+            // gone).
+            openActNow()
           } else if (collapsed) {
             // ARCHI -- Collapsible and Expandable Modes task: "Tapping
             // the pill expands the floating cube" -- while collapsed,
@@ -1528,8 +1417,6 @@ class OverlayService : Service() {
             openAddPositiveEvent()
           } else if (downOnAddTask) {
             openAddTask()
-          } else if (downOnArcSaving) {
-            openArcSaving()
           } else {
             openTaskLive()
           }
@@ -1597,43 +1484,6 @@ class OverlayService : Service() {
       .apply()
   }
 
-  /**
-   * ARC Feel/Act/Urge Floating-Overlay Redesign task: a direct clone of
-   * setCollapsed() right above -- same measure -> clampToSafeArea ->
-   * updateViewLayout -> persist-position sequence, so toggling the ARC
-   * sub-menu is re-clamped exactly like going collapsed -> expanded is,
-   * "must never overflow screen bounds or hide existing buttons."
-   * Deliberately independent of `collapsed`/pillView/expandedContentView
-   * -- this toggles ONLY arcSubMenuRowView's own visibility, so the menu
-   * behaves identically whether the timer itself is collapsed or
-   * expanded. Never touches taskId/ticking/timer state, same guarantee
-   * setCollapsed() itself already gives: "opening the menu or entering
-   * practice must never stop/pause/reset the task timer."
-   */
-  private fun setArcMenuExpanded(value: Boolean) {
-    if (arcMenuExpanded == value) return
-    arcMenuExpanded = value
-    arcSubMenuRowView?.visibility = if (arcMenuExpanded) View.VISIBLE else View.GONE
-    val container = overlayContainer ?: return
-    val params = overlayParams ?: return
-    val wm = windowManager ?: return
-    container.measure(
-      View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-      View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-    )
-    val (clampedX, clampedY) = clampToSafeArea(params.x, params.y, container.measuredWidth, container.measuredHeight)
-    params.x = clampedX
-    params.y = clampedY
-    try {
-      wm.updateViewLayout(container, params)
-    } catch (_: Exception) {
-      // Requirement 2: a denied/unavailable overlay permission must never crash the host app.
-    }
-    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-      .putInt(PREF_X, clampedX)
-      .putInt(PREF_Y, clampedY)
-      .apply()
-  }
 
   private fun openTaskLive() {
     if (taskId.isEmpty()) return
@@ -1889,28 +1739,6 @@ class OverlayService : Service() {
     }
   }
 
-  /**
-   * ARC Saving, Trigger Management & Quick-Action Buttons task, sections
-   * 8+12: "+ ARC Save" -- opens build/ArcSavingActivateScreen.tsx (the
-   * same trigger-activation picker the Home screen's own "+ ARC Save"
-   * button and trigger chips open), never starting ARC automatically on
-   * its own (section 8) -- this deep link only ever opens the picker.
-   */
-  private fun openArcSaving() {
-    val now = System.currentTimeMillis()
-    if (now - lastArcSavingOpenAtMs < ARC_SAVING_OPEN_DEBOUNCE_MS) return
-    lastArcSavingOpenAtMs = now
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("archi://arc-saving/activate")).apply {
-      setPackage(packageName)
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    try {
-      startActivity(intent)
-    } catch (_: Exception) {
-      // No matching activity to resolve to -- nothing more this side can do.
-    }
-  }
-
   private fun removeOverlayIfAdded() {
     val container = overlayContainer ?: return
     try {
@@ -1929,13 +1757,9 @@ class OverlayService : Service() {
     arcGymView = null
     positiveEventView = null
     addTaskView = null
-    arcSavingView = null
     pillView = null
     urgeArcButtonView = null
-    arcFeelButtonView = null
-    arcActButtonView = null
-    arcToggleButtonView = null
-    arcSubMenuRowView = null
+    actNowButtonView = null
     expandedContentView = null
     collapseButtonView = null
     secondaryTextView = null

@@ -51,7 +51,7 @@ import {
 import type { FeelingActionLink, InternalAction, SupportiveFeeling, TaskFeelingLink } from "../arc/supportiveFeelings.ts";
 import MonthlyCalendar from "../live/components/MonthlyCalendar.tsx";
 import TaskLinkedActionPicker from "../live/components/TaskLinkedActionPicker.tsx";
-import { recomputeTaskMemoryReminderNotification } from "../data/taskMemoryReminderNotification.ts";
+import { recomputeTaskMemoryReminderNotification } from "../data/taskActionReminderNotification.ts";
 import { recomputeAllScheduleDependentNotifications } from "../data/scheduleDependentNotifications.ts";
 
 const RECURRENCE_DAY_LABELS = ["יום א׳", "יום ב׳", "יום ג׳", "יום ד׳", "יום ה׳", "יום ו׳", "שבת"];
@@ -536,6 +536,46 @@ export default function TaskEditorScreen({
             </Pressable>
           </View>
         </Field>
+
+        {/*
+          ARCHI -- Unified ARC Simplification, Stage 4: replaces the
+          removed ARC Memory track (arc/arcGym.ts) with a plain
+          behavioral reminder living directly on the Task -- see
+          Task.actionTriggerText/actionReactionText/actionReminderEnabled's
+          own doc in arc/tasks.ts. Both free-text fields are optional;
+          the reminder toggle is meaningless (and left unselectable)
+          while either is empty.
+        */}
+        <Field label="טריגר (רשות, לדוגמה: כשאני מרגיש צורך לפתוח את הטלפון)">
+          <TextInput
+            style={styles.textInput}
+            value={draft.actionTriggerText ?? ""}
+            onChangeText={(text) => setDraft({ ...draft, actionTriggerText: text.trim() ? text : null })}
+            textAlign="right"
+            placeholder="כשאני מרגיש צורך לפתוח את הטלפון בזמן הלימודים"
+          />
+        </Field>
+        <Field label="הפעולה הרצויה בתגובה (רשות)">
+          <TextInput
+            style={styles.textInput}
+            value={draft.actionReactionText ?? ""}
+            onChangeText={(text) => setDraft({ ...draft, actionReactionText: text.trim() ? text : null })}
+            textAlign="right"
+            placeholder="אני מניח את הטלפון בצד וממשיך לקרוא"
+          />
+        </Field>
+        {!!draft.actionTriggerText && !!draft.actionReactionText && (
+          <Field label="להציג תזכורת בהתראה 5 דקות לפני תחילת המשימה">
+            <View style={styles.chipRow}>
+              <Pressable style={[styles.chip, draft.actionReminderEnabled && styles.chipSelected]} onPress={() => setDraft({ ...draft, actionReminderEnabled: true })}>
+                <Text style={styles.chipText}>כן</Text>
+              </Pressable>
+              <Pressable style={[styles.chip, !draft.actionReminderEnabled && styles.chipSelected]} onPress={() => setDraft({ ...draft, actionReminderEnabled: false })}>
+                <Text style={styles.chipText}>לא</Text>
+              </Pressable>
+            </View>
+          </Field>
+        )}
 
         {/*
           Action-Based Tasks task, section 3/9: available regardless of

@@ -94,6 +94,10 @@ export interface TaskDraft {
   taskIsOnPhone: boolean;
   /** Action-Based Tasks task: see Task.linkedAction's own doc -- editable here regardless of isTodoItem (requirement 3's "both fixed tasks and To-Do items"), carried straight through by buildTaskFromDraft. */
   linkedAction: TaskLinkedAction | null;
+  /** ARCHI -- Unified ARC Simplification, Stage 4: see Task.actionTriggerText/actionReactionText/actionReminderEnabled's own doc in arc/tasks.ts -- editable here regardless of isTodoItem, carried straight through by buildTaskFromDraft. */
+  actionTriggerText: string | null;
+  actionReactionText: string | null;
+  actionReminderEnabled: boolean;
 }
 
 export function createEmptyTaskDraft(): TaskDraft {
@@ -139,6 +143,9 @@ export function createEmptyTaskDraft(): TaskDraft {
     todoIsSplittable: true,
     taskIsOnPhone: false,
     linkedAction: null,
+    actionTriggerText: null,
+    actionReactionText: null,
+    actionReminderEnabled: false,
   };
 }
 
@@ -173,6 +180,9 @@ export function taskDraftFromTask(task: Task): TaskDraft {
     todoIsSplittable: task.todoIsSplittable,
     taskIsOnPhone: task.taskIsOnPhone,
     linkedAction: task.linkedAction,
+    actionTriggerText: task.actionTriggerText,
+    actionReactionText: task.actionReactionText,
+    actionReminderEnabled: task.actionReminderEnabled,
   };
 }
 
@@ -439,6 +449,9 @@ export function buildTaskFromDraft(draft: TaskDraft, base: Task, now: string): T
     todoCompletedMinutes: base.todoCompletedMinutes,
     taskIsOnPhone: draft.taskIsOnPhone,
     linkedAction: draft.linkedAction,
+    actionTriggerText: draft.actionTriggerText,
+    actionReactionText: draft.actionReactionText,
+    actionReminderEnabled: draft.actionReminderEnabled,
     updatedAt: now,
   };
 }

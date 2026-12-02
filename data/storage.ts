@@ -1224,30 +1224,6 @@ export async function saveTaskAlarmPreferences(preferences: TaskAlarmPreferences
 }
 
 /**
- * Nine Functional Improvements task, Improvement 8 ("Emotional
- * Check-In on the Android Lock Screen"): defaults to OFF -- "a quiet,
- * optional, user-ENABLED notification," never shown until the trainee
- * explicitly turns it on in build/EmotionalCheckInNotificationSettingsScreen.tsx.
- */
-export interface EmotionalCheckInNotificationSettings {
-  enabled: boolean;
-}
-
-const EMOTIONAL_CHECKIN_NOTIFICATION_SETTINGS_KEY = "archi.emotionalCheckInNotificationSettings.v1";
-const DEFAULT_EMOTIONAL_CHECKIN_NOTIFICATION_SETTINGS: EmotionalCheckInNotificationSettings = { enabled: false };
-
-export async function loadEmotionalCheckInNotificationSettings(): Promise<EmotionalCheckInNotificationSettings> {
-  const raw = await AsyncStorage.getItem(EMOTIONAL_CHECKIN_NOTIFICATION_SETTINGS_KEY);
-  return raw
-    ? { ...DEFAULT_EMOTIONAL_CHECKIN_NOTIFICATION_SETTINGS, ...(JSON.parse(raw) as Partial<EmotionalCheckInNotificationSettings>) }
-    : DEFAULT_EMOTIONAL_CHECKIN_NOTIFICATION_SETTINGS;
-}
-
-export async function saveEmotionalCheckInNotificationSettings(settings: EmotionalCheckInNotificationSettings): Promise<void> {
-  await AsyncStorage.setItem(EMOTIONAL_CHECKIN_NOTIFICATION_SETTINGS_KEY, JSON.stringify(settings));
-}
-
-/**
  * ARCHI -- Unified 7-Part Update task, Part 7.2 ("ARC APPEARANCE
  * SETTINGS"): the one persistent point-color/circle-color pair --
  * same single-blob load/save convention as every other settings type
@@ -4655,6 +4631,44 @@ export async function saveActNowSmallActionTimerRun(run: ActNowSmallActionTimerR
 
 export async function clearActNowSmallActionTimerRun(): Promise<void> {
   await AsyncStorage.removeItem(ACT_NOW_SMALL_ACTION_TIMER_KEY);
+}
+
+// ---------------------------------------------------------------------------
+// ARCHI -- Unified ARC Simplification, Stage 4: the blocking "לפעול עכשיו"
+// alert's own persisted "owed" state (data/actNowBlockingAlert.ts), single-
+// slot, same convention as ACT_NOW_SMALL_ACTION_TIMER_KEY above -- lets the
+// new full-screen alert screen's re-launch-on-resume guard check, after an
+// app restart or backgrounding, whether the alert is still owed without
+// depending on any transient in-memory flag.
+// ---------------------------------------------------------------------------
+
+const ACT_NOW_BLOCKING_ALERT_KEY = "archi.actNowBlockingAlert.v1";
+
+/** Defined here (rather than imported from data/actNowBlockingAlert.ts) to avoid a storage.ts <-> actNowBlockingAlert.ts import cycle -- that module imports this file's own load/save/clear functions below. */
+export interface ActNowBlockingAlertState {
+  taskId: string;
+  reason: "not_started" | "left_app";
+  armedAt: string;
+}
+
+/** Single-slot read -- null means no blocking alert is currently owed. */
+export async function loadActNowBlockingAlertState(): Promise<ActNowBlockingAlertState | null> {
+  const raw = await AsyncStorage.getItem(ACT_NOW_BLOCKING_ALERT_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as ActNowBlockingAlertState;
+  } catch (error) {
+    console.warn("[storage] Stored ActNowBlockingAlertState is not valid JSON -- treating as nothing owed rather than crashing.", error);
+    return null;
+  }
+}
+
+export async function saveActNowBlockingAlertState(state: ActNowBlockingAlertState): Promise<void> {
+  await AsyncStorage.setItem(ACT_NOW_BLOCKING_ALERT_KEY, JSON.stringify(state));
+}
+
+export async function clearActNowBlockingAlertState(): Promise<void> {
+  await AsyncStorage.removeItem(ACT_NOW_BLOCKING_ALERT_KEY);
 }
 
 const ACT_NOW_SNAPSHOTS_KEY = "archi.actNowSnapshots.v1";

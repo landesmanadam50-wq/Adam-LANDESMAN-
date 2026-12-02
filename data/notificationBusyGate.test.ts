@@ -161,24 +161,26 @@ test("QUIET_REMINDER_CHANNEL_ID is its own distinct, LOW-importance, never-bypas
 
 test("the dispatcher recognizes a notifee-delivered reminder via Boolean(notification.data?.[REMINDER_DATA_FLAG]) -- never '=== true' (notifee's own Notification.data type excludes boolean, so the flag is carried as the string \"true\")", () => {
   const fnIndex = taskAlarmModule.indexOf("export function registerTaskAlarmForegroundService");
-  const fnBody = taskAlarmModule.slice(fnIndex, fnIndex + 3300);
+  const fnBody = taskAlarmModule.slice(fnIndex, fnIndex + 4100);
   assert.ok(fnBody.includes("const isGenericReminder = Boolean(notification.data?.[REMINDER_DATA_FLAG]);"));
   assert.ok(!fnBody.includes("[REMINDER_DATA_FLAG] === true"));
 });
 
 test("a suppressible reminder is isGenericReminder AND isInterruptiveReminderKind(reminderKind) -- the four current-task kinds reach this dispatcher too (every reminder is now scheduled with asForegroundService) but must never be treated as suppressible", () => {
   const fnIndex = taskAlarmModule.indexOf("export function registerTaskAlarmForegroundService");
-  const fnBody = taskAlarmModule.slice(fnIndex, fnIndex + 3300);
+  const fnBody = taskAlarmModule.slice(fnIndex, fnIndex + 4100);
   assert.match(fnBody, /const isSuppressibleReminder = isGenericReminder && reminderKind !== null && isInterruptiveReminderKind\(reminderKind\);/);
 });
 
 test("Daily Visualization shares the EXACT same quiet/loud redisplay gate as a generic reminder (isDailyVisualizationAlarm, folded into the same condition) -- never a second, separate redisplay implementation of its own", () => {
   const fnIndex = taskAlarmModule.indexOf("export function registerTaskAlarmForegroundService");
-  // Window widened (4900 -> 5700 -> 7000): ARCHI -- Replan Time task's
-  // own isReplanTimeArm declaration/comment, inserted earlier in the
-  // function, pushed this branch further from fnIndex than before --
-  // same function, same content, just at a later offset.
-  const fnBody = taskAlarmModule.slice(fnIndex, fnIndex + 7000);
+  // Window widened (4900 -> 5700 -> 7000 -> 7400): ARCHI -- Replan Time
+  // task's own isReplanTimeArm declaration/comment, then Unified ARC
+  // Simplification Stage 4's own isActNowBlockAlarm declaration,
+  // inserted earlier in the function, pushed this branch further from
+  // fnIndex than before -- same function, same content, just at a
+  // later offset.
+  const fnBody = taskAlarmModule.slice(fnIndex, fnIndex + 7400);
   assert.ok(fnBody.includes('const isDailyVisualizationAlarm = notification.data?.kind === "dailyVisualizationAlarm";'));
   assert.ok(fnBody.includes("if (isSuppressibleReminder || isDailyVisualizationAlarm) {"));
 });

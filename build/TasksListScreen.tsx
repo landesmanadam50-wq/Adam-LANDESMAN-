@@ -92,12 +92,6 @@ export default function TasksListScreen({ noMoreTasksToday = false }: { noMoreTa
         <Pressable style={styles.secondaryButton} onPress={() => router.push("/tasks/floating-timer-settings")}>
           <Text style={styles.secondaryButtonText}>הגדרות טיימר צף</Text>
         </Pressable>
-        {/* Nine Functional Improvements task, Improvement 8 / ARCHI Universal
-            ARC Routing task, requirement 1: one combined settings entry for
-            both the home-screen widget and the lock-screen notification. */}
-        <Pressable style={styles.secondaryButton} onPress={() => router.push("/tasks/emotional-checkin-settings")}>
-          <Text style={styles.secondaryButtonText}>הוסף כפתורי ARC למסך הבית ולמסך הנעילה</Text>
-        </Pressable>
         {/* Nine Functional Improvements task, Improvement 9. */}
         <Pressable style={styles.secondaryButton} onPress={() => router.push("/tasks/morning-alarm-settings")}>
           <Text style={styles.secondaryButtonText}>שעון מעורר להכנה יומית</Text>

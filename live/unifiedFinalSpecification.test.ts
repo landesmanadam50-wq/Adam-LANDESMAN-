@@ -268,11 +268,12 @@ test("35. Current/next task info remains accurate -- the existing next-task row 
   assert.ok(overlayKt.includes("nextTaskInfoView") || overlayKt.includes("nextTaskActionView"));
 });
 
-test("36. ARC Feel/Act/Urge-Only Floating Overlay task: the floating overlay's mood row ('פחות טוב'/'סבבה'/'ישר למשימה') and the urge row are all removed entirely, superseded by the always-visible ARC Feel/ARC Act/ARC Urge pills, never a second, parallel dispatch", () => {
+test("36. ARC Feel/Act/Urge-Only Floating Overlay task (superseded by the ARC Unified Simplification task, Stage 4): the floating overlay's mood row ('פחות טוב'/'סבבה'/'ישר למשימה') and the urge row are all removed entirely; ARC Feel/ARC Act (deleted along with their tracks in Stage 2) are also gone, superseded by the always-visible urgeArcButtonTextView/actNowButtonTextView pills, never a second, parallel dispatch", () => {
   const overlay = readSource("modules/floating-timer-overlay/android/src/main/java/expo/modules/floatingtimeroverlay/OverlayService.kt");
   assert.ok(!overlay.includes("moodLessGoodTextView") && !overlay.includes("moodOkTextView"), "the two superseded mood buttons are gone");
   assert.ok(!overlay.includes("moodDirectTextView"), "the 😄 mood-row button is gone too");
-  assert.ok(overlay.includes("arcFeelButtonTextView") && overlay.includes("arcActButtonTextView"));
+  assert.ok(!overlay.includes("arcFeelButtonTextView") && !overlay.includes("arcActButtonTextView"), "ARC Feel/ARC Act are gone, removed in Stage 2");
+  assert.ok(overlay.includes("urgeArcButtonTextView") && overlay.includes("actNowButtonTextView"));
 });
 
 test("37. The task timer is not stopped when the overlay is hidden -- handleToggleFloatingOverlay never touches task-timer storage", () => {

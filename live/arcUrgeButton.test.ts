@@ -37,15 +37,12 @@ test("a new TextView labeled 'ARC Urge' is created with a solid (opaque) red bac
   assert.match(service, /private const val URGE_ARC_BACKGROUND = "#FFD32F2F"/, "must be a solid (FF alpha), red hex -- never translucent like the mood/next-task rows");
 });
 
-test("the button sits beside the pill (never below it) -- 'the button will appear next to the floating timer'. ARC Feel/Act/Urge Floating-Overlay Redesign task: pillRow's own 3 ARC Feel/Act/Urge buttons are replaced by the single ARC toggle; those 3 buttons now live, unchanged, inside the new arcSubMenuRow sibling", () => {
+test("the button sits beside the pill (never below it) -- 'the button will appear next to the floating timer'. ARC Unified Simplification task, Stage 4: pillRow now holds pillTextView, urgeArcButtonTextView and the new actNowButtonTextView directly -- the old ARC Feel/ARC Act pills and the submenu toggle/arcSubMenuRow that used to reveal them are gone entirely, not relocated", () => {
   assert.match(
     service,
-    /val pillRow = LinearLayout\(this\)\.apply \{\s*orientation = LinearLayout\.HORIZONTAL\s*gravity = Gravity\.CENTER_VERTICAL\s*addView\(pillTextView\)\s*addView\(arcToggleButtonTextView\)\s*\}/
+    /val pillRow = LinearLayout\(this\)\.apply \{\s*orientation = LinearLayout\.HORIZONTAL\s*gravity = Gravity\.CENTER_VERTICAL\s*addView\(pillTextView\)\s*addView\(urgeArcButtonTextView\)\s*addView\(actNowButtonTextView\)\s*\}/
   );
-  assert.match(
-    service,
-    /val arcSubMenuRow = LinearLayout\(this\)\.apply \{\s*orientation = LinearLayout\.HORIZONTAL\s*gravity = Gravity\.CENTER_VERTICAL\s*addView\(arcFeelButtonTextView\)\s*addView\(arcActButtonTextView\)\s*addView\(urgeArcButtonTextView\)\s*visibility = View\.GONE\s*\}/
-  );
+  assert.ok(!service.includes("arcSubMenuRow"));
   const fnIndex = service.indexOf("private fun ensureOverlayAdded()");
   const fnBody = service.slice(fnIndex, service.indexOf("\n  }", fnIndex));
   const containerIndex = fnBody.indexOf("val container = LinearLayout(this).apply {");
@@ -91,14 +88,15 @@ test("the button is hit-tested at ACTION_DOWN via the SAME isPointInsideView eve
   assert.ok(upBody.includes("openArcAddictionUrge()"));
 });
 
-test("the call site passes urgeArcButtonTextView/arcFeelButtonTextView/arcActButtonTextView/arcToggleButtonTextView through to attachDragAndTapHandling in the exact same argument order as the function's own parameters -- ARC Feel/Act/Urge Floating-Overlay Redesign task: arcToggleButtonTextView is now the argument immediately before params", () => {
+test("the call site passes urgeArcButtonTextView/actNowButtonTextView through to attachDragAndTapHandling in the exact same argument order as the function's own parameters -- ARC Unified Simplification task, Stage 4: arcFeelButtonTextView/arcActButtonTextView/arcToggleButtonTextView/arcSavingTextView are no longer passed, since those fields no longer exist", () => {
   const callIndex = service.indexOf("attachDragAndTapHandling(\n        container,");
   assert.ok(callIndex !== -1);
   const callBody = service.slice(callIndex, callIndex + 500);
   assert.ok(
-    callBody.includes("urgeArcButtonTextView,\n        arcFeelButtonTextView,\n        arcActButtonTextView,\n        arcToggleButtonTextView,\n        params"),
-    "urgeArcButtonTextView, arcFeelButtonTextView, arcActButtonTextView, arcToggleButtonTextView must appear in that order, with arcToggleButtonTextView immediately before params"
+    callBody.includes("urgeArcButtonTextView,\n        actNowButtonTextView,\n        params"),
+    "urgeArcButtonTextView, actNowButtonTextView must appear in that order, with actNowButtonTextView immediately before params"
   );
+  assert.ok(!callBody.includes("arcFeelButtonTextView") && !callBody.includes("arcActButtonTextView") && !callBody.includes("arcToggleButtonTextView") && !callBody.includes("arcSavingTextView"));
 });
 
 // --- the deep link: reuses the EXISTING ARC Addiction route, never a parallel mechanism ---

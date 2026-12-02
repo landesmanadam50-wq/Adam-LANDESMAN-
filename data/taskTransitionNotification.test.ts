@@ -89,13 +89,12 @@ test("'all done' renders the fixed message with zero actions -- current === null
   assert.ok(fnBody.includes("? []"));
 });
 
-test("exactly 3 directly-visible actions when not all-done -- 😟/🙂/Start task, explicitly never a 4th hard button (no 😄, no inline 'finish+smile' action)", () => {
+test("ARCHI -- Unified ARC Simplification: exactly 2 directly-visible actions when not all-done -- קשה לפעול / Start task; the old 😟/🙂 smiley rating is gone", () => {
   const fnIndex = module_.indexOf("export async function recomputeTaskTransitionNotification");
   const fnBody = module_.slice(fnIndex, module_.indexOf("export async function cancelTaskTransitionNotification"));
-  assert.ok(fnBody.includes('{ title: "😟 פחות טוב", pressAction: { id: ACTION_TRANSITION_LESS_GOOD } }'));
-  assert.ok(fnBody.includes('{ title: "🙂 סבבה", pressAction: { id: ACTION_TRANSITION_OKAY } }'));
+  assert.ok(fnBody.includes('{ title: "קשה לפעול", pressAction: { id: ACTION_TRANSITION_ACT_NOW } }'));
   assert.ok(fnBody.includes('{ title: "▶ התחל משימה", pressAction: { id: ACTION_TRANSITION_START_TASK } }'));
-  assert.ok(!fnBody.includes("😄"), "must never include the excluded 4th emoji action");
+  assert.ok(!fnBody.includes("😟") && !fnBody.includes("🙂") && !fnBody.includes("😄"), "no smiley rating buttons may remain");
 });
 
 test("persisted state is updated on every recompute -- the SAME notificationId every time, plus the just-resolved from/current/next ids, so a tap can always find what was last shown", () => {
@@ -128,16 +127,12 @@ test("checkpoint (never trust the original payload): the tap handler re-resolves
   assert.ok(!fnBody.includes("data.currentTaskId"), "must never trust an id baked into the original notification payload");
 });
 
-test("checkpoint (😟/🙂 reuse the one shared check-in dispatcher): both map onto handleEmotionalCheckInChoice with full_arc/shortened_arc and the FRESHLY resolved current task's id, never a new ARC-entry decision", () => {
-  assert.match(module_, /import \{ handleEmotionalCheckInChoice \} from "\.\/emotionalCheckInRouting\.ts";/);
-  const mapIndex = module_.indexOf("const ACTION_TO_CHOICE");
-  const mapBody = module_.slice(mapIndex, mapIndex + 300);
-  assert.ok(mapBody.includes('[ACTION_TRANSITION_LESS_GOOD]: "full_arc",'));
-  assert.ok(mapBody.includes('[ACTION_TRANSITION_OKAY]: "shortened_arc",'));
-
+test("checkpoint ('קשה לפעול' opens the new unified Act Now flow directly): /act-now with the FRESHLY resolved current task's id, never a new ARC-entry decision, and no leftover handleEmotionalCheckInChoice/full_arc/shortened_arc routing", () => {
+  assert.ok(!module_.includes("handleEmotionalCheckInChoice"), "the old smiley-rating dispatcher must no longer be imported or called here");
+  assert.ok(!module_.includes("full_arc") && !module_.includes("shortened_arc"));
   const fnIndex = module_.indexOf("export async function handleTaskTransitionNotificationEvent");
   const fnBody = module_.slice(fnIndex);
-  assert.ok(fnBody.includes("if (choice) await handleEmotionalCheckInChoice(choice, current?.id ?? null);"));
+  assert.ok(fnBody.includes('if (actionId === ACTION_TRANSITION_ACT_NOW) {\n      router.push({ pathname: "/act-now", params: { taskId: current?.id ?? "" } });'));
 });
 
 test("checkpoint ('Start task' reuses the EXISTING autoStart deep-link convention): deep-links to Task LIVE for the freshly-resolved current task with autoStart: \"1\", never a new start-task mechanism", () => {

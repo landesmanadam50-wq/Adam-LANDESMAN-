@@ -2,15 +2,25 @@
  * data/emotionalCheckInRouting.ts
  *
  * Unified Emotional Check-In and Task Postponement System: the ONE
- * shared navigation layer behind all three required entry points --
- * ARCHI Home's own "איך אתה מרגיש כרגע?" bar (build/FlexibleDailyScreen.tsx),
- * the Android Home Screen Widget's three buttons (app/check-in.tsx,
- * opened by the widget's own PendingIntents), and the Postponement
- * intervention screen's own "❤️ מצב רגשי" two-smiley sub-choice
- * (live/PostponementEmotionalScreen.tsx). All three ask the exact same
- * question -- "😟 Full ARC / 🙂 Shortened ARC / 😄 Next Task" -- so the
- * DECISION of where that goes lives here once, never re-implemented
- * per screen.
+ * shared navigation layer this app's "what should the trainee do next"
+ * decisions are built on -- originally the back end of the old 3-way
+ * smiley check-in ("😟 Full ARC / 🙂 Shortened ARC / 😄 Next Task"), now
+ * kept alive as reusable plumbing for the pieces that are still real
+ * (ARC Urge's own `openUrgeArc`, `resolveAndOpenNextTask`'s "what's
+ * current/next" resolution, `handleArcFocusCheckInChoice`'s ARC Focus
+ * routing) rather than deleted wholesale. ARCHI -- Unified ARC
+ * Simplification task removed every surface that showed the old
+ * smiley rating itself (the Android Home Screen Widget and
+ * app/check-in.tsx, the lock-screen check-in notification and its
+ * settings screen, and the smiley buttons inside
+ * data/proactiveSupportNotification.ts/data/taskTransitionNotification.ts,
+ * all replaced by a single "קשה לפעול" action opening the new unified
+ * Act Now flow, /act-now) -- so `openFullArc`/`openShortenedArc` and
+ * the `"full_arc"`/`"shortened_arc"` EmotionalCheckInChoice values are
+ * no longer reachable from anywhere in the app (see this module's own
+ * test file / the Unified ARC Simplification work log for the full
+ * dead-code finding); they are left in place rather than deleted here,
+ * pending a deliberate decision on whether to remove them.
  *
  * Every function here only ever reuses an EXISTING route/engine:
  * - Full ARC is the existing `/tasks/[id]/arc?spontaneous=1` flow

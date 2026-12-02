@@ -19,7 +19,7 @@
 import { recomputeDynamicPlanningNotification } from "./dynamicPlanningNotification.ts";
 import { recomputeFreeTimeWindowNotification } from "./freeTimeWindowNotification.ts";
 import { recomputeReplanTimeNotification } from "./replanTimeNotification.ts";
-import { recomputeTaskMemoryReminderNotification } from "./taskMemoryReminderNotification.ts";
+import { recomputeTaskMemoryReminderNotification } from "./taskActionReminderNotification.ts";
 import { recomputeTaskNotStartedNotification } from "./taskNotStartedNotification.ts";
 
 export async function recomputeAllScheduleDependentNotifications(now: Date = new Date()): Promise<void> {

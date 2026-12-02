@@ -4,15 +4,19 @@
  * ARC Reminders task, requirement 5 (Task Reminders): the ONE
  * persistent, update-in-place notification shown whenever a task ends
  * automatically -- "ended task X, current task Y, next task Z," phrased
- * as a mantra (arc/taskTransitionMantra.ts), with exactly 3 directly-
- * visible actions (😟/🙂/Start task) plus a body-tap into an optional
- * "Finish + smile" screen, never a mandatory navigation.
+ * as a mantra (arc/taskTransitionMantra.ts), with exactly 2 directly-
+ * visible actions (קשה לפעול / Start task) plus a body-tap into an
+ * optional "Finish + smile" screen, never a mandatory navigation.
+ *
+ * ARCHI -- Unified ARC Simplification task: the old 2-smiley rating
+ * (😟/🙂, routed into the now-removed full/shortened ARC depth choice
+ * via data/emotionalCheckInRouting.ts) is replaced by ONE "קשה לפעול"
+ * action, opening the new unified Act Now flow (/act-now) for the
+ * freshly-resolved current task.
  *
  * Reuses the exact infrastructure every other reminder kind in this app
  * already relies on: notifee's plain (non-alarm) displayNotification,
- * the SAME handleEmotionalCheckInChoice (data/emotionalCheckInRouting.ts)
- * every other check-in surface already uses for 😟/🙂, and the existing
- * `autoStart=1` deep-link convention (already used by
+ * and the existing `autoStart=1` deep-link convention (already used by
  * live/ArcResultPracticeScreen.tsx and others) for "Start task" -- no
  * new ARC-entry or task-start logic anywhere in this file.
  *
@@ -30,10 +34,10 @@
  * "Update in place, never a duplicate" is enforced structurally by a
  * single stable, never-regenerated TASK_TRANSITION_NOTIFICATION_ID --
  * every redisplay call replaces the same OS notification, same
- * discipline as data/emotionalCheckInNotification.ts/
- * data/dailyVisualizationAlarm.ts. A normal, swipe-dismissible
- * notification (autoCancel, no asForegroundService, no `ongoing`) --
- * never an alarm, per the spec's own explicit instruction.
+ * discipline as data/dailyVisualizationAlarm.ts. A normal,
+ * swipe-dismissible notification (autoCancel, no asForegroundService,
+ * no `ongoing`) -- never an alarm, per the spec's own explicit
+ * instruction.
  */
 
 import notifee, { AndroidVisibility, EventType } from "@notifee/react-native";
@@ -42,8 +46,6 @@ import { router } from "expo-router";
 
 import { ensureNotifeePermissionAsync, ensureTaskTransitionChannelAsync, TASK_TRANSITION_CHANNEL_ID } from "./alarmChannel.ts";
 import { resolveCurrentAndNextTaskForTransition } from "./dailyPlan.ts";
-import { handleEmotionalCheckInChoice } from "./emotionalCheckInRouting.ts";
-import type { EmotionalCheckInChoice } from "./emotionalCheckInRouting.ts";
 import { ALL_DONE_TRANSITION_MANTRA, resolveTransitionMantra } from "../arc/taskTransitionMantra.ts";
 import { loadArcTaskReminderSettings, loadTaskTimerRun, loadTaskTransitionNotificationState, saveTaskTransitionNotificationState } from "./storage.ts";
 
@@ -56,14 +58,8 @@ async function loadRealActiveRunForTransition() {
 const TASK_TRANSITION_NOTIFICATION_ID = "archi-task-transition-notification";
 const TASK_TRANSITION_TITLE = "ARCHI — מעבר למשימה הבאה";
 
-const ACTION_TRANSITION_LESS_GOOD = "transition_less_good";
-const ACTION_TRANSITION_OKAY = "transition_okay";
+const ACTION_TRANSITION_ACT_NOW = "transition_act_now";
 const ACTION_TRANSITION_START_TASK = "transition_start_task";
-
-const ACTION_TO_CHOICE: Record<string, EmotionalCheckInChoice> = {
-  [ACTION_TRANSITION_LESS_GOOD]: "full_arc",
-  [ACTION_TRANSITION_OKAY]: "shortened_arc",
-};
 
 /**
  * Re-resolves current/next and either cancels (setting disabled, or
@@ -100,8 +96,7 @@ export async function recomputeTaskTransitionNotification(fromTaskId: string | n
         actions: allDone
           ? []
           : [
-              { title: "😟 פחות טוב", pressAction: { id: ACTION_TRANSITION_LESS_GOOD } },
-              { title: "🙂 סבבה", pressAction: { id: ACTION_TRANSITION_OKAY } },
+              { title: "קשה לפעול", pressAction: { id: ACTION_TRANSITION_ACT_NOW } },
               { title: "▶ התחל משימה", pressAction: { id: ACTION_TRANSITION_START_TASK } },
             ],
       },
@@ -132,16 +127,15 @@ export async function cancelTaskTransitionNotification(): Promise<void> {
  * (data.kind === "taskTransition") -- same single-dispatcher discipline
  * every other notification kind in this app already follows.
  *
- * 😟/🙂 dispatch into the SAME handleEmotionalCheckInChoice every other
- * check-in surface uses, carrying the FRESHLY re-resolved current task's
- * id (never the id baked into the original payload). "Start task" deep-
- * links to Task LIVE with the established `autoStart=1` convention. A
- * bare body tap (EventType.PRESS, never an action id) opens the
- * optional "Finish + smile" screen (PostTaskRewardScreen, extended to
- * accept an explicit from/to pair) -- requirement 8's "reflection/smile/
- * ARC/mood-check all become fully optional, reachable only via the
- * notification" is implemented exactly here: nothing else in this app
- * still forces that screen open.
+ * "קשה לפעול" opens the new unified Act Now flow (/act-now), carrying
+ * the FRESHLY re-resolved current task's id (never the id baked into
+ * the original payload). "Start task" deep-links to Task LIVE with the
+ * established `autoStart=1` convention. A bare body tap (EventType.PRESS,
+ * never an action id) opens the optional "Finish + smile" screen
+ * (PostTaskRewardScreen, extended to accept an explicit from/to pair) --
+ * requirement 8's "reflection/smile/ARC/mood-check all become fully
+ * optional, reachable only via the notification" is implemented exactly
+ * here: nothing else in this app still forces that screen open.
  */
 export async function handleTaskTransitionNotificationEvent(event: Event): Promise<void> {
   if (event.type !== EventType.ACTION_PRESS && event.type !== EventType.PRESS) return;
@@ -154,8 +148,9 @@ export async function handleTaskTransitionNotificationEvent(event: Event): Promi
       if (current) router.push({ pathname: "/tasks/[id]", params: { id: current.id, autoStart: "1" } });
       return;
     }
-    const choice = ACTION_TO_CHOICE[actionId];
-    if (choice) await handleEmotionalCheckInChoice(choice, current?.id ?? null);
+    if (actionId === ACTION_TRANSITION_ACT_NOW) {
+      router.push({ pathname: "/act-now", params: { taskId: current?.id ?? "" } });
+    }
     return;
   }
 
