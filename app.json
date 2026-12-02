@@ -15,6 +15,7 @@
     },
     "android": {
       "package": "com.archimindbody.archi",
+      "versionCode": 94,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
