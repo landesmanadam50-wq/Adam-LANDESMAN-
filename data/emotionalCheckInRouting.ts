@@ -1,56 +1,34 @@
 /**
  * data/emotionalCheckInRouting.ts
  *
- * Unified Emotional Check-In and Task Postponement System: the ONE
- * shared navigation layer this app's "what should the trainee do next"
- * decisions are built on -- originally the back end of the old 3-way
- * smiley check-in ("😟 Full ARC / 🙂 Shortened ARC / 😄 Next Task"), now
- * kept alive as reusable plumbing for the pieces that are still real
- * (ARC Urge's own `openUrgeArc`, `resolveAndOpenNextTask`'s "what's
- * current/next" resolution, `handleArcFocusCheckInChoice`'s ARC Focus
- * routing) rather than deleted wholesale. ARCHI -- Unified ARC
- * Simplification task removed every surface that showed the old
- * smiley rating itself (the Android Home Screen Widget and
- * app/check-in.tsx, the lock-screen check-in notification and its
- * settings screen, and the smiley buttons inside
- * data/proactiveSupportNotification.ts/data/taskTransitionNotification.ts,
- * all replaced by a single "קשה לפעול" action opening the new unified
- * Act Now flow, /act-now) -- so `openFullArc`/`openShortenedArc` and
- * the `"full_arc"`/`"shortened_arc"` EmotionalCheckInChoice values are
- * no longer reachable from anywhere in the app (see this module's own
- * test file / the Unified ARC Simplification work log for the full
- * dead-code finding); they are left in place rather than deleted here,
- * pending a deliberate decision on whether to remove them.
+ * Originally the back end of the old 3-way smiley check-in ("😟 Full
+ * ARC / 🙂 Shortened ARC / 😄 Next Task"). ARCHI -- Unified ARC
+ * Simplification removed every surface that showed that smiley rating
+ * (the Android Home Screen Widget and app/check-in.tsx, the lock-screen
+ * check-in notification and its settings screen, and the smiley
+ * buttons inside data/proactiveSupportNotification.ts/
+ * data/taskTransitionNotification.ts, all replaced by a single "קשה
+ * לפעול" action opening the new unified Act Now flow, /act-now) --
+ * `openFullArc`/`openShortenedArc` and the `"full_arc"`/`"shortened_arc"`
+ * choice values had zero remaining real callers and were removed along
+ * with them. What's left is the reusable plumbing still actually in
+ * use: `openUrgeArc` (ARC Urge, kept independent per the spec),
+ * `resolveAndOpenNextTask`'s "what's current/next" resolution, and
+ * `handleArcFocusCheckInChoice`'s direct-into-ARC-Focus routing.
  *
- * Every function here only ever reuses an EXISTING route/engine:
- * - Full ARC is the existing `/tasks/[id]/arc?spontaneous=1` flow
- *   (arc/newArcLiveTypes.ts's "spontaneous" mode), exactly what
- *   live/SpontaneousArcEntryScreen.tsx's own "standalone" button
- *   already opens.
- * - Shortened ARC is the SAME route with `shortened=1` instead
- *   (arc/newArcLiveTypes.ts's new "shortened" mode) -- same screen,
- *   same resume/conflict handling, same "prevent duplicate ARC
- *   sessions" guarantee (NewArcLiveScreen.tsx's own reload()), never a
- *   second ARC implementation.
- * - "Next Task" reuses arc/tasks.ts's findActiveTask and
- *   arc/dailyPlan.ts's resolveDailyPlan/applyScheduleMode/
- *   resolveCurrentTaskState -- the exact same Flexible Daily
- *   Timetable resolution build/FlexibleDailyScreen.tsx's own reload()
- *   already performs, never a second, parallel "what's next" engine.
- *
- * Linking Full/Shortened ARC to an already-ACTIVE task (never a fresh
- * standalone session while one exists) is what "preserve the existing
- * active task" means here -- opening `/tasks/[id]/arc` for a task whose
- * timer is currently running is already the pre-existing, well-tested
- * "צריך ARC" entry point (available while a task timer runs), so its
- * pause/resume/return-to-task behavior needs no new code at all.
+ * "Next Task" reuses arc/tasks.ts's findActiveTask and
+ * arc/dailyPlan.ts's resolveDailyPlan/applyScheduleMode/
+ * resolveCurrentTaskState -- the exact same Flexible Daily Timetable
+ * resolution build/FlexibleDailyScreen.tsx's own reload() already
+ * performs, never a second, parallel "what's next" engine. ARC Urge
+ * reuses the same `/tasks/[id]/arc?spontaneous=1&skipEmotionSelection=1`
+ * route the old Full ARC flow used, never a second engine.
  */
 
 import { router } from "expo-router";
 
 import { findActiveTask } from "../arc/tasks.ts";
 import { STANDALONE_ARC_TASK_ID } from "../arc/newArcLiveTypes.ts";
-import type { ArcFocusMoodChoice } from "../arc/arcFocusSession.ts";
 import { applyScheduleMode, resolveCurrentTaskState, resolveDailyPlan } from "../arc/dailyPlan.ts";
 import { resolveEffectiveScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import { parseCalendarDate, todayLocalDateString } from "../program/dateUtils.ts";
@@ -64,56 +42,27 @@ import { loadDailyScheduleModeOverrides, loadTaskOccurrenceCompletions, loadTask
 // sites (the Home screen's own "דחף" button, the floating cube's own
 // expanded panel) invoke it directly, independent of whichever of the
 // three mood buttons (if any) the trainee also sees.
-export type EmotionalCheckInChoice = "full_arc" | "shortened_arc" | "next_task" | "urge";
+export type EmotionalCheckInChoice = "next_task" | "urge";
 
 /**
- * Android Home Screen Widget / "Widget navigation when ARCHI is
- * closed" requirement: app/check-in.tsx (the ONE route the widget's
- * PendingIntents deep-link into, archi://check-in?choice=...) passes
- * `{ replace: true }` so its own stub screen is immediately replaced,
- * never left sitting in the navigation history as an extra back-stop
- * -- "navigate to that screen without duplicating navigation history."
- * Every other caller (the Home check-in bar, the Postponement screen's
- * own emotional sub-choice) omits it and gets the ordinary `router.push`
- * every other navigation in this app already uses, so the trainee can
- * still press back to where they actually came from.
+ * `replace: true` navigates without leaving a stub screen sitting in
+ * the navigation history as an extra back-stop; every other caller
+ * omits it and gets the ordinary `router.push` every other navigation
+ * in this app already uses, so the trainee can still press back to
+ * where they actually came from.
  */
 interface NavigateOptions {
   replace?: boolean;
   /**
    * Morning Flow Simplification task, section 1: set only by
    * live/DailyStartupSequenceOverlay.tsx's own "checkin" step -- a
-   * pure NAVIGATION hint, never persisted on the ARC session itself
-   * (unlike arcGymSituationId above, which the engine actually needs
-   * to render Encoding content). Threaded through to /tasks/[id]/arc
-   * so live/NewArcLiveScreen.tsx's own returnToTask() knows to come
-   * back to Home ("/") -- where the overlay, still mounted, resumes
-   * the rest of the morning sequence -- instead of its ordinary
-   * standalone/task destination.
+   * pure NAVIGATION hint, never persisted on the ARC session itself.
+   * Threaded through to /tasks/[id]/arc so live/NewArcLiveScreen.tsx's
+   * own returnToTask() knows to come back to Home ("/") -- where the
+   * overlay, still mounted, resumes the rest of the morning sequence --
+   * instead of its ordinary standalone/task destination.
    */
   morningFlowCheckIn?: boolean;
-  /**
-   * ARCHI -- Replan Time task: set only by live/ReplanTimeScreen.tsx's
-   * own 3-smiley check-in -- the SAME pure navigation-hint pattern as
-   * morningFlowCheckIn above (never persisted on the ARC session
-   * itself). Threaded through to /tasks/[id]/arc so
-   * live/NewArcLiveScreen.tsx's own returnToTask() knows to come back
-   * to the Replan screen ("/replan-time") instead of Home/the task once
-   * the exercise finishes.
-   */
-  returnToReplan?: boolean;
-  /**
-   * ARC Focus task: set only by handleArcFocusCheckInChoice below -- a
-   * sibling param threaded straight through to /tasks/[id]/arc,
-   * persisted on the ARC session itself (its own arcFocusPracticeId field)
-   * so live/NewArcLiveScreen.tsx's own returnToTask() can find and
-   * resume the SAME planned ArcFocusSession once this ARC finishes.
-   * UNLIKE arcGymSituationId above, this never forces `id` to the
-   * standalone sentinel -- the caller (handleArcFocusCheckInChoice) has
-   * already resolved the correct real-or-standalone taskId itself,
-   * since an ARC Focus session can be linked to a real scheduled Task.
-   */
-  arcFocusPracticeId?: string;
 }
 
 /**
@@ -136,56 +85,27 @@ function navigateTo(requested: NavigateTarget, options: NavigateOptions): void {
 /**
  * "If a task is already active, link the ARC session to it; otherwise
  * run it standalone (the existing emotion-only completion path, never
- * inventing a task)." The one shared resolution both openFullArc's and
- * openShortenedArc's own default callers (the Home bar, the widget)
- * use when they don't already know a specific taskId -- the
- * Postponement screen's own emotional sub-choice always passes its
- * OWN real taskId directly instead, since that task is already known
- * and must stay the one ARC returns to.
+ * inventing a task)." The one shared resolution openUrgeArc's own
+ * default callers use when they don't already know a specific taskId.
  */
 export async function resolveHomeCheckInTaskId(): Promise<string> {
   const tasks = await loadTasks();
   return findActiveTask(tasks)?.id ?? STANDALONE_ARC_TASK_ID;
 }
 
-/** Full ARC == the existing Full Spontaneous ARC LIVE flow -- never a second engine. `taskId: null` means "resolve the active task, or run standalone" (Home/widget); a real id is used verbatim (Postponement, which already knows the exact task to return to). */
-export async function openFullArc(taskId: string | null, options: NavigateOptions = {}): Promise<void> {
-  const id = taskId ?? (await resolveHomeCheckInTaskId());
-  const params: Record<string, string> = { id, spontaneous: "1" };
-  if (options.arcFocusPracticeId) params.arcFocusPracticeId = options.arcFocusPracticeId;
-  if (options.morningFlowCheckIn) params.morningFlowCheckIn = "1";
-  if (options.returnToReplan) params.returnToReplan = "1";
-  navigateTo({ pathname: "/tasks/[id]/arc", params }, options);
-}
-
-/** Shortened ARC == the SAME ARC LIVE screen/engine, "shortened" invocation mode -- never a manually-created Mini ARC, never a second engine. Same `taskId`/`options.morningFlowCheckIn`/`options.returnToReplan` contract as openFullArc above. */
-export async function openShortenedArc(taskId: string | null, options: NavigateOptions = {}): Promise<void> {
-  const id = taskId ?? (await resolveHomeCheckInTaskId());
-  const params: Record<string, string> = { id, shortened: "1" };
-  if (options.arcFocusPracticeId) params.arcFocusPracticeId = options.arcFocusPracticeId;
-  if (options.morningFlowCheckIn) params.morningFlowCheckIn = "1";
-  if (options.returnToReplan) params.returnToReplan = "1";
-  navigateTo({ pathname: "/tasks/[id]/arc", params }, options);
-}
-
 /**
- * ARCHI -- Unified Final Specification task, section 1 (combined
- * "מחשבה / דחף" shortcut -- supersedes the earlier single-urge-only
- * shortcut this function implemented; the function/choice names below
- * are kept as internal plumbing, unrenamed, since they're never shown
- * to the trainee -- only the visible button label changed): the SAME
- * Full ARC route as openFullArc above (`spontaneous=1`, so it is a
- * fresh, ad-hoc Full ARC session, never a planned draft or a second
- * engine), with exactly one extra param -- `skipEmotionSelection=1` --
- * that live/NewArcLiveScreen.tsx threads into the session-creation
- * engine's own skipEmotionSelection argument. That's what actually
- * skips the emotion screen; "מה מופיע אצלי עכשיו?" (cognitive_selector)
- * stays fully reachable and interactive, letting the trainee check
- * any combination of מחשבה/פרשנות/דחף themselves -- never preselected.
- * This function itself makes no routing decision beyond "which URL."
- * Same `taskId`/`options` contract as openFullArc/openShortenedArc --
- * available regardless of whether a task is active, paused, or not
- * started, exactly like them.
+ * ARCHI -- Unified Final Specification task, section 1 ("מחשבה / דחף"
+ * shortcut; the function/choice names below are kept as internal
+ * plumbing, unrenamed, since they're never shown to the trainee): opens
+ * the existing Full Spontaneous ARC LIVE flow (`/tasks/[id]/arc?spontaneous=1`,
+ * arc/newArcLiveTypes.ts's "spontaneous" mode -- never a second engine)
+ * with exactly one extra param -- `skipEmotionSelection=1` -- that
+ * live/NewArcLiveScreen.tsx threads into the session-creation engine's
+ * own skipEmotionSelection argument. That's what actually skips the
+ * emotion screen; "מה מופיע אצלי עכשיו?" (cognitive_selector) stays
+ * fully reachable and interactive, letting the trainee check any
+ * combination of מחשבה/פרשנות/דחף themselves -- never preselected.
+ * `taskId: null` means "resolve the active task, or run standalone."
  */
 export async function openUrgeArc(taskId: string | null, options: NavigateOptions = {}): Promise<void> {
   const id = taskId ?? (await resolveHomeCheckInTaskId());
@@ -247,56 +167,23 @@ export async function resolveAndOpenNextTask(options: NavigateOptions = {}): Pro
 }
 
 /**
- * The one shared dispatcher every check-in UI (Home, widget,
- * Postponement, and the unified floating panel -- ARCHI -- Unified
- * Floating Overlay & Mini ARC Improvements task) can call with the
- * trainee's raw choice -- `taskId` is null for Home/widget/the overlay
- * (resolved per openFullArc/openShortenedArc's own shared contract
- * above), or a real id for the Postponement screen. "next_task"
- * ignores `taskId` entirely -- it always resolves its own target
- * fresh.
- *
- * ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks
- * task: "full_arc" opens Full ARC ("פחות טוב") directly again, exactly
- * as it did before the Mini-vs-Full-ARC choice screen ever existed --
- * that screen's own "which depth" question no longer maps onto
- * anything now that depth is decided automatically by the new time
- * rating (see arc/newArcLiveSteps.ts's own confirmActionReadinessCheck),
- * so there is nothing left for a manual choice to usefully do.
+ * The one shared dispatcher for the trainee's raw choice -- `taskId` is
+ * null to resolve the active task (or run standalone), or a real id
+ * when the caller already knows the exact task. "next_task" ignores
+ * `taskId` entirely -- it always resolves its own target fresh.
  */
 export async function handleEmotionalCheckInChoice(choice: EmotionalCheckInChoice, taskId: string | null = null, options: NavigateOptions = {}): Promise<void> {
-  if (choice === "full_arc") return openFullArc(taskId, options);
-  if (choice === "shortened_arc") return openShortenedArc(taskId, options);
-  // ARCHI -- Two Additions to the Existing Floating Cube task.
   if (choice === "urge") return openUrgeArc(taskId, options);
   return resolveAndOpenNextTask(options);
 }
 
 /**
- * ARC GYM task, section 6: the SAME check-in, but its third choice
- * means "Personalized Action Visualization Only" -- never "Next Task"
- * (that meaning is specific to Home/the widget). Still routes
- * Full/Shortened ARC through the EXACT same openFullArc/openShortenedArc
- * this module already exposes -- "uses the existing adaptive ARC
- * routing system" -- only the third branch differs, and even that
- * opens a real route rather than inventing a second decision layer.
+ * ARC Focus task: opens ARC Focus directly for this practice.
+ * `returnToTaskId` is the real scheduled Task this practice is linked
+ * to, or null for a standalone/quick-start practice opened directly
+ * from ARC GYM -- resolved to the standalone sentinel here.
  */
-/**
- * ARC Focus task: the same three-emoji check-in (😟 פחות טוב / 🙂 סבבה /
- * 😄 מעולה), but 😄 means "start ARC Focus directly" (no preliminary ARC
- * at all), never "Next Task" (that meaning is Home/widget-specific) and
- * never ARC GYM's own "visualization only". `returnToTaskId` is the
- * real scheduled Task this practice is linked to, or null for a
- * standalone/quick-start practice opened directly from ARC GYM --
- * resolved to the standalone sentinel here, ONCE, so openFullArc/
- * openShortenedArc below always receive a real, non-null taskId and so
- * never fall back to resolveHomeCheckInTaskId()'s own "whatever task
- * happens to be active right now" resolution, which would be wrong for
- * a practice that isn't linked to any task at all.
- */
-export async function handleArcFocusCheckInChoice(choice: ArcFocusMoodChoice, options: { arcFocusPracticeId: string; returnToTaskId: string | null }): Promise<void> {
+export async function handleArcFocusCheckInChoice(options: { arcFocusPracticeId: string; returnToTaskId: string | null }): Promise<void> {
   const taskId = options.returnToTaskId ?? STANDALONE_ARC_TASK_ID;
-  if (choice === "full_arc") return openFullArc(taskId, { arcFocusPracticeId: options.arcFocusPracticeId });
-  if (choice === "shortened_arc") return openShortenedArc(taskId, { arcFocusPracticeId: options.arcFocusPracticeId });
   router.replace({ pathname: "/tasks/[id]/arc-focus", params: { id: taskId, arcFocusPracticeId: options.arcFocusPracticeId } });
 }

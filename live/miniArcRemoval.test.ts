@@ -44,10 +44,11 @@ test("the Mini-vs-Full-ARC choice screen and its route are gone entirely -- no f
   }
 });
 
-test("handleEmotionalCheckInChoice('full_arc') calls openFullArc directly again -- reverted to pre-choice-screen behavior, depth is now decided automatically by the time rating", () => {
+test("Unified ARC Simplification: handleEmotionalCheckInChoice no longer has a 'full_arc' branch at all -- openFullArc was removed, zero remaining real callers", () => {
   const fnIndex = routing.indexOf("export async function handleEmotionalCheckInChoice(");
   const fnBody = routing.slice(fnIndex, routing.indexOf("\n}", fnIndex));
-  assert.ok(fnBody.includes('if (choice === "full_arc") return openFullArc(taskId, options);'));
+  assert.ok(!fnBody.includes("full_arc"));
+  assert.ok(!routing.includes("export async function openFullArc("));
 });
 
 test("ActiveTaskScreen's own 'קשה לפעול' mood button opens the new Act Now flow directly, pausing the timer first, same as every other entry point", () => {

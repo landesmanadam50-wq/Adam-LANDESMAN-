@@ -23,18 +23,9 @@ function readSource(relativePath: string): string {
 
 const module_ = readSource("data/emotionalCheckInRouting.ts");
 
-test("required test 4 (Full ARC routing): openFullArc opens the EXISTING /tasks/[id]/arc route with spontaneous=1 -- the exact same route the Home-screen's own Full Spontaneous ARC and live/SpontaneousArcEntryScreen.tsx's standalone button already use, never a second ARC implementation", () => {
-  const fnIndex = module_.indexOf("export async function openFullArc(");
-  const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-  assert.ok(fnBody.includes('const params: Record<string, string> = { id, spontaneous: "1" };'));
-  assert.ok(fnBody.includes('navigateTo({ pathname: "/tasks/[id]/arc", params }, options);'));
-});
-
-test("required test 5 (Shortened ARC routing): openShortenedArc opens the SAME /tasks/[id]/arc route with shortened=1 -- never a manually-created Mini ARC, never a second engine", () => {
-  const fnIndex = module_.indexOf("export async function openShortenedArc(");
-  const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-  assert.ok(fnBody.includes('const params: Record<string, string> = { id, shortened: "1" };'));
-  assert.ok(fnBody.includes('navigateTo({ pathname: "/tasks/[id]/arc", params }, options);'));
+test("Unified ARC Simplification: openFullArc/openShortenedArc are fully removed -- zero remaining real callers once every smiley check-in surface was replaced by a single 'קשה לפעול' action opening /act-now", () => {
+  assert.ok(!module_.includes("export async function openFullArc("));
+  assert.ok(!module_.includes("export async function openShortenedArc("));
 });
 
 test("required test 6 (Next Task selection): resolveAndOpenNextTask checks an already-active task FIRST, before ever resolving today's Flexible Daily Timetable", () => {
@@ -95,10 +86,10 @@ test("required test 16 (preserving active timers): this module never reads or wr
   assert.ok(!module_.includes("saveTaskTimerRun"));
 });
 
-test("required test 17 (correct navigation back to Task LIVE): a real taskId passed in (never resolved fresh) is used VERBATIM for Full/Shortened ARC -- the Postponement screen's own known task is never silently swapped for the active/standalone resolution Home and the widget use", () => {
-  const fullArcIndex = module_.indexOf("export async function openFullArc(");
-  const fullArcBody = module_.slice(fullArcIndex, module_.indexOf("\n}", fullArcIndex));
-  assert.ok(fullArcBody.includes("const id = taskId ?? (await resolveHomeCheckInTaskId());"), "a non-null taskId must short-circuit resolveHomeCheckInTaskId entirely, via ??");
+test("required test 17 (correct navigation back to Task LIVE): a real taskId passed in (never resolved fresh) is used VERBATIM for ARC Urge -- a caller's own known task is never silently swapped for the active/standalone resolution", () => {
+  const urgeArcIndex = module_.indexOf("export async function openUrgeArc(");
+  const urgeArcBody = module_.slice(urgeArcIndex, module_.indexOf("\n}", urgeArcIndex));
+  assert.ok(urgeArcBody.includes("const id = taskId ?? (await resolveHomeCheckInTaskId());"), "a non-null taskId must short-circuit resolveHomeCheckInTaskId entirely, via ??");
 });
 
 test("widget navigation (archi://check-in) requests `replace: true` so its own momentary stub screen never duplicates navigation history -- every other caller (Home, Postponement) keeps the ordinary push", () => {
@@ -113,13 +104,12 @@ test("resolveHomeCheckInTaskId links to the already-active task when one exists,
   assert.ok(fnBody.includes("findActiveTask(tasks)?.id ?? STANDALONE_ARC_TASK_ID"));
 });
 
-test("handleEmotionalCheckInChoice is the one shared dispatcher every UI (Home, widget, Postponement, the unified floating panel) calls -- it never branches on WHICH caller invoked it, only on the trainee's own choice", () => {
+test("handleEmotionalCheckInChoice is the one shared dispatcher left -- only 'urge'/'next_task' remain after Unified ARC Simplification removed the old full_arc/shortened_arc smiley choices entirely", () => {
   const fnIndex = module_.indexOf("export async function handleEmotionalCheckInChoice(");
   const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
-  assert.ok(fnBody.includes('if (choice === "full_arc") return openFullArc(taskId, options);'), "ARCHI -- Remove Mini ARC / Add Time Rating & Short-Depth Tracks task: 'פחות טוב' opens Full ARC directly again -- the Mini-vs-Full-ARC choice screen is removed, depth is now decided automatically by the new time rating");
-  assert.ok(fnBody.includes('if (choice === "shortened_arc") return openShortenedArc(taskId, options);'), "'סבבה' still opens Shortened ARC directly, never the Mini/Full choice");
-  assert.ok(fnBody.includes('if (choice === "urge") return openUrgeArc(taskId, options);'), "ARCHI -- Two Additions to the Existing Floating Cube task: the independent 'דחף' choice routes to openUrgeArc, never to Full ARC's own choice/emotion gate");
+  assert.ok(fnBody.includes('if (choice === "urge") return openUrgeArc(taskId, options);'), "ARCHI -- Two Additions to the Existing Floating Cube task: the independent 'דחף' choice routes to openUrgeArc");
   assert.ok(fnBody.includes("return resolveAndOpenNextTask(options);"));
+  assert.ok(!fnBody.includes("full_arc") && !fnBody.includes("shortened_arc"));
 });
 
 // --- ARCHI -- Unified Final Specification task, section 1 (combined "מחשבה / דחף" shortcut) ---
@@ -144,22 +134,16 @@ test("openMiniOrFullArcChoice is fully removed -- the Mini-vs-Full-ARC choice sc
   assert.ok(!module_.includes("/arc-mini-or-full-choice"));
 });
 
-test("openFullArc threads morningFlowCheckIn through to Full ARC's own params, same convention as openShortenedArc", () => {
-  const fnIndex = module_.indexOf("export async function openFullArc(");
+test("openUrgeArc threads morningFlowCheckIn through to its own params, same convention it always used", () => {
+  const fnIndex = module_.indexOf("export async function openUrgeArc(");
   const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
   assert.ok(fnBody.includes('if (options.morningFlowCheckIn) params.morningFlowCheckIn = "1";'));
 });
 
 // --- ARCHI -- Replan Time task ---
 
-test("required: NavigateOptions gains a returnToReplan field, and both openFullArc/openShortenedArc thread it through to the ARC route's own params, same precedent as morningFlowCheckIn", () => {
-  assert.match(module_, /returnToReplan\?: boolean;/);
-  const fullFnIndex = module_.indexOf("export async function openFullArc(");
-  const fullFnBody = module_.slice(fullFnIndex, module_.indexOf("\n}", fullFnIndex));
-  assert.ok(fullFnBody.includes('if (options.returnToReplan) params.returnToReplan = "1";'));
-  const shortenedFnIndex = module_.indexOf("export async function openShortenedArc(");
-  const shortenedFnBody = module_.slice(shortenedFnIndex, module_.indexOf("\n}", shortenedFnIndex));
-  assert.ok(shortenedFnBody.includes('if (options.returnToReplan) params.returnToReplan = "1";'));
+test("Unified ARC Simplification: NavigateOptions' returnToReplan field is fully removed -- live/ReplanTimeScreen.tsx no longer routes through this module at all (see the next test)", () => {
+  assert.ok(!module_.includes("returnToReplan"));
 });
 
 test("required: live/ReplanTimeScreen.tsx's own single 'קשה לפעול' button opens the new unified Act Now flow (/act-now) directly -- never a second, separately-authored ARC-routing mechanism", () => {

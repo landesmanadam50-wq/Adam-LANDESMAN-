@@ -20,7 +20,7 @@ import { STANDALONE_ARC_TASK_ID } from "../arc/newArcLiveTypes.ts";
 export default function ArcFocusCheckInScreen({ id, arcFocusPracticeId }: { id: string; arcFocusPracticeId: string }) {
   function chooseReady() {
     const returnToTaskId = id === STANDALONE_ARC_TASK_ID ? null : id;
-    handleArcFocusCheckInChoice("direct", { arcFocusPracticeId, returnToTaskId });
+    handleArcFocusCheckInChoice({ arcFocusPracticeId, returnToTaskId });
   }
 
   function chooseHardToStart() {

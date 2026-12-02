@@ -81,11 +81,11 @@ test("section 1 (Unified ARC Simplification): 'קשה לי להתחיל' hides t
   assert.ok(fnBody.includes('router.push("/act-now");'));
 });
 
-test("section 1: openFullArc/openShortenedArc thread morningFlowCheckIn into the /tasks/[id]/arc params exactly like arcGymSituationId -- never a second, parallel ARC-launching mechanism", () => {
-  const fullArcBody = routing.slice(routing.indexOf("export async function openFullArc("), routing.indexOf("\n}", routing.indexOf("export async function openFullArc(")));
-  assert.ok(fullArcBody.includes('if (options.morningFlowCheckIn) params.morningFlowCheckIn = "1";'));
-  const shortenedArcBody = routing.slice(routing.indexOf("export async function openShortenedArc("), routing.indexOf("\n}", routing.indexOf("export async function openShortenedArc(")));
-  assert.ok(shortenedArcBody.includes('if (options.morningFlowCheckIn) params.morningFlowCheckIn = "1";'));
+test("section 1: openUrgeArc threads morningFlowCheckIn into the /tasks/[id]/arc params exactly like arcGymSituationId -- never a second, parallel ARC-launching mechanism; openFullArc/openShortenedArc are fully removed (Unified ARC Simplification)", () => {
+  const urgeArcBody = routing.slice(routing.indexOf("export async function openUrgeArc("), routing.indexOf("\n}", routing.indexOf("export async function openUrgeArc(")));
+  assert.ok(urgeArcBody.includes('if (options.morningFlowCheckIn) params.morningFlowCheckIn = "1";'));
+  assert.ok(!routing.includes("export async function openFullArc("));
+  assert.ok(!routing.includes("export async function openShortenedArc("));
 });
 
 test("section 1: the /tasks/[id]/arc route parses morningFlowCheckIn and threads it straight through to NewArcLiveScreen, alongside (never replacing) the existing params", () => {

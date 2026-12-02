@@ -55,12 +55,12 @@ function fresh(mode: NewArcLiveSessionState["arcInvocationMode"] = "plannedFull"
 
 // --- Scenario 2: mood routing (pre-existing, untouched by this task) ------
 
-test("scenario 2: the three mood shortcuts still route to Full ARC / Shortened ARC / next-action exactly as before -- this task adds no new mood-routing logic", () => {
+test("scenario 2: Unified ARC Simplification removed the old Full ARC / Shortened ARC mood shortcuts (zero remaining real callers) -- next-action/urge routing is untouched", () => {
   const routing = readSource("data/emotionalCheckInRouting.ts");
-  assert.match(routing, /export async function openFullArc\(/);
-  assert.match(routing, /export async function openShortenedArc\(/);
+  assert.ok(!routing.includes("export async function openFullArc("));
+  assert.ok(!routing.includes("export async function openShortenedArc("));
   assert.match(routing, /export async function resolveAndOpenNextTask\(/);
-  assert.match(routing, /export type EmotionalCheckInChoice = "full_arc" \| "shortened_arc" \| "next_task" \| "urge";/);
+  assert.match(routing, /export type EmotionalCheckInChoice = "next_task" \| "urge";/);
 });
 
 // --- Scenario 3: the selector offers 0/1/2/3 selections, each correctly

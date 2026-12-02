@@ -90,21 +90,14 @@ test("required test 7: data/storage.ts exposes the full ARC Focus CRUD -- settin
   }
 });
 
-test("required test 8: handleArcFocusCheckInChoice routes 😟/🙂 through the EXISTING openFullArc/openShortenedArc (never a duplicated ARC flow) and 😄 straight into ARC Focus with no preliminary ARC session at all", () => {
+test("Unified ARC Simplification: handleArcFocusCheckInChoice now takes no mood choice at all -- the old 😟/🙂 preliminary-ARC branches (openFullArc/openShortenedArc) are gone, it routes straight into ARC Focus unconditionally", () => {
   const fnIndex = emotionalCheckInRouting.indexOf("export async function handleArcFocusCheckInChoice");
-  const fnBody = emotionalCheckInRouting.slice(fnIndex, fnIndex + 700);
-  assert.ok(fnBody.includes('if (choice === "full_arc") return openFullArc(taskId, { arcFocusPracticeId: options.arcFocusPracticeId });'));
-  assert.ok(fnBody.includes('if (choice === "shortened_arc") return openShortenedArc(taskId, { arcFocusPracticeId: options.arcFocusPracticeId });'));
+  const fnBody = emotionalCheckInRouting.slice(fnIndex, fnIndex + 400);
+  assert.ok(fnBody.includes("export async function handleArcFocusCheckInChoice(options: { arcFocusPracticeId: string; returnToTaskId: string | null }): Promise<void> {"));
   assert.ok(fnBody.includes('pathname: "/tasks/[id]/arc-focus"'));
   assert.ok(fnBody.includes("options.returnToTaskId ?? STANDALONE_ARC_TASK_ID"));
-});
-
-test("required test 9: openFullArc/openShortenedArc thread arcFocusPracticeId as a sibling param WITHOUT forcing the standalone sentinel", () => {
-  const fnIndex = emotionalCheckInRouting.indexOf("export async function openFullArc");
-  const fnBody = emotionalCheckInRouting.slice(fnIndex, fnIndex + 950);
-  assert.ok(fnBody.includes("const id = taskId ?? (await resolveHomeCheckInTaskId());"));
-  assert.ok(fnBody.includes("if (options.arcFocusPracticeId) params.arcFocusPracticeId = options.arcFocusPracticeId;"));
-  assert.ok(!fnBody.includes("options.arcFocusPracticeId ? STANDALONE_ARC_TASK_ID"), "arcFocusPracticeId must never force the standalone id");
+  assert.ok(!emotionalCheckInRouting.includes("export async function openFullArc("), "openFullArc was removed -- zero remaining real callers");
+  assert.ok(!emotionalCheckInRouting.includes("export async function openShortenedArc("), "openShortenedArc was removed -- zero remaining real callers");
 });
 
 test("required test 10: app/tasks/[id]/arc.tsx parses and forwards arcFocusPracticeId exactly like arcGymSituationId", () => {
@@ -148,8 +141,8 @@ test("required test 14: live/NewArcLiveScreen.tsx's returnToTask() checks arcFoc
   assert.ok(branchBody.includes("id: taskId"), "must preserve whatever taskId is already in scope (real task or the standalone sentinel) -- never force it");
 });
 
-test("Unified ARC Simplification: the mood check-in screen offers exactly 2 plain-text choices -- 'קשה לי להתחיל' (opens the new /act-now flow, scoped to this task when real) and 'אני מוכן' (dispatches 'direct' through handleArcFocusCheckInChoice, same as the old 😄 choice) -- never a third/emoji choice", () => {
-  assert.ok(arcFocusCheckInScreen.includes('handleArcFocusCheckInChoice("direct", { arcFocusPracticeId, returnToTaskId });'));
+test("Unified ARC Simplification: the mood check-in screen offers exactly 2 plain-text choices -- 'קשה לי להתחיל' (opens the new /act-now flow, scoped to this task when real) and 'אני מוכן' (dispatches directly through handleArcFocusCheckInChoice, same as the old 😄 choice) -- never a third/emoji choice", () => {
+  assert.ok(arcFocusCheckInScreen.includes("handleArcFocusCheckInChoice({ arcFocusPracticeId, returnToTaskId });"));
   assert.ok(arcFocusCheckInScreen.includes("קשה לי להתחיל"));
   assert.ok(arcFocusCheckInScreen.includes("אני מוכן"));
   assert.ok(!arcFocusCheckInScreen.includes("😟") && !arcFocusCheckInScreen.includes("🙂") && !arcFocusCheckInScreen.includes("😄"));

@@ -187,19 +187,14 @@ test("TASK_TIMER_END_CHOICE_LABELS itself is untouched (still exports all three 
 // mood-row buttons (Part 12: "😟 פחות טוב"/"🙂 סבבה", openFullArc/
 // openShortenedArc) -- both still route only to the self-contained ARC
 // LIVE flow (/tasks/[id]/arc), never /build or a BUILD editor.
-test("ARC never opens BUILD -- the mood-row ARC entry points (openFullArc/openShortenedArc, the replacement for the removed 'start_arc' end-choice) route only to the self-contained ARC LIVE flow (/tasks/[id]/arc), never /build or a BUILD editor, and that route is itself registered", () => {
+test("ARC never opens BUILD -- openUrgeArc (ARC Urge, kept independent) routes only to the self-contained ARC LIVE flow (/tasks/[id]/arc), never /build or a BUILD editor, and that route is itself registered; Unified ARC Simplification removed openFullArc/openShortenedArc (the old mood-row shortcuts) entirely, zero remaining real callers", () => {
   const routing = readSource("data/emotionalCheckInRouting.ts");
-  const fullArcIndex = routing.indexOf("export async function openFullArc(");
-  // ARC Emotion / ARC Motivation Phase 1 task: widened (1300 -> 1900)
-  // for the new hasSpecializedTarget redirect check + emotion/
-  // motivation track params openFullArc/openShortenedArc gained.
-  const fullArcBody = routing.slice(fullArcIndex, fullArcIndex + 1900);
-  assert.ok(fullArcBody.includes('pathname: "/tasks/[id]/arc"'));
-  assert.ok(!fullArcBody.includes('"/build'));
-  const shortenedArcIndex = routing.indexOf("export async function openShortenedArc(");
-  const shortenedArcBody = routing.slice(shortenedArcIndex, shortenedArcIndex + 1900);
-  assert.ok(shortenedArcBody.includes('pathname: "/tasks/[id]/arc"'));
-  assert.ok(!shortenedArcBody.includes('"/build'));
+  assert.ok(!routing.includes("export async function openFullArc("));
+  assert.ok(!routing.includes("export async function openShortenedArc("));
+  const urgeArcIndex = routing.indexOf("export async function openUrgeArc(");
+  const urgeArcBody = routing.slice(urgeArcIndex, urgeArcIndex + 500);
+  assert.ok(urgeArcBody.includes('pathname: "/tasks/[id]/arc"'));
+  assert.ok(!urgeArcBody.includes('"/build'));
   assert.ok(activeTaskScreen.includes('pathname: "/act-now", params: { taskId: task.id }'), "Unified ARC Simplification: the mood-row entry point now opens the new Act Now flow, scoped to this task");
   assert.match(layout, /<Stack\.Screen name="tasks\/\[id\]\/arc"/);
   // Simplified-architecture task, Phase 2: the new ARC LIVE screen itself
