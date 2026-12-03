@@ -38,6 +38,18 @@ import { applyScheduleMode, resolveCurrentTaskState, resolveDailyPlan } from "..
 import { resolveEffectiveScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import { parseCalendarDate, todayLocalDateString } from "../program/dateUtils.ts";
 import {
+  createArcManifestStepState,
+  pickRandomBehavior,
+  resolveEligibleBehaviors,
+  resolveEligiblePurposeManifests,
+  resolveManifestPageMantra,
+  resolveNextManifestPage,
+} from "../arc/arcManifestStep.ts";
+import type { ArcManifestStepState } from "../arc/arcManifestStep.ts";
+import type { PurposeManifest } from "../arc/purposeManifest.ts";
+import { resolveBodyLanguageInstructionLines } from "../arc/bodyLanguageSecondPersonCopy.ts";
+import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
+import {
   getTask,
   loadActNowSnapshots,
   loadActNowSmallActionTimerRun,
@@ -48,6 +60,7 @@ import {
   clearActNowDwellTimerRun,
   clearSupportiveExperienceContext,
   loadDailyScheduleModeOverrides,
+  loadPurposeManifests,
   loadTaskOccurrenceCompletions,
   loadTaskOccurrenceOverrides,
   loadTasks,
@@ -59,6 +72,7 @@ import {
 import ArcBodyMantraCircle from "./components/ArcBodyMantraCircle.tsx";
 import ActNowBodyLanguagePicker from "./components/ActNowBodyLanguagePicker.tsx";
 import BodyMapMagnifier from "./components/BodyMapMagnifier.tsx";
+import TimerDurationStepper from "./components/TimerDurationStepper.tsx";
 
 /**
  * live/ActNowFlowScreen.tsx (route /act-now)
@@ -103,11 +117,15 @@ import BodyMapMagnifier from "./components/BodyMapMagnifier.tsx";
  * `openingRegions` this screen passes in.
  */
 
-const SMALL_ACTION_DURATION_MINUTES = 5;
-/** Need ARC / ARC Focus / ARC Behaviour Expansion task, section 5: the dwelling-stage timer's own duration menu -- no existing precedent to clone exactly (no prior user-chosen-duration UI exists in this screen), so chosen to match the small-action timer's own order of magnitude. */
-const DWELL_TIMER_DURATION_OPTIONS_MINUTES = [2, 5, 10];
-
-type ScreenPhase = "loading" | "confirm_resume" | "flow" | "small_action_timer";
+type ScreenPhase =
+  | "loading"
+  | "confirm_resume"
+  | "flow"
+  | "arc_manifest_choice"
+  | "arc_manifest_picker"
+  | "arc_manifest_pages"
+  | "short_action_duration"
+  | "small_action_timer";
 type EncodingPhase = "spreading" | "imagery";
 
 interface OtherTaskOption {
@@ -179,6 +197,10 @@ export default function ActNowFlowScreen({
   const [currentTaskOption, setCurrentTaskOption] = useState<OtherTaskOption | null>(null);
   const [otherTaskOptions, setOtherTaskOptions] = useState<OtherTaskOption[]>([]);
   const [showOtherTasksPicker, setShowOtherTasksPicker] = useState(false);
+  const [eligibleManifests, setEligibleManifests] = useState<PurposeManifest[]>([]);
+  const [manifestStepState, setManifestStepState] = useState<ArcManifestStepState | null>(null);
+  const [shortActionMinutes, setShortActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+  const [dwellDurationMinutes, setDwellDurationMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   const [now, setNow] = useState(Date.now());
   const encodingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -282,9 +304,18 @@ export default function ActNowFlowScreen({
     setSession((current) => (current ? mutator(current) : current));
   }
 
+  /** Resets every per-practice duration-stepper/ARC-Manifest state fresh -- called at the start of every new flow instance, so a prior practice's chosen short-action/dwell duration or drawn-behavior/manifest-choice never carries over to this one. */
+  function resetPerPracticeState() {
+    setEligibleManifests([]);
+    setManifestStepState(null);
+    setShortActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+    setDwellDurationMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+  }
+
   function resumeFromSnapshot() {
     if (!savedSnapshot) return;
     void clearSupportiveExperienceContext();
+    resetPerPracticeState();
     const fresh = createActNowSession(taskId, new Date().toISOString());
     setSession({ ...applyActNowSnapshotToSession(fresh, savedSnapshot), currentStep: "cut_thought" });
     setPhase("flow");
@@ -293,6 +324,7 @@ export default function ActNowFlowScreen({
   function editFromSnapshot() {
     if (!savedSnapshot) return;
     void clearSupportiveExperienceContext();
+    resetPerPracticeState();
     const fresh = createActNowSession(taskId, new Date().toISOString());
     setSession(applyActNowSnapshotToSession(fresh, savedSnapshot));
     setPhase("flow");
@@ -300,6 +332,7 @@ export default function ActNowFlowScreen({
 
   function startFreshIgnoringSnapshot() {
     void clearSupportiveExperienceContext();
+    resetPerPracticeState();
     setSession(createActNowSession(taskId, new Date().toISOString()));
     setPhase("flow");
   }
@@ -341,10 +374,41 @@ export default function ActNowFlowScreen({
       return;
     }
 
+    // ARC Manifest step task: ARC Manifest is specifically a precursor
+    // to the SHORT ACTION ("קידוד ← בחירה אם לבצע ARC Manifest ← מניפסט
+    // ← ביצוע הפעולה הקצרה"), never a precursor to an ARC Focus/ARC
+    // Behaviour hand-off -- neither of which ever performs a short
+    // action at all. Both returnTo branches above already returned, so
+    // this eligibility check only ever runs on the ordinary completion
+    // path that's actually heading toward the short-action timer.
+    const manifests = await loadPurposeManifests();
+    const eligible = resolveEligiblePurposeManifests(manifests);
+    if (eligible.length > 0) {
+      setEligibleManifests(eligible);
+      setPhase("arc_manifest_choice");
+      return;
+    }
+
+    setShortActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+    setPhase("short_action_duration");
+  }
+
+  /**
+   * The actual "create and persist the short-action timer run" tail --
+   * factored out of finishFlowAndStartTimer so both the no-eligible-
+   * manifest fallthrough and the new ARC Manifest choice/picker/pages
+   * phases (which all eventually land on "short_action_duration") share
+   * the exact same completion logic, parameterized by the trainee's own
+   * chosen duration (arc/adjustableTimerDuration.ts) instead of the old
+   * hardcoded 5-minute constant.
+   */
+  async function startSmallActionTimer(durationMinutes: number) {
+    if (!session) return;
+    const nowIso = new Date().toISOString();
     const existingId = taskId ? (await getTask(taskId))?.savedActNowExerciseId ?? null : null;
     const existingSnapshotList = await loadActNowSnapshots();
     const existing = existingId ? findActNowSnapshotById(existingSnapshotList, existingId) : null;
-    const freshCapture = captureActNowSnapshot(completed, existing?.id ?? generateActNowSnapshotId(), nowIso);
+    const freshCapture = captureActNowSnapshot(session, existing?.id ?? generateActNowSnapshotId(), nowIso);
     const snapshot = existing ? { ...freshCapture, createdAt: existing.createdAt } : freshCapture;
     await upsertActNowSnapshotEntry(snapshot);
     if (taskId) {
@@ -352,7 +416,7 @@ export default function ActNowFlowScreen({
       if (task) await upsertTask({ ...task, savedActNowExerciseId: snapshot.id });
     }
 
-    const run = createActNowSmallActionTimerRun(taskId, SMALL_ACTION_DURATION_MINUTES, nowIso, completed.firstActionText);
+    const run = createActNowSmallActionTimerRun(taskId, durationMinutes, nowIso, session.firstActionText);
     await saveActNowSmallActionTimerRun(run);
     setTimerRun(run);
     setPhase("small_action_timer");
@@ -360,6 +424,44 @@ export default function ActNowFlowScreen({
       label: "הפעולה הראשונה: " + run.firstActionText,
       endsAtMs: new Date(run.startedAt).getTime() + run.durationMinutes * 60000,
     });
+  }
+
+  function chooseArcManifest() {
+    if (eligibleManifests.length === 1) {
+      selectManifestForArcManifest(eligibleManifests[0]);
+      return;
+    }
+    setPhase("arc_manifest_picker");
+  }
+
+  function skipArcManifest() {
+    setShortActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+    setPhase("short_action_duration");
+  }
+
+  function selectManifestForArcManifest(manifest: PurposeManifest) {
+    const behavior = pickRandomBehavior(resolveEligibleBehaviors(manifest));
+    if (!behavior) {
+      // Shouldn't happen -- resolveEligiblePurposeManifests already
+      // guarantees every eligible manifest has >=1 eligible behavior --
+      // but never crash on an unexpected shape, just skip to the
+      // duration stepper same as an ordinary skip.
+      skipArcManifest();
+      return;
+    }
+    setManifestStepState(createArcManifestStepState(manifest, behavior));
+    setPhase("arc_manifest_pages");
+  }
+
+  function advanceArcManifestPage() {
+    if (!manifestStepState) return;
+    const next = resolveNextManifestPage(manifestStepState.currentPage);
+    if (next) {
+      setManifestStepState({ ...manifestStepState, currentPage: next });
+      return;
+    }
+    setShortActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+    setPhase("short_action_duration");
   }
 
   async function finishSmallActionTimerEarly() {
@@ -416,6 +518,7 @@ export default function ActNowFlowScreen({
     void syncFloatingTertiaryTimer(null);
     void clearSupportiveExperienceContext();
     setEncodingPhase("spreading");
+    resetPerPracticeState();
     setSession(createActNowSession(taskId, new Date().toISOString()));
     setPhase("flow");
   }
@@ -482,6 +585,85 @@ export default function ActNowFlowScreen({
   }
 
   if (!session) return null;
+
+  if (phase === "arc_manifest_choice") {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.centered}>
+          <Text style={styles.title}>Need ARC</Text>
+          <Text style={styles.prompt}>לבצע ARC Manifest?</Text>
+          <View style={styles.row}>
+            <Pressable style={styles.primaryButton} onPress={chooseArcManifest}>
+              <Text style={styles.primaryButtonText}>ביצוע ARC Manifest</Text>
+            </Pressable>
+            <Pressable style={styles.secondaryButton} onPress={skipArcManifest}>
+              <Text style={styles.secondaryButtonText}>מעבר ישיר לפעולה הקצרה</Text>
+            </Pressable>
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (phase === "arc_manifest_picker") {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.centered}>
+          <Text style={styles.title}>Need ARC</Text>
+          <Text style={styles.prompt}>בחר מניפסט</Text>
+          <View style={styles.chipRow}>
+            {eligibleManifests.map((manifest) => (
+              <Pressable key={manifest.id} style={styles.chip} onPress={() => selectManifestForArcManifest(manifest)}>
+                <Text style={styles.chipText}>{manifest.longTermGoal}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (phase === "arc_manifest_pages" && manifestStepState) {
+    const manifestMantra = resolveManifestPageMantra(manifestStepState, session.firstActionText);
+    const manifestBelowLines = resolveBodyLanguageInstructionLines(session.selectedBodyLanguageOptionIds);
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          <Text style={styles.title}>Need ARC</Text>
+          <View style={styles.circleWrap}>
+            <ArcBodyMantraCircle
+              stage="encoding"
+              mantra={manifestMantra}
+              belowCircleLines={manifestBelowLines}
+              presenceColor="#00B0FF"
+              contractionRegions={[]}
+              closureRegions={[]}
+              openingRegions={session.openingRegions}
+              arousalMode={resolveBodyLanguageArousalMode(session.selectedBodyLanguageOptionIds)}
+              onAdvance={advanceArcManifestPage}
+            />
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  if (phase === "short_action_duration") {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.centered}>
+          <Text style={styles.title}>Need ARC</Text>
+          <Text style={styles.prompt}>הפעולה הראשונה</Text>
+          <TimerDurationStepper
+            minutes={shortActionMinutes}
+            onIncrement={() => setShortActionMinutes((current) => incrementAdjustableTimerMinutes(current))}
+            onDecrement={() => setShortActionMinutes((current) => decrementAdjustableTimerMinutes(current))}
+            onStart={() => void startSmallActionTimer(shortActionMinutes)}
+          />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   const copy = ACT_NOW_STEP_COPY[session.currentStep];
 
@@ -593,13 +775,12 @@ export default function ActNowFlowScreen({
           onToggle={(region, side) => updateSession((current) => toggleContractionRegion(current, region, side))}
         />
         {!dwellTimerRun && (
-          <View style={styles.chipRow}>
-            {DWELL_TIMER_DURATION_OPTIONS_MINUTES.map((minutes) => (
-              <Pressable key={minutes} style={styles.chip} onPress={() => startDwellTimer(minutes)}>
-                <Text style={styles.chipText}>{`${minutes} דקות`}</Text>
-              </Pressable>
-            ))}
-          </View>
+          <TimerDurationStepper
+            minutes={dwellDurationMinutes}
+            onIncrement={() => setDwellDurationMinutes((current) => incrementAdjustableTimerMinutes(current))}
+            onDecrement={() => setDwellDurationMinutes((current) => decrementAdjustableTimerMinutes(current))}
+            onStart={() => startDwellTimer(dwellDurationMinutes)}
+          />
         )}
         {dwellTimerRun && dwellStatus && (
           <View style={styles.stepBlock}>

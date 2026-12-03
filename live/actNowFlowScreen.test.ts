@@ -102,16 +102,21 @@ test("widen_field/sound_awareness render a purely decorative, screen-level arrow
   assert.ok(nearby.includes('pointerEvents="none"'));
 });
 
-test("finishing the flow captures/persists the snapshot (reusing an existing one for the same task when present, rather than duplicating it), stamps Task.savedActNowExerciseId, and starts the independent small-action timer -- never touching the main TaskTimerRun", () => {
+test("finishFlowAndStartTimer completes the session and, once neither ARC Focus/Behaviour hand-off nor ARC Manifest applies, proceeds to the duration stepper -- the actual snapshot-capture/small-action-timer-creation tail lives in the separate startSmallActionTimer function, parameterized by the trainee's own chosen duration, never a hardcoded constant", () => {
   const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 3000); // widened (1800 -> 2600 -> 3000) for the Stage 5 returnTo==="arc_focus" and Stage 6 returnTo==="arc_behaviour" retag/early-return branches
+  const fnBody = screen.slice(fnIndex, fnIndex + 3000);
   assert.ok(fnBody.includes("completeActNowSession(session, nowIso)"));
-  assert.ok(fnBody.includes("captureActNowSnapshot(completed,"));
-  assert.ok(fnBody.includes("upsertActNowSnapshotEntry(snapshot)"));
-  assert.ok(fnBody.includes("savedActNowExerciseId: snapshot.id"));
-  assert.ok(fnBody.includes("createActNowSmallActionTimerRun(taskId, SMALL_ACTION_DURATION_MINUTES, nowIso, completed.firstActionText)"));
-  assert.ok(fnBody.includes("saveActNowSmallActionTimerRun(run)"));
-  assert.ok(!fnBody.includes("TaskTimerRun"), "must never touch the main task timer");
+  assert.ok(fnBody.includes('setPhase("short_action_duration")'));
+  assert.ok(!fnBody.includes("SMALL_ACTION_DURATION_MINUTES"), "the old hardcoded duration constant must be gone");
+
+  const tailIndex = screen.indexOf("async function startSmallActionTimer(durationMinutes: number)");
+  const tailBody = screen.slice(tailIndex, tailIndex + 1200);
+  assert.ok(tailBody.includes("captureActNowSnapshot(session,"));
+  assert.ok(tailBody.includes("upsertActNowSnapshotEntry(snapshot)"));
+  assert.ok(tailBody.includes("savedActNowExerciseId: snapshot.id"));
+  assert.ok(tailBody.includes("createActNowSmallActionTimerRun(taskId, durationMinutes, nowIso, session.firstActionText)"));
+  assert.ok(tailBody.includes("saveActNowSmallActionTimerRun(run)"));
+  assert.ok(!tailBody.includes("TaskTimerRun"), "must never touch the main task timer");
 });
 
 test("once the small-action timer finishes, the trainee can return to the task (or back, if standalone) or relaunch the flow -- never a dead end", () => {
@@ -143,11 +148,16 @@ test("the screen imports the multi-select toggleBodyLanguageOption (never the de
   assert.ok(screen.includes("onToggle={handleToggle}"));
 });
 
-test("every ArcBodyMantraCircle call (the circle-driven steps and encoding) passes arousalMode, resolved from the session's own selected body-language options -- never hardcoded/omitted", () => {
+test("every ArcBodyMantraCircle call (the circle-driven steps, encoding, and the ARC Manifest pages) passes arousalMode, resolved from the session's own selected body-language options -- never hardcoded/omitted", () => {
   const occurrences = screen.split("<ArcBodyMantraCircle").length - 1;
-  const arousalModeOccurrences = screen.split("arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}").length - 1;
-  assert.ok(occurrences >= 2, "expected at least the circle-step and encoding ArcBodyMantraCircle calls");
-  assert.equal(arousalModeOccurrences, occurrences, "every ArcBodyMantraCircle call must pass arousalMode");
+  // Within renderCircleStep's own nested closures TS can't narrow the outer `session`
+  // across the function boundary, hence `session!.`; the ARC Manifest pages render sits
+  // directly in the main body (already past `if (!session) return null;`), so it uses the
+  // narrowed `session.` form instead -- both forms count toward "every call passes arousalMode".
+  const arousalModeOccurrencesBang = screen.split("arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}").length - 1;
+  const arousalModeOccurrencesPlain = screen.split("arousalMode={resolveBodyLanguageArousalMode(session.selectedBodyLanguageOptionIds)}").length - 1;
+  assert.ok(occurrences >= 3, "expected at least the circle-step, encoding, and ARC Manifest pages' ArcBodyMantraCircle calls");
+  assert.equal(arousalModeOccurrencesBang + arousalModeOccurrencesPlain, occurrences, "every ArcBodyMantraCircle call must pass arousalMode");
 });
 
 test("finishing the flow also captures and saves the one shared SupportiveExperienceContext (section 8's own 'one shared mechanism'), tagged with origin kind 'need_arc'", () => {
@@ -160,9 +170,9 @@ test("finishing the flow also captures and saves the one shared SupportiveExperi
 // --- Need ARC / ARC Focus / ARC Behaviour Expansion task, section 2: dwelling-stage timer + short-action task-linking ---
 
 test("the small-action timer run is created with the session's own firstActionText, carried on the run itself (never only in React state, so it survives a cold resume)", () => {
-  const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 3000); // widened (2200 -> 3000) for the Stage 6 returnTo==="arc_behaviour" branch
-  assert.ok(fnBody.includes("createActNowSmallActionTimerRun(taskId, SMALL_ACTION_DURATION_MINUTES, nowIso, completed.firstActionText)"));
+  const fnIndex = screen.indexOf("async function startSmallActionTimer(durationMinutes: number)");
+  const fnBody = screen.slice(fnIndex, fnIndex + 1200);
+  assert.ok(fnBody.includes("createActNowSmallActionTimerRun(taskId, durationMinutes, nowIso, session.firstActionText)"));
 });
 
 test("the small-action-timer phase renders the chosen action's own text (from the run itself) UNCONDITIONALLY on finished state, so it's visible both while running and after it finishes", () => {
@@ -171,16 +181,66 @@ test("the small-action-timer phase renders the chosen action's own text (from th
   assert.ok(phaseBody.includes('{!!timerRun.firstActionText && <Text style={styles.prompt}>{timerRun.firstActionText}</Text>}'), "must read the chosen action text off the run itself, outside any !finished/finished gate");
 });
 
-test("the dwelling step offers a duration picker, start/pause/resume controls, and a skip-ahead -- but the ordinary advance button is NEVER gated on the timer's state", () => {
+test("the dwelling step offers the shared adjustable TimerDurationStepper (1-minute default, free increment/decrement -- never the old fixed [2,5,10]-minute preset chips), start/pause/resume controls, and a skip-ahead -- but the ordinary advance button is NEVER gated on the timer's state", () => {
   const fnIndex = screen.indexOf("function renderDwellInSensation()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("function renderChooseBodyLanguage()"));
-  assert.ok(fnBody.includes("DWELL_TIMER_DURATION_OPTIONS_MINUTES.map"));
+  assert.ok(fnBody.includes("<TimerDurationStepper"));
+  assert.ok(fnBody.includes("minutes={dwellDurationMinutes}"));
+  assert.ok(fnBody.includes("onStart={() => startDwellTimer(dwellDurationMinutes)}"));
+  assert.ok(!fnBody.includes("DWELL_TIMER_DURATION_OPTIONS_MINUTES"), "the old fixed preset-chip menu must be gone");
   assert.ok(fnBody.includes("startDwellTimer("));
   assert.ok(fnBody.includes("pauseDwellTimer"));
   assert.ok(fnBody.includes("resumeDwellTimer"));
   assert.ok(fnBody.includes("דלג לשלב הבא"));
   assert.ok(fnBody.includes('onPress={() => void advanceFromDwellInSensation()}'));
   assert.ok(!fnBody.includes("disabled={!dwellTimerRun"), "the ordinary advance control must never be disabled based on the dwell timer's state");
+});
+
+test("the short-action timer is preceded by a universal duration stepper (the 'short_action_duration' phase) -- shown Manifest-or-no-Manifest, always resetting fresh to the 1-minute default, never carrying over a prior practice's chosen duration", () => {
+  assert.ok(!screen.includes("const SMALL_ACTION_DURATION_MINUTES"), "the old hardcoded 5-minute constant must be deleted");
+  const phaseIndex = screen.indexOf('if (phase === "short_action_duration")');
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 800);
+  assert.ok(phaseBody.includes("<TimerDurationStepper"));
+  assert.ok(phaseBody.includes("minutes={shortActionMinutes}"));
+  assert.ok(phaseBody.includes("onStart={() => void startSmallActionTimer(shortActionMinutes)}"));
+  // every path that can reach this phase resets shortActionMinutes to the default first
+  assert.ok(screen.includes('setShortActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);\n    setPhase("short_action_duration");'));
+  assert.ok(screen.includes("function resetPerPracticeState()"));
+});
+
+test("ARC Manifest is an optional step inserted strictly between encoding and the short-action duration stepper -- never shown for the ARC Focus/ARC Behaviour hand-off paths (returnTo), since those never reach a short action at all; skipped entirely when the trainee has zero eligible PurposeManifest", () => {
+  const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 3000);
+  const returnToFocusIndex = fnBody.indexOf('returnTo === "arc_focus"');
+  const returnToBehaviourIndex = fnBody.indexOf('returnTo === "arc_behaviour"');
+  const manifestCheckIndex = fnBody.indexOf("resolveEligiblePurposeManifests(manifests)");
+  assert.ok(returnToFocusIndex !== -1 && returnToBehaviourIndex !== -1 && manifestCheckIndex !== -1);
+  assert.ok(returnToFocusIndex < manifestCheckIndex && returnToBehaviourIndex < manifestCheckIndex, "both returnTo branches (and their own early returns) must be checked, and have already returned, BEFORE ARC Manifest eligibility is ever checked");
+  assert.ok(fnBody.includes('setPhase("arc_manifest_choice");'));
+});
+
+test("the ARC Manifest choice screen skips the picker when exactly one manifest is eligible, and shows it when more than one is", () => {
+  assert.ok(screen.includes("function chooseArcManifest()"));
+  const fnIndex = screen.indexOf("function chooseArcManifest()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 300);
+  assert.ok(fnBody.includes("eligibleManifests.length === 1"));
+  assert.ok(fnBody.includes("selectManifestForArcManifest(eligibleManifests[0])"));
+  assert.ok(fnBody.includes('setPhase("arc_manifest_picker")'));
+});
+
+test("the ARC Manifest pages reuse ArcBodyMantraCircle's existing 'encoding' stage verbatim (never a new stage), with body-language instruction lines as belowCircleLines and the page's own resolved mantra, advancing linearly via resolveNextManifestPage until it lands on the short-action duration stepper", () => {
+  const phaseIndex = screen.indexOf('if (phase === "arc_manifest_pages" && manifestStepState)');
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 1100); // widened (900 -> 1100) to include onAdvance
+  assert.ok(phaseBody.includes('stage="encoding"'));
+  assert.ok(phaseBody.includes("mantra={manifestMantra}"));
+  assert.ok(phaseBody.includes("belowCircleLines={manifestBelowLines}"));
+  assert.ok(phaseBody.includes("openingRegions={session.openingRegions}"));
+  assert.ok(phaseBody.includes("onAdvance={advanceArcManifestPage}"));
+
+  const advanceIndex = screen.indexOf("function advanceArcManifestPage()");
+  const advanceBody = screen.slice(advanceIndex, advanceIndex + 400);
+  assert.ok(advanceBody.includes("resolveNextManifestPage(manifestStepState.currentPage)"));
+  assert.ok(advanceBody.includes('setPhase("short_action_duration")'));
 });
 
 test("advancing past the dwelling step (ordinary or skip) always clears any in-flight dwell timer run first", () => {
