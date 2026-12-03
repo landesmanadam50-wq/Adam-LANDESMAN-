@@ -143,8 +143,7 @@ test("required test 14: live/NewArcLiveScreen.tsx's returnToTask() checks arcFoc
 
 test("Need ARC / ARC Focus / ARC Behaviour Expansion, Stage 5: the mood check-in screen offers exactly 2 plain-text choices -- 'Need ARC' (opens /act-now with a returnTo: \"arc_focus\" hand-off, scoped to this task when real) and 'מעולה 😊' (opens the new great-path feeling+body-language picker) -- never a third/emoji choice, and never 'אני מוכן' dispatching straight into handleArcFocusCheckInChoice anymore", () => {
   assert.ok(arcFocusCheckInScreen.includes("handleArcFocusCheckInChoice({ arcFocusPracticeId, returnToTaskId });"), "chooseReady (now reached only via the resumption rule or the great-path screen) still dispatches through the unchanged function");
-  assert.ok(arcFocusCheckInScreen.includes(">Need ARC<"));
-  assert.ok(arcFocusCheckInScreen.includes(">מעולה 😊<"));
+  assert.ok(arcFocusCheckInScreen.includes("<NeedArcOrGreatPathChoice onChooseNeedArc={chooseNeedArc} onChooseGreatPath={chooseGreatPath} />"), "Stage 6 factored the 2-button markup into the shared NeedArcOrGreatPathChoice component, reused by the new ARC Behaviour screen");
   assert.ok(!arcFocusCheckInScreen.includes("קשה לי להתחיל") && !arcFocusCheckInScreen.includes(">אני מוכן<"));
   assert.ok(!arcFocusCheckInScreen.includes("😟") && !arcFocusCheckInScreen.includes("🙂") && !arcFocusCheckInScreen.includes("😄"));
   const chooseNeedArcIndex = arcFocusCheckInScreen.indexOf("function chooseNeedArc()");

@@ -80,12 +80,11 @@ export default function GreatPathFeelingAndBodyLanguageScreen({
       return;
     }
 
-    // TODO(Stage 6): route into ARC Behaviour's own imagery/rehearsal
-    // step once that screen exists -- unreachable today since nothing
-    // routes here with origin "arc_behaviour" until Stage 6 builds the
-    // ARC Behaviour entry point. A safe, non-crashing fallback in the
-    // meantime.
-    router.back();
+    // origin === "arc_behaviour": the saved context's own origin.taskId
+    // already matches this exact task (built just above), so
+    // ArcBehaviourLiveScreen's own strict origin-match check finds it
+    // on remount and renders the imagery step directly.
+    router.replace({ pathname: "/tasks/[id]/arc-behaviour", params: { id: taskId! } });
   }
 
   if (step === "feeling") {

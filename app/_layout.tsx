@@ -337,6 +337,8 @@ export default function RootLayout() {
         {/* "Need ARC" / ARC Focus / ARC Behaviour Expansion task, Stage 5: the "מעולה 😊" great-path feeling+body-language picker, shared between ARC Focus's own check-in and (Stage 6) ARC Behaviour. */}
         <Stack.Screen name="great-path-choice" options={{ title: "מעולה" }} />
         <Stack.Screen name="tasks/[id]/arc-focus" options={{ title: "ARC Focus" }} />
+        {/* "Need ARC" / ARC Focus / ARC Behaviour Expansion task, Stage 6: the new interactive exercise for a task with actionTriggerText/actionReactionText set. */}
+        <Stack.Screen name="tasks/[id]/arc-behaviour" options={{ title: "ARC Behaviour" }} />
         {/* ARC Learning + ARC Creativity + Integrated Spaced Repetition
             task, section 9: review tasks reached via performStart's own
             "arcLearningReview"/"arcCreativityReview" early branches --

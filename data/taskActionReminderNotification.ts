@@ -187,7 +187,12 @@ export async function handleTaskMemoryReminderAlarmFired(taskId: string, now: Da
 /**
  * Routed in from data/taskAlarm.ts's shared handleTaskAlarmEvent
  * (data.kind === "taskMemoryReminder") -- a bare tap on the real,
- * displayed reminder opens that exact task, same bare-open convention
+ * displayed reminder opens the Need ARC / ARC Focus / ARC Behaviour
+ * Expansion task's own new ARC Behaviour exercise directly (Stage 6),
+ * rather than just the plain task screen, PROVIDED the task still
+ * qualifies at tap time (re-fetched fresh -- it may have been edited/
+ * cleared since the reminder was scheduled). Falls back to the
+ * pre-existing bare-open-the-task behavior otherwise, same convention
  * every other reminder-style notification in this app already follows.
  */
 export async function handleTaskMemoryReminderNotificationEvent(event: Event): Promise<void> {
@@ -199,6 +204,11 @@ export async function handleTaskMemoryReminderNotificationEvent(event: Event): P
     await notifee.cancelNotification(TASK_MEMORY_REMINDER_NOTIFICATION_ID);
   } catch {
     // Best-effort.
+  }
+  const task = await getTask(taskId);
+  if (task?.actionTriggerText && task?.actionReactionText) {
+    router.push({ pathname: "/tasks/[id]/arc-behaviour", params: { id: taskId } });
+    return;
   }
   router.push({ pathname: "/tasks/[id]", params: { id: taskId } });
 }

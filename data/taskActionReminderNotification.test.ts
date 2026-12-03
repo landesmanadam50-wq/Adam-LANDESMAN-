@@ -67,6 +67,15 @@ test("handleTaskMemoryReminderAlarmFired and the notification-press handler are 
   assert.ok(!module_.includes("Inert:"));
 });
 
+test("handleTaskMemoryReminderNotificationEvent routes to /tasks/[id]/arc-behaviour when the task STILL qualifies at tap time (re-fetched fresh), falling back to the ordinary /tasks/[id] open otherwise", () => {
+  const fnIndex = module_.indexOf("export async function handleTaskMemoryReminderNotificationEvent(event: Event): Promise<void> {");
+  const fnBody = module_.slice(fnIndex, fnIndex + 700);
+  assert.ok(fnBody.includes("const task = await getTask(taskId);"));
+  assert.ok(fnBody.includes("if (task?.actionTriggerText && task?.actionReactionText) {"));
+  assert.ok(fnBody.includes('router.push({ pathname: "/tasks/[id]/arc-behaviour", params: { id: taskId } });'));
+  assert.ok(fnBody.includes('router.push({ pathname: "/tasks/[id]", params: { id: taskId } });'), "the fallback open must still exist for a task that no longer qualifies");
+});
+
 test("every call site across the app imports from the renamed file path, never the old one", () => {
   const callSites = [
     "data/taskAlarm.ts",

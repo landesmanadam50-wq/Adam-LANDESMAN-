@@ -2559,6 +2559,16 @@ export default function ActiveTaskScreen({
                 <Text style={styles.secondaryButtonText}>פתח את הכתיבה</Text>
               </Pressable>
             )}
+            {/* Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 6:
+                visible on ANY task (not gated on taskKind, unlike the two
+                buttons above) once both actionTriggerText/actionReactionText
+                are set -- the same gate data/taskActionReminderNotification.ts's
+                own taskQualifiesForActionReminder uses. */}
+            {!!task.actionTriggerText && !!task.actionReactionText && (
+              <Pressable style={styles.secondaryButton} onPress={() => router.push({ pathname: "/tasks/[id]/arc-behaviour", params: { id: task.id } })}>
+                <Text style={styles.secondaryButtonText}>🎯 תרגול ARC Behaviour</Text>
+              </Pressable>
+            )}
             {/* ARC-system upgrade task, Part 2: an OPTIONAL window, never a
                 required gate -- "התחלה" above always remains available
                 without ever going through this. */}

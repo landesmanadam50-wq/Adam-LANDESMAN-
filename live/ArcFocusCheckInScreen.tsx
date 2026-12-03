@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 
 import { handleArcFocusCheckInChoice } from "../data/emotionalCheckInRouting.ts";
 import { STANDALONE_ARC_TASK_ID } from "../arc/newArcLiveTypes.ts";
 import { loadSupportiveExperienceContext } from "../data/storage.ts";
+import NeedArcOrGreatPathChoice from "./components/NeedArcOrGreatPathChoice.tsx";
 
 /**
  * live/ArcFocusCheckInScreen.tsx (route /tasks/[id]/arc-focus/check-in)
@@ -76,14 +77,7 @@ export default function ArcFocusCheckInScreen({ id, arcFocusPracticeId }: { id: 
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.content}>
         <Text style={styles.title}>🎯 ARC Focus</Text>
-        <View style={styles.checkInRow}>
-          <Pressable style={styles.checkInButton} onPress={chooseNeedArc}>
-            <Text style={styles.checkInLabel}>Need ARC</Text>
-          </Pressable>
-          <Pressable style={styles.checkInButton} onPress={chooseGreatPath}>
-            <Text style={styles.checkInLabel}>מעולה 😊</Text>
-          </Pressable>
-        </View>
+        <NeedArcOrGreatPathChoice onChooseNeedArc={chooseNeedArc} onChooseGreatPath={chooseGreatPath} />
       </View>
     </SafeAreaView>
   );
@@ -94,7 +88,4 @@ const styles = StyleSheet.create({
   content: { flex: 1, padding: 24, justifyContent: "center", alignItems: "center", gap: 20 },
   title: { fontSize: 24, fontWeight: "700", textAlign: "center" },
   hint: { fontSize: 14, color: "#666" },
-  checkInRow: { flexDirection: "row-reverse", gap: 16 },
-  checkInButton: { borderWidth: 1, borderColor: "#ccc", borderRadius: 16, paddingVertical: 16, paddingHorizontal: 18, alignItems: "center", gap: 6 },
-  checkInLabel: { fontSize: 14, color: "#333", fontWeight: "600" },
 });

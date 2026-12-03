@@ -165,7 +165,7 @@ export default function ActNowFlowScreen({
   arcFocusPracticeId = null,
 }: {
   taskId?: string | null;
-  returnTo?: "arc_focus" | null;
+  returnTo?: "arc_focus" | "arc_behaviour" | null;
   arcFocusPracticeId?: string | null;
 }) {
   const [phase, setPhase] = useState<ScreenPhase>("loading");
@@ -311,6 +311,17 @@ export default function ActNowFlowScreen({
         retagSupportiveExperienceContextOrigin(capturedContext, { kind: "arc_focus", practiceId: arcFocusPracticeId, taskId }, nowIso)
       );
       router.replace({ pathname: "/tasks/[id]/arc-focus", params: { id: taskId ?? STANDALONE_ARC_TASK_ID, arcFocusPracticeId } });
+      return;
+    }
+
+    if (returnTo === "arc_behaviour" && taskId) {
+      // Same re-tag-before-navigating discipline as the "arc_focus"
+      // branch above, so ArcBehaviourLiveScreen's own strict
+      // origin-match lookup finds exactly this run. ARC Behaviour is
+      // always task-scoped (never standalone), so no sentinel fallback
+      // is needed here.
+      await saveSupportiveExperienceContext(retagSupportiveExperienceContextOrigin(capturedContext, { kind: "arc_behaviour", taskId }, nowIso));
+      router.replace({ pathname: "/tasks/[id]/arc-behaviour", params: { id: taskId } });
       return;
     }
 

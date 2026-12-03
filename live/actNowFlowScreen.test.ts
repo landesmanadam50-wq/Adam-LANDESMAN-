@@ -29,7 +29,7 @@ const layout = readSource("app/_layout.tsx");
 test("the /act-now route is registered and the thin route wrapper reads an optional taskId param, defaulting to null for a standalone launch", () => {
   assert.match(layout, /<Stack\.Screen name="act-now"/);
   assert.match(route, /import ActNowFlowScreen from "\.\.\/live\/ActNowFlowScreen\.tsx";/);
-  assert.ok(route.includes("useLocalSearchParams<{ taskId?: string; returnTo?: \"arc_focus\"; arcFocusPracticeId?: string }>()"));
+  assert.ok(route.includes('useLocalSearchParams<{ taskId?: string; returnTo?: "arc_focus" | "arc_behaviour"; arcFocusPracticeId?: string }>()'));
   assert.ok(route.includes("taskId={taskId ?? null}"));
 });
 
@@ -104,7 +104,7 @@ test("widen_field/sound_awareness render a purely decorative, screen-level arrow
 
 test("finishing the flow captures/persists the snapshot (reusing an existing one for the same task when present, rather than duplicating it), stamps Task.savedActNowExerciseId, and starts the independent small-action timer -- never touching the main TaskTimerRun", () => {
   const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 2600); // widened (1800 -> 2600) for the new Stage 5 returnTo==="arc_focus" retag/early-return branch
+  const fnBody = screen.slice(fnIndex, fnIndex + 3000); // widened (1800 -> 2600 -> 3000) for the Stage 5 returnTo==="arc_focus" and Stage 6 returnTo==="arc_behaviour" retag/early-return branches
   assert.ok(fnBody.includes("completeActNowSession(session, nowIso)"));
   assert.ok(fnBody.includes("captureActNowSnapshot(completed,"));
   assert.ok(fnBody.includes("upsertActNowSnapshotEntry(snapshot)"));
@@ -161,7 +161,7 @@ test("finishing the flow also captures and saves the one shared SupportiveExperi
 
 test("the small-action timer run is created with the session's own firstActionText, carried on the run itself (never only in React state, so it survives a cold resume)", () => {
   const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 2200);
+  const fnBody = screen.slice(fnIndex, fnIndex + 3000); // widened (2200 -> 3000) for the Stage 6 returnTo==="arc_behaviour" branch
   assert.ok(fnBody.includes("createActNowSmallActionTimerRun(taskId, SMALL_ACTION_DURATION_MINUTES, nowIso, completed.firstActionText)"));
 });
 
@@ -232,6 +232,19 @@ test("finishFlowAndStartTimer's returnTo === 'arc_focus' branch re-tags the just
   assert.ok(branchBody.includes('kind: "arc_focus", practiceId: arcFocusPracticeId, taskId'));
   assert.ok(branchBody.includes("await saveSupportiveExperienceContext("));
   assert.ok(branchBody.includes('pathname: "/tasks/[id]/arc-focus"'));
+  assert.ok(branchBody.includes("return;"), "must return before reaching the ordinary snapshot/small-action-timer logic below");
+});
+
+test("finishFlowAndStartTimer's returnTo === 'arc_behaviour' branch (Stage 6) re-tags the just-captured context to {kind: \"arc_behaviour\", taskId} BEFORE navigating, then replaces straight into /tasks/[id]/arc-behaviour -- skipping the ordinary small-action-timer phase, ARC Behaviour is always task-scoped so no standalone-sentinel fallback is needed", () => {
+  const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("async function finishSmallActionTimerEarly()"));
+  const branchIndex = fnBody.indexOf('returnTo === "arc_behaviour" && taskId');
+  assert.ok(branchIndex !== -1);
+  const branchBody = fnBody.slice(branchIndex, branchIndex + 700);
+  assert.ok(branchBody.includes("retagSupportiveExperienceContextOrigin(capturedContext"));
+  assert.ok(branchBody.includes('kind: "arc_behaviour", taskId'));
+  assert.ok(branchBody.includes("await saveSupportiveExperienceContext("));
+  assert.ok(branchBody.includes('pathname: "/tasks/[id]/arc-behaviour"'));
   assert.ok(branchBody.includes("return;"), "must return before reaching the ordinary snapshot/small-action-timer logic below");
 });
 

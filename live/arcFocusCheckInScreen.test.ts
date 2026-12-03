@@ -18,12 +18,16 @@ function readSource(relativePath: string): string {
 }
 
 const screen = readSource("live/ArcFocusCheckInScreen.tsx");
+const sharedChoice = readSource("live/components/NeedArcOrGreatPathChoice.tsx");
 
-test("the old 3-emoji check-in's successor renders exactly 'Need ARC' and 'מעולה 😊', never the old 'קשה לי להתחיל'/'אני מוכן' labels", () => {
-  assert.ok(screen.includes(">Need ARC<"));
-  assert.ok(screen.includes(">מעולה 😊<"));
+test("the old 3-emoji check-in's successor renders the shared Need ARC / מעולה 😊 choice component, never the old 'קשה לי להתחיל'/'אני מוכן' labels", () => {
+  assert.ok(screen.includes("<NeedArcOrGreatPathChoice"));
+  assert.ok(screen.includes("onChooseNeedArc={chooseNeedArc}"));
+  assert.ok(screen.includes("onChooseGreatPath={chooseGreatPath}"));
   assert.ok(!screen.includes("קשה לי להתחיל"));
   assert.ok(!screen.includes(">אני מוכן<"));
+  assert.ok(sharedChoice.includes(">Need ARC<"));
+  assert.ok(sharedChoice.includes(">מעולה 😊<"));
 });
 
 test("'Need ARC' pushes to /act-now carrying returnTo: \"arc_focus\" and arcFocusPracticeId, for both the real-task and standalone cases", () => {

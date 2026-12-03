@@ -130,6 +130,9 @@ import type { ActNowDwellTimerRun } from "../arc/actNowDwellTimer.ts";
 import type { ActNowSnapshot } from "../arc/actNowSaving.ts";
 import { upsertActNowSnapshotInList, deleteActNowSnapshotFromList, migrateLegacySelectedBodyLanguageOptionIds } from "../arc/actNowSaving.ts";
 import type { SupportiveExperienceContext } from "../arc/supportiveExperienceContext.ts";
+import type { ArcBehaviourSession } from "../arc/arcBehaviourSession.ts";
+import { migrateLegacyArcBehaviourSession } from "../arc/arcBehaviourSession.ts";
+import type { ArcBehaviourImageryTimerRun } from "../arc/arcBehaviourImageryTimer.ts";
 import type { ArcInsightRelationship, ArcWritingText, ArcBook, ArcBookChapter, ArcVideoRecording } from "../arc/arcWriting.ts";
 import {
   upsertArcInsightRelationshipInList,
@@ -4755,4 +4758,56 @@ export async function saveSupportiveExperienceContext(context: SupportiveExperie
 
 export async function clearSupportiveExperienceContext(): Promise<void> {
   await AsyncStorage.removeItem(SUPPORTIVE_EXPERIENCE_CONTEXT_KEY);
+}
+
+const ARC_BEHAVIOUR_SESSION_KEY = "archi.arcBehaviourSession.v1";
+
+/** Single resumable slot, mirroring loadArcFocusSession's own convention -- at most one ARC Behaviour practice is in flight at a time. */
+export async function loadArcBehaviourSession(): Promise<ArcBehaviourSession | null> {
+  const raw = await AsyncStorage.getItem(ARC_BEHAVIOUR_SESSION_KEY);
+  if (!raw) return null;
+  try {
+    return migrateLegacyArcBehaviourSession(JSON.parse(raw), new Date().toISOString());
+  } catch {
+    console.warn("[storage] Stored ArcBehaviourSession is not valid JSON -- treating as no session in progress rather than crashing.");
+    return null;
+  }
+}
+
+export async function saveArcBehaviourSession(session: ArcBehaviourSession): Promise<void> {
+  await AsyncStorage.setItem(ARC_BEHAVIOUR_SESSION_KEY, JSON.stringify(session));
+}
+
+export async function clearArcBehaviourSession(): Promise<void> {
+  await AsyncStorage.removeItem(ARC_BEHAVIOUR_SESSION_KEY);
+}
+
+// ---------------------------------------------------------------------------
+// Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 6: the imagery/
+// rehearsal step's own user-paced, pause/resume-capable timer -- same pure-
+// module/single-slot convention as ACT_NOW_DWELL_TIMER_KEY above. Its own
+// key, kept deliberately distinct from the dwelling timer's (the two are
+// never concurrent -- different flows, each clearing its own kind before
+// starting -- but this separation is defensive, not a functional need).
+// ---------------------------------------------------------------------------
+
+const ARC_BEHAVIOUR_IMAGERY_TIMER_KEY = "archi.arcBehaviourImageryTimerRun.v1";
+
+export async function loadArcBehaviourImageryTimerRun(): Promise<ArcBehaviourImageryTimerRun | null> {
+  const raw = await AsyncStorage.getItem(ARC_BEHAVIOUR_IMAGERY_TIMER_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as ArcBehaviourImageryTimerRun;
+  } catch (error) {
+    console.warn("[storage] Stored ArcBehaviourImageryTimerRun is not valid JSON -- treating as no run in flight rather than crashing.", error);
+    return null;
+  }
+}
+
+export async function saveArcBehaviourImageryTimerRun(run: ArcBehaviourImageryTimerRun): Promise<void> {
+  await AsyncStorage.setItem(ARC_BEHAVIOUR_IMAGERY_TIMER_KEY, JSON.stringify(run));
+}
+
+export async function clearArcBehaviourImageryTimerRun(): Promise<void> {
+  await AsyncStorage.removeItem(ARC_BEHAVIOUR_IMAGERY_TIMER_KEY);
 }

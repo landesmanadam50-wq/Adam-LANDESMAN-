@@ -52,10 +52,10 @@ test("confirm() for origin 'arc_focus' saves a context via createSupportiveExper
   assert.ok(fnBody.includes("await handleArcFocusCheckInChoice({ arcFocusPracticeId: arcFocusPracticeId!, returnToTaskId })"));
 });
 
-test("confirm() for origin 'arc_behaviour' tags the context {kind: \"arc_behaviour\", taskId} and leaves an honest TODO(Stage 6) placeholder rather than silently assuming the destination exists", () => {
+test("confirm() for origin 'arc_behaviour' tags the context {kind: \"arc_behaviour\", taskId} and routes into the now-built ARC Behaviour exercise, never a back-navigation stub", () => {
   const fnIndex = screen.indexOf("async function confirm()");
   const fnBody = screen.slice(fnIndex, fnIndex + 1200);
   assert.ok(fnBody.includes('kind: "arc_behaviour", taskId: taskId!'));
-  assert.ok(fnBody.includes("TODO(Stage 6)"));
-  assert.ok(fnBody.includes("router.back()"));
+  assert.ok(fnBody.includes('router.replace({ pathname: "/tasks/[id]/arc-behaviour", params: { id: taskId! } })'));
+  assert.ok(!fnBody.includes("TODO(Stage 6)"));
 });

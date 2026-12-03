@@ -229,3 +229,12 @@ test("the auto-action effect checks needArc before the 'a timer is already runni
   assert.ok(needArcBranch.includes("autoActionConsumed.current = true;"));
   assert.ok(needArcBranch.includes("handleNeedArc();"));
 });
+
+test("ARC Behaviour task, Stage 6: a '🎯 תרגול ARC Behaviour' button is gated on BOTH actionTriggerText and actionReactionText being set (not taskKind, unlike the arcFocus/arcWriting buttons above it), and opens /tasks/[id]/arc-behaviour", () => {
+  const gateIndex = screen.indexOf("!!task.actionTriggerText && !!task.actionReactionText &&");
+  assert.ok(gateIndex !== -1);
+  const buttonBody = screen.slice(gateIndex, gateIndex + 300);
+  assert.ok(buttonBody.includes('pathname: "/tasks/[id]/arc-behaviour"'));
+  assert.ok(buttonBody.includes("params: { id: task.id }"));
+  assert.ok(buttonBody.includes("🎯 תרגול ARC Behaviour"));
+});
