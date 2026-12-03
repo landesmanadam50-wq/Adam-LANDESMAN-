@@ -4,14 +4,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 
 import {
-  ACT_NOW_BODY_LANGUAGE_OPTIONS,
   advanceActNowSession,
   completeActNowSession,
   createActNowSession,
-  resolveBodyLanguageOptionRegionKeys,
+  resolveBodyLanguageArousalMode,
   resolveEligibleBodyLanguageOptions,
   resolveEncodingImageryMantra,
-  selectBodyLanguageOption,
+  toggleBodyLanguageOption,
   setDesiredSuccessText,
   setFeelingSelection,
   setFirstActionText,
@@ -25,7 +24,17 @@ import { applyActNowSnapshotToSession, captureActNowSnapshot, findActNowSnapshot
 import type { ActNowSnapshot } from "../arc/actNowSaving.ts";
 import { createActNowSmallActionTimerRun, finishActNowSmallActionTimerRunEarly, getActNowSmallActionTimerStatus } from "../arc/actNowSmallActionTimer.ts";
 import type { ActNowSmallActionTimerRun } from "../arc/actNowSmallActionTimer.ts";
-import { getTask, loadActNowSnapshots, loadActNowSmallActionTimerRun, saveActNowSmallActionTimerRun, clearActNowSmallActionTimerRun, upsertActNowSnapshotEntry, upsertTask } from "../data/storage.ts";
+import { captureSupportiveExperienceContextFromActNowSession, generateSupportiveExperienceContextId } from "../arc/supportiveExperienceContext.ts";
+import {
+  getTask,
+  loadActNowSnapshots,
+  loadActNowSmallActionTimerRun,
+  saveActNowSmallActionTimerRun,
+  clearActNowSmallActionTimerRun,
+  saveSupportiveExperienceContext,
+  upsertActNowSnapshotEntry,
+  upsertTask,
+} from "../data/storage.ts";
 import ArcBodyMantraCircle from "./components/ArcBodyMantraCircle.tsx";
 import ActNowBodyLanguagePicker from "./components/ActNowBodyLanguagePicker.tsx";
 import BodyMapMagnifier from "./components/BodyMapMagnifier.tsx";
@@ -159,6 +168,15 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
     const nowIso = new Date().toISOString();
     const completed = completeActNowSession(session, nowIso);
     setSession(completed);
+
+    // Need ARC / ARC Focus / ARC Behaviour Expansion task, section 8:
+    // every completed Need ARC run captures the ONE shared feeling/
+    // body-language context, so ARC Focus/ARC Behaviour's own
+    // Need-ARC hand-off (Stages 5/6) can carry it forward instead of
+    // re-asking.
+    await saveSupportiveExperienceContext(
+      captureSupportiveExperienceContextFromActNowSession(completed, { kind: "need_arc", taskId }, generateSupportiveExperienceContextId(), nowIso)
+    );
 
     const existingId = taskId ? (await getTask(taskId))?.savedActNowExerciseId ?? null : null;
     const existingSnapshotList = await loadActNowSnapshots();
@@ -342,14 +360,13 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
 
   function renderChooseBodyLanguage() {
     const eligible = resolveEligibleBodyLanguageOptions(session!.contractionRegions);
-    const selectedOptionId = resolveSelectedBodyLanguageOptionId(session!);
-    function handleSelect(optionId: BodyLanguageOptionId) {
-      updateSession((current) => selectBodyLanguageOption(current, optionId));
+    function handleToggle(optionId: BodyLanguageOptionId) {
+      updateSession((current) => toggleBodyLanguageOption(current, optionId));
     }
     return (
       <View style={styles.stepBlock}>
         <Text style={styles.prompt}>{copy.question}</Text>
-        <ActNowBodyLanguagePicker eligibleOptions={eligible} selectedOptionId={selectedOptionId} onSelect={handleSelect} />
+        <ActNowBodyLanguagePicker eligibleOptions={eligible} selectedOptionIds={session!.selectedBodyLanguageOptionIds} onToggle={handleToggle} />
         <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => advanceActNowSession(current))}>
           <Text style={styles.primaryButtonText}>המשך</Text>
         </Pressable>
@@ -379,6 +396,7 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
             contractionRegions={[]}
             closureRegions={[]}
             openingRegions={session!.openingRegions}
+            arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}
             onAdvance={handleAdvance}
           />
         </View>
@@ -414,6 +432,7 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
           contractionRegions={mapping.contraction ? session!.contractionRegions : []}
           closureRegions={[]}
           openingRegions={session!.openingRegions}
+          arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}
           onAdvance={() => updateSession((current) => advanceActNowSession(current))}
         />
         {session!.currentStep === "sound_awareness" && (
@@ -442,26 +461,6 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
       </ScrollView>
     </SafeAreaView>
   );
-}
-
-/**
- * Re-derives which body-language option (if any) produced the
- * session's CURRENT openingRegions -- there is no separate
- * selectedBodyLanguageOptionId field on ActNowSessionState itself
- * (selectBodyLanguageOption's own doc: it replaces openingRegions
- * wholesale, exactly matching one option's own region keys), so this
- * is the one place that reconstructs "which chip should show
- * selected," purely for re-rendering this step after navigating away
- * and back within the same session.
- */
-function resolveSelectedBodyLanguageOptionId(session: ActNowSessionState): BodyLanguageOptionId | null {
-  if (session.openingRegions.length === 0) return null;
-  const match = ACT_NOW_BODY_LANGUAGE_OPTIONS.find((option) => {
-    const keys = resolveBodyLanguageOptionRegionKeys(option.id);
-    if (keys.length !== session.openingRegions.length) return false;
-    return keys.every((key) => session.openingRegions.some((entry) => entry.region === key.region && entry.side === key.side));
-  });
-  return match?.id ?? null;
 }
 
 const styles = StyleSheet.create({

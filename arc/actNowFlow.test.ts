@@ -6,11 +6,12 @@ import {
   advanceActNowSession,
   completeActNowSession,
   createActNowSession,
+  resolveBodyLanguageArousalMode,
   resolveBodyLanguageOptionRegionKeys,
   resolveEligibleBodyLanguageOptions,
   resolveEncodingImageryMantra,
   resolveNextStep,
-  selectBodyLanguageOption,
+  toggleBodyLanguageOption,
   setDesiredSuccessText,
   setFeelingSelection,
   setFirstActionText,
@@ -116,17 +117,46 @@ test("setOpeningRegion sets then clears one (region, side) slot's role", () => {
   assert.equal(session.openingRegions.length, 0);
 });
 
-test("ACT_NOW_BODY_LANGUAGE_OPTIONS has exactly the 6 fixed options the spec describes", () => {
-  assert.equal(ACT_NOW_BODY_LANGUAGE_OPTIONS.length, 6);
+test("ACT_NOW_BODY_LANGUAGE_OPTIONS has exactly the 15 options the Need ARC / ARC Focus / ARC Behaviour Expansion task describes", () => {
+  assert.equal(ACT_NOW_BODY_LANGUAGE_OPTIONS.length, 15);
   const ids = ACT_NOW_BODY_LANGUAGE_OPTIONS.map((option) => option.id).sort();
-  assert.deepEqual(ids, ["open_chest", "open_hands", "raise_head", "relax_shoulders", "release_hands", "straighten_back"]);
+  assert.deepEqual(ids, [
+    "leg_stability",
+    "light_smile",
+    "open_chest",
+    "open_feet",
+    "open_hands",
+    "open_legs",
+    "raise_head",
+    "relax_abdomen",
+    "relax_chest",
+    "relax_face_muscles",
+    "relax_jaw",
+    "relax_shoulders",
+    "release_hands",
+    "straighten_back",
+    "straighten_neck",
+  ]);
 });
 
-test("every body-language option maps to at least one real, movement-eligible region/side key", () => {
+test("every body-language option EXCEPT light_smile (which has no body-map region at all) maps to at least one real region/side key", () => {
   for (const option of ACT_NOW_BODY_LANGUAGE_OPTIONS) {
     const keys = resolveBodyLanguageOptionRegionKeys(option.id);
+    if (option.id === "light_smile") {
+      assert.equal(keys.length, 0, "light_smile must resolve to no regions at all");
+      continue;
+    }
     assert.ok(keys.length > 0, `option ${option.id} must resolve to at least one region key`);
   }
+});
+
+test("relax_jaw/relax_face_muscles resolve their directRegions verbatim, bypassing movement-set resolution entirely (scanJaw/forehead/cheeks have no movement-set membership)", () => {
+  assert.deepEqual(resolveBodyLanguageOptionRegionKeys("relax_jaw"), [{ region: "scanJaw", side: null }]);
+  assert.deepEqual(resolveBodyLanguageOptionRegionKeys("relax_face_muscles"), [
+    { region: "forehead", side: null },
+    { region: "cheeks", side: "left" },
+    { region: "cheeks", side: "right" },
+  ]);
 });
 
 test("with no contraction marked, every body-language option is eligible", () => {
@@ -147,15 +177,61 @@ test("marking a region contracted excludes exactly the body-language option(s) t
   }
 });
 
-test("selectBodyLanguageOption sets every one of the option's own region keys as 'opening_and_supportive', and replaces a prior choice", () => {
-  const session1 = selectBodyLanguageOption(createActNowSession(null, NOW), "relax_shoulders");
-  const expectedKeys = resolveBodyLanguageOptionRegionKeys("relax_shoulders");
-  assert.equal(session1.openingRegions.length, expectedKeys.length);
+test("toggleBodyLanguageOption sets every one of the option's own region keys as 'opening_and_supportive', and ACCUMULATES across multiple selections (multi-select, not a replacement)", () => {
+  const session1 = toggleBodyLanguageOption(createActNowSession(null, NOW), "relax_shoulders");
+  const expectedKeys1 = resolveBodyLanguageOptionRegionKeys("relax_shoulders");
+  assert.equal(session1.openingRegions.length, expectedKeys1.length);
+  assert.deepEqual(session1.selectedBodyLanguageOptionIds, ["relax_shoulders"]);
   assert.ok(session1.openingRegions.every((entry) => entry.role === "opening_and_supportive"));
 
-  const session2 = selectBodyLanguageOption(session1, "open_chest");
+  const session2 = toggleBodyLanguageOption(session1, "open_chest");
   const expectedKeys2 = resolveBodyLanguageOptionRegionKeys("open_chest");
-  assert.equal(session2.openingRegions.length, expectedKeys2.length, "choosing a new body-language option must replace the prior one's opening regions, not accumulate");
+  assert.deepEqual(session2.selectedBodyLanguageOptionIds, ["relax_shoulders", "open_chest"]);
+  assert.equal(
+    session2.openingRegions.length,
+    expectedKeys1.length + expectedKeys2.length,
+    "a second body-language option must ACCUMULATE onto openingRegions, never replace the first one's"
+  );
+});
+
+test("toggleBodyLanguageOption toggling an already-selected option OFF removes it (and only it) from both selectedBodyLanguageOptionIds and openingRegions", () => {
+  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "relax_shoulders");
+  session = toggleBodyLanguageOption(session, "open_chest");
+  session = toggleBodyLanguageOption(session, "relax_shoulders");
+  assert.deepEqual(session.selectedBodyLanguageOptionIds, ["open_chest"]);
+  assert.deepEqual(session.openingRegions, toggleBodyLanguageOption(createActNowSession(null, NOW), "open_chest").openingRegions);
+});
+
+test("toggleBodyLanguageOption deduplicates overlapping region/side keys between two selected options -- never writes the same (region, side) twice", () => {
+  // raise_head and straighten_neck both map to the same movement set (headNeck/scanNeck) -- selecting both must still produce exactly one entry for scanNeck, not two.
+  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "raise_head");
+  session = toggleBodyLanguageOption(session, "straighten_neck");
+  assert.deepEqual(session.selectedBodyLanguageOptionIds, ["raise_head", "straighten_neck"]);
+  const scanNeckEntries = session.openingRegions.filter((entry) => entry.region === "scanNeck");
+  assert.equal(scanNeckEntries.length, 1, "the same region/side must never be written twice even when two selected options both resolve to it");
+});
+
+test("toggleBodyLanguageOption refuses to mix the opening and calming arousal framings -- selecting a calming option clears every currently-selected opening option, and vice versa", () => {
+  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "open_chest"); // opening framing
+  session = toggleBodyLanguageOption(session, "relax_chest"); // calming framing
+  assert.deepEqual(session.selectedBodyLanguageOptionIds, ["relax_chest"], "selecting a calming option must drop the prior opening-framing selection");
+
+  session = toggleBodyLanguageOption(session, "open_hands"); // opening framing again
+  assert.deepEqual(session.selectedBodyLanguageOptionIds, ["open_hands"], "selecting an opening option must drop the prior calming-framing selection");
+});
+
+test("light_smile toggles into selectedBodyLanguageOptionIds but contributes nothing to openingRegions (it has no region mapping at all)", () => {
+  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "open_chest");
+  session = toggleBodyLanguageOption(session, "light_smile");
+  assert.deepEqual(session.selectedBodyLanguageOptionIds, ["open_chest", "light_smile"]);
+  assert.equal(session.openingRegions.length, resolveBodyLanguageOptionRegionKeys("open_chest").length, "light_smile must add zero opening-region entries");
+});
+
+test("resolveBodyLanguageArousalMode reports 'calming' only when a calming-variant option is selected, null otherwise", () => {
+  assert.equal(resolveBodyLanguageArousalMode([]), null);
+  assert.equal(resolveBodyLanguageArousalMode(["open_chest", "relax_shoulders"]), null);
+  assert.equal(resolveBodyLanguageArousalMode(["relax_chest"]), "calming");
+  assert.equal(resolveBodyLanguageArousalMode(["relax_abdomen"]), "calming");
 });
 
 test("resolveEncodingImageryMantra builds imagery from the first-action text, folding in desired success when set", () => {

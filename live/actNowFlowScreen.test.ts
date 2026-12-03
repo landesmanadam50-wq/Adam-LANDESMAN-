@@ -104,7 +104,7 @@ test("widen_field/sound_awareness render a purely decorative, screen-level arrow
 
 test("finishing the flow captures/persists the snapshot (reusing an existing one for the same task when present, rather than duplicating it), stamps Task.savedActNowExerciseId, and starts the independent small-action timer -- never touching the main TaskTimerRun", () => {
   const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 1400);
+  const fnBody = screen.slice(fnIndex, fnIndex + 1800); // widened (1400 -> 1800) for the new supportive-context capture/save block
   assert.ok(fnBody.includes("completeActNowSession(session, nowIso)"));
   assert.ok(fnBody.includes("captureActNowSnapshot(completed,"));
   assert.ok(fnBody.includes("upsertActNowSnapshotEntry(snapshot)"));
@@ -121,9 +121,38 @@ test("once the small-action timer finishes, the trainee can return to the task (
   assert.ok(screen.includes("function restartFlow()"));
 });
 
-test("ActNowBodyLanguagePicker renders only the eligible options it's given (never re-deriving eligibility itself), and previews the selected option's own regions via the existing BodyMapMagnifier -- never a second, independently-drawn body map", () => {
+test("ActNowBodyLanguagePicker renders only the eligible options it's given (never re-deriving eligibility itself), and previews the UNION of every selected option's own regions via the existing BodyMapMagnifier -- never a second, independently-drawn body map", () => {
   assert.ok(picker.includes("eligibleOptions.map((option)"));
   assert.ok(!picker.includes("resolveEligibleBodyLanguageOptions("), "the picker must only render what it's given, never re-derive eligibility (its own doc comment legitimately NAMES that function once, explaining the caller's job)");
   assert.ok(picker.includes("<BodyMapMagnifier"));
-  assert.ok(picker.includes("resolveBodyLanguageOptionRegionKeys(selectedOptionId)"));
+  assert.ok(picker.includes("resolveOpeningRegionsForBodyLanguageOptions(selectedOptionIds)"));
+});
+
+test("ActNowBodyLanguagePicker is multi-select: selectedOptionIds is a list, each chip toggles via onToggle (never a single-select selectedOptionId/onSelect)", () => {
+  assert.ok(picker.includes("selectedOptionIds: readonly BodyLanguageOptionId[]"));
+  assert.ok(picker.includes("onToggle: (optionId: BodyLanguageOptionId) => void"));
+  assert.ok(!picker.includes("onSelect:"), "must not keep the old single-select onSelect callback name");
+  assert.ok(picker.includes("selectedOptionIds.includes(option.id)"));
+  assert.ok(picker.includes("onPress={() => onToggle(option.id)}"));
+});
+
+test("the screen imports the multi-select toggleBodyLanguageOption (never the deleted single-select selectBodyLanguageOption), and wires selectedOptionIds/onToggle into the picker", () => {
+  assert.ok(screen.includes("toggleBodyLanguageOption"));
+  assert.ok(!screen.includes("selectBodyLanguageOption("), "the old single-select function must be fully removed, not just unused");
+  assert.ok(screen.includes("selectedOptionIds={session!.selectedBodyLanguageOptionIds}"));
+  assert.ok(screen.includes("onToggle={handleToggle}"));
+});
+
+test("every ArcBodyMantraCircle call (the circle-driven steps and encoding) passes arousalMode, resolved from the session's own selected body-language options -- never hardcoded/omitted", () => {
+  const occurrences = screen.split("<ArcBodyMantraCircle").length - 1;
+  const arousalModeOccurrences = screen.split("arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}").length - 1;
+  assert.ok(occurrences >= 2, "expected at least the circle-step and encoding ArcBodyMantraCircle calls");
+  assert.equal(arousalModeOccurrences, occurrences, "every ArcBodyMantraCircle call must pass arousalMode");
+});
+
+test("finishing the flow also captures and saves the one shared SupportiveExperienceContext (section 8's own 'one shared mechanism'), tagged with origin kind 'need_arc'", () => {
+  const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 1800);
+  assert.ok(fnBody.includes("captureSupportiveExperienceContextFromActNowSession(completed, { kind: \"need_arc\", taskId }"));
+  assert.ok(fnBody.includes("saveSupportiveExperienceContext("));
 });

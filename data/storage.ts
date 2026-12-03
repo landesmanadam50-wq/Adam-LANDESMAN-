@@ -127,7 +127,8 @@ import type { TaskContinuationLoopState } from "../arc/taskContinuationLoop.ts";
 import type { ArcDecisionSession } from "../arc/arcDecision.ts";
 import type { ActNowSmallActionTimerRun } from "../arc/actNowSmallActionTimer.ts";
 import type { ActNowSnapshot } from "../arc/actNowSaving.ts";
-import { upsertActNowSnapshotInList, deleteActNowSnapshotFromList } from "../arc/actNowSaving.ts";
+import { upsertActNowSnapshotInList, deleteActNowSnapshotFromList, migrateLegacySelectedBodyLanguageOptionIds } from "../arc/actNowSaving.ts";
+import type { SupportiveExperienceContext } from "../arc/supportiveExperienceContext.ts";
 import type { ArcInsightRelationship, ArcWritingText, ArcBook, ArcBookChapter, ArcVideoRecording } from "../arc/arcWriting.ts";
 import {
   upsertArcInsightRelationshipInList,
@@ -4674,12 +4675,18 @@ export async function clearActNowBlockingAlertState(): Promise<void> {
 const ACT_NOW_SNAPSHOTS_KEY = "archi.actNowSnapshots.v1";
 
 /** Every per-task "קשה לפעול" snapshot ever saved -- keyed by its own id (arc/actNowSaving.ts's own ActNowSnapshot.id), never by taskId directly, so a task can be re-pointed at a different/edited snapshot (Task.savedActNowExerciseId) without losing the old one's own history. */
+/** Need ARC / ARC Focus / ARC Behaviour Expansion task: back-fills selectedBodyLanguageOptionIds for a snapshot persisted before that field existed, reconstructing it from the legacy single-option openingRegions shape. Every snapshot saved going forward already carries the field directly, so this is a no-op for it. */
 export async function loadActNowSnapshots(): Promise<ActNowSnapshot[]> {
   const raw = await AsyncStorage.getItem(ACT_NOW_SNAPSHOTS_KEY);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as ActNowSnapshot[];
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((entry) =>
+      Array.isArray(entry.selectedBodyLanguageOptionIds)
+        ? entry
+        : { ...entry, selectedBodyLanguageOptionIds: migrateLegacySelectedBodyLanguageOptionIds(entry.openingRegions ?? []) }
+    );
   } catch (error) {
     console.warn("[storage] Stored ActNowSnapshots are not valid JSON -- returning an empty list rather than crashing.", error);
     return [];
@@ -4694,4 +4701,26 @@ export async function upsertActNowSnapshotEntry(snapshot: ActNowSnapshot): Promi
 export async function deleteActNowSnapshotEntry(id: string): Promise<void> {
   const snapshots = await loadActNowSnapshots();
   await AsyncStorage.setItem(ACT_NOW_SNAPSHOTS_KEY, JSON.stringify(deleteActNowSnapshotFromList(snapshots, id)));
+}
+
+const SUPPORTIVE_EXPERIENCE_CONTEXT_KEY = "archi.supportiveExperienceContext.v1";
+
+/** Single resumable slot, same convention as loadArcFocusSession -- at most one shared feeling/body-language context is "in flight" across Need ARC/ARC Focus/ARC Behaviour at a time. */
+export async function loadSupportiveExperienceContext(): Promise<SupportiveExperienceContext | null> {
+  const raw = await AsyncStorage.getItem(SUPPORTIVE_EXPERIENCE_CONTEXT_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as SupportiveExperienceContext;
+  } catch (error) {
+    console.warn("[storage] Stored SupportiveExperienceContext is not valid JSON -- treating as none rather than crashing.", error);
+    return null;
+  }
+}
+
+export async function saveSupportiveExperienceContext(context: SupportiveExperienceContext): Promise<void> {
+  await AsyncStorage.setItem(SUPPORTIVE_EXPERIENCE_CONTEXT_KEY, JSON.stringify(context));
+}
+
+export async function clearSupportiveExperienceContext(): Promise<void> {
+  await AsyncStorage.removeItem(SUPPORTIVE_EXPERIENCE_CONTEXT_KEY);
 }

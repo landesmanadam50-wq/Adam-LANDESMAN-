@@ -14,11 +14,17 @@
  *    functions for step 4 ("שהייה בתחושה") and the body-language
  *    opening regions steps 6-8 produce ("קבלה"/"ויסות"/"קידוד").
  *  - arc/bodyRegionMovements.ts's own 10-movement-set registry, to
- *    filter step 5's ("דמיון ובחירת שפת הגוף") 6 fixed body-language
+ *    filter step 5's ("דמיון ובחירת שפת הגוף") fixed body-language
  *    options down to ones that don't involve an already-contracted
  *    region.
  *  - arc/supportiveFeelingCatalog.ts for the goal-setting intro's own
  *    mantra resolution.
+ *
+ * Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 1: step 5
+ * is now MULTI-select (arc/bodyLanguageSecondPersonCopy.ts and
+ * arc/supportiveExperienceContext.ts, both built this same stage,
+ * depend on `selectedBodyLanguageOptionIds` being a real array here,
+ * never a single reverse-derived id).
  *
  * No React, no AsyncStorage -- pure functions only, same split as
  * every other arc/*.ts engine module. Wiring this into a real screen
@@ -74,6 +80,8 @@ export interface ActNowSessionState {
   heardSoundText: string | null;
   contractionRegions: BodyScanContractionSelection[];
   openingRegions: BodyScanOpeningSelection[];
+  /** Explicit "which chip(s) are checked" state -- replaces the old reverse-derivation from openingRegions now that step 5 is multi-select (two different option combinations could otherwise produce the same opening-region set). */
+  selectedBodyLanguageOptionIds: BodyLanguageOptionId[];
   startedAt: string;
   completedAt: string | null;
 }
@@ -99,6 +107,7 @@ export function createActNowSession(taskId: string | null, now: string): ActNowS
     heardSoundText: null,
     contractionRegions: [],
     openingRegions: [],
+    selectedBodyLanguageOptionIds: [],
     startedAt: now,
     completedAt: null,
   };
@@ -152,49 +161,100 @@ export function toggleContractionRegion(session: ActNowSessionState, region: Bod
  * ActNowSessionState's own field doc) -- there is no plain
  * "opening"-only ("green") concept here, since every opening region
  * chosen in this flow doubles as the chosen body-language's own
- * supportive anchor (see selectBodyLanguageOption below).
+ * supportive anchor (see toggleBodyLanguageOption below).
  */
 export function setOpeningRegion(session: ActNowSessionState, region: BodyScanRegion, side: BodyScanSide, role: "none" | BodyScanOpeningRole): ActNowSessionState {
   return { ...session, openingRegions: setBodyScanOpeningRole(session.openingRegions, region, side, role) };
 }
 
-// --- Step 5 ("דמיון ובחירת שפת הגוף"): the 6 fixed body-language options ---
+// --- Step 5 ("דמיון ובחירת שפת הגוף"): the body-language options ---
 
-export type BodyLanguageOptionId = "open_hands" | "open_chest" | "raise_head" | "straighten_back" | "relax_shoulders" | "release_hands";
+export type BodyLanguageOptionId =
+  | "open_hands"
+  | "open_chest"
+  | "raise_head"
+  | "straighten_back"
+  | "relax_shoulders"
+  | "release_hands"
+  | "open_feet"
+  | "open_legs"
+  | "straighten_neck"
+  | "leg_stability"
+  | "relax_chest"
+  | "relax_abdomen"
+  | "relax_jaw"
+  | "relax_face_muscles"
+  | "light_smile";
 
 export interface BodyLanguageOption {
   id: BodyLanguageOptionId;
   label: string;
-  movementSet: BodyMovementSetId;
+  /** Most options resolve their region keys from this existing arc/bodyRegionMovements.ts movement set. Omitted for an option with no movement-eligible region (light_smile) or one reached only via `directRegions` below. */
+  movementSet?: BodyMovementSetId;
+  /** Escape hatch for a region that has no entry in arc/bodyRegionMovements.ts's BODY_REGION_MOVEMENTS table at all (scanJaw/forehead/cheeks -- deliberately excluded from animated movement, but still real, drawable silhouette regions) -- resolveBodyLanguageOptionRegionKeys returns these verbatim rather than trying (and failing) to resolve them through a movement set. */
+  directRegions?: { region: BodyScanRegion; side: BodyScanSide }[];
+  /** Set only for an option that should read from BODY_MOVEMENT_SET_RELAXATION_INSTRUCTIONS (a calming "relax X" framing) instead of the default opening/stabilization table -- see resolveBodyLanguageArousalMode below. */
+  arousalVariant?: "calming";
 }
 
 /**
- * The flow's own fixed 6 options, each mapped to one of
- * arc/bodyRegionMovements.ts's existing 10 movement sets (the other 4
- * -- armsStraighten/legsStraighten/legsOpen/feetOpen -- aren't offered
- * here; this flow's own goal is "how do you look when you act," which
- * naturally centers on hands/chest/head/back/shoulders).
+ * The flow's own fixed body-language options. The first 6 are the
+ * original set, each mapped to one of arc/bodyRegionMovements.ts's 10
+ * movement sets; the rest were added by the Need ARC / ARC Focus / ARC
+ * Behaviour Expansion task: open_feet/open_legs/straighten_neck/
+ * leg_stability reuse existing-but-previously-unexposed movement sets
+ * (feetOpen/legsOpen/headNeck/legsStraighten -- pure data additions,
+ * no new region/animation work); relax_chest/relax_abdomen reuse
+ * chestExpand under the calming instruction framing; relax_jaw/
+ * relax_face_muscles reach scanJaw/forehead/cheeks directly (none of
+ * the three has a movement-set membership at all -- they render as
+ * color-only highlights, the same fallback behavior every other
+ * movement-ineligible region already has); light_smile has no region
+ * mapping whatsoever -- it contributes only to the chosen-options list
+ * and the mantra/instruction text (arc/bodyLanguageSecondPersonCopy.ts).
  */
 export const ACT_NOW_BODY_LANGUAGE_OPTIONS: readonly BodyLanguageOption[] = [
-  { id: "open_hands", label: "פתיחת ידיים", movementSet: "palmsOpen" },
+  { id: "open_hands", label: "פתיחת כפות הידיים", movementSet: "palmsOpen" },
   { id: "open_chest", label: "פתיחת החזה", movementSet: "chestExpand" },
   { id: "raise_head", label: "הרמת הראש", movementSet: "headNeck" },
   { id: "straighten_back", label: "יישור הגב", movementSet: "back" },
   { id: "relax_shoulders", label: "הרפיית הכתפיים", movementSet: "shoulders" },
   { id: "release_hands", label: "שחרור הידיים", movementSet: "handsOpen" },
+  { id: "open_feet", label: "פתיחת כפות הרגליים", movementSet: "feetOpen" },
+  { id: "open_legs", label: "פתיחת הרגליים", movementSet: "legsOpen" },
+  { id: "straighten_neck", label: "יישור הצוואר", movementSet: "headNeck" },
+  { id: "leg_stability", label: "יציבות ברגליים", movementSet: "legsStraighten" },
+  { id: "relax_chest", label: "הרפיית בית החזה", movementSet: "chestExpand", arousalVariant: "calming" },
+  { id: "relax_abdomen", label: "הרפיית הבטן", movementSet: "chestExpand", arousalVariant: "calming" },
+  { id: "relax_jaw", label: "הרפיית הלסת", directRegions: [{ region: "scanJaw", side: null }] },
+  {
+    id: "relax_face_muscles",
+    label: "הרפיית שרירי הפנים",
+    directRegions: [
+      { region: "forehead", side: null },
+      { region: "cheeks", side: "left" },
+      { region: "cheeks", side: "right" },
+    ],
+  },
+  { id: "light_smile", label: "חיוך קל" },
 ];
 
 /**
  * The region/side keys a given body-language option would mark as
- * supportive opening regions if chosen -- every movement-eligible key
+ * supportive opening regions if chosen. `directRegions` (when present)
+ * wins outright -- those regions can never be resolved through a
+ * movement set at all. Otherwise, every movement-eligible key
  * belonging to the option's own movement set, per
  * arc/bodyRegionMovements.ts's own resolveMovementEligibleRegionKeys/
  * resolveBodyMovementSetForRegion (the ONE shared region<->set
- * mapping; never a second, independently-maintained one here).
+ * mapping; never a second, independently-maintained one here). An
+ * option with neither (light_smile) resolves to no regions at all.
  */
 export function resolveBodyLanguageOptionRegionKeys(optionId: BodyLanguageOptionId): { region: BodyScanRegion; side: BodyScanSide }[] {
   const option = ACT_NOW_BODY_LANGUAGE_OPTIONS.find((entry) => entry.id === optionId);
   if (!option) return [];
+  if (option.directRegions) return option.directRegions;
+  if (!option.movementSet) return [];
   return resolveMovementEligibleRegionKeys().filter((key) => resolveBodyMovementSetForRegion(key.region) === option.movementSet);
 }
 
@@ -215,18 +275,65 @@ export function resolveEligibleBodyLanguageOptions(contractionRegions: readonly 
 }
 
 /**
- * Applies the chosen body-language option: every one of its (non-
- * contracted, by construction once resolveEligibleBodyLanguageOptions
- * has filtered it) region/side keys becomes a supportive
- * ("opening_and_supportive") opening region. Replaces any PRIOR
- * body-language choice's own opening regions -- this flow offers
- * exactly one body-language choice per session, never an accumulating
- * set.
+ * Every currently-selected option's own region/side keys, unioned and
+ * deduplicated (by "region-side"), each marked "opening_and_supportive"
+ * -- the one shared projection both toggleBodyLanguageOption below and
+ * live/components/ActNowBodyLanguagePicker.tsx's own preview use, so
+ * neither re-derives this union independently.
  */
-export function selectBodyLanguageOption(session: ActNowSessionState, optionId: BodyLanguageOptionId): ActNowSessionState {
-  const keys = resolveBodyLanguageOptionRegionKeys(optionId);
-  const openingRegions: BodyScanOpeningSelection[] = keys.map((key) => ({ region: key.region, side: key.side, role: "opening_and_supportive" as const }));
-  return { ...session, openingRegions };
+export function resolveOpeningRegionsForBodyLanguageOptions(optionIds: readonly BodyLanguageOptionId[]): BodyScanOpeningSelection[] {
+  const seen = new Set<string>();
+  const result: BodyScanOpeningSelection[] = [];
+  for (const id of optionIds) {
+    for (const key of resolveBodyLanguageOptionRegionKeys(id)) {
+      const dedupeKey = `${key.region}-${key.side ?? "mid"}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      result.push({ region: key.region, side: key.side, role: "opening_and_supportive" });
+    }
+  }
+  return result;
+}
+
+/**
+ * Need ARC / ARC Focus / ARC Behaviour Expansion task, section 4:
+ * "allow selecting multiple body-language components in parallel."
+ * Toggles optionId in/out of the session's selection and re-derives
+ * openingRegions from the FULL resulting selection (never an
+ * accumulate-without-dedup union) via resolveOpeningRegionsForBodyLanguageOptions
+ * above.
+ *
+ * A selection must stay purely one arousal framing or the other --
+ * ArcBodyMantraCircle's own `arousalMode` prop is a single session-wide
+ * value, so it has no way to render a mixed "opening" + "calming"
+ * selection correctly. Selecting an option whose own arousalVariant
+ * differs from what's already selected first drops every
+ * currently-selected option of the OTHER framing, then adds the new
+ * one -- never a mixed-framing selection.
+ */
+export function toggleBodyLanguageOption(session: ActNowSessionState, optionId: BodyLanguageOptionId): ActNowSessionState {
+  const option = ACT_NOW_BODY_LANGUAGE_OPTIONS.find((entry) => entry.id === optionId);
+  if (!option) return session;
+
+  const alreadySelected = session.selectedBodyLanguageOptionIds.includes(optionId);
+  let nextIds: BodyLanguageOptionId[];
+  if (alreadySelected) {
+    nextIds = session.selectedBodyLanguageOptionIds.filter((id) => id !== optionId);
+  } else {
+    const isCalming = option.arousalVariant === "calming";
+    const survivors = session.selectedBodyLanguageOptionIds.filter((id) => {
+      const other = ACT_NOW_BODY_LANGUAGE_OPTIONS.find((entry) => entry.id === id);
+      return (other?.arousalVariant === "calming") === isCalming;
+    });
+    nextIds = [...survivors, optionId];
+  }
+
+  return { ...session, selectedBodyLanguageOptionIds: nextIds, openingRegions: resolveOpeningRegionsForBodyLanguageOptions(nextIds) };
+}
+
+/** Whether the session's current body-language selection is the calming ("relax X") framing -- the one flag ArcBodyMantraCircle's own `arousalMode` prop needs, threaded in at every circle-driven step. null (the default) keeps the existing opening/stabilization instruction table, byte-for-byte unaffected for a session that never selects a calming-variant option. */
+export function resolveBodyLanguageArousalMode(optionIds: readonly BodyLanguageOptionId[]): "calming" | null {
+  return optionIds.some((id) => ACT_NOW_BODY_LANGUAGE_OPTIONS.find((entry) => entry.id === id)?.arousalVariant === "calming") ? "calming" : null;
 }
 
 /**

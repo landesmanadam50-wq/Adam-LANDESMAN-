@@ -17,7 +17,8 @@
  */
 
 import type { BodyScanContractionSelection, BodyScanOpeningSelection } from "./bodyScanSelection.ts";
-import type { ActNowSessionState } from "./actNowFlow.ts";
+import type { ActNowSessionState, BodyLanguageOptionId } from "./actNowFlow.ts";
+import { ACT_NOW_BODY_LANGUAGE_OPTIONS, resolveBodyLanguageOptionRegionKeys } from "./actNowFlow.ts";
 
 /**
  * Everything from a completed ActNowSessionState worth remembering per
@@ -36,6 +37,7 @@ export interface ActNowSnapshot {
   desiredSuccessText: string | null;
   contractionRegions: BodyScanContractionSelection[];
   openingRegions: BodyScanOpeningSelection[];
+  selectedBodyLanguageOptionIds: BodyLanguageOptionId[];
   createdAt: string;
   updatedAt: string;
 }
@@ -56,6 +58,7 @@ export function captureActNowSnapshot(session: ActNowSessionState, id: string, n
     desiredSuccessText: session.desiredSuccessText,
     contractionRegions: session.contractionRegions,
     openingRegions: session.openingRegions,
+    selectedBodyLanguageOptionIds: session.selectedBodyLanguageOptionIds,
     createdAt: now,
     updatedAt: now,
   };
@@ -77,12 +80,18 @@ export function applyActNowSnapshotToSession(session: ActNowSessionState, snapsh
     desiredSuccessText: snapshot.desiredSuccessText,
     contractionRegions: snapshot.contractionRegions,
     openingRegions: snapshot.openingRegions,
+    selectedBodyLanguageOptionIds: snapshot.selectedBodyLanguageOptionIds,
   };
 }
 
 export function updateActNowSnapshot(
   snapshot: ActNowSnapshot,
-  patch: Partial<Pick<ActNowSnapshot, "selectedFeeling" | "customFeelingText" | "resolvedFeelingMantra" | "firstActionText" | "desiredSuccessText" | "contractionRegions" | "openingRegions">>,
+  patch: Partial<
+    Pick<
+      ActNowSnapshot,
+      "selectedFeeling" | "customFeelingText" | "resolvedFeelingMantra" | "firstActionText" | "desiredSuccessText" | "contractionRegions" | "openingRegions" | "selectedBodyLanguageOptionIds"
+    >
+  >,
   now: string
 ): ActNowSnapshot {
   return { ...snapshot, ...patch, updatedAt: now };
@@ -102,4 +111,23 @@ export function deleteActNowSnapshotFromList(snapshots: ActNowSnapshot[], id: st
 
 export function findActNowSnapshotById(snapshots: ActNowSnapshot[], id: string): ActNowSnapshot | null {
   return snapshots.find((entry) => entry.id === id) ?? null;
+}
+
+/**
+ * Need ARC / ARC Focus / ARC Behaviour Expansion task: one-shot
+ * migration for a snapshot persisted before `selectedBodyLanguageOptionIds`
+ * existed -- reconstructs a 0-or-1-element array using the OLD
+ * single-option reverse-lookup match against openingRegions (the exact
+ * algorithm live/ActNowFlowScreen.tsx used to use before that field
+ * existed). Never throws on a shape that matches no option -- returns
+ * [] rather than inventing a selection.
+ */
+export function migrateLegacySelectedBodyLanguageOptionIds(openingRegions: readonly BodyScanOpeningSelection[]): BodyLanguageOptionId[] {
+  if (openingRegions.length === 0) return [];
+  const match = ACT_NOW_BODY_LANGUAGE_OPTIONS.find((option) => {
+    const keys = resolveBodyLanguageOptionRegionKeys(option.id);
+    if (keys.length === 0 || keys.length !== openingRegions.length) return false;
+    return keys.every((key) => openingRegions.some((entry) => entry.region === key.region && entry.side === key.side));
+  });
+  return match ? [match.id] : [];
 }

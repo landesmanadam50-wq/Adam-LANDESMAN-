@@ -16,26 +16,28 @@ export interface SupportiveFeelingEntry {
   key: string;
   label: string;
   mantra: string;
+  /** Need ARC / ARC Focus / ARC Behaviour Expansion task: a plain, declarative second-person statement of the feeling itself ("אתה רגוע.") -- distinct from `mantra`'s own permission-granting framing ("אתה מאפשר לעצמך..."), used by arc/supportiveExperienceContext.ts/ArcFocusLiveScreen.tsx's own "stay in this body language" banner. */
+  secondPersonStatement: string;
 }
 
 export const SUPPORTIVE_FEELINGS: SupportiveFeelingEntry[] = [
-  { key: "calm", label: "רוגע", mantra: "אתה מאפשר לעצמך להירגע" },
-  { key: "motivation", label: "מוטיבציה", mantra: "אתה מאפשר לעצמך להרגיש מוטיבציה" },
-  { key: "capability", label: "מסוגלות", mantra: "אתה מאפשר לעצמך להרגיש שאתה מסוגל" },
-  { key: "confidence", label: "ביטחון", mantra: "אתה מאפשר לעצמך להרגיש בטוח" },
-  { key: "acceptance", label: "קבלה", mantra: "אתה מאפשר לעצמך לקבל את מה שאתה מרגיש" },
-  { key: "courage", label: "אומץ", mantra: "אתה מאפשר לעצמך לפעול באומץ" },
-  { key: "hope", label: "תקווה", mantra: "אתה מאפשר לעצמך להרגיש תקווה" },
-  { key: "determination", label: "נחישות", mantra: "אתה מאפשר לעצמך להרגיש נחישות" },
-  { key: "curiosity", label: "סקרנות", mantra: "אתה מאפשר לעצמך להיות סקרן" },
-  { key: "interest", label: "עניין", mantra: "אתה מאפשר לעצמך להרגיש עניין" },
-  { key: "enthusiasm", label: "התלהבות", mantra: "אתה מאפשר לעצמך להתלהב" },
-  { key: "satisfaction", label: "סיפוק", mantra: "אתה מאפשר לעצמך להרגיש סיפוק" },
-  { key: "vitality", label: "חיוניות", mantra: "אתה מאפשר לעצמך להרגיש חיוניות" },
-  { key: "patience", label: "סבלנות", mantra: "אתה מאפשר לעצמך להיות סבלני עם עצמך" },
-  { key: "self_compassion", label: "חמלה עצמית", mantra: "אתה מאפשר לעצמך לגלות חמלה כלפי עצמך" },
-  { key: "freedom", label: "חופש", mantra: "אתה מאפשר לעצמך להרגיש חופשי" },
-  { key: "joy", label: "שמחה", mantra: "אתה מאפשר לעצמך להרגיש שמחה" },
+  { key: "calm", label: "רוגע", mantra: "אתה מאפשר לעצמך להירגע", secondPersonStatement: "אתה רגוע." },
+  { key: "motivation", label: "מוטיבציה", mantra: "אתה מאפשר לעצמך להרגיש מוטיבציה", secondPersonStatement: "אתה מרגיש מוטיבציה." },
+  { key: "capability", label: "מסוגלות", mantra: "אתה מאפשר לעצמך להרגיש שאתה מסוגל", secondPersonStatement: "אתה מרגיש מסוגל." },
+  { key: "confidence", label: "ביטחון", mantra: "אתה מאפשר לעצמך להרגיש בטוח", secondPersonStatement: "אתה מרגיש ביטחון." },
+  { key: "acceptance", label: "קבלה", mantra: "אתה מאפשר לעצמך לקבל את מה שאתה מרגיש", secondPersonStatement: "אתה מקבל את מה שאתה מרגיש." },
+  { key: "courage", label: "אומץ", mantra: "אתה מאפשר לעצמך לפעול באומץ", secondPersonStatement: "אתה פועל באומץ." },
+  { key: "hope", label: "תקווה", mantra: "אתה מאפשר לעצמך להרגיש תקווה", secondPersonStatement: "אתה מרגיש תקווה." },
+  { key: "determination", label: "נחישות", mantra: "אתה מאפשר לעצמך להרגיש נחישות", secondPersonStatement: "אתה מרגיש נחישות." },
+  { key: "curiosity", label: "סקרנות", mantra: "אתה מאפשר לעצמך להיות סקרן", secondPersonStatement: "אתה סקרן." },
+  { key: "interest", label: "עניין", mantra: "אתה מאפשר לעצמך להרגיש עניין", secondPersonStatement: "אתה מרגיש עניין." },
+  { key: "enthusiasm", label: "התלהבות", mantra: "אתה מאפשר לעצמך להתלהב", secondPersonStatement: "אתה מתלהב." },
+  { key: "satisfaction", label: "סיפוק", mantra: "אתה מאפשר לעצמך להרגיש סיפוק", secondPersonStatement: "אתה מרגיש סיפוק." },
+  { key: "vitality", label: "חיוניות", mantra: "אתה מאפשר לעצמך להרגיש חיוניות", secondPersonStatement: "אתה מרגיש חיוניות." },
+  { key: "patience", label: "סבלנות", mantra: "אתה מאפשר לעצמך להיות סבלני עם עצמך", secondPersonStatement: "אתה סבלני עם עצמך." },
+  { key: "self_compassion", label: "חמלה עצמית", mantra: "אתה מאפשר לעצמך לגלות חמלה כלפי עצמך", secondPersonStatement: "אתה מגלה חמלה כלפי עצמך." },
+  { key: "freedom", label: "חופש", mantra: "אתה מאפשר לעצמך להרגיש חופשי", secondPersonStatement: "אתה מרגיש חופשי." },
+  { key: "joy", label: "שמחה", mantra: "אתה מאפשר לעצמך להרגיש שמחה", secondPersonStatement: "אתה מרגיש שמחה." },
 ];
 
 /**
@@ -85,6 +87,21 @@ export function resolveSupportiveFeelingLabel(selectedFeeling: string | null, cu
   const known = findSupportiveFeelingByKey(selectedFeeling);
   if (known) return known.label;
   return customText?.trim() ?? "";
+}
+
+/**
+ * Need ARC / ARC Focus / ARC Behaviour Expansion task: the plain
+ * declarative second-person statement for whichever source (catalog
+ * key or custom text) is actually resolved -- see
+ * SupportiveFeelingEntry.secondPersonStatement's own doc for how this
+ * differs from resolveSupportiveFeelingMantra above. Same "always a
+ * renderable string, never null/undefined" convention.
+ */
+export function resolveSecondPersonFeelingStatement(selectedFeeling: string | null, customText: string | null): string {
+  const known = findSupportiveFeelingByKey(selectedFeeling);
+  if (known) return known.secondPersonStatement;
+  const trimmedCustom = customText?.trim();
+  return trimmedCustom ? `אתה מרגיש ${trimmedCustom}.` : "";
 }
 
 /**

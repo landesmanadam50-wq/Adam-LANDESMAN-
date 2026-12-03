@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createActNowSession, setFeelingSelection, setFirstActionText } from "./actNowFlow.ts";
+import { createActNowSession, setFeelingSelection, setFirstActionText, toggleBodyLanguageOption } from "./actNowFlow.ts";
 import {
   applyActNowSnapshotToSession,
   captureActNowSnapshot,
   deleteActNowSnapshotFromList,
   findActNowSnapshotById,
   generateActNowSnapshotId,
+  migrateLegacySelectedBodyLanguageOptionIds,
   updateActNowSnapshot,
   upsertActNowSnapshotInList,
 } from "./actNowSaving.ts";
@@ -72,4 +73,27 @@ test("deleteActNowSnapshotFromList removes only the matching id", () => {
 
 test("findActNowSnapshotById returns null for a missing id, never throws", () => {
   assert.equal(findActNowSnapshotById([], "missing"), null);
+});
+
+test("captureActNowSnapshot carries selectedBodyLanguageOptionIds through verbatim", () => {
+  let session = buildCompletedSession();
+  session = toggleBodyLanguageOption(session, "straighten_back");
+  const snapshot = captureActNowSnapshot(session, generateActNowSnapshotId(), NOW);
+  assert.deepEqual(snapshot.selectedBodyLanguageOptionIds, ["straighten_back"]);
+});
+
+test("applyActNowSnapshotToSession restores selectedBodyLanguageOptionIds along with everything else", () => {
+  let session = buildCompletedSession();
+  session = toggleBodyLanguageOption(session, "open_chest");
+  session = toggleBodyLanguageOption(session, "relax_shoulders");
+  const snapshot = captureActNowSnapshot(session, generateActNowSnapshotId(), NOW);
+  const applied = applyActNowSnapshotToSession(createActNowSession("task-1", NOW), snapshot);
+  assert.deepEqual(applied.selectedBodyLanguageOptionIds, ["open_chest", "relax_shoulders"]);
+});
+
+test("migrateLegacySelectedBodyLanguageOptionIds reconstructs a 0-or-1-element array from a legacy single-option openingRegions shape, and never throws on an empty/unmatched shape", () => {
+  const openChestKeys = captureActNowSnapshot(toggleBodyLanguageOption(buildCompletedSession(), "open_chest"), generateActNowSnapshotId(), NOW).openingRegions;
+  assert.deepEqual(migrateLegacySelectedBodyLanguageOptionIds(openChestKeys), ["open_chest"]);
+  assert.deepEqual(migrateLegacySelectedBodyLanguageOptionIds([]), []);
+  assert.deepEqual(migrateLegacySelectedBodyLanguageOptionIds([{ region: "scanJaw", side: null, role: "opening_and_supportive" }]), ["relax_jaw"]);
 });

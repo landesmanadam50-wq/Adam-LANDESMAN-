@@ -5,17 +5,36 @@ import {
   findSupportiveFeelingByKey,
   findSupportiveFeelingByLabel,
   resolveEncodingSpreadMantra,
+  resolveSecondPersonFeelingStatement,
   resolveSupportiveFeelingLabel,
   resolveSupportiveFeelingMantra,
 } from "./supportiveFeelingCatalog.ts";
 
-test("the catalog has exactly 17 entries, each with a non-empty key, label, and second-person mantra", () => {
+test("the catalog has exactly 17 entries, each with a non-empty key, label, mantra, and secondPersonStatement -- every one second-person ('אתה...')", () => {
   assert.equal(SUPPORTIVE_FEELINGS.length, 17);
   for (const entry of SUPPORTIVE_FEELINGS) {
     assert.ok(entry.key.length > 0);
     assert.ok(entry.label.length > 0);
     assert.ok(entry.mantra.startsWith("אתה"), `mantra for ${entry.label} must be second-person ("אתה...")`);
+    assert.ok(entry.secondPersonStatement.startsWith("אתה"), `secondPersonStatement for ${entry.label} must be second-person ("אתה...")`);
   }
+});
+
+test("every catalog key resolves to its exact table secondPersonStatement via resolveSecondPersonFeelingStatement", () => {
+  for (const entry of SUPPORTIVE_FEELINGS) {
+    assert.equal(resolveSecondPersonFeelingStatement(entry.key, null), entry.secondPersonStatement);
+  }
+});
+
+test("the user's own worked example: confidence resolves to 'אתה מרגיש ביטחון.'", () => {
+  assert.equal(resolveSecondPersonFeelingStatement("confidence", null), "אתה מרגיש ביטחון.");
+});
+
+test("resolveSecondPersonFeelingStatement falls back to a generic second-person template for custom text, and to an empty string when neither is set", () => {
+  assert.equal(resolveSecondPersonFeelingStatement(null, "חדווה"), "אתה מרגיש חדווה.");
+  assert.equal(resolveSecondPersonFeelingStatement("not-a-real-key", "חדווה"), "אתה מרגיש חדווה.");
+  assert.equal(resolveSecondPersonFeelingStatement(null, null), "");
+  assert.equal(resolveSecondPersonFeelingStatement(null, "   "), "");
 });
 
 test("every catalog key resolves to its exact table mantra via resolveSupportiveFeelingMantra", () => {
