@@ -141,15 +141,16 @@ test("required test 14: live/NewArcLiveScreen.tsx's returnToTask() checks arcFoc
   assert.ok(branchBody.includes("id: taskId"), "must preserve whatever taskId is already in scope (real task or the standalone sentinel) -- never force it");
 });
 
-test("Unified ARC Simplification: the mood check-in screen offers exactly 2 plain-text choices -- 'קשה לי להתחיל' (opens the new /act-now flow, scoped to this task when real) and 'אני מוכן' (dispatches directly through handleArcFocusCheckInChoice, same as the old 😄 choice) -- never a third/emoji choice", () => {
-  assert.ok(arcFocusCheckInScreen.includes("handleArcFocusCheckInChoice({ arcFocusPracticeId, returnToTaskId });"));
-  assert.ok(arcFocusCheckInScreen.includes("קשה לי להתחיל"));
-  assert.ok(arcFocusCheckInScreen.includes("אני מוכן"));
+test("Need ARC / ARC Focus / ARC Behaviour Expansion, Stage 5: the mood check-in screen offers exactly 2 plain-text choices -- 'Need ARC' (opens /act-now with a returnTo: \"arc_focus\" hand-off, scoped to this task when real) and 'מעולה 😊' (opens the new great-path feeling+body-language picker) -- never a third/emoji choice, and never 'אני מוכן' dispatching straight into handleArcFocusCheckInChoice anymore", () => {
+  assert.ok(arcFocusCheckInScreen.includes("handleArcFocusCheckInChoice({ arcFocusPracticeId, returnToTaskId });"), "chooseReady (now reached only via the resumption rule or the great-path screen) still dispatches through the unchanged function");
+  assert.ok(arcFocusCheckInScreen.includes(">Need ARC<"));
+  assert.ok(arcFocusCheckInScreen.includes(">מעולה 😊<"));
+  assert.ok(!arcFocusCheckInScreen.includes("קשה לי להתחיל") && !arcFocusCheckInScreen.includes(">אני מוכן<"));
   assert.ok(!arcFocusCheckInScreen.includes("😟") && !arcFocusCheckInScreen.includes("🙂") && !arcFocusCheckInScreen.includes("😄"));
-  const chooseHardToStartIndex = arcFocusCheckInScreen.indexOf("function chooseHardToStart()");
-  const chooseHardToStartBody = arcFocusCheckInScreen.slice(chooseHardToStartIndex, chooseHardToStartIndex + 250);
-  assert.ok(chooseHardToStartBody.includes('pathname: "/act-now"'), "'קשה לי להתחיל' must open the real Act Now flow, not a placeholder");
-  assert.ok(chooseHardToStartBody.includes("taskId"));
+  const chooseNeedArcIndex = arcFocusCheckInScreen.indexOf("function chooseNeedArc()");
+  const chooseNeedArcBody = arcFocusCheckInScreen.slice(chooseNeedArcIndex, chooseNeedArcIndex + 350);
+  assert.ok(chooseNeedArcBody.includes('pathname: "/act-now"'), "'Need ARC' must open the real Act Now flow, not a placeholder");
+  assert.ok(chooseNeedArcBody.includes('returnTo: "arc_focus"'), "must carry the return-context so completing Need ARC hands the trainee back into this exact practice");
 });
 
 test("required test 16: ArcFocusSettingsScreen's scheduling path creates a real Task (taskKind 'arcFocus') with the EXACT SAME recipe build/FlexibleDailyScreen.tsx's own handleAddDirect uses -- buildTaskFromDraft + upsertTask + reconcileTaskAlarms -- never a second task-creation mechanism or a second calendar/record", () => {

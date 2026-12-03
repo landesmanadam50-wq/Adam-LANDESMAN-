@@ -26,7 +26,8 @@ import {
   tick,
 } from "../arc/arcFocusSession.ts";
 import type { ArcFocusPracticeRecord, ArcFocusSession } from "../arc/arcFocusSession.ts";
-import { clearArcFocusSession, loadArcFocusSession, saveArcFocusPracticeRecord, saveArcFocusSession } from "../data/storage.ts";
+import { clearArcFocusSession, loadArcFocusSession, loadSupportiveExperienceContext, saveArcFocusPracticeRecord, saveArcFocusSession } from "../data/storage.ts";
+import type { SupportiveExperienceContext } from "../arc/supportiveExperienceContext.ts";
 import ArcFocusThoughtDialog from "./ArcFocusThoughtDialog.tsx";
 import ArcFocusAttentionCheckDialog from "./ArcFocusAttentionCheckDialog.tsx";
 
@@ -65,8 +66,32 @@ function formatSeconds(totalSeconds: number): string {
 export default function ArcFocusLiveScreen({ taskId, arcFocusPracticeId }: { taskId: string; arcFocusPracticeId: string }) {
   const [session, setSession] = useState<ArcFocusSession | null>(null);
   const [record, setRecord] = useState<ArcFocusPracticeRecord | null>(null);
+  const [supportiveContext, setSupportiveContext] = useState<SupportiveExperienceContext | null>(null);
   const recordSavingRef = useRef(false);
   const rotation = useRef(new Animated.Value(0)).current;
+
+  /**
+   * Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 5: loads
+   * the ONE shared feeling/body-language context once per mount --
+   * never re-checked on every focus (unlike the session load above),
+   * since this practice's own context (if any) is fixed for its whole
+   * lifetime once the check-in screen resolves it. Only ever renders
+   * when its own origin actually matches THIS practice (never a blind
+   * "whatever's in the shared slot"), so standalone ARC Focus (no
+   * Need-ARC/great-path precursor at all) looks and behaves completely
+   * unchanged.
+   */
+  useEffect(() => {
+    let cancelled = false;
+    loadSupportiveExperienceContext().then((context) => {
+      if (!cancelled && context && context.origin.kind === "arc_focus" && context.origin.practiceId === arcFocusPracticeId) {
+        setSupportiveContext(context);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [arcFocusPracticeId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -211,6 +236,18 @@ export default function ArcFocusLiveScreen({ taskId, arcFocusPracticeId }: { tas
       <View style={styles.liveContent}>
         <Text style={styles.stageText}>{`שלב ${session.engine.currentStage}`}</Text>
 
+        {supportiveContext && (
+          <View style={styles.supportiveBanner}>
+            <Text style={styles.supportiveBannerTitle}>הישאר בשפת הגוף הזו</Text>
+            {!!supportiveContext.secondPersonFeelingStatement && <Text style={styles.supportiveBannerLine}>{supportiveContext.secondPersonFeelingStatement}</Text>}
+            {supportiveContext.bodyLanguageInstructionLines.map((line) => (
+              <Text key={line} style={styles.supportiveBannerLine}>
+                {line}
+              </Text>
+            ))}
+          </View>
+        )}
+
         <Pressable style={styles.focusArea} onPress={handleOuterTap}>
           <Animated.View style={[styles.rotatingRing, { transform: [{ rotate: spin }] }]} />
           {Array.from({ length: visibleRings }).map((_, index) => (
@@ -263,6 +300,9 @@ const styles = StyleSheet.create({
   hint: { fontSize: 13, textAlign: "center", color: "#777" },
   liveContent: { flex: 1, alignItems: "center", justifyContent: "space-between", paddingVertical: 24, paddingHorizontal: 16 },
   stageText: { fontSize: 18, fontWeight: "700", color: "#333" },
+  supportiveBanner: { width: "100%", alignItems: "center", gap: 4, paddingHorizontal: 20, paddingVertical: 8, backgroundColor: "#E1F5FE", borderRadius: 12 },
+  supportiveBannerTitle: { fontSize: 15, fontWeight: "700", color: "#00698C" },
+  supportiveBannerLine: { fontSize: 13, color: "#00698C" },
   focusArea: { width: 280, height: 280, alignItems: "center", justifyContent: "center" },
   rotatingRing: { position: "absolute", width: 260, height: 260, borderRadius: 130, borderWidth: 2, borderColor: "#90caf9", borderStyle: "dashed" },
   stageRing: { position: "absolute", borderWidth: 2, borderColor: "#1565C0" },

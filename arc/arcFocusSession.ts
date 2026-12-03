@@ -49,6 +49,8 @@ export interface ArcFocusSession {
   moodChoice: ArcFocusMoodChoice | null;
   /** Which preliminary ARC actually ran, if any -- set once that ARC session completes and this Focus session resumes. */
   preliminaryArc: ArcFocusPreliminaryArc;
+  /** Need ARC / ARC Focus / ARC Behaviour Expansion task: links to the one shared arc/supportiveExperienceContext.ts record once this practice's own check-in (either path -- "Need ARC" or "מעולה") has resolved a feeling + body-language choice. null until then, and for every practice that existed before this field did. */
+  supportiveExperienceContextId: string | null;
   engine: ArcFocusEngineState;
   createdAt: string;
   /** Set exactly once, the moment startFocusSession first starts the clocks -- preliminary ARC time is never counted into Focus duration because this timestamp (and the engine clocks themselves) simply don't exist until this moment. */
@@ -68,6 +70,7 @@ export function createArcFocusSession(practiceId: string, taskId: string | null,
     settings,
     moodChoice: null,
     preliminaryArc: null,
+    supportiveExperienceContextId: null,
     engine: createArcFocusEngineState({
       totalDurationSeconds: settings.durationMinutes * 60,
       tapRhythmSeconds: settings.tapRhythmSeconds,
@@ -165,6 +168,7 @@ export function migrateLegacyArcFocusSession(raw: unknown, now: string): ArcFocu
     settings,
     moodChoice: value.moodChoice === "full_arc" || value.moodChoice === "shortened_arc" || value.moodChoice === "direct" ? value.moodChoice : null,
     preliminaryArc: value.preliminaryArc === "full" || value.preliminaryArc === "shortened" ? value.preliminaryArc : null,
+    supportiveExperienceContextId: typeof value.supportiveExperienceContextId === "string" ? value.supportiveExperienceContextId : null,
     engine,
     createdAt: typeof value.createdAt === "string" ? value.createdAt : now,
     startedAt: typeof value.startedAt === "string" ? value.startedAt : null,

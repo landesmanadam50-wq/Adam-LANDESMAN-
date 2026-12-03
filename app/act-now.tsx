@@ -2,6 +2,6 @@ import { useLocalSearchParams } from "expo-router";
 import ActNowFlowScreen from "../live/ActNowFlowScreen.tsx";
 
 export default function ActNow() {
-  const { taskId } = useLocalSearchParams<{ taskId?: string }>();
-  return <ActNowFlowScreen taskId={taskId ?? null} />;
+  const { taskId, returnTo, arcFocusPracticeId } = useLocalSearchParams<{ taskId?: string; returnTo?: "arc_focus"; arcFocusPracticeId?: string }>();
+  return <ActNowFlowScreen taskId={taskId ?? null} returnTo={returnTo ?? null} arcFocusPracticeId={arcFocusPracticeId ?? null} />;
 }

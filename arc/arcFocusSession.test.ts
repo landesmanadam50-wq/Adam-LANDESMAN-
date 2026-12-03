@@ -37,6 +37,22 @@ test("createArcFocusSession starts idle, with the engine's own totalDurationSeco
   assert.equal(session.taskId, "task-1");
   assert.equal(session.startedAt, null);
   assert.equal(session.completedAt, null);
+  assert.equal(session.supportiveExperienceContextId, null);
+});
+
+test("migrateLegacyArcFocusSession backfills supportiveExperienceContextId to null for a session persisted before this field existed", () => {
+  const legacy = { ...freshSession(), supportiveExperienceContextId: undefined };
+  delete (legacy as Record<string, unknown>).supportiveExperienceContextId;
+  const migrated = migrateLegacyArcFocusSession(legacy, START);
+  assert.ok(migrated);
+  assert.equal(migrated!.supportiveExperienceContextId, null);
+});
+
+test("migrateLegacyArcFocusSession preserves a real supportiveExperienceContextId already on the persisted blob", () => {
+  const withContext = { ...freshSession(), supportiveExperienceContextId: "supportive-context-abc" };
+  const migrated = migrateLegacyArcFocusSession(withContext, START);
+  assert.ok(migrated);
+  assert.equal(migrated!.supportiveExperienceContextId, "supportive-context-abc");
 });
 
 test("createArcFocusSession preserves a null taskId for a standalone/quick-start practice (never forced to a sentinel at this layer)", () => {

@@ -334,6 +334,8 @@ export default function RootLayout() {
         <Stack.Screen name="act-now-block" options={{ title: "לפעול עכשיו", headerShown: false }} />
         {/* "Need ARC" / ARC Focus / ARC Behaviour Expansion task, section 1: the next-task picker -- an optional excludeTaskId query param (live/ActiveTaskScreen.tsx's own handleNextTask) excludes the task the trainee is currently on from its own candidate list. */}
         <Stack.Screen name="next-task-picker" options={{ title: "המשימה הבאה" }} />
+        {/* "Need ARC" / ARC Focus / ARC Behaviour Expansion task, Stage 5: the "מעולה 😊" great-path feeling+body-language picker, shared between ARC Focus's own check-in and (Stage 6) ARC Behaviour. */}
+        <Stack.Screen name="great-path-choice" options={{ title: "מעולה" }} />
         <Stack.Screen name="tasks/[id]/arc-focus" options={{ title: "ARC Focus" }} />
         {/* ARC Learning + ARC Creativity + Integrated Spaced Repetition
             task, section 9: review tasks reached via performStart's own

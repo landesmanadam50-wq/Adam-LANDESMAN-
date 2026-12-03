@@ -27,7 +27,12 @@ import { createActNowSmallActionTimerRun, finishActNowSmallActionTimerRunEarly, 
 import type { ActNowSmallActionTimerRun } from "../arc/actNowSmallActionTimer.ts";
 import { createActNowDwellTimerRun, getActNowDwellTimerStatus, pauseActNowDwellTimerRun, resumeActNowDwellTimerRun } from "../arc/actNowDwellTimer.ts";
 import type { ActNowDwellTimerRun } from "../arc/actNowDwellTimer.ts";
-import { captureSupportiveExperienceContextFromActNowSession, generateSupportiveExperienceContextId } from "../arc/supportiveExperienceContext.ts";
+import {
+  captureSupportiveExperienceContextFromActNowSession,
+  generateSupportiveExperienceContextId,
+  retagSupportiveExperienceContextOrigin,
+} from "../arc/supportiveExperienceContext.ts";
+import { STANDALONE_ARC_TASK_ID } from "../arc/newArcLiveTypes.ts";
 import { applyScheduleMode, resolveCurrentTaskState, resolveDailyPlan } from "../arc/dailyPlan.ts";
 import { resolveEffectiveScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import { parseCalendarDate, todayLocalDateString } from "../program/dateUtils.ts";
@@ -56,7 +61,7 @@ import BodyMapMagnifier from "./components/BodyMapMagnifier.tsx";
 /**
  * live/ActNowFlowScreen.tsx (route /act-now)
  *
- * ARCHI -- Unified ARC Simplification, Stage 3: the new "קשה לפעול"
+ * ARCHI -- Unified ARC Simplification, Stage 3: the new "Need ARC"
  * (Act Now) flow -- ONE small, purely linear 11-step engine (Stage 2's
  * own arc/actNowFlow.ts) replacing ARC Emotion/Motivation/Feel/Act/
  * Success/Behaviour/Memory/Perspective and the old multi-branch engine,
@@ -143,7 +148,26 @@ async function resolveOtherNonOverdueTaskOptions(excludeTaskId: string | null): 
   return scheduled.filter((entry) => !excludedIds.has(entry.task.id)).map((entry) => ({ id: entry.task.id, title: entry.task.title }));
 }
 
-export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | null }) {
+/**
+ * Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 5: optional
+ * `returnTo` lets ARC Focus's own check-in screen ("Need ARC" button)
+ * hand the trainee back into ARC Focus once this flow completes, instead
+ * of the ordinary small-action-timer phase -- the already-captured
+ * SupportiveExperienceContext (re-tagged to the "arc_focus" origin right
+ * before navigating, see finishFlowAndStartTimer below) is what carries
+ * the chosen feeling/body-language forward; this is a pure navigation
+ * branch, no new session state. Absent (every other existing entry
+ * point into this screen), behavior is completely unchanged.
+ */
+export default function ActNowFlowScreen({
+  taskId = null,
+  returnTo = null,
+  arcFocusPracticeId = null,
+}: {
+  taskId?: string | null;
+  returnTo?: "arc_focus" | null;
+  arcFocusPracticeId?: string | null;
+}) {
   const [phase, setPhase] = useState<ScreenPhase>("loading");
   const [session, setSession] = useState<ActNowSessionState | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<ActNowSnapshot | null>(null);
@@ -275,9 +299,20 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
     // body-language context, so ARC Focus/ARC Behaviour's own
     // Need-ARC hand-off (Stages 5/6) can carry it forward instead of
     // re-asking.
-    await saveSupportiveExperienceContext(
-      captureSupportiveExperienceContextFromActNowSession(completed, { kind: "need_arc", taskId }, generateSupportiveExperienceContextId(), nowIso)
-    );
+    const capturedContext = captureSupportiveExperienceContextFromActNowSession(completed, { kind: "need_arc", taskId }, generateSupportiveExperienceContextId(), nowIso);
+    await saveSupportiveExperienceContext(capturedContext);
+
+    if (returnTo === "arc_focus" && arcFocusPracticeId) {
+      // Re-tag to the "arc_focus" origin right before navigating, so
+      // ArcFocusLiveScreen's own strict origin-match lookup (never a
+      // blind reuse of whatever happens to be in the single shared
+      // slot) finds exactly this run, never a stale/unrelated one.
+      await saveSupportiveExperienceContext(
+        retagSupportiveExperienceContextOrigin(capturedContext, { kind: "arc_focus", practiceId: arcFocusPracticeId, taskId }, nowIso)
+      );
+      router.replace({ pathname: "/tasks/[id]/arc-focus", params: { id: taskId ?? STANDALONE_ARC_TASK_ID, arcFocusPracticeId } });
+      return;
+    }
 
     const existingId = taskId ? (await getTask(taskId))?.savedActNowExerciseId ?? null : null;
     const existingSnapshotList = await loadActNowSnapshots();
@@ -364,7 +399,7 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.centered}>
-          <Text style={styles.title}>קשה לפעול</Text>
+          <Text style={styles.title}>Need ARC</Text>
           <Text style={styles.prompt}>זה מה שהגדרת בפעם הקודמת</Text>
           <View style={styles.row}>
             <Pressable style={styles.primaryButton} onPress={resumeFromSnapshot}>
@@ -402,7 +437,7 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
                 <Text style={styles.primaryButtonText}>המשך למשימה</Text>
               </Pressable>
               <Pressable style={styles.secondaryButton} onPress={restartFlow}>
-                <Text style={styles.secondaryButtonText}>קשה לפעול</Text>
+                <Text style={styles.secondaryButtonText}>Need ARC</Text>
               </Pressable>
             </View>
           )}
@@ -654,7 +689,7 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.title}>קשה לפעול</Text>
+        <Text style={styles.title}>Need ARC</Text>
         {session.currentStep === "goal_feeling" && renderGoalFeeling()}
         {session.currentStep === "goal_first_action" && renderGoalFirstAction()}
         {session.currentStep === "goal_desired_success" && renderGoalDesiredSuccess()}

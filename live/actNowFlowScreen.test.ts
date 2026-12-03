@@ -29,8 +29,8 @@ const layout = readSource("app/_layout.tsx");
 test("the /act-now route is registered and the thin route wrapper reads an optional taskId param, defaulting to null for a standalone launch", () => {
   assert.match(layout, /<Stack\.Screen name="act-now"/);
   assert.match(route, /import ActNowFlowScreen from "\.\.\/live\/ActNowFlowScreen\.tsx";/);
-  assert.ok(route.includes("useLocalSearchParams<{ taskId?: string }>()"));
-  assert.ok(route.includes("<ActNowFlowScreen taskId={taskId ?? null} />"));
+  assert.ok(route.includes("useLocalSearchParams<{ taskId?: string; returnTo?: \"arc_focus\"; arcFocusPracticeId?: string }>()"));
+  assert.ok(route.includes("taskId={taskId ?? null}"));
 });
 
 test("on mount, a task with a saved snapshot shows the confirm_resume phase ('המשך'/'ערוך'), never silently re-asking the 3-question intro from scratch", () => {
@@ -104,7 +104,7 @@ test("widen_field/sound_awareness render a purely decorative, screen-level arrow
 
 test("finishing the flow captures/persists the snapshot (reusing an existing one for the same task when present, rather than duplicating it), stamps Task.savedActNowExerciseId, and starts the independent small-action timer -- never touching the main TaskTimerRun", () => {
   const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 1800); // widened (1400 -> 1800) for the new supportive-context capture/save block
+  const fnBody = screen.slice(fnIndex, fnIndex + 2600); // widened (1800 -> 2600) for the new Stage 5 returnTo==="arc_focus" retag/early-return branch
   assert.ok(fnBody.includes("completeActNowSession(session, nowIso)"));
   assert.ok(fnBody.includes("captureActNowSnapshot(completed,"));
   assert.ok(fnBody.includes("upsertActNowSnapshotEntry(snapshot)"));
@@ -207,4 +207,35 @@ test("resolveOtherNonOverdueTaskOptions reuses the exact same daily-plan resolut
   assert.ok(fnBody.includes("resolveDailyPlan("));
   assert.ok(fnBody.includes("applyScheduleMode("));
   assert.ok(fnBody.includes("resolveCurrentTaskState("));
+});
+
+test("app/act-now.tsx threads returnTo/arcFocusPracticeId straight through to ActNowFlowScreen, defaulting both to null when absent", () => {
+  assert.ok(route.includes("returnTo, arcFocusPracticeId"));
+  assert.ok(route.includes("returnTo={returnTo ?? null}"));
+  assert.ok(route.includes("arcFocusPracticeId={arcFocusPracticeId ?? null}"));
+});
+
+test("ActNowFlowScreen accepts returnTo/arcFocusPracticeId props, both optional and null by default -- absent from every pre-existing entry point, so their behavior is completely unchanged", () => {
+  const sigIndex = screen.indexOf("export default function ActNowFlowScreen({");
+  const sigBody = screen.slice(sigIndex, screen.indexOf("}) {", sigIndex));
+  assert.ok(sigBody.includes("returnTo = null"));
+  assert.ok(sigBody.includes("arcFocusPracticeId = null"));
+});
+
+test("finishFlowAndStartTimer's returnTo === 'arc_focus' branch re-tags the just-captured context to {kind: \"arc_focus\", practiceId, taskId} BEFORE navigating, then replaces straight into /tasks/[id]/arc-focus -- skipping the ordinary small-action-timer phase entirely", () => {
+  const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("async function finishSmallActionTimerEarly()"));
+  const branchIndex = fnBody.indexOf('returnTo === "arc_focus" && arcFocusPracticeId');
+  assert.ok(branchIndex !== -1);
+  const branchBody = fnBody.slice(branchIndex, branchIndex + 900); // wide enough for the explanatory comment block before the real statements
+  assert.ok(branchBody.includes("retagSupportiveExperienceContextOrigin(capturedContext"));
+  assert.ok(branchBody.includes('kind: "arc_focus", practiceId: arcFocusPracticeId, taskId'));
+  assert.ok(branchBody.includes("await saveSupportiveExperienceContext("));
+  assert.ok(branchBody.includes('pathname: "/tasks/[id]/arc-focus"'));
+  assert.ok(branchBody.includes("return;"), "must return before reaching the ordinary snapshot/small-action-timer logic below");
+});
+
+test("the title/restart-button strings are fully renamed to 'Need ARC' -- no leftover 'קשה לפעול' anywhere in this screen", () => {
+  assert.ok(!screen.includes("קשה לפעול"));
+  assert.ok(screen.includes(">Need ARC<"));
 });
