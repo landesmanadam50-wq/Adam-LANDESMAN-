@@ -126,6 +126,7 @@ import type { SupportiveBodySensationUsage } from "../arc/supportiveBodySensatio
 import type { TaskContinuationLoopState } from "../arc/taskContinuationLoop.ts";
 import type { ArcDecisionSession } from "../arc/arcDecision.ts";
 import type { ActNowSmallActionTimerRun } from "../arc/actNowSmallActionTimer.ts";
+import type { ActNowDwellTimerRun } from "../arc/actNowDwellTimer.ts";
 import type { ActNowSnapshot } from "../arc/actNowSaving.ts";
 import { upsertActNowSnapshotInList, deleteActNowSnapshotFromList, migrateLegacySelectedBodyLanguageOptionIds } from "../arc/actNowSaving.ts";
 import type { SupportiveExperienceContext } from "../arc/supportiveExperienceContext.ts";
@@ -2184,8 +2185,8 @@ export async function saveTaskReflections(reflections: TaskReflection[]): Promis
 export async function loadTaskTimerRun(): Promise<TaskTimerRun | null> {
   const raw = await AsyncStorage.getItem(TASK_TIMER_RUN_KEY);
   if (!raw) return null;
-  const parsed = JSON.parse(raw) as Omit<TaskTimerRun, "kind"> & { kind?: "task" | "rest" };
-  return { ...parsed, kind: parsed.kind ?? "task" };
+  const parsed = JSON.parse(raw) as Omit<TaskTimerRun, "kind" | "lastRecordedWorkedSeconds"> & { kind?: "task" | "rest"; lastRecordedWorkedSeconds?: number };
+  return { ...parsed, kind: parsed.kind ?? "task", lastRecordedWorkedSeconds: parsed.lastRecordedWorkedSeconds ?? 0 };
 }
 
 export async function saveTaskTimerRun(run: TaskTimerRun): Promise<void> {
@@ -4603,7 +4604,7 @@ export async function clearReplanTimeNotificationState(): Promise<void> {
 
 // ---------------------------------------------------------------------------
 // ARCHI -- Unified ARC Simplification, Stage 3: persistence for the new
-// "קשה לפעול" (Act Now) flow's two pure logic modules
+// "Need ARC" (Act Now) flow's two pure logic modules
 // (arc/actNowSmallActionTimer.ts, arc/actNowSaving.ts) -- both modules
 // stay 100% pure (no AsyncStorage of their own, same split every other
 // arc/*.ts engine module in this file uses), so the actual load/save
@@ -4632,6 +4633,37 @@ export async function saveActNowSmallActionTimerRun(run: ActNowSmallActionTimerR
 
 export async function clearActNowSmallActionTimerRun(): Promise<void> {
   await AsyncStorage.removeItem(ACT_NOW_SMALL_ACTION_TIMER_KEY);
+}
+
+// ---------------------------------------------------------------------------
+// Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 2: persistence
+// for arc/actNowDwellTimer.ts (the "שהייה בתחושה" step's own user-paced,
+// pause/resume-capable timer) -- same pure-module/single-slot convention as
+// ACT_NOW_SMALL_ACTION_TIMER_KEY above. Its own key, never shared with the
+// small-action timer's or the main TaskTimerRun's: this timer lives and dies
+// entirely within the dwelling step, well before the small-action timer's
+// phase even begins.
+// ---------------------------------------------------------------------------
+
+const ACT_NOW_DWELL_TIMER_KEY = "archi.actNowDwellTimerRun.v1";
+
+export async function loadActNowDwellTimerRun(): Promise<ActNowDwellTimerRun | null> {
+  const raw = await AsyncStorage.getItem(ACT_NOW_DWELL_TIMER_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as ActNowDwellTimerRun;
+  } catch (error) {
+    console.warn("[storage] Stored ActNowDwellTimerRun is not valid JSON -- treating as no run in flight rather than crashing.", error);
+    return null;
+  }
+}
+
+export async function saveActNowDwellTimerRun(run: ActNowDwellTimerRun): Promise<void> {
+  await AsyncStorage.setItem(ACT_NOW_DWELL_TIMER_KEY, JSON.stringify(run));
+}
+
+export async function clearActNowDwellTimerRun(): Promise<void> {
+  await AsyncStorage.removeItem(ACT_NOW_DWELL_TIMER_KEY);
 }
 
 // ---------------------------------------------------------------------------
@@ -4674,7 +4706,7 @@ export async function clearActNowBlockingAlertState(): Promise<void> {
 
 const ACT_NOW_SNAPSHOTS_KEY = "archi.actNowSnapshots.v1";
 
-/** Every per-task "קשה לפעול" snapshot ever saved -- keyed by its own id (arc/actNowSaving.ts's own ActNowSnapshot.id), never by taskId directly, so a task can be re-pointed at a different/edited snapshot (Task.savedActNowExerciseId) without losing the old one's own history. */
+/** Every per-task "Need ARC" snapshot ever saved -- keyed by its own id (arc/actNowSaving.ts's own ActNowSnapshot.id), never by taskId directly, so a task can be re-pointed at a different/edited snapshot (Task.savedActNowExerciseId) without losing the old one's own history. */
 /** Need ARC / ARC Focus / ARC Behaviour Expansion task: back-fills selectedBodyLanguageOptionIds for a snapshot persisted before that field existed, reconstructing it from the legacy single-option openingRegions shape. Every snapshot saved going forward already carries the field directly, so this is a no-op for it. */
 export async function loadActNowSnapshots(): Promise<ActNowSnapshot[]> {
   const raw = await AsyncStorage.getItem(ACT_NOW_SNAPSHOTS_KEY);

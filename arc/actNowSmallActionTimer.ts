@@ -2,7 +2,7 @@
  * arc/actNowSmallActionTimer.ts
  *
  * ARCHI -- Unified ARC Simplification (Stage 2): the "small-action
- * timer" that appears in the floating overlay once the "קשה לפעול"
+ * timer" that appears in the floating overlay once the "Need ARC"
  * (Act Now) flow's encoding step hands off to performing the first,
  * small concrete action the trainee named in the goal-setting intro.
  * Deliberately SEPARATE from -- and never resets/modifies -- the main
@@ -10,7 +10,7 @@
  * run, cloned from taskTimer.ts's pause-free elapsed-time math (no
  * pause/resume: a small action timer that can be paused mid-way isn't
  * part of the spec, which only ever asks for "ask the user to continue
- * the main task or tap 'קשה לפעול' again" once it ends).
+ * the main task or tap 'Need ARC' again" once it ends).
  *
  * No React, no AsyncStorage -- pure functions only, same split as
  * every other arc/*.ts engine module. The actual AsyncStorage key
@@ -24,12 +24,23 @@ export interface ActNowSmallActionTimerRun {
   /** ISO timestamp -- the one anchor every elapsed-time read is computed from, same convention as arc/taskTimer.ts's own TaskTimerRun. */
   startedAt: string;
   durationMinutes: number;
+  /**
+   * Need ARC / ARC Focus / ARC Behaviour Expansion task, section 2: the
+   * exact chosen first-action text (arc/actNowFlow.ts's own
+   * firstActionText at the moment this run was created), carried on the
+   * run itself -- rather than only in the screen's own React session
+   * state -- so it survives a cold app restart/resume mid-run, when the
+   * session that produced it is never reconstructed. Frozen once, at
+   * creation; this run is never re-created for the same episode, so
+   * there's nothing to re-sync it against later.
+   */
+  firstActionText: string;
   /** Set once the trainee finishes early, or once the timer naturally completes and that completion has been acknowledged. */
   completedAt: string | null;
 }
 
-export function createActNowSmallActionTimerRun(taskId: string | null, durationMinutes: number, now: string): ActNowSmallActionTimerRun {
-  return { taskId, startedAt: now, durationMinutes, completedAt: null };
+export function createActNowSmallActionTimerRun(taskId: string | null, durationMinutes: number, now: string, firstActionText: string): ActNowSmallActionTimerRun {
+  return { taskId, startedAt: now, durationMinutes, firstActionText, completedAt: null };
 }
 
 export interface ActNowSmallActionTimerStatus {

@@ -1,7 +1,7 @@
 /**
  * arc/actNowFlow.ts
  *
- * ARCHI -- Unified ARC Simplification (Stage 2): the new "קשה לפעול"
+ * ARCHI -- Unified ARC Simplification (Stage 2): the new "Need ARC"
  * (Act Now) flow's own session state + step sequencing -- a single,
  * small, purely LINEAR 11-step engine (the plan's own "biggest
  * complexity reduction vs. the old engine": no branching, no
@@ -76,6 +76,19 @@ export interface ActNowSessionState {
   customFeelingText: string | null;
   resolvedFeelingMantra: string;
   firstActionText: string;
+  /**
+   * Need ARC / ARC Focus / ARC Behaviour Expansion task, section 2: set
+   * only when firstActionText was picked from a real existing task
+   * (the current task, or another non-overdue one) rather than typed
+   * freely -- pure metadata, never read by resolveEncodingImageryMantra
+   * or any downstream display, which always read firstActionText
+   * itself. Cleared the moment firstActionText is edited away from
+   * linkedTaskTitle's own exact value (see setFirstActionText below),
+   * so a stale link never survives a manual edit.
+   */
+  linkedTaskId: string | null;
+  /** The linked task's own title AT PICK TIME -- frozen here so a later edit to that task's real title never retroactively changes what this session shows, and so setFirstActionText can tell "still exactly the linked text" apart from "diverged." */
+  linkedTaskTitle: string | null;
   desiredSuccessText: string | null;
   heardSoundText: string | null;
   contractionRegions: BodyScanContractionSelection[];
@@ -103,6 +116,8 @@ export function createActNowSession(taskId: string | null, now: string): ActNowS
     customFeelingText: null,
     resolvedFeelingMantra: "",
     firstActionText: "",
+    linkedTaskId: null,
+    linkedTaskTitle: null,
     desiredSuccessText: null,
     heardSoundText: null,
     contractionRegions: [],
@@ -137,8 +152,20 @@ export function setFeelingSelection(session: ActNowSessionState, selectedFeeling
   };
 }
 
+/** Free-text entry (or a manual edit of a previously-linked task's title) -- clears the link the moment the text no longer matches linkedTaskTitle exactly, so a stale link id never outlives a real edit. */
 export function setFirstActionText(session: ActNowSessionState, firstActionText: string): ActNowSessionState {
-  return { ...session, firstActionText };
+  const stillLinked = session.linkedTaskId !== null && firstActionText === session.linkedTaskTitle;
+  return {
+    ...session,
+    firstActionText,
+    linkedTaskId: stillLinked ? session.linkedTaskId : null,
+    linkedTaskTitle: stillLinked ? session.linkedTaskTitle : null,
+  };
+}
+
+/** Picking an existing task (the current one, or another non-overdue one) as the first action -- firstActionText becomes that task's own title verbatim, and the link is recorded so the UI can show it as a real task rather than free text. */
+export function setFirstActionFromLinkedTask(session: ActNowSessionState, taskId: string, taskTitle: string): ActNowSessionState {
+  return { ...session, firstActionText: taskTitle, linkedTaskId: taskId, linkedTaskTitle: taskTitle };
 }
 
 export function setDesiredSuccessText(session: ActNowSessionState, desiredSuccessText: string | null): ActNowSessionState {

@@ -14,6 +14,7 @@ import {
   toggleBodyLanguageOption,
   setDesiredSuccessText,
   setFeelingSelection,
+  setFirstActionFromLinkedTask,
   setFirstActionText,
   setHeardSoundText,
   setOpeningRegion,
@@ -253,4 +254,40 @@ test("completeActNowSession sets completedAt once and is idempotent", () => {
   assert.equal(completed.completedAt, "2026-11-10T08:30:00.000Z");
   const completedAgain = completeActNowSession(completed, "2026-11-10T09:00:00.000Z");
   assert.equal(completedAgain.completedAt, "2026-11-10T08:30:00.000Z", "already-completed completedAt must never be overwritten");
+});
+
+// --- Need ARC / ARC Focus / ARC Behaviour Expansion task, section 2: short-action task-linking ---
+
+test("a freshly-created session starts with no linked task", () => {
+  const session = createActNowSession(null, NOW);
+  assert.equal(session.linkedTaskId, null);
+  assert.equal(session.linkedTaskTitle, null);
+});
+
+test("setFirstActionFromLinkedTask sets firstActionText to the task's own title, and records the link", () => {
+  const session = setFirstActionFromLinkedTask(createActNowSession("task-1", NOW), "task-1", "לקרוא פרק בספר");
+  assert.equal(session.firstActionText, "לקרוא פרק בספר");
+  assert.equal(session.linkedTaskId, "task-1");
+  assert.equal(session.linkedTaskTitle, "לקרוא פרק בספר");
+});
+
+test("setFirstActionText clears the link once the text diverges from the linked task's own title", () => {
+  const linked = setFirstActionFromLinkedTask(createActNowSession("task-1", NOW), "task-1", "לקרוא פרק בספר");
+  const edited = setFirstActionText(linked, "לקרוא פרק בספר ולסכם אותו");
+  assert.equal(edited.firstActionText, "לקרוא פרק בספר ולסכם אותו");
+  assert.equal(edited.linkedTaskId, null, "a real edit away from the linked title must drop the link");
+  assert.equal(edited.linkedTaskTitle, null);
+});
+
+test("setFirstActionText preserves the link when re-set to the exact same linked title", () => {
+  const linked = setFirstActionFromLinkedTask(createActNowSession("task-1", NOW), "task-1", "לקרוא פרק בספר");
+  const reset = setFirstActionText(linked, "לקרוא פרק בספר");
+  assert.equal(reset.linkedTaskId, "task-1", "re-setting to the identical linked title must never drop the link");
+  assert.equal(reset.linkedTaskTitle, "לקרוא פרק בספר");
+});
+
+test("setFirstActionText on a session with no link never invents one", () => {
+  const session = setFirstActionText(createActNowSession(null, NOW), "פעולה חופשית");
+  assert.equal(session.linkedTaskId, null);
+  assert.equal(session.linkedTaskTitle, null);
 });

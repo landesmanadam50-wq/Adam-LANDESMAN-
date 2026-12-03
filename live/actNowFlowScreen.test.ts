@@ -109,7 +109,7 @@ test("finishing the flow captures/persists the snapshot (reusing an existing one
   assert.ok(fnBody.includes("captureActNowSnapshot(completed,"));
   assert.ok(fnBody.includes("upsertActNowSnapshotEntry(snapshot)"));
   assert.ok(fnBody.includes("savedActNowExerciseId: snapshot.id"));
-  assert.ok(fnBody.includes("createActNowSmallActionTimerRun(taskId, SMALL_ACTION_DURATION_MINUTES, nowIso)"));
+  assert.ok(fnBody.includes("createActNowSmallActionTimerRun(taskId, SMALL_ACTION_DURATION_MINUTES, nowIso, completed.firstActionText)"));
   assert.ok(fnBody.includes("saveActNowSmallActionTimerRun(run)"));
   assert.ok(!fnBody.includes("TaskTimerRun"), "must never touch the main task timer");
 });
@@ -155,4 +155,56 @@ test("finishing the flow also captures and saves the one shared SupportiveExperi
   const fnBody = screen.slice(fnIndex, fnIndex + 1800);
   assert.ok(fnBody.includes("captureSupportiveExperienceContextFromActNowSession(completed, { kind: \"need_arc\", taskId }"));
   assert.ok(fnBody.includes("saveSupportiveExperienceContext("));
+});
+
+// --- Need ARC / ARC Focus / ARC Behaviour Expansion task, section 2: dwelling-stage timer + short-action task-linking ---
+
+test("the small-action timer run is created with the session's own firstActionText, carried on the run itself (never only in React state, so it survives a cold resume)", () => {
+  const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 2200);
+  assert.ok(fnBody.includes("createActNowSmallActionTimerRun(taskId, SMALL_ACTION_DURATION_MINUTES, nowIso, completed.firstActionText)"));
+});
+
+test("the small-action-timer phase renders the chosen action's own text (from the run itself) UNCONDITIONALLY on finished state, so it's visible both while running and after it finishes", () => {
+  const phaseIndex = screen.indexOf('if (phase === "small_action_timer" && timerRun)');
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 1200);
+  assert.ok(phaseBody.includes('{!!timerRun.firstActionText && <Text style={styles.prompt}>{timerRun.firstActionText}</Text>}'), "must read the chosen action text off the run itself, outside any !finished/finished gate");
+});
+
+test("the dwelling step offers a duration picker, start/pause/resume controls, and a skip-ahead -- but the ordinary advance button is NEVER gated on the timer's state", () => {
+  const fnIndex = screen.indexOf("function renderDwellInSensation()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderChooseBodyLanguage()"));
+  assert.ok(fnBody.includes("DWELL_TIMER_DURATION_OPTIONS_MINUTES.map"));
+  assert.ok(fnBody.includes("startDwellTimer("));
+  assert.ok(fnBody.includes("pauseDwellTimer"));
+  assert.ok(fnBody.includes("resumeDwellTimer"));
+  assert.ok(fnBody.includes("דלג לשלב הבא"));
+  assert.ok(fnBody.includes('onPress={() => void advanceFromDwellInSensation()}'));
+  assert.ok(!fnBody.includes("disabled={!dwellTimerRun"), "the ordinary advance control must never be disabled based on the dwell timer's state");
+});
+
+test("advancing past the dwelling step (ordinary or skip) always clears any in-flight dwell timer run first", () => {
+  const fnIndex = screen.indexOf("async function advanceFromDwellInSensation()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 400);
+  assert.ok(fnBody.includes("clearActNowDwellTimerRun()"));
+  assert.ok(fnBody.includes("setDwellTimerRun(null)"));
+  assert.ok(fnBody.includes("advanceActNowSession(current)"));
+});
+
+test("the goal-first-action step offers the current task, other non-overdue tasks, and free text -- all three ways of choosing the first action", () => {
+  const fnIndex = screen.indexOf("function renderGoalFirstAction()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderGoalDesiredSuccess()"));
+  assert.ok(fnBody.includes("currentTaskOption"));
+  assert.ok(fnBody.includes("setFirstActionFromLinkedTask(current, currentTaskOption.id, currentTaskOption.title)"));
+  assert.ok(fnBody.includes("otherTaskOptions.map"));
+  assert.ok(fnBody.includes("משימה אחרת"));
+  assert.ok(fnBody.includes("setFirstActionText(current, text)"), "the free-text path must still exist unchanged");
+});
+
+test("resolveOtherNonOverdueTaskOptions reuses the exact same daily-plan resolution as resolveAndOpenNextTask -- never a second, parallel 'what's scheduled today' engine", () => {
+  const fnIndex = screen.indexOf("async function resolveOtherNonOverdueTaskOptions(");
+  const fnBody = screen.slice(fnIndex, fnIndex + 1600);
+  assert.ok(fnBody.includes("resolveDailyPlan("));
+  assert.ok(fnBody.includes("applyScheduleMode("));
+  assert.ok(fnBody.includes("resolveCurrentTaskState("));
 });

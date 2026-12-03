@@ -13,6 +13,7 @@ import {
   toggleBodyLanguageOption,
   setDesiredSuccessText,
   setFeelingSelection,
+  setFirstActionFromLinkedTask,
   setFirstActionText,
   setHeardSoundText,
   toggleContractionRegion,
@@ -24,13 +25,26 @@ import { applyActNowSnapshotToSession, captureActNowSnapshot, findActNowSnapshot
 import type { ActNowSnapshot } from "../arc/actNowSaving.ts";
 import { createActNowSmallActionTimerRun, finishActNowSmallActionTimerRunEarly, getActNowSmallActionTimerStatus } from "../arc/actNowSmallActionTimer.ts";
 import type { ActNowSmallActionTimerRun } from "../arc/actNowSmallActionTimer.ts";
+import { createActNowDwellTimerRun, getActNowDwellTimerStatus, pauseActNowDwellTimerRun, resumeActNowDwellTimerRun } from "../arc/actNowDwellTimer.ts";
+import type { ActNowDwellTimerRun } from "../arc/actNowDwellTimer.ts";
 import { captureSupportiveExperienceContextFromActNowSession, generateSupportiveExperienceContextId } from "../arc/supportiveExperienceContext.ts";
+import { applyScheduleMode, resolveCurrentTaskState, resolveDailyPlan } from "../arc/dailyPlan.ts";
+import { resolveEffectiveScheduleMode } from "../arc/weeklyScheduleMode.ts";
+import { parseCalendarDate, todayLocalDateString } from "../program/dateUtils.ts";
 import {
   getTask,
   loadActNowSnapshots,
   loadActNowSmallActionTimerRun,
   saveActNowSmallActionTimerRun,
   clearActNowSmallActionTimerRun,
+  loadActNowDwellTimerRun,
+  saveActNowDwellTimerRun,
+  clearActNowDwellTimerRun,
+  loadDailyScheduleModeOverrides,
+  loadTaskOccurrenceCompletions,
+  loadTaskOccurrenceOverrides,
+  loadTasks,
+  loadWeeklyScheduleModeSettings,
   saveSupportiveExperienceContext,
   upsertActNowSnapshotEntry,
   upsertTask,
@@ -83,9 +97,51 @@ import BodyMapMagnifier from "./components/BodyMapMagnifier.tsx";
  */
 
 const SMALL_ACTION_DURATION_MINUTES = 5;
+/** Need ARC / ARC Focus / ARC Behaviour Expansion task, section 5: the dwelling-stage timer's own duration menu -- no existing precedent to clone exactly (no prior user-chosen-duration UI exists in this screen), so chosen to match the small-action timer's own order of magnitude. */
+const DWELL_TIMER_DURATION_OPTIONS_MINUTES = [2, 5, 10];
 
 type ScreenPhase = "loading" | "confirm_resume" | "flow" | "small_action_timer";
 type EncodingPhase = "spreading" | "imagery";
+
+interface OtherTaskOption {
+  id: string;
+  title: string;
+}
+
+/**
+ * Need ARC / ARC Focus / ARC Behaviour Expansion task, section 2: "other
+ * tasks that aren't overdue" for the goal-first-action step's own task
+ * picker -- today's scheduled plan, minus whatever resolveCurrentTaskState
+ * already classifies as `current`/`overdue`, minus the task this screen
+ * itself is already running for. Reuses the exact same resolution
+ * data/emotionalCheckInRouting.ts's own resolveAndOpenNextTask performs
+ * (resolveDailyPlan + applyScheduleMode + resolveCurrentTaskState),
+ * never a second, parallel "what's scheduled today" engine.
+ */
+async function resolveOtherNonOverdueTaskOptions(excludeTaskId: string | null): Promise<OtherTaskOption[]> {
+  const tasks = await loadTasks();
+  const [overrides, completions, weekdaySettings, dateModeOverrides] = await Promise.all([
+    loadTaskOccurrenceOverrides(),
+    loadTaskOccurrenceCompletions(),
+    loadWeeklyScheduleModeSettings(),
+    loadDailyScheduleModeOverrides(),
+  ]);
+  const dateLocal = todayLocalDateString(new Date());
+  const { year, month, day } = parseCalendarDate(dateLocal);
+  const dateObj = new Date(year, month - 1, day);
+  const weekday = dateObj.getDay();
+  const effectiveMode = resolveEffectiveScheduleMode(weekday, dateLocal, weekdaySettings, dateModeOverrides);
+  const plan = resolveDailyPlan(tasks, overrides, completions, dateLocal, dateObj);
+  const scheduled = applyScheduleMode(plan, effectiveMode);
+  const state = resolveCurrentTaskState(scheduled, new Date(), null, excludeTaskId);
+
+  const excludedIds = new Set<string>();
+  if (state.current) excludedIds.add(state.current.task.id);
+  for (const entry of state.overdue) excludedIds.add(entry.task.id);
+  if (excludeTaskId) excludedIds.add(excludeTaskId);
+
+  return scheduled.filter((entry) => !excludedIds.has(entry.task.id)).map((entry) => ({ id: entry.task.id, title: entry.task.title }));
+}
 
 export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | null }) {
   const [phase, setPhase] = useState<ScreenPhase>("loading");
@@ -93,6 +149,10 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
   const [savedSnapshot, setSavedSnapshot] = useState<ActNowSnapshot | null>(null);
   const [encodingPhase, setEncodingPhase] = useState<EncodingPhase>("spreading");
   const [timerRun, setTimerRun] = useState<ActNowSmallActionTimerRun | null>(null);
+  const [dwellTimerRun, setDwellTimerRun] = useState<ActNowDwellTimerRun | null>(null);
+  const [currentTaskOption, setCurrentTaskOption] = useState<OtherTaskOption | null>(null);
+  const [otherTaskOptions, setOtherTaskOptions] = useState<OtherTaskOption[]>([]);
+  const [showOtherTasksPicker, setShowOtherTasksPicker] = useState(false);
   const [now, setNow] = useState(Date.now());
   const encodingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -133,6 +193,47 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
     const interval = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(interval);
   }, [phase, timerRun]);
+
+  /** Mirrors the small-action timer's own ticking effect above -- only while a dwell timer is actually running (never while paused/finished), so remaining time stays live without a wasted interval the rest of the time. */
+  useEffect(() => {
+    if (!dwellTimerRun || dwellTimerRun.pausedAt !== null || dwellTimerRun.completedAt !== null) return;
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, [dwellTimerRun]);
+
+  /** Resumes an in-flight dwell timer across a cold app restart/background, same "the real timer is the one in storage" discipline as the mount effect's own small-action-timer resume above. */
+  useEffect(() => {
+    if (!session || session.currentStep !== "dwell_in_sensation") return;
+    let cancelled = false;
+    (async () => {
+      const existing = await loadActNowDwellTimerRun();
+      if (!cancelled && existing && existing.taskId === taskId && existing.completedAt === null) {
+        setDwellTimerRun(existing);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- taskId is a stable route param.
+  }, [session?.currentStep]);
+
+  /** Loads this step's own task-linking candidates (the current task's title + today's other, non-overdue tasks) only once the trainee actually reaches this step -- never speculatively on mount. */
+  useEffect(() => {
+    if (!session || session.currentStep !== "goal_first_action") return;
+    let cancelled = false;
+    (async () => {
+      if (taskId) {
+        const task = await getTask(taskId);
+        if (!cancelled && task) setCurrentTaskOption({ id: task.id, title: task.title });
+      }
+      const others = await resolveOtherNonOverdueTaskOptions(taskId);
+      if (!cancelled) setOtherTaskOptions(others);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- taskId is a stable route param.
+  }, [session?.currentStep]);
 
   useEffect(() => {
     return () => {
@@ -189,7 +290,7 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
       if (task) await upsertTask({ ...task, savedActNowExerciseId: snapshot.id });
     }
 
-    const run = createActNowSmallActionTimerRun(taskId, SMALL_ACTION_DURATION_MINUTES, nowIso);
+    const run = createActNowSmallActionTimerRun(taskId, SMALL_ACTION_DURATION_MINUTES, nowIso, completed.firstActionText);
     await saveActNowSmallActionTimerRun(run);
     setTimerRun(run);
     setPhase("small_action_timer");
@@ -200,6 +301,42 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
     const finished = finishActNowSmallActionTimerRunEarly(timerRun, new Date().toISOString());
     setTimerRun(finished);
     await clearActNowSmallActionTimerRun();
+  }
+
+  function startDwellTimer(durationMinutes: number) {
+    const run = createActNowDwellTimerRun(taskId, durationMinutes, new Date().toISOString());
+    setDwellTimerRun(run);
+    void saveActNowDwellTimerRun(run);
+  }
+
+  function pauseDwellTimer() {
+    if (!dwellTimerRun) return;
+    const paused = pauseActNowDwellTimerRun(dwellTimerRun, new Date().toISOString());
+    setDwellTimerRun(paused);
+    void saveActNowDwellTimerRun(paused);
+  }
+
+  function resumeDwellTimer() {
+    if (!dwellTimerRun) return;
+    const resumed = resumeActNowDwellTimerRun(dwellTimerRun, new Date().toISOString());
+    setDwellTimerRun(resumed);
+    void saveActNowDwellTimerRun(resumed);
+  }
+
+  /**
+   * The ONE way out of the dwelling step -- the ordinary "המשך" button
+   * and an explicit "דלג לשלב הבא" skip both call this directly (they
+   * are the same action; the timer is purely a pacing aid, never a
+   * gate). Clears any in-flight dwell timer run before advancing, so a
+   * finished/skipped dwelling step never leaves a stale run behind for
+   * a later, unrelated session to accidentally resume.
+   */
+  async function advanceFromDwellInSensation() {
+    if (dwellTimerRun) {
+      await clearActNowDwellTimerRun();
+      setDwellTimerRun(null);
+    }
+    updateSession((current) => advanceActNowSession(current));
   }
 
   function returnToTaskOrBack() {
@@ -252,7 +389,8 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.centered}>
           <Text style={styles.title}>הפעולה הראשונה</Text>
-          {!finished && <Text style={styles.prompt}>{`נותרו ${Math.max(0, Math.ceil(status.remainingSeconds / 60))} דקות`}</Text>}
+          {!!timerRun.firstActionText && <Text style={styles.prompt}>{timerRun.firstActionText}</Text>}
+          {!finished && <Text style={styles.hint}>{`נותרו ${Math.max(0, Math.ceil(status.remainingSeconds / 60))} דקות`}</Text>}
           {!finished && (
             <Pressable style={styles.primaryButton} onPress={() => void finishSmallActionTimerEarly()}>
               <Text style={styles.primaryButtonText}>סיימתי</Text>
@@ -314,6 +452,38 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
     return (
       <View style={styles.stepBlock}>
         <Text style={styles.prompt}>{copy.question}</Text>
+        {currentTaskOption && (
+          <Pressable
+            style={[styles.chip, session!.linkedTaskId === currentTaskOption.id && styles.chipSelected]}
+            onPress={() => updateSession((current) => setFirstActionFromLinkedTask(current, currentTaskOption.id, currentTaskOption.title))}
+          >
+            <Text style={[styles.chipText, session!.linkedTaskId === currentTaskOption.id && styles.chipTextSelected]}>{`המשימה הנוכחית: ${currentTaskOption.title}`}</Text>
+          </Pressable>
+        )}
+        {otherTaskOptions.length > 0 && (
+          <Pressable style={styles.linkButton} onPress={() => setShowOtherTasksPicker((shown) => !shown)}>
+            <Text style={styles.linkButtonText}>משימה אחרת</Text>
+          </Pressable>
+        )}
+        {showOtherTasksPicker && (
+          <View style={styles.chipRow}>
+            {otherTaskOptions.map((option) => {
+              const selected = session!.linkedTaskId === option.id;
+              return (
+                <Pressable
+                  key={option.id}
+                  style={[styles.chip, selected && styles.chipSelected]}
+                  onPress={() => {
+                    updateSession((current) => setFirstActionFromLinkedTask(current, option.id, option.title));
+                    setShowOtherTasksPicker(false);
+                  }}
+                >
+                  <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{option.title}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
         <TextInput style={styles.textInput} placeholder="לדוגמה: לקום ולפתוח את הספר" value={value} onChangeText={(text) => updateSession((current) => setFirstActionText(current, text))} textAlign="right" />
         <Pressable style={[styles.primaryButton, !value.trim() && styles.primaryButtonDisabled]} disabled={!value.trim()} onPress={() => updateSession((current) => advanceActNowSession(current))}>
           <Text style={styles.primaryButtonText}>המשך</Text>
@@ -342,6 +512,7 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
   }
 
   function renderDwellInSensation() {
+    const dwellStatus = dwellTimerRun ? getActNowDwellTimerStatus(dwellTimerRun, now) : null;
     return (
       <View style={styles.stepBlock}>
         <Text style={styles.prompt}>{copy.instruction}</Text>
@@ -351,9 +522,41 @@ export default function ActNowFlowScreen({ taskId = null }: { taskId?: string | 
           isSelected={(region, side) => session!.contractionRegions.some((entry) => entry.region === region && entry.side === side)}
           onToggle={(region, side) => updateSession((current) => toggleContractionRegion(current, region, side))}
         />
-        <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => advanceActNowSession(current))}>
-          <Text style={styles.primaryButtonText}>המשך</Text>
-        </Pressable>
+        {!dwellTimerRun && (
+          <View style={styles.chipRow}>
+            {DWELL_TIMER_DURATION_OPTIONS_MINUTES.map((minutes) => (
+              <Pressable key={minutes} style={styles.chip} onPress={() => startDwellTimer(minutes)}>
+                <Text style={styles.chipText}>{`${minutes} דקות`}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+        {dwellTimerRun && dwellStatus && (
+          <View style={styles.stepBlock}>
+            <Text style={styles.hint}>{dwellStatus.paused ? "הטיימר מושהה" : `נותרו ${Math.max(0, Math.ceil(dwellStatus.remainingSeconds / 60))} דקות`}</Text>
+            <View style={styles.row}>
+              {dwellStatus.paused ? (
+                <Pressable style={styles.secondaryButton} onPress={resumeDwellTimer}>
+                  <Text style={styles.secondaryButtonText}>המשך טיימר</Text>
+                </Pressable>
+              ) : (
+                <Pressable style={styles.secondaryButton} onPress={pauseDwellTimer}>
+                  <Text style={styles.secondaryButtonText}>השהה</Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+        )}
+        <View style={styles.row}>
+          <Pressable style={styles.primaryButton} onPress={() => void advanceFromDwellInSensation()}>
+            <Text style={styles.primaryButtonText}>המשך</Text>
+          </Pressable>
+          {dwellTimerRun && (
+            <Pressable style={styles.secondaryButton} onPress={() => void advanceFromDwellInSensation()}>
+              <Text style={styles.secondaryButtonText}>דלג לשלב הבא</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
     );
   }
