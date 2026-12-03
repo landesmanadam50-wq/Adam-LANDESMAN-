@@ -96,7 +96,12 @@ test("rawTaskRef is populated from the RAW loadedTask (never the merged effectiv
 
 test("every persistTask call site derives `next` from the (merged) `task` state as before -- this fix only changes what gets WRITTEN to storage, never the existing start/pause/subtask call sites themselves", () => {
   assert.ok(screen.includes('await persistTask({ ...startTask(task, new Date().toISOString()), notificationId: null, notificationScheduledFor: null });'));
-  assert.ok(screen.includes("await persistTask(pauseTaskRecord(task, new Date().toISOString()));"));
+  // Next-task picker task: handlePause's own persistTask call site now
+  // wraps pauseTaskRecord(task, nowIso) with recordTaskWorkedMinutes when
+  // a real worked-seconds delta exists -- pauseTaskRecord itself is still
+  // called unconditionally, with the exact same (task, now) shape as before.
+  assert.ok(screen.includes("const pausedTask = pauseTaskRecord(task, nowIso);"));
+  assert.ok(screen.includes("await persistTask(workedMinutesDelta > 0 ? recordTaskWorkedMinutes(pausedTask, workedMinutesDelta, nowIso) : pausedTask);"));
 });
 
 test("requirement 5, completion fix: a recurring task's completion records only TODAY's occurrence (append-only, never the shared status) and returns the shared Task to 'planned' -- never 'completed', which would permanently disarm every FUTURE occurrence's own alarm; a one-time task's own single completion is unaffected", () => {

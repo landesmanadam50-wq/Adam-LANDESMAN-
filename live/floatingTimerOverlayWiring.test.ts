@@ -49,7 +49,8 @@ test("requirements 1+6: performStart (reached via handleStart's required-before-
 
 test("requirement 5: pausing (e.g. for ARC/rest) updates the overlay to the frozen/paused state -- never hides it", () => {
   const fnIndex = screen.indexOf("async function handlePause()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 800);
+  // widened (800 -> 1400) for the next-task picker task's own worked-seconds checkpoint lines added earlier in the function body.
+  const fnBody = screen.slice(fnIndex, fnIndex + 1400);
   assert.ok(fnBody.includes("await updateFloatingTimerOverlay(paused, task, stageProgress, nextScheduledTaskForOverlay);"));
   assert.ok(!fnBody.includes("hideFloatingTimerOverlay"));
 });
@@ -62,7 +63,8 @@ test("resuming re-syncs the overlay to the freshly-resumed run", () => {
 
 test("finishing a run early updates the overlay too -- an early finish is an end state, shown the same as naturally reaching zero", () => {
   const fnIndex = screen.indexOf("async function handleFinishEarly()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 700);
+  // widened (700 -> 1300) for the next-task picker task's own worked-seconds checkpoint lines added earlier in the function body.
+  const fnBody = screen.slice(fnIndex, fnIndex + 1300);
   assert.ok(fnBody.includes("await updateFloatingTimerOverlay(finished, task, stageProgress, nextScheduledTaskForOverlay);"));
 });
 

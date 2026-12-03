@@ -26,13 +26,13 @@ test("the postpone-emotional route is registered and passes taskId straight thro
   assert.ok(route.includes("PostponementEmotionalScreen taskId={id}"));
 });
 
-test("required test 7 (postponement intervention) + required test 17 (navigation back to Task LIVE): the 'קשה לפעול' button opens the new unified Act Now flow with THIS exact taskId -- never re-resolved, never left null (which would mean 'resolve the active task instead')", () => {
+test("required test 7 (postponement intervention) + required test 17 (navigation back to Task LIVE): the 'Need ARC' button opens the new unified Act Now flow with THIS exact taskId -- never re-resolved, never left null (which would mean 'resolve the active task instead')", () => {
   assert.ok(screen.includes('router.push({ pathname: "/act-now", params: { taskId } })'));
 });
 
-test("Unified ARC Simplification: no smiley remains -- a single plain 'קשה לפעול' button replaces the old 2-smiley choice", () => {
+test("Unified ARC Simplification: no smiley remains -- a single plain 'Need ARC' button replaces the old 2-smiley choice", () => {
   assert.ok(!screen.includes("😟") && !screen.includes("🙂"));
-  assert.ok(screen.includes("קשה לפעול"));
+  assert.ok(screen.includes("Need ARC"));
 });
 
 test("never implements a second ARC engine itself -- only navigates to the existing route", () => {

@@ -69,9 +69,9 @@ const emotionalCheckInRouting = readSource("data/emotionalCheckInRouting.ts");
 // Combined shortcut (1-7)
 // ============================================================
 
-test("1. Combined button appears on Home (via the shared FeelingCube), labeled 'מחשבה / דחף' (not two separate thought/urge buttons)", () => {
-  assert.ok(feelingCubeComponent.includes("מחשבה / דחף"));
-  assert.ok(feelingCubeComponent.includes('onPress={() => handleEmotionalCheckInChoice("urge")}'));
+test("1. Need ARC Expansion task, Stage 4: the combined 'מחשבה / דחף' button is removed from the shared FeelingCube entirely -- ARC Urge stays independent via its other, untouched entry points", () => {
+  assert.ok(!feelingCubeComponent.includes("מחשבה / דחף"));
+  assert.ok(!feelingCubeComponent.includes('handleEmotionalCheckInChoice("urge")'));
 });
 
 test("2. (superseded by ARC Feel/Act/Urge-Only Floating Overlay task) the combined button's own row is removed entirely from the expanded floating cube -- its underlying shortcut stays reachable only via the Home screen's own button (handled above) and the Android widget, never duplicated back into the overlay", () => {
@@ -81,8 +81,8 @@ test("2. (superseded by ARC Feel/Act/Urge-Only Floating Overlay task) the combin
   assert.ok(!upBody.includes('openCheckIn("urge")'), "the overlay's own dispatch branch for it is gone");
 });
 
-test("3. No duplicate separate thought/urge buttons remain -- exactly one combined row on Home (via the shared FeelingCube); the floating cube no longer has its own copy at all (removed, not deduplicated)", () => {
-  assert.equal((feelingCubeComponent.match(/handleEmotionalCheckInChoice\("urge"\)/g) ?? []).length, 1);
+test("3. No thought/urge buttons remain anywhere -- the Home FeelingCube's own copy is removed entirely (Stage 4), and the floating cube never had its own copy either", () => {
+  assert.equal((feelingCubeComponent.match(/handleEmotionalCheckInChoice\("urge"\)/g) ?? []).length, 0);
   const fnIndex = overlayKt.indexOf("private fun attachDragAndTapHandling(");
   const fnBody = overlayKt.slice(fnIndex, overlayKt.indexOf("\n  }", fnIndex));
   assert.equal((fnBody.match(/urgeTextView|urgeRow|urgeView|downOnUrge\b/g) ?? []).length, 0, "no urge-row hit-test/dispatch state left in the overlay's touch handler");

@@ -47,7 +47,7 @@ test("the screen only applies startMode when creating a FRESH session -- an exis
 // mini_* step/setter stay fully intact for legacy in-flight sessions,
 // but there is no longer any discovery/creation entry point for a
 // fresh one.
-test("Task LIVE no longer offers a dedicated 'Mini ARC' button, nor any Mini-vs-Full-ARC choice, nor the old mood smileys -- the single 'קשה לפעול' mood button opens the new Act Now flow directly, pausing the timer first", () => {
+test("Task LIVE no longer offers a dedicated 'Mini ARC' button, nor any Mini-vs-Full-ARC choice, nor the old mood smileys -- the single 'Need ARC' mood button opens the new Act Now flow directly, pausing the timer first", () => {
   assert.ok(!activeTaskScreen.includes(">Mini ARC<"), "the old dedicated Mini ARC button is gone");
   assert.ok(!activeTaskScreen.includes("openMiniOrFullArcChoice"), "the removed choice screen is never dispatched from here");
   const moodButtonIndex = activeTaskScreen.indexOf('pathname: "/act-now", params: { taskId: task.id }');

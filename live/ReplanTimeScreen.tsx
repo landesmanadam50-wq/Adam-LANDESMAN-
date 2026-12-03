@@ -14,7 +14,7 @@ import FlexibleDailyScreen from "../build/FlexibleDailyScreen.tsx";
  * the day, per spec sections 1-3, by mounting exactly two existing
  * pieces, never a new data source or a second editing mechanism:
  *
- * 1. Unified ARC Simplification: a single plain "קשה לפעול" button
+ * 1. Unified ARC Simplification: a single plain "Need ARC" button
  *    opening the new unified Act Now flow (/act-now, standalone) --
  *    since this screen pushes the route (never replaces), the flow's
  *    own "return" action (router.back()) naturally lands back here
@@ -41,7 +41,7 @@ export default function ReplanTimeScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>תכנון זמן מחדש</Text>
         <Pressable style={styles.hardToActButton} onPress={handleHardToAct}>
-          <Text style={styles.hardToActButtonText}>קשה לפעול</Text>
+          <Text style={styles.hardToActButtonText}>Need ARC</Text>
         </Pressable>
       </ScrollView>
       <FlexibleDailyScreen hideHomeOnlyCards />

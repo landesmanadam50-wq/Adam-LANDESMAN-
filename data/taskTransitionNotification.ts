@@ -5,12 +5,12 @@
  * persistent, update-in-place notification shown whenever a task ends
  * automatically -- "ended task X, current task Y, next task Z," phrased
  * as a mantra (arc/taskTransitionMantra.ts), with exactly 2 directly-
- * visible actions (קשה לפעול / Start task) plus a body-tap into an
+ * visible actions (Need ARC / Start task) plus a body-tap into an
  * optional "Finish + smile" screen, never a mandatory navigation.
  *
  * ARCHI -- Unified ARC Simplification task: the old 2-smiley rating
  * (😟/🙂, routed into the now-removed full/shortened ARC depth choice
- * via data/emotionalCheckInRouting.ts) is replaced by ONE "קשה לפעול"
+ * via data/emotionalCheckInRouting.ts) is replaced by ONE "Need ARC"
  * action, opening the new unified Act Now flow (/act-now) for the
  * freshly-resolved current task.
  *
@@ -96,7 +96,7 @@ export async function recomputeTaskTransitionNotification(fromTaskId: string | n
         actions: allDone
           ? []
           : [
-              { title: "קשה לפעול", pressAction: { id: ACTION_TRANSITION_ACT_NOW } },
+              { title: "Need ARC", pressAction: { id: ACTION_TRANSITION_ACT_NOW } },
               { title: "▶ התחל משימה", pressAction: { id: ACTION_TRANSITION_START_TASK } },
             ],
       },
@@ -127,7 +127,7 @@ export async function cancelTaskTransitionNotification(): Promise<void> {
  * (data.kind === "taskTransition") -- same single-dispatcher discipline
  * every other notification kind in this app already follows.
  *
- * "קשה לפעול" opens the new unified Act Now flow (/act-now), carrying
+ * "Need ARC" opens the new unified Act Now flow (/act-now), carrying
  * the FRESHLY re-resolved current task's id (never the id baked into
  * the original payload). "Start task" deep-links to Task LIVE with the
  * established `autoStart=1` convention. A bare body tap (EventType.PRESS,

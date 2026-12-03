@@ -7,7 +7,7 @@ import BodyMapMagnifier from "./BodyMapMagnifier.tsx";
 /**
  * live/components/ActNowBodyLanguagePicker.tsx
  *
- * ARCHI -- Unified ARC Simplification, Stage 3: the "קשה לפעול" (Act
+ * ARCHI -- Unified ARC Simplification, Stage 3: the "Need ARC" (Act
  * Now) flow's own step 5 ("דמיון ובחירת שפת הגוף") -- a genuine
  * SELECTION screen, never a mantra-circle page (same convention as the
  * old engine's own "focus_color" step), so it sits OUTSIDE

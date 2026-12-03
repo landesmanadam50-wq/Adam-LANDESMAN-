@@ -4,7 +4,6 @@ import { router, useFocusEffect } from "expo-router";
 
 import { resolveTaskCubeData } from "../../data/taskCubeData.ts";
 import type { TaskCubeData } from "../../data/taskCubeData.ts";
-import { handleEmotionalCheckInChoice } from "../../data/emotionalCheckInRouting.ts";
 
 /**
  * live/components/HomeCubes.tsx
@@ -105,9 +104,13 @@ export function TaskCube() {
 
 /**
  * Unified ARC Simplification: the 3-smiley emotional check-in row is
- * replaced by a single plain "קשה לפעול" button, opening the new
+ * replaced by a single plain "Need ARC" button, opening the new
  * unified Act Now flow (/act-now, standalone) directly -- never the
- * old engine. The old "+ ARC Save" quick-action is removed entirely
+ * old engine. Need ARC Expansion task, Stage 4: the separate combined
+ * thought/urge secondary button (ARC Urge's own entry point here) is
+ * removed too -- ARC Urge stays fully independent, reachable from its
+ * other, untouched entry points. The old "+ ARC Save" quick-action is
+ * removed entirely
  * (its own trigger-centric picker screen is gone; the new per-task
  * auto-apply model has no picker UI for this cube to open). The ARC
  * Perspective quick-link is removed (the feature itself is gone).
@@ -126,10 +129,7 @@ export function FeelingCube() {
       {!collapsed && (
         <View style={styles.body}>
           <Pressable style={styles.feelingButton} onPress={() => router.push("/act-now")}>
-            <Text style={styles.feelingLabel}>קשה לפעול</Text>
-          </Pressable>
-          <Pressable style={styles.secondaryFeelingButton} onPress={() => handleEmotionalCheckInChoice("urge")}>
-            <Text style={styles.secondaryFeelingButtonText}>🧠 מחשבה / דחף</Text>
+            <Text style={styles.feelingLabel}>Need ARC</Text>
           </Pressable>
         </View>
       )}
@@ -161,6 +161,4 @@ const styles = StyleSheet.create({
   feelingLabel: { fontSize: 12, color: "#444", marginTop: 4, fontWeight: "600" },
   arcSaveButton: { backgroundColor: "#2E7D32", borderRadius: 10, paddingVertical: 10, alignItems: "center" },
   arcSaveButtonText: { color: "#fff", fontSize: 14, fontWeight: "700" },
-  secondaryFeelingButton: { backgroundColor: "#fff", borderRadius: 10, paddingVertical: 10, alignItems: "center", borderWidth: 1, borderColor: "#dbe8ef" },
-  secondaryFeelingButtonText: { fontSize: 13, color: "#444", fontWeight: "600" },
 });

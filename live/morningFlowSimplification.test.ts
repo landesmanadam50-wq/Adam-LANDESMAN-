@@ -81,11 +81,11 @@ test("section 1 (Unified ARC Simplification): 'קשה לי להתחיל' hides t
   assert.ok(fnBody.includes('router.push("/act-now");'));
 });
 
-test("section 1: openUrgeArc threads morningFlowCheckIn into the /tasks/[id]/arc params exactly like arcGymSituationId -- never a second, parallel ARC-launching mechanism; openFullArc/openShortenedArc are fully removed (Unified ARC Simplification)", () => {
-  const urgeArcBody = routing.slice(routing.indexOf("export async function openUrgeArc("), routing.indexOf("\n}", routing.indexOf("export async function openUrgeArc(")));
-  assert.ok(urgeArcBody.includes('if (options.morningFlowCheckIn) params.morningFlowCheckIn = "1";'));
+test("Need ARC Expansion task, Stage 4: openUrgeArc (and the openFullArc/openShortenedArc it followed) is fully removed, along with NavigateOptions' now-dead morningFlowCheckIn field (nothing in this module read it any more once openUrgeArc, its last reader, was gone)", () => {
   assert.ok(!routing.includes("export async function openFullArc("));
   assert.ok(!routing.includes("export async function openShortenedArc("));
+  assert.ok(!routing.includes("export async function openUrgeArc("));
+  assert.ok(!routing.includes("morningFlowCheckIn"), "this module's own NavigateOptions no longer has any use for it -- the live/NewArcLiveScreen.tsx prop of the same name is a separate, still-alive concept");
 });
 
 test("section 1: the /tasks/[id]/arc route parses morningFlowCheckIn and threads it straight through to NewArcLiveScreen, alongside (never replacing) the existing params", () => {

@@ -13,7 +13,7 @@ import { STANDALONE_ARC_TASK_ID } from "../arc/newArcLiveTypes.ts";
  * "direct" (third) choice did -- dispatches through
  * data/emotionalCheckInRouting.ts's handleArcFocusCheckInChoice, which
  * goes straight into ARC Focus itself, unaffected by this rewrite.
- * "קשה לי להתחיל" opens the new unified "קשה לפעול" (Act Now) flow
+ * "קשה לי להתחיל" opens the new unified "Need ARC" (Act Now) flow
  * (live/ActNowFlowScreen.tsx via the /act-now route), scoped to this
  * exact task when one is real (never the standalone sentinel).
  */

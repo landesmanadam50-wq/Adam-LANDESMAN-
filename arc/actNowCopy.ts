@@ -1,7 +1,7 @@
 /**
  * arc/actNowCopy.ts
  *
- * ARCHI -- Unified ARC Simplification (Stage 2): the new "קשה לפעול"
+ * ARCHI -- Unified ARC Simplification (Stage 2): the new "Need ARC"
  * (Act Now) flow's own flat, per-step instruction/question copy table
  * -- deliberately small and non-branching (the single biggest
  * complexity cut vs. the old multi-track engine's own branching copy

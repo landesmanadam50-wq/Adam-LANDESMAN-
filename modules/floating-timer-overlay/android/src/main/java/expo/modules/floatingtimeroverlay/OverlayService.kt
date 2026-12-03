@@ -198,7 +198,7 @@ class OverlayService : Service() {
     // ARC Unified Simplification task, Stage 4: ARC Feel/ARC Act (and
     // the "ARC" submenu toggle that used to reveal them alongside ARC
     // Urge) are gone -- their tracks were removed in Stage 2. In their
-    // place, ONE always-visible pillRow pill, "קשה לפעול" (Act Now),
+    // place, ONE always-visible pillRow pill, "Need ARC" (Act Now),
     // opening the new unified arc/actNowFlow.ts flow directly. Same
     // blue ARC_FEEL_BACKGROUND used, renamed to reflect its new purpose.
     private const val ACT_NOW_BACKGROUND = "#FF1565C0"
@@ -279,7 +279,7 @@ class OverlayService : Service() {
   // together) are gone.
   private var urgeArcButtonView: TextView? = null
   // ARC Unified Simplification task, Stage 4: ONE new always-visible
-  // pillRow sibling, "קשה לפעול" (Act Now), replacing the removed ARC
+  // pillRow sibling, "Need ARC" (Act Now), replacing the removed ARC
   // Feel/ARC Act pills and the "ARC" submenu toggle that used to reveal
   // them -- a single button no longer earns that toggle's complexity.
   private var actNowButtonView: TextView? = null
@@ -1093,7 +1093,7 @@ class OverlayService : Service() {
         setBackgroundColor(Color.parseColor(URGE_ARC_BACKGROUND))
       }
       // ARC Unified Simplification task, Stage 4: ONE new always-visible
-      // pillRow pill, "קשה לפעול" (Act Now), replacing the removed ARC
+      // pillRow pill, "Need ARC" (Act Now), replacing the removed ARC
       // Feel/ARC Act pills (their tracks were deleted in Stage 2) and the
       // "ARC" submenu toggle that used to reveal them alongside ARC
       // Urge -- a single button no longer earns that toggle's
@@ -1102,7 +1102,7 @@ class OverlayService : Service() {
       // Opens the new unified arc/actNowFlow.ts flow (app/act-now.tsx)
       // via openActNow() below.
       val actNowButtonTextView = TextView(this).apply {
-        text = "קשה לפעול"
+        text = "Need ARC"
         setTextColor(Color.WHITE)
         textSize = 12f
         setPadding(14, 8, 14, 8)
@@ -1595,7 +1595,7 @@ class OverlayService : Service() {
     val now = System.currentTimeMillis()
     if (now - lastNextTaskTapAtMs < NEXT_TASK_TAP_DEBOUNCE_MS) return
     lastNextTaskTapAtMs = now
-    val uri = if (taskId.isEmpty()) "archi://check-in?choice=next_task" else "archi://tasks/$taskId?nextTask=1"
+    val uri = if (taskId.isEmpty()) "archi://next-task-picker" else "archi://tasks/$taskId?nextTask=1"
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
       setPackage(packageName)
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

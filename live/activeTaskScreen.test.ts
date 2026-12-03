@@ -183,6 +183,41 @@ test("test 3: handleNeedArc pauses the work timer via the SAME handlePause() con
   assert.ok(needArcFnBody.includes(pauseCondition));
 });
 
+test("next-task picker task: handleNextTask navigates to the new picker with excludeTaskId, never auto-resolving straight to a task anymore", () => {
+  const nextTaskFnIndex = screen.indexOf("async function handleNextTask()");
+  const nextTaskFnBody = screen.slice(nextTaskFnIndex, screen.indexOf("\n  }", nextTaskFnIndex));
+  assert.ok(nextTaskFnBody.includes('router.push({ pathname: "/next-task-picker", params: { excludeTaskId: task.id } })'));
+  assert.ok(!nextTaskFnBody.includes("navigateToNextOrTasksList("), "the explicit button press must no longer auto-navigate straight to a resolved task");
+});
+
+test("next-task picker task: navigateToNextOrTasksList (the auto-resolution engine) is left completely unchanged and still used by the continuation loop's hard stop and the skip-task flow -- only the explicit button press was rewired", () => {
+  const fnIndex = screen.indexOf("async function navigateToNextOrTasksList(excludeTaskId: string)");
+  assert.ok(fnIndex !== -1, "the auto-resolution function itself must still exist, untouched");
+  const otherCallSites = [...screen.matchAll(/await navigateToNextOrTasksList\(/g)];
+  assert.equal(otherCallSites.length, 2, "exactly the continuation-loop hard-stop and the skip-task flow should still call it -- handleNextTask no longer does");
+});
+
+test("next-task picker task: handlePause checkpoints the run's worked seconds and records them on the task BEFORE persisting the paused state", () => {
+  const fnIndex = screen.indexOf("async function handlePause()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("resolveTaskTimerWorkedSecondsDelta(timerRun, nowMs)"));
+  assert.ok(fnBody.includes("checkpointTaskTimerWorkedSeconds(pauseTaskTimerRun(timerRun, nowIso), nowMs)"));
+  assert.ok(fnBody.includes("recordTaskWorkedMinutes(pausedTask, workedMinutesDelta, nowIso)"));
+});
+
+test("next-task picker task: handleFinishEarly checkpoints the run's worked seconds and records them on the task BEFORE persisting the finished state", () => {
+  const fnIndex = screen.indexOf("async function handleFinishEarly()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("resolveTaskTimerWorkedSecondsDelta(timerRun, nowMs)"));
+  assert.ok(fnBody.includes("checkpointTaskTimerWorkedSeconds(finishTaskTimerRunEarly(timerRun, nowIso), nowMs)"));
+  assert.ok(fnBody.includes("recordTaskWorkedMinutes(task, workedMinutesDelta, nowIso)"));
+});
+
+test("next-task picker task: the screen imports the new checkpoint functions from arc/taskTimer.ts and recordTaskWorkedMinutes from arc/tasks.ts", () => {
+  assert.match(screen, /import\s*\{[\s\S]*?checkpointTaskTimerWorkedSeconds[\s\S]*?resolveTaskTimerWorkedSecondsDelta[\s\S]*?\}\s*from\s*["']\.\.\/arc\/taskTimer\.ts["']/);
+  assert.match(screen, /import\s*\{[\s\S]*?recordTaskWorkedMinutes[\s\S]*?\}\s*from\s*["']\.\.\/arc\/tasks\.ts["']/);
+});
+
 test("the auto-action effect checks needArc before the 'a timer is already running' early-return (unlike autoStart, needArc must act WHILE a timer is running), and marks autoActionConsumed synchronously so a second deep-link into the same screen instance can never trigger it twice", () => {
   const effectIndex = screen.indexOf("useEffect(() => {\n    if (autoActionConsumed.current) return;");
   assert.ok(effectIndex !== -1);

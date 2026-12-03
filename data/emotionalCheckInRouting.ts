@@ -7,22 +7,26 @@
  * (the Android Home Screen Widget and app/check-in.tsx, the lock-screen
  * check-in notification and its settings screen, and the smiley
  * buttons inside data/proactiveSupportNotification.ts/
- * data/taskTransitionNotification.ts, all replaced by a single "קשה
- * לפעול" action opening the new unified Act Now flow, /act-now) --
+ * data/taskTransitionNotification.ts, all replaced by a single "Need
+ * ARC" action opening the new unified Act Now flow, /act-now) --
  * `openFullArc`/`openShortenedArc` and the `"full_arc"`/`"shortened_arc"`
  * choice values had zero remaining real callers and were removed along
- * with them. What's left is the reusable plumbing still actually in
- * use: `openUrgeArc` (ARC Urge, kept independent per the spec),
- * `resolveAndOpenNextTask`'s "what's current/next" resolution, and
- * `handleArcFocusCheckInChoice`'s direct-into-ARC-Focus routing.
+ * with them. Need ARC Expansion task, Stage 4: the combined "🧠 מחשבה /
+ * דחף" shortcut (and its own `openUrgeArc`/`resolveHomeCheckInTaskId`
+ * plumbing) is removed the same way, once its own 3 call sites
+ * (HomeCubes.tsx, proactiveSupportNotification.ts,
+ * ActiveTaskScreen.tsx) were replaced -- ARC Urge itself stays fully
+ * independent, reachable from its other, untouched entry points (the
+ * floating overlay's own ARC Urge pill). What's left is the reusable
+ * plumbing still actually in use: `resolveAndOpenNextTask`'s
+ * "what's current/next" resolution, and `handleArcFocusCheckInChoice`'s
+ * direct-into-ARC-Focus routing.
  *
  * "Next Task" reuses arc/tasks.ts's findActiveTask and
  * arc/dailyPlan.ts's resolveDailyPlan/applyScheduleMode/
  * resolveCurrentTaskState -- the exact same Flexible Daily Timetable
  * resolution build/FlexibleDailyScreen.tsx's own reload() already
- * performs, never a second, parallel "what's next" engine. ARC Urge
- * reuses the same `/tasks/[id]/arc?spontaneous=1&skipEmotionSelection=1`
- * route the old Full ARC flow used, never a second engine.
+ * performs, never a second, parallel "what's next" engine.
  */
 
 import { router } from "expo-router";
@@ -34,15 +38,7 @@ import { resolveEffectiveScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import { parseCalendarDate, todayLocalDateString } from "../program/dateUtils.ts";
 import { loadDailyScheduleModeOverrides, loadTaskOccurrenceCompletions, loadTaskOccurrenceOverrides, loadTasks, loadWeeklyScheduleModeSettings } from "./storage.ts";
 
-// ARCHI -- Two Additions to the Existing Floating Cube task, addition
-// 2: "urge" is a fourth, independent choice -- reuses this exact same
-// shared dispatcher/deep-link mechanism (archi://check-in?choice=urge)
-// rather than inventing a second decision layer, but is never part of
-// the original 3-way "how do you feel" question; its own two UI call
-// sites (the Home screen's own "דחף" button, the floating cube's own
-// expanded panel) invoke it directly, independent of whichever of the
-// three mood buttons (if any) the trainee also sees.
-export type EmotionalCheckInChoice = "next_task" | "urge";
+export type EmotionalCheckInChoice = "next_task";
 
 /**
  * `replace: true` navigates without leaving a stub screen sitting in
@@ -53,16 +49,6 @@ export type EmotionalCheckInChoice = "next_task" | "urge";
  */
 interface NavigateOptions {
   replace?: boolean;
-  /**
-   * Morning Flow Simplification task, section 1: set only by
-   * live/DailyStartupSequenceOverlay.tsx's own "checkin" step -- a
-   * pure NAVIGATION hint, never persisted on the ARC session itself.
-   * Threaded through to /tasks/[id]/arc so live/NewArcLiveScreen.tsx's
-   * own returnToTask() knows to come back to Home ("/") -- where the
-   * overlay, still mounted, resumes the rest of the morning sequence --
-   * instead of its ordinary standalone/task destination.
-   */
-  morningFlowCheckIn?: boolean;
 }
 
 /**
@@ -80,38 +66,6 @@ function navigateTo(requested: NavigateTarget, options: NavigateOptions): void {
     return;
   }
   router.push(target);
-}
-
-/**
- * "If a task is already active, link the ARC session to it; otherwise
- * run it standalone (the existing emotion-only completion path, never
- * inventing a task)." The one shared resolution openUrgeArc's own
- * default callers use when they don't already know a specific taskId.
- */
-export async function resolveHomeCheckInTaskId(): Promise<string> {
-  const tasks = await loadTasks();
-  return findActiveTask(tasks)?.id ?? STANDALONE_ARC_TASK_ID;
-}
-
-/**
- * ARCHI -- Unified Final Specification task, section 1 ("מחשבה / דחף"
- * shortcut; the function/choice names below are kept as internal
- * plumbing, unrenamed, since they're never shown to the trainee): opens
- * the existing Full Spontaneous ARC LIVE flow (`/tasks/[id]/arc?spontaneous=1`,
- * arc/newArcLiveTypes.ts's "spontaneous" mode -- never a second engine)
- * with exactly one extra param -- `skipEmotionSelection=1` -- that
- * live/NewArcLiveScreen.tsx threads into the session-creation engine's
- * own skipEmotionSelection argument. That's what actually skips the
- * emotion screen; "מה מופיע אצלי עכשיו?" (cognitive_selector) stays
- * fully reachable and interactive, letting the trainee check any
- * combination of מחשבה/פרשנות/דחף themselves -- never preselected.
- * `taskId: null` means "resolve the active task, or run standalone."
- */
-export async function openUrgeArc(taskId: string | null, options: NavigateOptions = {}): Promise<void> {
-  const id = taskId ?? (await resolveHomeCheckInTaskId());
-  const params: Record<string, string> = { id, spontaneous: "1", skipEmotionSelection: "1" };
-  if (options.morningFlowCheckIn) params.morningFlowCheckIn = "1";
-  navigateTo({ pathname: "/tasks/[id]/arc", params }, options);
 }
 
 async function navigateToTask(taskId: string, options: NavigateOptions): Promise<void> {
@@ -167,13 +121,11 @@ export async function resolveAndOpenNextTask(options: NavigateOptions = {}): Pro
 }
 
 /**
- * The one shared dispatcher for the trainee's raw choice -- `taskId` is
- * null to resolve the active task (or run standalone), or a real id
- * when the caller already knows the exact task. "next_task" ignores
+ * The one shared dispatcher for the trainee's raw choice -- "next_task"
+ * is the only remaining member (see this file's own doc), and ignores
  * `taskId` entirely -- it always resolves its own target fresh.
  */
-export async function handleEmotionalCheckInChoice(choice: EmotionalCheckInChoice, taskId: string | null = null, options: NavigateOptions = {}): Promise<void> {
-  if (choice === "urge") return openUrgeArc(taskId, options);
+export async function handleEmotionalCheckInChoice(_choice: EmotionalCheckInChoice, _taskId: string | null = null, options: NavigateOptions = {}): Promise<void> {
   return resolveAndOpenNextTask(options);
 }
 

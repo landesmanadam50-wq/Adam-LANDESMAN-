@@ -13,6 +13,7 @@ import {
   normalizeTask,
   pauseTask,
   postponeTask,
+  recordTaskWorkedMinutes,
   recordTodoSplitProgress,
   setTaskCurrentAction,
   startTask,
@@ -241,6 +242,31 @@ test("recordTodoSplitProgress completes a task that has no expectedDurationMinut
   const completed = recordTodoSplitProgress(task, 10, LATER);
   assert.equal(completed.status, "completed");
   assert.equal(completed.todoCompletedMinutes, 10);
+});
+
+// --- Next-task picker task: recordTaskWorkedMinutes, independent of todoCompletedMinutes ---
+
+test("recordTaskWorkedMinutes is additive and applies to any task, not just a To-Do item", () => {
+  const task = { ...makeTask(), cumulativeWorkedMinutes: 2 };
+  const updated = recordTaskWorkedMinutes(task, 3, LATER);
+  assert.equal(updated.cumulativeWorkedMinutes, 5);
+  assert.equal(updated.updatedAt, LATER);
+});
+
+test("recordTaskWorkedMinutes no-ops for a non-positive delta -- never decrements, never no-op-but-still-touches updatedAt", () => {
+  const task = { ...makeTask(), cumulativeWorkedMinutes: 5 };
+  const unchangedZero = recordTaskWorkedMinutes(task, 0, LATER);
+  const unchangedNegative = recordTaskWorkedMinutes(task, -3, LATER);
+  assert.equal(unchangedZero, task, "a zero delta returns the exact same object, no new updatedAt stamp");
+  assert.equal(unchangedNegative, task, "a negative delta is also a pure no-op");
+});
+
+test("recordTaskWorkedMinutes is independent of todoCompletedMinutes -- both increment separately for the same To-Do item", () => {
+  const task = { ...makeTask(), isTodoItem: true, expectedDurationMinutes: 60, todoCompletedMinutes: 10, cumulativeWorkedMinutes: 10 };
+  const afterSplit = recordTodoSplitProgress(task, 5, LATER);
+  const afterWorked = recordTaskWorkedMinutes(afterSplit, 5, LATER);
+  assert.equal(afterWorked.todoCompletedMinutes, 15, "todoCompletedMinutes only moved by recordTodoSplitProgress's own call");
+  assert.equal(afterWorked.cumulativeWorkedMinutes, 15, "cumulativeWorkedMinutes only moved by recordTaskWorkedMinutes's own call");
 });
 
 test("archiveTask hides the task (status archived) and clears any leftover postponement fields, without deleting it", () => {

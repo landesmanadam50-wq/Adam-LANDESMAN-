@@ -7,6 +7,7 @@ import {
   completeTask,
   generateTaskJournalEntryId,
   pauseTask as pauseTaskRecord,
+  recordTaskWorkedMinutes,
   recordTodoSplitProgress,
   setTaskCurrentAction,
   startTask,
@@ -30,11 +31,13 @@ import type { TaskSplitProgress } from "../arc/taskSplitProgress.ts";
 import { createTaskJournalEntry } from "../data/taskJournal.ts";
 import { bypassDailyVisualizationForToday, isDailyVisualizationNeededNow } from "../data/dailyVisualization.ts";
 import {
+  checkpointTaskTimerWorkedSeconds,
   createTaskTimerRun,
   finishTaskTimerRunEarly,
   generateTaskTimerRunId,
   getTaskTimerStatus,
   pauseTaskTimerRun,
+  resolveTaskTimerWorkedSecondsDelta,
   resumeTaskTimerRun,
   shortenTaskTimerRun,
 } from "../arc/taskTimer.ts";
@@ -127,7 +130,6 @@ import { addPendingContinuousRoutineSmiles, takePendingContinuousRoutineSmiles }
 import { hasConfiguredActionStages, resolveFirstActionStage, resolveNextActionStage, sumActionStageDurations } from "../arc/taskStage.ts";
 import { advanceStageProgress, createTaskStageProgress, isStageCompleted, markStageCompleted, resolveCompletedDurationMinutes } from "../arc/taskStageProgress.ts";
 import type { TaskStageProgress } from "../arc/taskStageProgress.ts";
-import { openUrgeArc } from "../data/emotionalCheckInRouting.ts";
 import { loadPurposeManifests } from "../data/storage.ts";
 import { loadArcBookChapters } from "../data/storage.ts";
 import type { PurposeManifest } from "../arc/purposeManifest.ts";
@@ -744,18 +746,17 @@ export default function ActiveTaskScreen({
    * on the continuation-loop state itself (that pure module's own
    * lastArcTrack field only ever models full/shortened/none, and is
    * left completely untouched here -- "full" is simply the closest-fit
-   * record of "an ARC-like exercise was done"). "urge" keeps reusing
-   * the existing openUrgeArc entry point unchanged (ARC Urge stays
-   * independent).
+   * record of "an ARC-like exercise was done"). Need ARC Expansion task,
+   * Stage 4: the "urge" track is removed -- ARC Urge stays independent,
+   * reachable from its other, untouched entry points.
    */
-  async function handleContinuationArc(track: "hard_to_act" | "urge") {
+  async function handleContinuationArc() {
     if (!continuationLoop) return;
     const nowIso = new Date().toISOString();
     const entered = enterArc(continuationLoop, "full", nowIso);
     await saveTaskContinuationLoop(entered);
     setContinuationLoop(entered);
-    if (track === "urge") await openUrgeArc(continuationLoop.activeTaskId);
-    else router.push({ pathname: "/act-now", params: { taskId: continuationLoop.activeTaskId } });
+    router.push({ pathname: "/act-now", params: { taskId: continuationLoop.activeTaskId } });
   }
 
   /** "No -> להקטין": mirrors live/TaskAdaptationScreen.tsx's own buildAdaptedTaskDraft+clamp+upsertTask idiom inline (never navigating away mid-loop, so no already-accumulated segment/worked-time context is ever at risk of being lost in a round trip) -- the ORIGINAL task (continuationLoop.taskId) is never mutated; `activeTaskId` becomes the new shrunk child's id, and this screen navigates to ITS OWN route for that child id (autoStart=1) so every existing reader that keys off `task.id`/the single-slot TaskTimerRun's own `taskId` (the floating overlay, the alarm-conflict checks, isActiveTaskStillCurrent) stays internally consistent -- never a timer whose `taskId` disagrees with the mounted screen's own `task.id`, the exact class of bug already fixed once in this codebase (see arc/taskTimer.ts's own isAnotherTaskActive doc). */
@@ -1428,7 +1429,14 @@ export default function ActiveTaskScreen({
   async function handlePause() {
     if (!timerRun || !task) return;
     await cancelTaskTimerEndAlarm(timerRun.notificationId);
-    const paused = { ...pauseTaskTimerRun(timerRun, new Date().toISOString()), notificationId: null };
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    // Next-task picker task: checkpoint the run's own real elapsed work
+    // into Task.cumulativeWorkedMinutes BEFORE persisting the paused run,
+    // so the delta is always read from the pre-checkpoint lastRecordedWorkedSeconds
+    // -- never double-counted across this run's own earlier pause/resume cycles.
+    const workedMinutesDelta = resolveTaskTimerWorkedSecondsDelta(timerRun, nowMs) / 60;
+    const paused = { ...checkpointTaskTimerWorkedSeconds(pauseTaskTimerRun(timerRun, nowIso), nowMs), notificationId: null };
     await saveTaskTimerRun(paused);
     setTimerRun(paused);
     // Floating task timer task, requirement 5: pausing for ARC/rest shows
@@ -1436,8 +1444,9 @@ export default function ActiveTaskScreen({
     // the exact same TaskTimerRun single source of truth every other
     // reader of this run already uses.
     await updateFloatingTimerOverlay(paused, task, stageProgress, nextScheduledTaskForOverlay);
-    await persistTask(pauseTaskRecord(task, new Date().toISOString()));
-    const now = new Date().toISOString();
+    const pausedTask = pauseTaskRecord(task, nowIso);
+    await persistTask(workedMinutesDelta > 0 ? recordTaskWorkedMinutes(pausedTask, workedMinutesDelta, nowIso) : pausedTask);
+    const now = nowIso;
     await appendTaskJournalEntry(
       createTaskJournalEntry({
         id: generateTaskJournalEntryId(),
@@ -1483,13 +1492,21 @@ export default function ActiveTaskScreen({
   async function handleFinishEarly() {
     if (!timerRun || !task) return;
     await cancelTaskTimerEndAlarm(timerRun.notificationId);
-    const finished = { ...finishTaskTimerRunEarly(timerRun, new Date().toISOString()), notificationId: null };
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    // Next-task picker task: same checkpoint discipline as handlePause --
+    // read the delta before checkpointing, so a run's own final chunk of
+    // work (right up to finishing early) is still folded into
+    // Task.cumulativeWorkedMinutes, never lost.
+    const workedMinutesDelta = resolveTaskTimerWorkedSecondsDelta(timerRun, nowMs) / 60;
+    const finished = { ...checkpointTaskTimerWorkedSeconds(finishTaskTimerRunEarly(timerRun, nowIso), nowMs), notificationId: null };
     await saveTaskTimerRun(finished);
     setTimerRun(finished);
     // Requirement 1: an early finish is also an "end" state -- the
     // overlay shows 00:00 immediately, same as naturally reaching zero.
     await updateFloatingTimerOverlay(finished, task, stageProgress, nextScheduledTaskForOverlay);
-    const now = new Date().toISOString();
+    if (workedMinutesDelta > 0) await persistTask(recordTaskWorkedMinutes(task, workedMinutesDelta, nowIso));
+    const now = nowIso;
     await appendTaskJournalEntry(
       createTaskJournalEntry({
         id: generateTaskJournalEntryId(),
@@ -1833,7 +1850,13 @@ export default function ActiveTaskScreen({
   async function handleNextTask() {
     if (!task) return;
     if (timerRun && !restRun && status && !status.paused && !timerRunEnded) await handlePause();
-    await navigateToNextOrTasksList(task.id);
+    // Next-task picker task: this explicit button press opens the new
+    // current-vs-overdue picker instead of auto-navigating straight to
+    // whatever resolveMostUrgentScheduledTask resolves -- every OTHER
+    // caller of navigateToNextOrTasksList (the continuation loop's hard
+    // stop, the skip-task flow) is a background/automatic resolution,
+    // not a trainee pressing "next task," so those stay unchanged.
+    router.push({ pathname: "/next-task-picker", params: { excludeTaskId: task.id } });
   }
 
   /**
@@ -2268,11 +2291,8 @@ export default function ActiveTaskScreen({
               <Pressable style={styles.chip} onPress={() => setShowContinuationShrink(true)}>
                 <Text style={styles.chipText}>להקטין את המשימה</Text>
               </Pressable>
-              <Pressable style={styles.chip} onPress={() => handleContinuationArc("hard_to_act")}>
-                <Text style={styles.chipText}>קשה לפעול</Text>
-              </Pressable>
-              <Pressable style={styles.chip} onPress={() => handleContinuationArc("urge")}>
-                <Text style={styles.chipText}>מחשבה / דחף</Text>
+              <Pressable style={styles.chip} onPress={() => handleContinuationArc()}>
+                <Text style={styles.chipText}>Need ARC</Text>
               </Pressable>
               <Pressable style={styles.chip} onPress={handleContinuationFinish}>
                 <Text style={styles.chipText}>סיום המשימה</Text>
@@ -2345,7 +2365,7 @@ export default function ActiveTaskScreen({
             </View>
             {/* Unified ARC Simplification: the old mood-check-in pair
                 ("😟 פחות טוב"/"🙂 סבבה") is replaced by a single plain
-                "קשה לפעול" button, opening the new unified Act Now flow
+                "Need ARC" button, opening the new unified Act Now flow
                 scoped to this exact task. Same pause-first discipline
                 as before (the exact same handlePause() the explicit
                 "השהיה" button uses), and the real task id is passed
@@ -2361,7 +2381,7 @@ export default function ActiveTaskScreen({
                   router.push({ pathname: "/act-now", params: { taskId: task.id } });
                 }}
               >
-                <Text style={styles.secondaryButtonText}>קשה לפעול</Text>
+                <Text style={styles.secondaryButtonText}>Need ARC</Text>
               </Pressable>
             </View>
 

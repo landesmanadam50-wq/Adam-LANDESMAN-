@@ -471,7 +471,7 @@ export default function DailyStartupSequenceOverlay() {
   /**
    * Unified ARC Simplification: "קשה לי להתחיל" -- hides the Modal
    * immediately (never left showing over the Act Now screen) and opens
-   * the new unified "קשה לפעול" flow (/act-now, standalone -- no
+   * the new unified "Need ARC" flow (/act-now, standalone -- no
    * taskId, since this is the morning check-in, not tied to any one
    * scheduled task yet). Still uses the SAME awaitingCheckInReturn/
    * hasLeftHomeSinceCheckInRef round-trip tracking as before (so the

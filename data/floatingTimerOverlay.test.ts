@@ -527,12 +527,12 @@ test("openCheckIn itself is kept fully intact (same debounce, same archi://check
   assert.ok(!upBody.includes('openCheckIn("urge")'), "the 🧠 button and its dispatch branch are removed entirely -- the combined thought/urge shortcut stays reachable only from other entry points, not from this overlay any more");
 });
 
-test("scenario 10 ('עבור למשימה הבאה' updates both sections): openNextTask deep-links into the SAME Task LIVE screen with nextTask=1 while a task is active (live/ActiveTaskScreen.tsx's own existing handleNextTask is what actually advances -- never duplicated natively), and falls back to the exact same choice=next_task destination '😄 ישר למשימה' already uses while idle -- never a second 'what's next' decision", () => {
+test("next-task picker task: openNextTask deep-links into the SAME Task LIVE screen with nextTask=1 while a task is active (live/ActiveTaskScreen.tsx's own existing handleNextTask is what actually advances -- never duplicated natively), and opens the new next-task picker directly while idle -- replacing the old choice=next_task auto-resolution, since there is no active task to exclude from its candidate list", () => {
   const fnIndex = serviceKt.indexOf("private fun openNextTask()");
   const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("if (now - lastNextTaskTapAtMs < NEXT_TASK_TAP_DEBOUNCE_MS) return"));
   assert.ok(fnBody.includes("lastNextTaskTapAtMs = now"));
-  assert.ok(fnBody.includes('val uri = if (taskId.isEmpty()) "archi://check-in?choice=next_task" else "archi://tasks/$taskId?nextTask=1"'));
+  assert.ok(fnBody.includes('val uri = if (taskId.isEmpty()) "archi://next-task-picker" else "archi://tasks/$taskId?nextTask=1"'));
 });
 
 test("scenario 11 (the 'הוסף תובנה' action, available both before and during tasks): openAddInsight deep-links with addInsight=1 (so live/ActiveTaskScreen.tsx can open the existing insight editor with THIS task as its return context) while active, or directly to the new-insight route while idle -- never a second insight editor", () => {
@@ -690,7 +690,7 @@ test("ARC Unified Simplification task, Stage 4: the mood row's last remaining bu
   assert.ok(!fnBody.includes('text = "🧠 מחשבה / דחף"'), "the old urge-row button text is gone");
   assert.ok(!fnBody.includes('text = "ARC Feel"') && !fnBody.includes('text = "ARC Act"'), "ARC Feel/ARC Act (removed in Stage 2) are gone");
   assert.ok(fnBody.includes('text = "עבור למשימה הבאה"'));
-  assert.ok(fnBody.includes('text = "קשה לפעול"'));
+  assert.ok(fnBody.includes('text = "Need ARC"'));
 });
 
 test("every remaining view field is nulled out on removal (removeOverlayIfAdded) and in the ensureOverlayAdded catch block -- never a stale/dangling reference left behind after a permission revoke mid-setup or a legitimate teardown; the removed mood/urge/ARC-Feel/ARC-Act button fields (moodDirectToTaskView, urgeView, arcFeelButtonView, arcActButtonView) are gone from both reset blocks too, since the fields themselves no longer exist", () => {
@@ -744,7 +744,7 @@ test("attachDragAndTapHandling's own function signature matches its call site ex
 // deleted in Stage 2) and the "ARC" submenu toggle/arcSubMenuRow that used
 // to reveal them alongside ARC Urge are gone entirely -- a single button no
 // longer earns that toggle's complexity. In their place, ONE new
-// always-visible pillRow sibling, actNowButtonView ("קשה לפעול"), opening
+// always-visible pillRow sibling, actNowButtonView ("Need ARC"), opening
 // the new unified arc/actNowFlow.ts flow -- this section covers the new
 // structure/dispatch on top of everything the sections above already verify
 // unchanged.

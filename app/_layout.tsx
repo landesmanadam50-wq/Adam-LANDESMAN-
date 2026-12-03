@@ -329,9 +329,11 @@ export default function RootLayout() {
             scopes it to a specific task's own saved exercise/small-
             action timer; omitted entirely for a standalone launch
             (e.g. from the floating overlay with no active task). */}
-        <Stack.Screen name="act-now" options={{ title: "קשה לפעול" }} />
+        <Stack.Screen name="act-now" options={{ title: "Need ARC" }} />
         {/* ARCHI -- Unified ARC Simplification, Stage 4: the blocking "לפעול עכשיו" alert's own full-screen UI (data/actNowBlockingAlert.ts's own fullScreenAction target) -- headerShown: false, same convention as tasks/[id]/alarm above, since this screen renders its own emergency-exit affordance instead of relying on the native header's back button (which its own BackHandler override would otherwise fight). */}
         <Stack.Screen name="act-now-block" options={{ title: "לפעול עכשיו", headerShown: false }} />
+        {/* "Need ARC" / ARC Focus / ARC Behaviour Expansion task, section 1: the next-task picker -- an optional excludeTaskId query param (live/ActiveTaskScreen.tsx's own handleNextTask) excludes the task the trainee is currently on from its own candidate list. */}
+        <Stack.Screen name="next-task-picker" options={{ title: "המשימה הבאה" }} />
         <Stack.Screen name="tasks/[id]/arc-focus" options={{ title: "ARC Focus" }} />
         {/* ARC Learning + ARC Creativity + Integrated Spaced Repetition
             task, section 9: review tasks reached via performStart's own

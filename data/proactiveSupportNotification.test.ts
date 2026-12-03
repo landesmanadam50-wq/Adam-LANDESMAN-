@@ -46,12 +46,13 @@ test("reuses EMOTIONAL_CHECKIN_CHANNEL_ID -- no new channel -- same quiet, LOW-i
   assert.ok(!fnBody.includes("AlarmType"));
 });
 
-test("ARCHI -- Unified ARC Simplification: exactly 2 real action buttons -- קשה לפעול / 🧠 מחשבה-דחף -- the old 😟/🙂 smiley rating is gone, replaced by a single Act Now action; ARC Urge stays independent", () => {
+test("Need ARC Expansion task, Stage 4: exactly ONE real action button -- 'Need ARC' -- the old 😟/🙂 smiley rating is gone, and the separate '🧠 מחשבה-דחף' (ARC Urge) action is removed too; ARC Urge stays independent via its other, untouched entry points", () => {
   const fnIndex = module_.indexOf("export async function displayProactiveSupportNotification");
   const actionsIndex = module_.indexOf("actions: [", fnIndex);
   const actionsBody = module_.slice(actionsIndex, actionsIndex + 300);
-  assert.ok(actionsBody.includes('{ title: "קשה לפעול", pressAction: { id: ACTION_ACT_NOW } }'));
-  assert.ok(actionsBody.includes('{ title: "🧠 מחשבה / דחף", pressAction: { id: ACTION_URGE } }'));
+  assert.ok(actionsBody.includes('{ title: "Need ARC", pressAction: { id: ACTION_ACT_NOW } }'));
+  assert.ok(!actionsBody.includes("ACTION_URGE"));
+  assert.ok(!module_.includes("ACTION_URGE"), "the ACTION_URGE constant itself must be gone");
   assert.ok(!actionsBody.includes("😟") && !actionsBody.includes("🙂") && !actionsBody.includes("😄"), "no smiley rating buttons may remain");
 });
 
@@ -63,13 +64,12 @@ test("the body text no longer references the old smiley rating, and still explai
   assert.ok(fnBody.includes("לחיצה על ההתראה עצמה ממשיכה במשימה"));
 });
 
-test("'קשה לפעול' opens the new unified Act Now flow directly (/act-now) with this task's id; '🧠 מחשבה / דחף' still routes through the shared handleEmotionalCheckInChoice('urge', taskId) dispatcher, unchanged", () => {
+test("'Need ARC' opens the new unified Act Now flow directly (/act-now) with this task's id", () => {
   assert.match(module_, /import \{ router \} from "expo-router";/);
   assert.match(module_, /import \{ handleEmotionalCheckInChoice \} from "\.\/emotionalCheckInRouting\.ts";/);
   const handlerIndex = module_.indexOf("export async function handleProactiveSupportNotificationEvent");
   const handlerBody = module_.slice(handlerIndex, handlerIndex + 1200);
   assert.ok(handlerBody.includes('if (actionId === ACTION_ACT_NOW) {\n      router.push({ pathname: "/act-now", params: { taskId } });'));
-  assert.ok(handlerBody.includes('if (actionId === ACTION_URGE) {\n      await handleEmotionalCheckInChoice("urge", taskId);'));
 });
 
 test("body tap (EventType.PRESS): unconditionally cancels, then reuses handleEmotionalCheckInChoice('next_task', taskId) as-is -- taskIsOnPhone is never re-checked here, per the user's clarification that it gates SENDING only", () => {

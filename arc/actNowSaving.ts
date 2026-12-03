@@ -2,7 +2,7 @@
  * arc/actNowSaving.ts
  *
  * ARCHI -- Unified ARC Simplification (Stage 2): the new per-task
- * "remember what I set up last time" saving for the "קשה לפעול" (Act
+ * "remember what I set up last time" saving for the "Need ARC" (Act
  * Now) flow -- a fresh, small, independent module (its own
  * ActNowSnapshot shape), deliberately NOT threading arc/arcSaving.ts's
  * trigger-centric ArcTrigger/ArcSavedBodyOption types (those are being

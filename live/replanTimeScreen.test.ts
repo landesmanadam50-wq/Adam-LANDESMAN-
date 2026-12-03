@@ -23,9 +23,9 @@ const screen = readSource("live/ReplanTimeScreen.tsx");
 const route = readSource("app/replan-time.tsx");
 const layout = readSource("app/_layout.tsx");
 
-test("Unified ARC Simplification: the 3-smiley check-in is gone, replaced by a single plain 'קשה לפעול' button", () => {
+test("Unified ARC Simplification: the 3-smiley check-in is gone, replaced by a single plain 'Need ARC' button", () => {
   assert.ok(!screen.includes("EmotionalCheckInButtons"));
-  assert.ok(screen.includes("קשה לפעול"));
+  assert.ok(screen.includes("Need ARC"));
 });
 
 test("required: the button opens the new unified Act Now flow (/act-now, standalone) -- since this screen pushes (never replaces) the route, the flow's own router.back() naturally returns here, never a second, separately-authored ARC-routing mechanism", () => {

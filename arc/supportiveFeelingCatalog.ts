@@ -2,7 +2,7 @@
  * arc/supportiveFeelingCatalog.ts
  *
  * ARCHI -- Unified ARC Simplification (Stage 2): the new, small,
- * second-person supportive-feeling table the "קשה לפעול" (Act Now)
+ * second-person supportive-feeling table the "Need ARC" (Act Now)
  * flow's goal-setting intro offers ("איזה רגש אתה רוצה לחזק כדי
  * לפעול?"), replacing the deleted arc/supportiveFeelingMapping.ts
  * (first-person, negative-emotion-derived, no custom-text mantra

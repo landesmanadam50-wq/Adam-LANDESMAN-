@@ -26,12 +26,14 @@ const taskJournal = readSource("data/taskJournal.ts");
 const tasksListScreen = readSource("build/TasksListScreen.tsx");
 const tasksIndexRoute = readSource("app/tasks/index.tsx");
 
-test("handleNextTask pauses an in-flight, not-yet-ended timer before navigating, then defers to the one shared next-task resolver -- never a second, competing lookup", () => {
+test("next-task picker task: handleNextTask pauses an in-flight, not-yet-ended timer, then opens the next-task PICKER instead of auto-navigating to a single resolved task -- the trainee now chooses among current+overdue candidates themselves", () => {
   const fnIndex = screen.indexOf("async function handleNextTask()");
   assert.ok(fnIndex !== -1);
-  const fnBody = screen.slice(fnIndex, fnIndex + 400);
+  // widened (400 -> 700) for the next-task picker task's own explanatory comment preceding the new destination.
+  const fnBody = screen.slice(fnIndex, fnIndex + 700);
   assert.ok(fnBody.includes("await handlePause()"));
-  assert.ok(fnBody.includes("navigateToNextOrTasksList(task.id)"));
+  assert.ok(fnBody.includes('router.push({ pathname: "/next-task-picker", params: { excludeTaskId: task.id } })'));
+  assert.ok(!fnBody.includes("navigateToNextOrTasksList("), "no longer defers to the auto-resolving single-target lookup");
 });
 
 test("handleSkipTask records a plain 'task_skipped' journal entry and never touches Task.status, the timer run, or completeTask", () => {

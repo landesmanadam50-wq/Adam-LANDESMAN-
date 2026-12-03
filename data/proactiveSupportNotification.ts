@@ -11,20 +11,20 @@
  *
  * ARCHI -- Unified ARC Simplification task: the old 3-way smiley rating
  * (😟 פחות טוב / 🙂 סבבה, routed into the now-removed full/shortened ARC
- * depth choice) is replaced by ONE "קשה לפעול" action, opening the new
- * unified Act Now flow (/act-now) for this exact task. ARC Urge stays
- * independent per the user's own explicit instruction -- its own
- * action (🧠 מחשבה / דחף, unchanged, still routed through
- * data/emotionalCheckInRouting.ts's openUrgeArc) is untouched. The
- * body tap keeps meaning "continue -- nothing is wrong," dismissing the
- * notification and re-foregrounding Task LIVE for the same active task
- * (handleEmotionalCheckInChoice's own "next_task" branch, verified to
- * ignore taskId and just resolve whatever task is currently active --
+ * depth choice) is replaced by ONE "Need ARC" action, opening the new
+ * unified Act Now flow (/act-now) for this exact task. Need ARC
+ * Expansion task, Stage 4: the separate "🧠 מחשבה / דחף" action (ARC
+ * Urge's own entry point here) is removed -- ARC Urge itself stays
+ * fully independent, reachable from its other, untouched entry points
+ * (the floating overlay's own ARC Urge pill, Home's own urge button).
+ * The body tap keeps meaning "continue -- nothing is wrong," dismissing
+ * the notification and re-foregrounding Task LIVE for the same active
+ * task (handleEmotionalCheckInChoice's own "next_task" branch, verified
+ * to ignore taskId and just resolve whatever task is currently active --
  * which, mid-task, is this exact task, and route `/tasks/[id]` IS Task
  * LIVE itself, with no autoStart, so the timer and remaining duration
  * are never touched, and the task is never completed, restarted, or
- * switched) -- unconditionally; the other action is unaffected by any
- * of this.
+ * switched) -- unconditionally.
  *
  * `task.taskIsOnPhone` (per the user's own explicit clarification) is
  * checked ONCE, inside displayProactiveSupportNotification below --
@@ -52,7 +52,6 @@ import { getTask } from "./storage.ts";
 const PROACTIVE_SUPPORT_NOTIFICATION_ID = "archi-proactive-support-notification";
 
 const ACTION_ACT_NOW = "proactive_support_act_now";
-const ACTION_URGE = "proactive_support_urge";
 
 /**
  * Section 4's own "prevent duplicate notifications when the trainee
@@ -92,7 +91,7 @@ export async function displayProactiveSupportNotification(taskId: string, now: D
     await notifee.displayNotification({
       id: PROACTIVE_SUPPORT_NOTIFICATION_ID,
       title: "איך הולך עם המשימה?",
-      body: "קשה לך לפעול? יש גם דחף או מחשבה שמפריעים?\n\nלחיצה על ההתראה עצמה ממשיכה במשימה.",
+      body: "קשה לך לפעול?\n\nלחיצה על ההתראה עצמה ממשיכה במשימה.",
       data: { kind: "proactiveSupport", taskId },
       android: {
         channelId: EMOTIONAL_CHECKIN_CHANNEL_ID,
@@ -100,8 +99,7 @@ export async function displayProactiveSupportNotification(taskId: string, now: D
         autoCancel: true,
         pressAction: { id: "default" },
         actions: [
-          { title: "קשה לפעול", pressAction: { id: ACTION_ACT_NOW } },
-          { title: "🧠 מחשבה / דחף", pressAction: { id: ACTION_URGE } },
+          { title: "Need ARC", pressAction: { id: ACTION_ACT_NOW } },
         ],
       },
     });
@@ -135,10 +133,6 @@ export async function handleProactiveSupportNotificationEvent(event: Event): Pro
     await cancelProactiveSupportNotification();
     if (actionId === ACTION_ACT_NOW) {
       router.push({ pathname: "/act-now", params: { taskId } });
-      return;
-    }
-    if (actionId === ACTION_URGE) {
-      await handleEmotionalCheckInChoice("urge", taskId);
     }
     return;
   }

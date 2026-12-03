@@ -291,7 +291,7 @@ export interface Task {
   taskIsOnPhone: boolean;
   /**
    * ARCHI -- Unified ARC Simplification, Stage 3: the id of this task's
-   * own saved "קשה לפעול" (Act Now) exercise (arc/actNowSaving.ts's own
+   * own saved "Need ARC" (Act Now) exercise (arc/actNowSaving.ts's own
    * ActNowSnapshot), once one has been completed for it -- null until
    * then, and for every pre-existing task. When set, starting the flow
    * for this task auto-offers "זה מה שהגדרת בפעם הקודמת -- המשך / ערוך"
@@ -362,6 +362,8 @@ export interface Task {
   todoIsSplittable: boolean;
   /** Minutes of this item's own expectedDurationMinutes already completed across prior partial (split) sessions. 0 for every pre-existing/never-split task. Once todoCompletedMinutes >= expectedDurationMinutes the item is complete via the normal completeTask path -- this field is the ONLY place partial progress lives; there is never a second/duplicate Task record for "the rest of the split." See recordTodoSplitProgress below. */
   todoCompletedMinutes: number;
+  /** Minutes of real elapsed work accumulated against this task across every pause/finish-early checkpoint of every TaskTimerRun ever started for it -- informational "how long have I actually worked on this" counter, generalizing todoCompletedMinutes (which measures progress-toward-completion, todo-specific) to EVERY task. 0 for every pre-existing task. Used exclusively by the next-task picker's own >=5-minute exclusion filter (arc/nextTaskPicker.ts) -- never read by scheduling, never mutates the schedule. */
+  cumulativeWorkedMinutes: number;
   /**
    * To-Do Bank task: a pure, optional back-reference to the reusable
    * `TodoBankItem` (arc/todoBank.ts) this day-occurrence was placed from,
@@ -499,6 +501,7 @@ export function createEmptyTask(id: string, title: string, firstAction: string, 
     todoOrder: null,
     todoIsSplittable: true,
     todoCompletedMinutes: 0,
+    cumulativeWorkedMinutes: 0,
     todoBankItemId: null,
     todoPinnedAfterTaskId: null,
     weeklyTodoPinnedAfterTaskIdByDay: null,
@@ -571,6 +574,7 @@ export function normalizeTask(task: Task): Task {
     todoOrder: task.todoOrder ?? null,
     todoIsSplittable: task.todoIsSplittable ?? true,
     todoCompletedMinutes: task.todoCompletedMinutes ?? 0,
+    cumulativeWorkedMinutes: task.cumulativeWorkedMinutes ?? 0,
     todoBankItemId: task.todoBankItemId ?? null,
     todoPinnedAfterTaskId: task.todoPinnedAfterTaskId ?? null,
     weeklyTodoPinnedAfterTaskIdByDay: task.weeklyTodoPinnedAfterTaskIdByDay ?? null,
@@ -737,4 +741,18 @@ export function recordTodoSplitProgress(task: Task, elapsedMinutes: number, now:
   const totalMinutes = task.expectedDurationMinutes ?? completedMinutes;
   if (completedMinutes >= totalMinutes) return completeTask({ ...task, todoCompletedMinutes: totalMinutes }, now);
   return { ...task, todoCompletedMinutes: completedMinutes, updatedAt: now };
+}
+
+/**
+ * Next-task picker task: records `elapsedMinutes` of real work against
+ * this task's own cumulativeWorkedMinutes, independent of
+ * todoCompletedMinutes above (a different counter, for a different
+ * purpose -- "how long have I worked on this" vs. "progress toward
+ * completion"; both legitimately increment for a To-Do item, at
+ * different call sites). A no-op for a non-positive delta, since a
+ * checkpoint can never decrease.
+ */
+export function recordTaskWorkedMinutes(task: Task, elapsedMinutes: number, now: string): Task {
+  if (elapsedMinutes <= 0) return task;
+  return { ...task, cumulativeWorkedMinutes: task.cumulativeWorkedMinutes + elapsedMinutes, updatedAt: now };
 }

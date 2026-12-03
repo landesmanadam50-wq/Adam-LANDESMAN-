@@ -447,6 +447,7 @@ export function buildTaskFromDraft(draft: TaskDraft, base: Task, now: string): T
     todoOrder: base.todoOrder,
     todoIsSplittable: draft.isTodoItem ? draft.todoIsSplittable : base.todoIsSplittable,
     todoCompletedMinutes: base.todoCompletedMinutes,
+    cumulativeWorkedMinutes: base.cumulativeWorkedMinutes,
     taskIsOnPhone: draft.taskIsOnPhone,
     linkedAction: draft.linkedAction,
     actionTriggerText: draft.actionTriggerText,

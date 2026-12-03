@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  checkpointTaskTimerWorkedSeconds,
   createTaskTimerRun,
   finishTaskTimerRunEarly,
   generateTaskTimerRunId,
@@ -8,6 +9,7 @@ import {
   isAnotherTaskActive,
   isTaskTimerRunStale,
   pauseTaskTimerRun,
+  resolveTaskTimerWorkedSecondsDelta,
   resumeTaskTimerRun,
   shortenTaskTimerRun,
 } from "./taskTimer.ts";
@@ -181,6 +183,52 @@ test("shortenTaskTimerRun can produce an already-passed end time (remainingSecon
   assert.equal(status.remainingSeconds, 0);
   assert.equal(status.complete, true);
   assert.equal(shortened.completedAt, null, "shortening itself never marks the run completed -- only the natural timerEnded state changes");
+});
+
+// --- Next-task picker task: resolveTaskTimerWorkedSecondsDelta/checkpointTaskTimerWorkedSeconds ---
+
+test("createTaskTimerRun initializes lastRecordedWorkedSeconds to 0", () => {
+  const run = createTaskTimerRun("task-1", "run-1", 10, START);
+  assert.equal(run.lastRecordedWorkedSeconds, 0);
+});
+
+test("resolveTaskTimerWorkedSecondsDelta equals the full elapsed time before any checkpoint has ever run", () => {
+  const run = createTaskTimerRun("task-1", "run-1", 10, START);
+  assert.equal(resolveTaskTimerWorkedSecondsDelta(run, startedMs + 90_000), 90);
+});
+
+test("checkpointTaskTimerWorkedSeconds followed by a second checkpoint later reports only the NEW delta, never double-counting the first checkpoint's own seconds", () => {
+  let run = createTaskTimerRun("task-1", "run-1", 30, START);
+  // First checkpoint at 90s elapsed.
+  const firstDelta = resolveTaskTimerWorkedSecondsDelta(run, startedMs + 90_000);
+  assert.equal(firstDelta, 90);
+  run = checkpointTaskTimerWorkedSeconds(run, startedMs + 90_000);
+  assert.equal(run.lastRecordedWorkedSeconds, 90);
+
+  // Second checkpoint 60 real seconds later -- the delta must be exactly
+  // the NEW 60s, not the full 150s elapsed-since-start.
+  const secondDelta = resolveTaskTimerWorkedSecondsDelta(run, startedMs + 150_000);
+  assert.equal(secondDelta, 60, "must never re-report the first checkpoint's already-recorded 90s");
+  run = checkpointTaskTimerWorkedSeconds(run, startedMs + 150_000);
+  assert.equal(run.lastRecordedWorkedSeconds, 150);
+});
+
+test("a pause/resume cycle between two checkpoints is correctly excluded from the worked-seconds delta -- paused time is never counted as worked", () => {
+  let run = createTaskTimerRun("task-1", "run-1", 60, START);
+  run = checkpointTaskTimerWorkedSeconds(run, startedMs + 60_000); // checkpoint at 1min worked
+  run = pauseTaskTimerRun(run, new Date(startedMs + 60_000).toISOString());
+  run = resumeTaskTimerRun(run, new Date(startedMs + 360_000).toISOString()); // paused for 5 real minutes
+
+  // 2 real minutes after resuming: elapsed = 1min (pre-pause) + 2min (post-resume) = 3min = 180s.
+  // Delta since the checkpoint at 60s should be 180 - 60 = 120s, never including the 300s paused gap.
+  const nowMs = startedMs + 360_000 + 120_000;
+  assert.equal(resolveTaskTimerWorkedSecondsDelta(run, nowMs), 120);
+});
+
+test("resolveTaskTimerWorkedSecondsDelta never goes negative, even if called with a `now` before the last checkpoint", () => {
+  let run = createTaskTimerRun("task-1", "run-1", 30, START);
+  run = checkpointTaskTimerWorkedSeconds(run, startedMs + 90_000);
+  assert.equal(resolveTaskTimerWorkedSecondsDelta(run, startedMs + 30_000), 0);
 });
 
 test("generateTaskTimerRunId produces distinct, correctly-prefixed ids", () => {

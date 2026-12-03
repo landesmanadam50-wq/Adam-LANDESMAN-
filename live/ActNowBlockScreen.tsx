@@ -61,7 +61,7 @@ export default function ActNowBlockScreen({ taskId }: { taskId: string }) {
 
   // Swallows the hardware back key while this screen is focused. A
   // casual back-press alone must never silently dismiss an alert that
-  // is still owed -- only the explicit "קשה לפעול"/emergency-exit
+  // is still owed -- only the explicit "Need ARC"/emergency-exit
   // buttons below (via clearActNowBlockingAlert) do that.
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => true);
@@ -105,7 +105,7 @@ export default function ActNowBlockScreen({ taskId }: { taskId: string }) {
         <Text style={styles.hint}>אנדרואיד לא מאפשר לאפליקציה לחסום לגמרי את הטלפון -- המסך הזה מתעקש וחוזר, אבל הוא לא נעילה אמיתית של המכשיר.</Text>
 
         <Pressable style={styles.primaryButton} onPress={handleActNow}>
-          <Text style={styles.primaryButtonText}>קשה לפעול</Text>
+          <Text style={styles.primaryButtonText}>Need ARC</Text>
         </Pressable>
       </View>
     </SafeAreaView>

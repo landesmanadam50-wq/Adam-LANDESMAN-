@@ -459,7 +459,7 @@ export function registerTaskAlarmForegroundService(): void {
           // ring ends (unlike isTimerEndAlarm right below) -- the alert
           // stays posted (ongoing: true, autoCancel: false) until the
           // trainee actually resolves it via the full-screen screen's
-          // own "קשה לפעול"/emergency-exit buttons, which call
+          // own "Need ARC"/emergency-exit buttons, which call
           // data/actNowBlockingAlert.ts's own clearActNowBlockingAlert.
           if (isActNowBlockAlarm) {
             // 5 seconds -- the same literal data/actNowBlockingAlert.ts's
@@ -1656,7 +1656,7 @@ export async function handleTaskAlarmEvent(event: Event): Promise<void> {
   }
 
   // ARC Reminders task: the one task-transition notification's own
-  // actions (קשה לפעול/Start task) and body-tap (optional "Finish +
+  // actions (Need ARC/Start task) and body-tap (optional "Finish +
   // smile") -- routes through the shared
   // handleTaskTransitionNotificationEvent
   // (data/taskTransitionNotification.ts), never a second

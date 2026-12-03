@@ -3,7 +3,7 @@
  *
  * ARCHI -- Unified ARC Simplification, Stage 4: the new, more assertive
  * "לפעול עכשיו" blocking alert -- a 5-second ring (sound+vibration)
- * plus a full-screen "קשה לפעול" overlay, triggered when (a) a
+ * plus a full-screen "Need ARC" overlay, triggered when (a) a
  * scheduled task's start time passes with nothing started, or (b) the
  * trainee exits the app mid-task without that task being marked
  * "happens on the phone" (Task.taskIsOnPhone).
@@ -135,7 +135,7 @@ export async function displayActNowBlockingAlert(task: Task, reason: "not_starte
 /**
  * Called from data/taskAlarm.ts's shared foreground-service handler's
  * own new 5-second-timeout branch for this kind, and directly by the
- * full-screen screen's "קשה לפעול"/emergency-exit buttons. Stops the
+ * full-screen screen's "Need ARC"/emergency-exit buttons. Stops the
  * ring, cancels the notification, and clears the persisted "owed"
  * state -- the one place all three of those happen together, so a
  * re-launch-on-resume guard checking loadActNowBlockingAlertState can
@@ -162,7 +162,7 @@ export async function resolveOwedActNowBlockingAlert(): Promise<ActNowBlockingAl
  * (data.kind === "actNowBlock") -- any press (a named action, if ever
  * added, or a bare tap/fullScreenAction) opens the full-screen "קשה
  * לפעול" screen for this exact task. Never auto-clears the alert itself
- * -- only that screen's own "קשה לפעול"/emergency-exit buttons do that,
+ * -- only that screen's own "Need ARC"/emergency-exit buttons do that,
  * via clearActNowBlockingAlert above.
  */
 export async function handleActNowBlockingAlertEvent(event: Event): Promise<void> {

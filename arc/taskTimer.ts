@@ -56,10 +56,12 @@ export interface TaskTimerRun {
    * backgrounding/app-restart exactly like the main timer always has.
    */
   kind: "task" | "rest";
+  /** Real work-seconds already folded into Task.cumulativeWorkedMinutes for THIS run, as of the last checkpoint -- the delta between this and getTaskTimerStatus's own elapsedSeconds is exactly what the next checkpoint should add, never the full elapsedSeconds again (would double-count across this run's own earlier pause/resume cycles). 0 for a freshly created run and for every run persisted before this field existed. */
+  lastRecordedWorkedSeconds: number;
 }
 
 export function createTaskTimerRun(taskId: string, runId: string, durationMinutes: number, now: string, kind: "task" | "rest" = "task"): TaskTimerRun {
-  return { taskId, runId, startedAt: now, durationMinutes, pausedAt: null, accumulatedPauseSeconds: 0, notificationId: null, completedAt: null, kind };
+  return { taskId, runId, startedAt: now, durationMinutes, pausedAt: null, accumulatedPauseSeconds: 0, notificationId: null, completedAt: null, kind, lastRecordedWorkedSeconds: 0 };
 }
 
 /**
@@ -121,6 +123,16 @@ export function resumeTaskTimerRun(run: TaskTimerRun, now: string): TaskTimerRun
 export function finishTaskTimerRunEarly(run: TaskTimerRun, now: string): TaskTimerRun {
   if (run.completedAt !== null) return run;
   return { ...run, completedAt: now };
+}
+
+/** The real work-seconds elapsed since the run's last checkpoint -- exactly what the next checkpoint should add to Task.cumulativeWorkedMinutes, never getTaskTimerStatus's own full elapsedSeconds again (would double-count whatever an earlier checkpoint, within this same run, already recorded). */
+export function resolveTaskTimerWorkedSecondsDelta(run: TaskTimerRun, now: number = Date.now()): number {
+  return Math.max(0, getTaskTimerStatus(run, now).elapsedSeconds - run.lastRecordedWorkedSeconds);
+}
+
+/** Freezes lastRecordedWorkedSeconds at the run's current elapsed time -- call this exactly once per checkpoint, right after resolveTaskTimerWorkedSecondsDelta has already read the pre-checkpoint value. */
+export function checkpointTaskTimerWorkedSeconds(run: TaskTimerRun, now: number = Date.now()): TaskTimerRun {
+  return { ...run, lastRecordedWorkedSeconds: getTaskTimerStatus(run, now).elapsedSeconds };
 }
 
 export function generateTaskTimerRunId(): string {

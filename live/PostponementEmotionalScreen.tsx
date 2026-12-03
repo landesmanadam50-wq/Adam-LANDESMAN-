@@ -10,7 +10,7 @@ import { getTask } from "../data/storage.ts";
  * live/PostponementEmotionalScreen.tsx (route /tasks/[id]/postpone-emotional)
  *
  * Unified ARC Simplification: the 2-smiley ("❤️ מצב רגשי") check-in is
- * replaced by a single plain "קשה לפעול" button, opening the new
+ * replaced by a single plain "Need ARC" button, opening the new
  * unified Act Now flow (/act-now) scoped to this exact task -- `taskId`
  * is passed straight through (never re-resolved), so the exercise and
  * its small-action timer are linked to THIS task.
@@ -46,7 +46,7 @@ export default function PostponementEmotionalScreen({ taskId }: { taskId: string
         <Text style={styles.taskName}>{task.title}</Text>
         <Text style={styles.title}>איך אתה מרגיש כרגע?</Text>
         <Pressable style={styles.hardToActButton} onPress={() => router.push({ pathname: "/act-now", params: { taskId } })}>
-          <Text style={styles.hardToActButtonText}>קשה לפעול</Text>
+          <Text style={styles.hardToActButtonText}>Need ARC</Text>
         </Pressable>
       </View>
     </SafeAreaView>

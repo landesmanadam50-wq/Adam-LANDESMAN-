@@ -84,14 +84,21 @@ test("required: TaskCube's current-task button distinguishes a break (opens the 
   assert.ok(fnBody.includes('params: { id: currentTask.id, autoStart: "1" }'));
 });
 
-test("Unified ARC Simplification: no mood smiley remains on FeelingCube -- a single plain 'קשה לפעול' button opens the new unified Act Now flow, and the old '+ ARC Save' quick-action is gone entirely", () => {
+test("Unified ARC Simplification: no mood smiley remains on FeelingCube -- a single plain 'Need ARC' button opens the new unified Act Now flow, and the old '+ ARC Save' quick-action is gone entirely", () => {
   const fnIndex = homeCubes.indexOf("export function FeelingCube()");
   const fnBody = homeCubes.slice(fnIndex, homeCubes.indexOf("const styles = StyleSheet.create("));
   assert.ok(!fnBody.includes("😄") && !fnBody.includes("😟") && !fnBody.includes("🙂"));
-  assert.ok(fnBody.includes("קשה לפעול"));
+  assert.ok(fnBody.includes("Need ARC"));
   assert.ok(fnBody.includes('onPress={() => router.push("/act-now")}'));
   assert.ok(!fnBody.includes("arc-saving"));
   assert.ok(!fnBody.includes("ARC Save"));
+});
+
+test("Need ARC Expansion task, Stage 4: FeelingCube's separate '🧠 מחשבה / דחף' (ARC Urge) secondary button is removed -- ARC Urge stays independent via its other entry points", () => {
+  const fnIndex = homeCubes.indexOf("export function FeelingCube()");
+  const fnBody = homeCubes.slice(fnIndex, homeCubes.indexOf("const styles = StyleSheet.create("));
+  assert.ok(!fnBody.includes("מחשבה / דחף"));
+  assert.ok(!fnBody.includes('handleEmotionalCheckInChoice("urge")'));
 });
 
 test("required: each cube collapses/expands independently (its own local useState), and its header/title stays visible while collapsed", () => {
