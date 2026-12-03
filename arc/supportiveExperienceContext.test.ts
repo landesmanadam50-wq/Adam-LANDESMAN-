@@ -64,3 +64,40 @@ test("retagSupportiveExperienceContextOrigin updates only origin + updatedAt, le
   assert.deepEqual(retagged.selectedBodyLanguageOptionIds, ["open_chest"]);
   assert.equal(retagged.createdAt, NOW, "createdAt must never change on a retag");
 });
+
+// --- Stage 7 integration pass: all 3 real origins, and the "never leak stale data" invariant at the data-model level ---
+
+test("integration: a context captured from a completed Need ARC run, re-tagged to the arc_focus origin (the ARC Focus hand-off's own real shape), carries every consumer-read field correctly", () => {
+  const session = buildNeedArcSession();
+  const captured = captureSupportiveExperienceContextFromActNowSession(session, { kind: "need_arc", taskId: "task-1" }, "ctx-focus-handoff", NOW);
+  const retagged = retagSupportiveExperienceContextOrigin(captured, { kind: "arc_focus", practiceId: "practice-7", taskId: "task-1" }, NOW);
+  assert.deepEqual(retagged.origin, { kind: "arc_focus", practiceId: "practice-7", taskId: "task-1" });
+  assert.equal(retagged.secondPersonFeelingStatement, "אתה מרגיש ביטחון.");
+  assert.deepEqual(retagged.bodyLanguageInstructionLines, ["הגב שלך ישר.", "הכתפיים שלך רפויות."]);
+  assert.ok(retagged.resolvedFeelingMantra.length > 0);
+});
+
+test("integration: a context created directly via the great-path picker, for the arc_behaviour origin (never having run Need ARC at all), carries every consumer-read field correctly", () => {
+  const context = createSupportiveExperienceContextFromGreatPathChoice({ kind: "arc_behaviour", taskId: "task-9" }, "courage", null, ["open_chest", "raise_head"], "ctx-behaviour", NOW);
+  assert.deepEqual(context.origin, { kind: "arc_behaviour", taskId: "task-9" });
+  assert.equal(context.secondPersonFeelingStatement, "אתה פועל באומץ.");
+  assert.deepEqual(context.bodyLanguageInstructionLines, ["בית החזה שלך פתוח.", "הראש שלך מורם."]);
+  assert.ok(context.resolvedFeelingMantra.length > 0);
+});
+
+test("integration: 'never leak stale data' at the data-model level -- a second context created for a DIFFERENT origin with different inputs is fully independent of a first one created just before it", () => {
+  const first = createSupportiveExperienceContextFromGreatPathChoice({ kind: "arc_focus", practiceId: "practice-A", taskId: "task-A" }, "calm", null, ["open_chest"], "ctx-first", NOW);
+  const second = createSupportiveExperienceContextFromGreatPathChoice({ kind: "arc_behaviour", taskId: "task-B" }, "courage", null, ["raise_head"], "ctx-second", NOW);
+
+  // The second context must reflect ONLY its own inputs -- no field
+  // accidentally copied/shared from the first (e.g. via a mutated
+  // shared array reference).
+  assert.notDeepEqual(second.origin, first.origin);
+  assert.notEqual(second.selectedFeeling, first.selectedFeeling);
+  assert.notDeepEqual(second.selectedBodyLanguageOptionIds, first.selectedBodyLanguageOptionIds);
+  assert.notEqual(second.secondPersonFeelingStatement, first.secondPersonFeelingStatement);
+
+  // Mutating the second context's own array must never affect the first's.
+  second.selectedBodyLanguageOptionIds.push("open_legs");
+  assert.deepEqual(first.selectedBodyLanguageOptionIds, ["open_chest"], "the first context's array must be unaffected by mutating the second's");
+});

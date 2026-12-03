@@ -45,6 +45,7 @@ import {
   loadActNowDwellTimerRun,
   saveActNowDwellTimerRun,
   clearActNowDwellTimerRun,
+  clearSupportiveExperienceContext,
   loadDailyScheduleModeOverrides,
   loadTaskOccurrenceCompletions,
   loadTaskOccurrenceOverrides,
@@ -202,6 +203,13 @@ export default function ActNowFlowScreen({
         }
       }
       if (!cancelled) {
+        // Need ARC / ARC Focus / ARC Behaviour Expansion task, section 8:
+        // a genuinely fresh flow start (no resumable timer/snapshot found
+        // above) clears any stale SupportiveExperienceContext left over
+        // from an unrelated, possibly-abandoned earlier run, before this
+        // run writes its own fresh one on completion -- "never leak
+        // stale data from a previous exercise run."
+        void clearSupportiveExperienceContext();
         setSession(createActNowSession(taskId, new Date().toISOString()));
         setPhase("flow");
       }
@@ -271,6 +279,7 @@ export default function ActNowFlowScreen({
 
   function resumeFromSnapshot() {
     if (!savedSnapshot) return;
+    void clearSupportiveExperienceContext();
     const fresh = createActNowSession(taskId, new Date().toISOString());
     setSession({ ...applyActNowSnapshotToSession(fresh, savedSnapshot), currentStep: "cut_thought" });
     setPhase("flow");
@@ -278,12 +287,14 @@ export default function ActNowFlowScreen({
 
   function editFromSnapshot() {
     if (!savedSnapshot) return;
+    void clearSupportiveExperienceContext();
     const fresh = createActNowSession(taskId, new Date().toISOString());
     setSession(applyActNowSnapshotToSession(fresh, savedSnapshot));
     setPhase("flow");
   }
 
   function startFreshIgnoringSnapshot() {
+    void clearSupportiveExperienceContext();
     setSession(createActNowSession(taskId, new Date().toISOString()));
     setPhase("flow");
   }
@@ -391,6 +402,7 @@ export default function ActNowFlowScreen({
   }
 
   function restartFlow() {
+    void clearSupportiveExperienceContext();
     setEncodingPhase("spreading");
     setSession(createActNowSession(taskId, new Date().toISOString()));
     setPhase("flow");

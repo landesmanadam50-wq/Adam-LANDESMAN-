@@ -82,7 +82,14 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
         if (!cancelled) setPhase("imagery");
         return;
       }
-      if (!cancelled) setPhase("choice");
+      // No match for THIS task -- a genuinely fresh start of this
+      // exercise, so any unrelated stale context left over from an
+      // earlier, different exercise is cleared here rather than left to
+      // linger (section 8's "never leak stale data" rule).
+      if (!cancelled) {
+        await clearSupportiveExperienceContext();
+        setPhase("choice");
+      }
     })();
     return () => {
       cancelled = true;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
@@ -8,7 +8,7 @@ import type { BodyLanguageOptionId } from "../arc/actNowFlow.ts";
 import { SUPPORTIVE_FEELINGS } from "../arc/supportiveFeelingCatalog.ts";
 import { createSupportiveExperienceContextFromGreatPathChoice, generateSupportiveExperienceContextId } from "../arc/supportiveExperienceContext.ts";
 import type { SupportiveExperienceOrigin } from "../arc/supportiveExperienceContext.ts";
-import { saveSupportiveExperienceContext } from "../data/storage.ts";
+import { clearSupportiveExperienceContext, saveSupportiveExperienceContext } from "../data/storage.ts";
 import { handleArcFocusCheckInChoice } from "../data/emotionalCheckInRouting.ts";
 import { STANDALONE_ARC_TASK_ID } from "../arc/newArcLiveTypes.ts";
 import ActNowBodyLanguagePicker from "./components/ActNowBodyLanguagePicker.tsx";
@@ -46,6 +46,16 @@ export default function GreatPathFeelingAndBodyLanguageScreen({
   const [selectedFeeling, setSelectedFeeling] = useState<string | null>(null);
   const [customFeelingText, setCustomFeelingText] = useState<string>("");
   const [selectedBodyLanguageOptionIds, setSelectedBodyLanguageOptionIds] = useState<BodyLanguageOptionId[]>([]);
+
+  // This screen has no resumption concept of its own (every mount is a
+  // fresh pick, driven entirely by local state above) -- so every mount
+  // clears any stale SupportiveExperienceContext left over from an
+  // unrelated, possibly-abandoned earlier run, before this screen's own
+  // confirm() below writes its own fresh one (section 8's "never leak
+  // stale data" rule).
+  useEffect(() => {
+    void clearSupportiveExperienceContext();
+  }, []);
 
   const resolvedMantraReady = !!selectedFeeling || customFeelingText.trim().length > 0;
 

@@ -5,7 +5,7 @@ import { router } from "expo-router";
 
 import { handleArcFocusCheckInChoice } from "../data/emotionalCheckInRouting.ts";
 import { STANDALONE_ARC_TASK_ID } from "../arc/newArcLiveTypes.ts";
-import { loadSupportiveExperienceContext } from "../data/storage.ts";
+import { clearSupportiveExperienceContext, loadSupportiveExperienceContext } from "../data/storage.ts";
 import NeedArcOrGreatPathChoice from "./components/NeedArcOrGreatPathChoice.tsx";
 
 /**
@@ -41,7 +41,14 @@ export default function ArcFocusCheckInScreen({ id, arcFocusPracticeId }: { id: 
         chooseReady();
         return;
       }
-      if (!cancelled) setReady(true);
+      // No match for THIS practice -- a genuinely fresh start of this
+      // check-in, so any unrelated stale context left over from an
+      // earlier, different exercise is cleared here rather than left to
+      // linger (section 8's "never leak stale data" rule).
+      if (!cancelled) {
+        await clearSupportiveExperienceContext();
+        setReady(true);
+      }
     })();
     return () => {
       cancelled = true;
