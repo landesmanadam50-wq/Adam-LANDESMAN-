@@ -1,0 +1,107 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+/**
+ * live/timerCollisionAudit.test.ts
+ *
+ * Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8, section
+ * J/15: "no collisions between the different timers" -- a cheap,
+ * durable guard that every timer kind now running concurrently in this
+ * app (the main task timer, Need ARC's own small-action timer, Need
+ * ARC's own dwelling timer, ARC Behaviour's own imagery timer, and ARC
+ * Addiction's own wait timer) is backed by a textually distinct storage
+ * key, so an accidental copy-paste duplicate key can never silently
+ * make two unrelated timers share one slot. ARC Addiction's own
+ * secondary overlay line has no AsyncStorage key of its own at all
+ * (confirmed by direct inspection: it's purely native/in-memory, driven
+ * one-shot by Intent extras) -- not a gap, just a different design, so
+ * it's excluded from the key list below rather than invented.
+ *
+ * Also guards the new tertiary-slot Kotlin constants/fields against
+ * being accidentally reused from the pre-existing secondary slot
+ * (OverlayService.kt), since the two independent lines sharing a single
+ * backing field would be exactly the kind of silent collision this test
+ * exists to catch.
+ */
+function readSource(relativePath: string): string {
+  const path = fileURLToPath(new URL(`../${relativePath}`, import.meta.url));
+  return readFileSync(path, "utf8");
+}
+
+const storage = readSource("data/storage.ts");
+const overlayService = readSource("modules/floating-timer-overlay/android/src/main/java/expo/modules/floatingtimeroverlay/OverlayService.kt");
+
+test("every concurrent timer kind's own AsyncStorage key is a distinct literal", () => {
+  const keys = [
+    'const TASK_TIMER_RUN_KEY = "archi.taskTimerRun.v1";',
+    'const ACT_NOW_SMALL_ACTION_TIMER_KEY = "archi.actNowSmallActionTimer.v1";',
+    'const ACT_NOW_DWELL_TIMER_KEY = "archi.actNowDwellTimerRun.v1";',
+    'const ARC_BEHAVIOUR_IMAGERY_TIMER_KEY = "archi.arcBehaviourImageryTimerRun.v1";',
+  ];
+  for (const line of keys) {
+    assert.ok(storage.includes(line), `expected to find exactly this key declaration: ${line}`);
+  }
+  const literalValues = keys.map((line) => /"([^"]+)"/.exec(line)![1]);
+  assert.equal(new Set(literalValues).size, literalValues.length, "every timer's own storage key literal must be textually distinct -- found a duplicate");
+});
+
+test("ARC Addiction's own secondary overlay line has no AsyncStorage-backed key (confirmed native/in-memory only, not a gap)", () => {
+  assert.ok(!storage.includes("AddictionWaitRound"), "if this ever changes (a real RN-level storage key is added for the wait round), this test's own premise needs revisiting, not just widening");
+});
+
+test("OverlayService.kt's new tertiary-slot constants/fields are textually distinct from the pre-existing secondary-slot ones, never a reused name", () => {
+  const secondaryTokens = [
+    "ACTION_SET_SECONDARY",
+    "ACTION_CLEAR_SECONDARY",
+    "EXTRA_SECONDARY_LABEL",
+    "EXTRA_SECONDARY_ENDS_AT_MS",
+    "secondaryLabel",
+    "secondaryEndsAtMs",
+    "secondaryTextView",
+    "secondaryTickRunnable",
+    "SECONDARY_BACKGROUND",
+  ];
+  const tertiaryTokens = [
+    "ACTION_SET_TERTIARY",
+    "ACTION_CLEAR_TERTIARY",
+    "EXTRA_TERTIARY_LABEL",
+    "EXTRA_TERTIARY_ENDS_AT_MS",
+    "tertiaryLabel",
+    "tertiaryEndsAtMs",
+    "tertiaryTextView",
+    "tertiaryTickRunnable",
+    "TERTIARY_BACKGROUND",
+  ];
+  for (const token of secondaryTokens) assert.ok(overlayService.includes(token), `expected the pre-existing secondary-slot token ${token} to still be present, unchanged`);
+  for (const token of tertiaryTokens) assert.ok(overlayService.includes(token), `expected the new tertiary-slot token ${token} to exist`);
+  // Every tertiary token must be a genuinely distinct identifier, never literally the same string as any secondary one.
+  for (const token of tertiaryTokens) assert.ok(!secondaryTokens.includes(token), `tertiary token ${token} must not reuse a secondary-slot name verbatim`);
+});
+
+test("the tertiary slot's own background color is a distinct literal from the secondary slot's, the 'Need ARC' pill's, and ARC Urge's own", () => {
+  const colorAssignIndex = overlayService.indexOf('private const val TERTIARY_BACKGROUND = "');
+  assert.ok(colorAssignIndex !== -1);
+  const tertiaryColor = /TERTIARY_BACKGROUND = "([^"]+)"/.exec(overlayService.slice(colorAssignIndex, colorAssignIndex + 80))![1];
+  const secondaryColor = /SECONDARY_BACKGROUND = "([^"]+)"/.exec(overlayService)![1];
+  const actNowColor = /ACT_NOW_BACKGROUND = "([^"]+)"/.exec(overlayService)![1];
+  const urgeColor = /URGE_ARC_BACKGROUND = "([^"]+)"/.exec(overlayService)![1];
+  const colors = [tertiaryColor, secondaryColor, actNowColor, urgeColor];
+  assert.equal(new Set(colors).size, colors.length, "the 4 always-visible-while-collapsed rows must each have a visually distinct background color");
+});
+
+test("the 'Need ARC' button's rendered label is the literal English string, not the old Hebrew one", () => {
+  assert.ok(overlayService.includes('text = "Need ARC"'));
+  assert.ok(!overlayService.includes('text = "קשה לפעול"'));
+});
+
+test("both tertiary-timer RN call sites (Need ARC's small-action timer, ARC Behaviour's imagery timer) clear the tertiary slot on their own finish/leave paths, confirming the 'never concurrent' design relies on each flow clearing its OWN kind, never the other's", () => {
+  const actNowFlowScreen = readSource("live/ActNowFlowScreen.tsx");
+  const arcBehaviourLiveScreen = readSource("live/ArcBehaviourLiveScreen.tsx");
+  assert.ok(actNowFlowScreen.includes("syncFloatingTertiaryTimer(null)"), "ActNowFlowScreen.tsx must clear the tertiary slot somewhere on its own finish/leave path");
+  assert.ok(arcBehaviourLiveScreen.includes("syncFloatingTertiaryTimer(null)"), "ArcBehaviourLiveScreen.tsx must clear the tertiary slot on its own finish path");
+  // Both screens only ever SET the tertiary slot from their own timer's own start -- never read or clear the OTHER screen's storage key, confirming the two are independent by construction (not by a runtime check neither screen could make anyway).
+  assert.ok(!actNowFlowScreen.includes("ArcBehaviourImageryTimerRun"));
+  assert.ok(!arcBehaviourLiveScreen.includes("ActNowSmallActionTimerRun"));
+});

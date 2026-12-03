@@ -69,7 +69,12 @@ test("native: the second line is visible in collapsed and expanded modes and ope
   // (arcSubMenuRow) that used to sit between pillRow and secondaryView is
   // gone entirely -- its ARC Feel/ARC Act buttons were removed in Stage 2,
   // and ARC Urge/the new "קשה לפעול" button both live directly in pillRow.
-  assert.match(service, /addView\(pillRow\)\n\s+addView\(secondaryView\)\n\s+addView\(expandedContent\)/);
+  // Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8: a new
+  // tertiaryView sits between secondaryView and expandedContent -- its
+  // own independent third line (Need ARC's own short-action timer, or
+  // ARC Behaviour's own imagery timer), same "visible in both collapsed
+  // and expanded modes" treatment as secondaryView.
+  assert.match(service, /addView\(pillRow\)\n\s+addView\(secondaryView\)\n\s+addView\(tertiaryView\)\n\s+addView\(expandedContent\)/);
   assert.ok(!service.includes("arcSubMenuRow"));
   assert.match(service, /archi:\/\/arc-addiction\/session/);
   const up = service.slice(service.indexOf("MotionEvent.ACTION_UP ->"));
@@ -79,7 +84,11 @@ test("native: the second line is visible in collapsed and expanded modes and ope
 test("native: startForeground always runs for the second-line command; a clear-only start stops itself", () => {
   const handler = service.slice(service.indexOf("private fun handleSecondaryCommand"), service.indexOf("private fun secondaryRemainingSeconds"));
   assert.ok(handler.indexOf("startForeground(") < handler.indexOf("stopSelf()"));
-  assert.match(handler, /if \(!primaryActive && \(secondaryLabel == null \|\| !canDraw\)\)/);
+  // Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8: this
+  // condition now also checks tertiaryLabel, so a running tertiary timer
+  // is never mistaken for "nothing else is showing" when the secondary
+  // line alone is being cleared.
+  assert.match(handler, /if \(!primaryActive && tertiaryLabel == null && \(secondaryLabel == null \|\| !canDraw\)\)/);
 });
 
 test("JS bridge: optional native methods (older APKs keep working), preference respected, re-applied after the task overlay hides", () => {

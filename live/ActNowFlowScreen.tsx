@@ -33,6 +33,7 @@ import {
   retagSupportiveExperienceContextOrigin,
 } from "../arc/supportiveExperienceContext.ts";
 import { STANDALONE_ARC_TASK_ID } from "../arc/newArcLiveTypes.ts";
+import { syncFloatingTertiaryTimer } from "../data/floatingTimerOverlay.ts";
 import { applyScheduleMode, resolveCurrentTaskState, resolveDailyPlan } from "../arc/dailyPlan.ts";
 import { resolveEffectiveScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import { parseCalendarDate, todayLocalDateString } from "../program/dateUtils.ts";
@@ -188,6 +189,10 @@ export default function ActNowFlowScreen({
       if (!cancelled && existingRun && existingRun.taskId === taskId && existingRun.completedAt === null) {
         setTimerRun(existingRun);
         setPhase("small_action_timer");
+        void syncFloatingTertiaryTimer({
+          label: "הפעולה הראשונה: " + existingRun.firstActionText,
+          endsAtMs: new Date(existingRun.startedAt).getTime() + existingRun.durationMinutes * 60000,
+        });
         return;
       }
       if (taskId) {
@@ -351,6 +356,10 @@ export default function ActNowFlowScreen({
     await saveActNowSmallActionTimerRun(run);
     setTimerRun(run);
     setPhase("small_action_timer");
+    void syncFloatingTertiaryTimer({
+      label: "הפעולה הראשונה: " + run.firstActionText,
+      endsAtMs: new Date(run.startedAt).getTime() + run.durationMinutes * 60000,
+    });
   }
 
   async function finishSmallActionTimerEarly() {
@@ -358,6 +367,7 @@ export default function ActNowFlowScreen({
     const finished = finishActNowSmallActionTimerRunEarly(timerRun, new Date().toISOString());
     setTimerRun(finished);
     await clearActNowSmallActionTimerRun();
+    void syncFloatingTertiaryTimer(null);
   }
 
   function startDwellTimer(durationMinutes: number) {
@@ -397,11 +407,13 @@ export default function ActNowFlowScreen({
   }
 
   function returnToTaskOrBack() {
+    void syncFloatingTertiaryTimer(null);
     if (taskId) router.replace({ pathname: "/tasks/[id]", params: { id: taskId } });
     else router.back();
   }
 
   function restartFlow() {
+    void syncFloatingTertiaryTimer(null);
     void clearSupportiveExperienceContext();
     setEncodingPhase("spreading");
     setSession(createActNowSession(taskId, new Date().toISOString()));

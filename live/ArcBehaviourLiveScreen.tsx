@@ -30,6 +30,7 @@ import {
   saveArcBehaviourImageryTimerRun,
   saveArcBehaviourSession,
 } from "../data/storage.ts";
+import { syncFloatingTertiaryTimer } from "../data/floatingTimerOverlay.ts";
 import NeedArcOrGreatPathChoice from "./components/NeedArcOrGreatPathChoice.tsx";
 
 const IMAGERY_TIMER_DURATION_OPTIONS_MINUTES = [2, 5, 10];
@@ -78,7 +79,13 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
       if (!cancelled && context && context.origin.kind === "arc_behaviour" && context.origin.taskId === taskId) {
         setSupportiveContext(context);
         const existingRun = await loadArcBehaviourImageryTimerRun();
-        if (!cancelled && existingRun && existingRun.taskId === taskId && existingRun.completedAt === null) setImageryTimerRun(existingRun);
+        if (!cancelled && existingRun && existingRun.taskId === taskId && existingRun.completedAt === null) {
+          setImageryTimerRun(existingRun);
+          void syncFloatingTertiaryTimer({
+            label: "דימוי: " + task.actionTriggerText,
+            endsAtMs: new Date(existingRun.startedAt).getTime() + existingRun.durationMinutes * 60000,
+          });
+        }
         if (!cancelled) setPhase("imagery");
         return;
       }
@@ -112,10 +119,6 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     router.push({ pathname: "/act-now", params: { taskId, returnTo: "arc_behaviour" } });
   }
 
-  // TODO(Stage 8): surface this run in the floating overlay's new
-  // tertiary slot (shared with Need ARC's own small-action timer, the
-  // two are never concurrent) -- the native overlay has no tertiary
-  // slot yet, so for now this timer is in-app only.
   function startImageryTimer(durationMinutes: number) {
     if (!session) return;
     const startedSession = startArcBehaviourSession(session, new Date().toISOString());
@@ -124,6 +127,15 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     const run = createArcBehaviourImageryTimerRun(taskId, durationMinutes, new Date().toISOString());
     setImageryTimerRun(run);
     void saveArcBehaviourImageryTimerRun(run);
+    // Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8:
+    // surfaces this run in the floating overlay's tertiary slot --
+    // shared with Need ARC's own small-action timer, since the two are
+    // structurally never concurrent (each flow clears its own kind
+    // before starting a new one).
+    void syncFloatingTertiaryTimer({
+      label: "דימוי: " + session.triggerText,
+      endsAtMs: new Date(run.startedAt).getTime() + run.durationMinutes * 60000,
+    });
   }
 
   function pauseImageryTimer() {
@@ -150,6 +162,7 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
    * leak stale data from a previous exercise run" rule).
    */
   async function finishImageryStep() {
+    void syncFloatingTertiaryTimer(null);
     if (imageryTimerRun) {
       const finished = finishArcBehaviourImageryTimerRunEarly(imageryTimerRun, new Date().toISOString());
       setImageryTimerRun(finished);

@@ -94,6 +94,17 @@ class OverlayService : Service() {
     const val ACTION_CLEAR_SECONDARY = "clearSecondary"
     const val EXTRA_SECONDARY_LABEL = "secondaryLabel"
     const val EXTRA_SECONDARY_ENDS_AT_MS = "secondaryEndsAtMs"
+    // Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8: a
+    // THIRD independent line -- the Need ARC flow's own short-action
+    // timer, or ARC Behaviour's own imagery/rehearsal timer (never both
+    // at once -- each flow clears its own kind before starting a new
+    // one, so one shared slot is enough). Exactly the same independent-
+    // line discipline as ACTION_SET_SECONDARY above: never reads or
+    // writes the task timer's or the secondary line's own fields.
+    const val ACTION_SET_TERTIARY = "setTertiary"
+    const val ACTION_CLEAR_TERTIARY = "clearTertiary"
+    const val EXTRA_TERTIARY_LABEL = "tertiaryLabel"
+    const val EXTRA_TERTIARY_ENDS_AT_MS = "tertiaryEndsAtMs"
     const val EXTRA_TASK_ID = "taskId"
     const val EXTRA_TITLE = "title"
     const val EXTRA_REMAINING_SECONDS = "remainingSeconds"
@@ -186,6 +197,13 @@ class OverlayService : Service() {
     private const val ADD_TASK_TAP_DEBOUNCE_MS = 1500L
     private const val SECONDARY_TAP_DEBOUNCE_MS = 1500L
     private const val SECONDARY_BACKGROUND = "#CC2E7D32"
+    // Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8: the
+    // tertiary line's own debounce + a background color distinct from
+    // every other row's own (secondary's green, ARC Urge's solid red,
+    // "Need ARC"'s blue, the quick-actions' solid green) so the two
+    // independent lines can never be visually confused.
+    private const val TERTIARY_TAP_DEBOUNCE_MS = 1500L
+    private const val TERTIARY_BACKGROUND = "#CC6A1B9A"
     // ARC Urge task: a new, always-visible (collapsed AND expanded)
     // red button sitting beside the pill/timer -- same source-level
     // debounce discipline as every other tappable region above, for
@@ -326,6 +344,13 @@ class OverlayService : Service() {
   private var secondaryTextView: TextView? = null
   private var secondaryTickRunnable: Runnable? = null
   private var lastSecondaryTapAtMs: Long = 0L
+  // Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8: third
+  // independent line -- see ACTION_SET_TERTIARY.
+  private var tertiaryLabel: String? = null
+  private var tertiaryEndsAtMs: Long = 0L
+  private var tertiaryTextView: TextView? = null
+  private var tertiaryTickRunnable: Runnable? = null
+  private var lastTertiaryTapAtMs: Long = 0L
   // True once a task/idle payload (ACTION_SHOW/UPDATE) arrived -- a
   // service started ONLY to clear the second line stops itself again.
   private var primaryActive: Boolean = false
@@ -342,6 +367,10 @@ class OverlayService : Service() {
 
     if (intent.action == ACTION_SET_SECONDARY || intent.action == ACTION_CLEAR_SECONDARY) {
       handleSecondaryCommand(intent)
+      return START_NOT_STICKY
+    }
+    if (intent.action == ACTION_SET_TERTIARY || intent.action == ACTION_CLEAR_TERTIARY) {
+      handleTertiaryCommand(intent)
       return START_NOT_STICKY
     }
     primaryActive = true
@@ -383,6 +412,7 @@ class OverlayService : Service() {
   override fun onDestroy() {
     stopTicking()
     stopSecondaryTicking()
+    stopTertiaryTicking()
     removeOverlayIfAdded()
     super.onDestroy()
   }
@@ -430,7 +460,7 @@ class OverlayService : Service() {
     }
     stopSecondaryTicking()
     val canDraw = overlayEnabled && hasOverlayPermission()
-    if (!primaryActive && (secondaryLabel == null || !canDraw)) {
+    if (!primaryActive && tertiaryLabel == null && (secondaryLabel == null || !canDraw)) {
       // Nothing else is showing: this service was only started for the
       // second line, which is being cleared or cannot be drawn -- never
       // leave an empty foreground service running.
@@ -442,6 +472,7 @@ class OverlayService : Service() {
     // shows the correct idle/task rows -- reads the task fields, never writes them.
     renderNow()
     renderSecondary()
+    renderTertiary()
     if (secondaryLabel != null && secondaryRemainingSeconds() > 0.0) startSecondaryTicking()
   }
 
@@ -475,6 +506,67 @@ class OverlayService : Service() {
   private fun stopSecondaryTicking() {
     secondaryTickRunnable?.let { handler.removeCallbacks(it) }
     secondaryTickRunnable = null
+  }
+
+  // --- Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8:
+  // third independent line (short-action timer OR imagery timer) ------
+
+  private fun handleTertiaryCommand(intent: Intent) {
+    // Started via startForegroundService: startForeground must always run.
+    startForeground(NOTIFICATION_ID, buildNotification(formatRemaining(currentRemainingSeconds())))
+    if (intent.action == ACTION_SET_TERTIARY) {
+      tertiaryLabel = intent.getStringExtra(EXTRA_TERTIARY_LABEL)
+      tertiaryEndsAtMs = intent.getLongExtra(EXTRA_TERTIARY_ENDS_AT_MS, 0L)
+    } else {
+      tertiaryLabel = null
+      tertiaryEndsAtMs = 0L
+    }
+    stopTertiaryTicking()
+    val canDraw = overlayEnabled && hasOverlayPermission()
+    if (!primaryActive && secondaryLabel == null && (tertiaryLabel == null || !canDraw)) {
+      // Nothing else is showing: this service was only started for the
+      // third line, which is being cleared or cannot be drawn -- never
+      // leave an empty foreground service running.
+      stopSelf()
+      return
+    }
+    if (tertiaryLabel != null && canDraw) ensureOverlayAdded()
+    renderNow()
+    renderSecondary()
+    renderTertiary()
+    if (tertiaryLabel != null && tertiaryRemainingSeconds() > 0.0) startTertiaryTicking()
+  }
+
+  private fun tertiaryRemainingSeconds(): Double {
+    return ((tertiaryEndsAtMs - System.currentTimeMillis()) / 1000.0).coerceAtLeast(0.0)
+  }
+
+  private fun renderTertiary() {
+    val view = tertiaryTextView ?: return
+    val label = tertiaryLabel
+    if (label == null) {
+      view.visibility = View.GONE
+      return
+    }
+    val remaining = tertiaryRemainingSeconds()
+    view.text = if (remaining > 0.0) "🎯 $label  ⏳ " + formatRemaining(remaining) else "🎯 $label  · הזמן הסתיים"
+    view.visibility = View.VISIBLE
+  }
+
+  private fun startTertiaryTicking() {
+    val runnable = object : Runnable {
+      override fun run() {
+        renderTertiary()
+        if (tertiaryLabel != null && tertiaryRemainingSeconds() > 0.0) handler.postDelayed(this, TICK_INTERVAL_MS)
+      }
+    }
+    tertiaryTickRunnable = runnable
+    handler.postDelayed(runnable, TICK_INTERVAL_MS)
+  }
+
+  private fun stopTertiaryTicking() {
+    tertiaryTickRunnable?.let { handler.removeCallbacks(it) }
+    tertiaryTickRunnable = null
   }
 
   private fun openArcAddictionSession() {
@@ -1126,10 +1218,26 @@ class OverlayService : Service() {
         visibility = View.GONE
       }
 
+      // Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8: a
+      // third independent line -- Need ARC's own short-action timer, or
+      // ARC Behaviour's own imagery/rehearsal timer (never both at
+      // once) -- same "visible in both collapsed and expanded modes,
+      // GONE while inactive" treatment as secondaryView right above,
+      // its own distinct color so the two lines can never be confused
+      // even if somehow both were ever non-null at once.
+      val tertiaryView = TextView(this).apply {
+        setTextColor(Color.WHITE)
+        textSize = 12f
+        setPadding(14, 8, 14, 8)
+        setBackgroundColor(Color.parseColor(TERTIARY_BACKGROUND))
+        visibility = View.GONE
+      }
+
       val container = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         addView(pillRow)
         addView(secondaryView)
+        addView(tertiaryView)
         addView(expandedContent)
       }
       // Exactly one of the two is ever visible -- set BEFORE the
@@ -1212,8 +1320,10 @@ class OverlayService : Service() {
       expandedContentView = expandedContent
       collapseButtonView = collapseButtonTextView
       secondaryTextView = secondaryView
+      tertiaryTextView = tertiaryView
       overlayParams = params
       renderSecondary()
+      renderTertiary()
       // Visibility for the mood row's 3rd smile, the current-task row,
       // and the next-task action is set by onStartCommand's own
       // unconditional renderNow() call right after this function
@@ -1229,6 +1339,7 @@ class OverlayService : Service() {
       // keeps working completely independently of this.
       overlayContainer = null
       secondaryTextView = null
+      tertiaryTextView = null
       timerTextView = null
       nextActionTextView = null
       completeButtonView = null
@@ -1763,6 +1874,7 @@ class OverlayService : Service() {
     expandedContentView = null
     collapseButtonView = null
     secondaryTextView = null
+    tertiaryTextView = null
     overlayParams = null
   }
 }

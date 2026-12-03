@@ -147,6 +147,18 @@ class FloatingTimerOverlayModule : Module() {
       startSecondaryCommand(OverlayService.ACTION_CLEAR_SECONDARY, null, 0L)
     }
 
+    // Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8: the
+    // third independent line (Need ARC's own short-action timer, or ARC
+    // Behaviour's own imagery timer -- never both at once) -- same
+    // shape as setSecondaryTimer/clearSecondaryTimer above.
+    Function("setTertiaryTimer") { label: String, endsAtMs: Double ->
+      startTertiaryCommand(OverlayService.ACTION_SET_TERTIARY, label, endsAtMs.toLong())
+    }
+
+    Function("clearTertiaryTimer") {
+      startTertiaryCommand(OverlayService.ACTION_CLEAR_TERTIARY, null, 0L)
+    }
+
     Function("isScreenLockedOrOff") {
       isScreenLockedOrOff()
     }
@@ -158,6 +170,24 @@ class FloatingTimerOverlayModule : Module() {
       this.action = action
       putExtra(OverlayService.EXTRA_SECONDARY_LABEL, label)
       putExtra(OverlayService.EXTRA_SECONDARY_ENDS_AT_MS, endsAtMs)
+    }
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        context.startForegroundService(intent)
+      } else {
+        context.startService(intent)
+      }
+    } catch (_: Exception) {
+      // Background-start restrictions etc. -- the in-app timer and notifications still work.
+    }
+  }
+
+  private fun startTertiaryCommand(action: String, label: String?, endsAtMs: Long) {
+    val context = appContext.reactContext ?: return
+    val intent = Intent(context, OverlayService::class.java).apply {
+      this.action = action
+      putExtra(OverlayService.EXTRA_TERTIARY_LABEL, label)
+      putExtra(OverlayService.EXTRA_TERTIARY_ENDS_AT_MS, endsAtMs)
     }
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

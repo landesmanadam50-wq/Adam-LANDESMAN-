@@ -47,6 +47,9 @@ interface FloatingTimerOverlayNativeModule {
   /** ARC Addiction: independent second line (absent on an APK built before it existed). */
   setSecondaryTimer?(label: string, endsAtMs: number): void;
   clearSecondaryTimer?(): void;
+  /** Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8: independent third line (absent on an APK built before it existed). */
+  setTertiaryTimer?(label: string, endsAtMs: number): void;
+  clearTertiaryTimer?(): void;
 }
 
 let cachedModule: FloatingTimerOverlayNativeModule | null | undefined;
@@ -245,4 +248,57 @@ export async function syncFloatingSecondaryTimer(timer: FloatingSecondaryTimer |
   if (next === null && currentSecondaryTimer === null) return;
   currentSecondaryTimer = next;
   applySecondaryTimer(next);
+}
+
+// ---------------------------------------------------------------------------
+// Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8: the floating
+// overlay's third, independent line -- Need ARC's own short-action timer, or
+// ARC Behaviour's own imagery/rehearsal timer. The two are structurally never
+// concurrent (each flow clears its own kind before starting a new one), so
+// one shared slot is enough -- see OverlayService.kt's own tertiary fields.
+// ---------------------------------------------------------------------------
+
+export interface FloatingTertiaryTimer {
+  label: string;
+  endsAtMs: number;
+}
+
+/** What the third line currently shows (in-memory; re-derived from the stored run on every app open). */
+let currentTertiaryTimer: FloatingTertiaryTimer | null = null;
+
+function applyTertiaryTimer(timer: FloatingTertiaryTimer | null): void {
+  const native = getNativeModule();
+  if (!native) return;
+  try {
+    if (timer) native.setTertiaryTimer?.(timer.label, timer.endsAtMs);
+    else native.clearTertiaryTimer?.();
+  } catch {
+    // Best-effort, same as every other overlay call here.
+  }
+}
+
+/**
+ * Shows / updates / clears the Need ARC short-action timer or the ARC
+ * Behaviour imagery timer on the floating overlay's third line. Never
+ * touches the task timer's own payload or the ARC Addiction secondary
+ * line, so none of the three can pause or reset either of the others.
+ * Respects the trainee's floating-overlay preference, same as
+ * syncFloatingSecondaryTimer above.
+ */
+export async function syncFloatingTertiaryTimer(timer: FloatingTertiaryTimer | null): Promise<void> {
+  if (!getNativeModule()) return;
+  let next = timer;
+  if (next) {
+    try {
+      const preferences = await loadFloatingTimerOverlayPreferences();
+      if (!preferences.enabled || !(await hasFloatingOverlayPermissionAsync())) next = null;
+    } catch {
+      next = null;
+    }
+  }
+  const same = (a: FloatingTertiaryTimer | null, b: FloatingTertiaryTimer | null) => (a === null ? b === null : b !== null && a.label === b.label && a.endsAtMs === b.endsAtMs);
+  if (next !== null && same(currentTertiaryTimer, next)) return;
+  if (next === null && currentTertiaryTimer === null) return;
+  currentTertiaryTimer = next;
+  applyTertiaryTimer(next);
 }
