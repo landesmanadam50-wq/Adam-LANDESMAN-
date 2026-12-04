@@ -115,3 +115,20 @@ test("normalizePositiveMemory backfills every field a pre-existing record might 
   assert.equal(normalized.occurredAt, NOW);
   assert.equal(normalized.createdAt, NOW);
 });
+
+// --- ARC Routine task, Stage 6 regression item 7: PositiveMemory.moments survives a save/reload cycle ---
+
+test("PositiveMemory.moments survives a save/reload cycle -- JSON.stringify + JSON.parse + normalizePositiveMemory is the exact pipeline data/storage.ts's own loadPositiveMemories runs on every stored record", () => {
+  const memory = setPositiveMemoryMoments(createPositiveMemory("m1", "success", "x", NOW), ["רגע ראשון", "רגע שני"], NOW);
+  const savedJson = JSON.stringify([memory]);
+  const reloaded = (JSON.parse(savedJson) as any[]).map((raw) => normalizePositiveMemory(raw, NOW));
+  assert.deepEqual(reloaded[0].moments, ["רגע ראשון", "רגע שני"]);
+  assert.deepEqual(reloaded[0], memory, "the round trip must reproduce the exact same record, not merely the moments field");
+});
+
+test("PositiveMemory.moments survives a save/reload cycle even when empty -- never resurrected as undefined or omitted", () => {
+  const memory = createPositiveMemory("m1", "success", "x", NOW);
+  const savedJson = JSON.stringify([memory]);
+  const reloaded = (JSON.parse(savedJson) as any[]).map((raw) => normalizePositiveMemory(raw, NOW));
+  assert.deepEqual(reloaded[0].moments, []);
+});

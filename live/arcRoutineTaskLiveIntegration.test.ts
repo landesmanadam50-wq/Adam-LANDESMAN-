@@ -88,3 +88,37 @@ test("build/TodayScreen.tsx: the proactive ARC Routine entry point is visible wh
 test("build/TodayScreen.tsx: this new entry point never replaces the existing Task LIVE post-3rd-task button -- it is additive, a completely separate screen/button", () => {
   assert.ok(!todayScreen.includes("justFinishedRoutineOfThree"), "TodayScreen's own proactive entry point never gates on the routine-just-finished flag -- that belongs only to Task LIVE's completion block");
 });
+
+// --- ARC Routine task, Stage 6 regression item 8: every new "create a rest run" call site goes through the EXISTING single-slot saveTaskTimerRun path, never a second storage key ---
+
+test("every new ARC Routine rest-run creation call site (ActiveTaskScreen's handleArcRoutineRestWithoutExercise, ArcRoutineFlowScreen's startArcRoutineRest) saves through the existing saveTaskTimerRun -- never a new AsyncStorage key of its own", () => {
+  const arcRoutineFlowScreen = readSource("live/ArcRoutineFlowScreen.tsx");
+  for (const [source, name] of [
+    [activeTaskScreen, "live/ActiveTaskScreen.tsx"],
+    [arcRoutineFlowScreen, "live/ArcRoutineFlowScreen.tsx"],
+  ] as const) {
+    assert.match(source, /import \{[^}]*\bsaveTaskTimerRun\b[^}]*\} from ["'][./]*data\/storage\.ts["']/, `${name} must import the existing saveTaskTimerRun`);
+    assert.ok(!source.includes("AsyncStorage.setItem"), `${name} must never call AsyncStorage directly -- it goes through data/storage.ts's own single-slot functions`);
+  }
+});
+
+// --- ARC Routine task, Stage 6 regression item 9: no task-start path, handleComplete, or handleNextTask ever checks ARC-Routine state as a precondition ---
+
+test("handleStart/performStart, handleComplete, and handleNextTask never reference arcRoutineContext -- none of them gate on, or are altered by, any ARC Routine state", () => {
+  for (const fnStart of ["async function handleStart()", "async function handleComplete()", "async function handleNextTask()"]) {
+    const fnIndex = activeTaskScreen.indexOf(fnStart);
+    assert.ok(fnIndex !== -1, `expected to find ${fnStart}`);
+    // Each of these functions ends at the next top-level function/effect declaration at the same indentation; a generous fixed window comfortably covers the whole body without over-reading into unrelated functions for this particular check (we're only checking for the ABSENCE of a specific identifier).
+    const fnBody = activeTaskScreen.slice(fnIndex, fnIndex + 6000);
+    const nextAsyncFnIndex = fnBody.indexOf("\n  async function ", 20);
+    const nextPlainFnIndex = fnBody.indexOf("\n  function ", 20);
+    const candidates = [nextAsyncFnIndex, nextPlainFnIndex].filter((index) => index !== -1);
+    const nextFnIndex = candidates.length > 0 ? Math.min(...candidates) : -1;
+    const boundedBody = nextFnIndex === -1 ? fnBody : fnBody.slice(0, nextFnIndex);
+    assert.ok(!boundedBody.includes("arcRoutineContext"), `${fnStart} must never reference arcRoutineContext`);
+  }
+});
+
+test("documentation-completion state (live/SessionReflectionScreen.tsx's own documentationSaved) is a term that exists ONLY in that screen -- never checked anywhere in live/ActiveTaskScreen.tsx as a precondition for starting/completing/advancing a task", () => {
+  assert.ok(!activeTaskScreen.includes("documentationSaved"));
+});
