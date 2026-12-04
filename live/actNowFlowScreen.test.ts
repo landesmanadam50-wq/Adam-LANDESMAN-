@@ -46,12 +46,25 @@ test("the /act-now route is registered and the thin route wrapper reads an optio
   assert.ok(route.includes("enjoyActionText={enjoyActionText ?? null}"));
 });
 
-test("on mount, a task with a saved snapshot shows the confirm_resume phase ('המשך'/'ערוך'), never silently re-asking the 3-question intro from scratch", () => {
-  assert.ok(screen.includes("task?.savedActNowExerciseId"));
-  assert.ok(screen.includes('setPhase("confirm_resume");'));
-  assert.ok(screen.includes("function resumeFromSnapshot()"));
-  assert.ok(screen.includes("function editFromSnapshot()"));
-  assert.ok(screen.includes('currentStep: "cut_thought"'), "'המשך' must skip straight past the 3-question intro to the first mantra step");
+test("on mount, a task with a preferred saved Need-ARC exercise is FULLY pre-filled (every field, not just 3) and walks the real flow directly -- no confirm-first interstitial, no second 'edit'/'start fresh' choice screen", () => {
+  assert.ok(!screen.includes("confirm_resume"), "the old confirm-first interstitial phase must be fully removed");
+  assert.ok(!screen.includes("function resumeFromSnapshot()"));
+  assert.ok(!screen.includes("function editFromSnapshot()"));
+  assert.ok(!screen.includes("function startFreshIgnoringSnapshot()"));
+  assert.ok(!screen.includes("savedSnapshot"));
+  assert.ok(!screen.includes("task?.savedActNowExerciseId"));
+
+  const mountEffectIndex = screen.indexOf("useEffect(() => {\n    let cancelled = false;\n    (async () => {");
+  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 2200);
+  assert.ok(mountEffectBody.includes("const allExercises = await loadSavedArcExercises();"));
+  assert.ok(mountEffectBody.includes('savedArcExercisesForTask(allExercises, taskId).filter((exercise) => exercise.source === "need_arc")'));
+  assert.ok(mountEffectBody.includes("const preferred = resolvePreferredSavedArcExercise(forTask);"));
+  assert.ok(mountEffectBody.includes("setSession(applySavedArcExerciseToSession(fresh, preferred));"));
+  assert.ok(mountEffectBody.includes("setPrefillSource(preferred);"));
+  assert.ok(mountEffectBody.includes('setPhase("flow");'));
+  // Never the legacy ActNowSnapshot lookup for this purpose.
+  assert.ok(!mountEffectBody.includes("loadActNowSnapshots"));
+  assert.ok(!mountEffectBody.includes("findActNowSnapshotById"));
 });
 
 test("the 11-step flow is driven purely by session.currentStep, never a second, independently-tracked step counter", () => {
@@ -138,10 +151,16 @@ test("finishFlowAndStartTimer completes the session and, once neither ARC Focus/
   assert.ok(!fnBody.includes("SMALL_ACTION_DURATION_MINUTES"), "the old hardcoded duration constant must be gone");
 
   const tailIndex = screen.indexOf("async function startSmallActionTimer(durationMinutes: number)");
-  const tailBody = screen.slice(tailIndex, tailIndex + 1200);
-  assert.ok(tailBody.includes("captureActNowSnapshot(session,"));
-  assert.ok(tailBody.includes("upsertActNowSnapshotEntry(snapshot)"));
-  assert.ok(tailBody.includes("savedActNowExerciseId: snapshot.id"));
+  const tailBody = screen.slice(tailIndex, tailIndex + 3300);
+  // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
+  // the legacy ActNowSnapshot/Task.savedActNowExerciseId read-write is
+  // gone, replaced by the shared, multi-entry SavedArcExercise store.
+  assert.ok(!tailBody.includes("captureActNowSnapshot("));
+  assert.ok(!tailBody.includes("upsertActNowSnapshotEntry("));
+  assert.ok(!tailBody.includes("savedActNowExerciseId"));
+  assert.ok(tailBody.includes("await saveSavedArcExercises(upsertSavedArcExerciseInList(allExercises, updated));"));
+  assert.ok(tailBody.includes("incrementSavedArcExerciseUsage(prefillSource, nowIso)"));
+  assert.ok(tailBody.includes('createSavedArcExerciseFromSession(session,'));
   assert.ok(tailBody.includes("createActNowSmallActionTimerRun(taskId, durationMinutes, nowIso, session.firstActionText)"));
   assert.ok(tailBody.includes("saveActNowSmallActionTimerRun(run)"));
   assert.ok(!tailBody.includes("TaskTimerRun"), "must never touch the main task timer");
@@ -206,7 +225,11 @@ test("finishing the flow also captures and saves the one shared SupportiveExperi
 
 test("the small-action timer run is created with the session's own firstActionText, carried on the run itself (never only in React state, so it survives a cold resume)", () => {
   const fnIndex = screen.indexOf("async function startSmallActionTimer(durationMinutes: number)");
-  const fnBody = screen.slice(fnIndex, fnIndex + 1200);
+  // Window widened (1200 -> 3300): ARC Behaviour / Need ARC Shared
+  // Exercise Templates task, Stage 6's own comparableFields/unedited/
+  // SavedArcExercise upsert logic, inserted before this call, pushed
+  // the anchor further from fnIndex.
+  const fnBody = screen.slice(fnIndex, fnIndex + 3300);
   assert.ok(fnBody.includes("createActNowSmallActionTimerRun(taskId, durationMinutes, nowIso, session.firstActionText)"));
 });
 
@@ -355,10 +378,32 @@ test("the goal-first-action step offers the current task, other non-overdue task
   const fnIndex = screen.indexOf("function renderGoalFirstAction()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("function renderGoalDesiredSuccess()"));
   assert.ok(fnBody.includes("currentTaskOption"));
-  assert.ok(fnBody.includes("setFirstActionFromLinkedTask(current, currentTaskOption.id, currentTaskOption.title)"));
+  // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
+  // both task-pick chips now route through the one shared
+  // handlePickTask (which itself calls setFirstActionFromLinkedTask,
+  // then re-applies a preferred saved exercise for the newly-picked
+  // task if one exists) rather than calling setFirstActionFromLinkedTask
+  // directly inline.
+  assert.ok(fnBody.includes("void handlePickTask(currentTaskOption.id, currentTaskOption.title)"));
   assert.ok(fnBody.includes("otherTaskOptions.map"));
   assert.ok(fnBody.includes("משימה אחרת"));
+  assert.ok(fnBody.includes("void handlePickTask(option.id, option.title)"));
   assert.ok(fnBody.includes("setFirstActionText(current, text)"), "the free-text path must still exist unchanged");
+});
+
+test("handlePickTask is the ONE shared handler for both task-pick chips -- sets the linked-task fields via the existing setFirstActionFromLinkedTask, then re-applies a preferred SAVED exercise for the newly-picked task to ONLY the step-3-through-11 fields, never the feeling already chosen at goal_feeling nor the just-set first-action/task-linking fields", () => {
+  const fnIndex = screen.indexOf("async function handlePickTask(");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("async function finishFlowAndStartTimer()"));
+  assert.ok(fnBody.includes("setFirstActionFromLinkedTask(current, pickedTaskId, pickedTaskTitle)"));
+  assert.ok(fnBody.includes("savedArcExercisesForTask(allExercises, pickedTaskId).filter((exercise) => exercise.source === \"need_arc\")"));
+  assert.ok(fnBody.includes("resolvePreferredSavedArcExercise(forTask)"));
+  assert.ok(fnBody.includes("setPrefillSource(preferred)"));
+  assert.ok(fnBody.includes("selectedFeeling: current.selectedFeeling"), "the feeling already chosen at goal_feeling must survive a later task switch");
+  assert.ok(fnBody.includes("customFeelingText: current.customFeelingText"));
+  assert.ok(fnBody.includes("resolvedFeelingMantra: current.resolvedFeelingMantra"));
+  assert.ok(fnBody.includes("firstActionText: current.firstActionText"), "the exercise's own firstActionText (from whichever task it was captured for) must never overwrite the just-picked task's own name");
+  assert.ok(fnBody.includes("setPrefillSource(null)"), "when no preferred exercise exists for the newly-picked task, prefillSource must be cleared, not left stale from a previous task");
 });
 
 test("resolveOtherNonOverdueTaskOptions reuses the exact same daily-plan resolution as resolveAndOpenNextTask -- never a second, parallel 'what's scheduled today' engine", () => {
@@ -429,12 +474,15 @@ test("ActNowFlowScreen accepts enjoyActionText, defaulting to null, and seeds ON
   // The anchor sits directly after the existing clearSupportiveExperienceContext() call, inside the SAME "genuinely fresh" mount-effect branch.
   assert.ok(screen.slice(freshBranchIndex - 600, freshBranchIndex).includes("void clearSupportiveExperienceContext();"));
 
-  // The resumed-snapshot branches (resumeFromSnapshot/editFromSnapshot)
-  // and restartFlow must never read enjoyActionText at all -- confirms
-  // this prop is consumed exactly once, at the initial mount effect.
-  const resumeIndex = screen.indexOf("function resumeFromSnapshot()");
-  const resumeBody = screen.slice(resumeIndex, screen.indexOf("function startFreshIgnoringSnapshot()"));
-  assert.ok(!resumeBody.includes("enjoyActionText"));
+  // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
+  // the saved-exercise pre-fill branches (the mount effect's own
+  // SavedArcExercise lookup, and handlePickTask's re-apply on a
+  // mid-flow task switch) and restartFlow must never read
+  // enjoyActionText at all -- confirms this prop is consumed exactly
+  // once, at the initial mount effect's own final fallback branch.
+  const pickTaskIndex = screen.indexOf("async function handlePickTask(");
+  const pickTaskBody = screen.slice(pickTaskIndex, screen.indexOf("async function finishFlowAndStartTimer()"));
+  assert.ok(!pickTaskBody.includes("enjoyActionText"));
 });
 
 test("proceedPastArcManifest() is the ONE shared tail for all 3 'ARC Manifest is done/skipped' call sites (finishFlowAndStartTimer's own no-eligible-manifest fallthrough, skipArcManifest, advanceArcManifestPage's terminal branch) -- no duplicated inline setShortActionMinutes/setPhase(\"short_action_duration\") two-liner remains anywhere else in the file", () => {

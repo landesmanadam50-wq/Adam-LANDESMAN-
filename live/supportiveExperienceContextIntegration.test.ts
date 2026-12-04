@@ -44,9 +44,16 @@ test("every one of the 4 entry screens imports clearSupportiveExperienceContext 
   }
 });
 
-test("live/ActNowFlowScreen.tsx clears the context on every fresh ActNowSessionState creation path (initial cold-start, resumeFromSnapshot, editFromSnapshot, startFreshIgnoringSnapshot, restartFlow) -- never inside finishFlowAndStartTimer's own capture/retag logic, which must stay the sole WRITE path", () => {
+test("live/ActNowFlowScreen.tsx clears the context on every fresh ActNowSessionState creation path (the mount effect's own saved-exercise pre-fill branch, its genuinely-fresh fallback branch, and restartFlow) -- never inside finishFlowAndStartTimer's own capture/retag logic, which must stay the sole WRITE path", () => {
+  // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
+  // the old confirm-first interstitial (resumeFromSnapshot/
+  // editFromSnapshot/startFreshIgnoringSnapshot, 3 of the original 5
+  // clear-call sites) is gone -- a saved exercise is now applied
+  // directly in the mount effect itself (1 clear call there), leaving
+  // 3 total: that pre-fill branch, the mount effect's own
+  // genuinely-fresh fallback branch, and restartFlow.
   const clearCount = (actNowFlowScreen.match(/void clearSupportiveExperienceContext\(\)/g) ?? []).length;
-  assert.equal(clearCount, 5, "expected one clear call per fresh-session-creation site (mount, resumeFromSnapshot, editFromSnapshot, startFreshIgnoringSnapshot, restartFlow)");
+  assert.equal(clearCount, 3, "expected one clear call per remaining fresh-session-creation site (the mount effect's pre-fill branch, its fresh fallback branch, restartFlow)");
 
   const finishFnIndex = actNowFlowScreen.indexOf("async function finishFlowAndStartTimer()");
   const finishFnEnd = actNowFlowScreen.indexOf("\n  async function finishSmallActionTimerEarly", finishFnIndex);

@@ -20,8 +20,22 @@ import {
 import type { ActNowSessionState, BodyLanguageOptionId } from "../arc/actNowFlow.ts";
 import { ACT_NOW_STEP_COPY } from "../arc/actNowCopy.ts";
 import { SUPPORTIVE_FEELINGS } from "../arc/supportiveFeelingCatalog.ts";
-import { applyActNowSnapshotToSession, captureActNowSnapshot, findActNowSnapshotById, generateActNowSnapshotId } from "../arc/actNowSaving.ts";
-import type { ActNowSnapshot } from "../arc/actNowSaving.ts";
+// ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
+// arc/actNowSaving.ts's own ActNowSnapshot mechanism (single-value-per-
+// task, never more than one) is superseded by arc/savedArcExercise.ts's
+// SavedArcExercise store below -- that file's own exports stay
+// available (data/storage.ts's lazy migration still reads from it), but
+// this screen no longer calls any of them directly.
+import {
+  applySavedArcExerciseToSession,
+  createSavedArcExerciseFromSession,
+  generateSavedArcExerciseId,
+  incrementSavedArcExerciseUsage,
+  resolvePreferredSavedArcExercise,
+  savedArcExercisesForTask,
+  upsertSavedArcExerciseInList,
+} from "../arc/savedArcExercise.ts";
+import type { SavedArcExercise } from "../arc/savedArcExercise.ts";
 import { createActNowSmallActionTimerRun, finishActNowSmallActionTimerRunEarly, getActNowSmallActionTimerStatus } from "../arc/actNowSmallActionTimer.ts";
 import type { ActNowSmallActionTimerRun } from "../arc/actNowSmallActionTimer.ts";
 import { createActNowDwellTimerRun, pauseActNowDwellTimerRun, resumeActNowDwellTimerRun } from "../arc/actNowDwellTimer.ts";
@@ -54,7 +68,6 @@ import { resolveBodyLanguageInstructionLines } from "../arc/bodyLanguageSecondPe
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
 import {
   getTask,
-  loadActNowSnapshots,
   loadActNowSmallActionTimerRun,
   saveActNowSmallActionTimerRun,
   clearActNowSmallActionTimerRun,
@@ -66,6 +79,8 @@ import {
   saveArcEnjoyPreferences,
   loadDailyScheduleModeOverrides,
   loadPurposeManifests,
+  loadSavedArcExercises,
+  saveSavedArcExercises,
   loadTaskOccurrenceCompletions,
   loadTaskOccurrenceOverrides,
   loadTaskStageProgress,
@@ -73,8 +88,6 @@ import {
   loadTasks,
   loadWeeklyScheduleModeSettings,
   saveSupportiveExperienceContext,
-  upsertActNowSnapshotEntry,
-  upsertTask,
 } from "../data/storage.ts";
 import ArcBodyMantraCircle from "./components/ArcBodyMantraCircle.tsx";
 import ActNowBodyLanguagePicker from "./components/ActNowBodyLanguagePicker.tsx";
@@ -133,7 +146,6 @@ import ActNowDwellStepRenderer from "./components/ActNowDwellStepRenderer.tsx";
 
 type ScreenPhase =
   | "loading"
-  | "confirm_resume"
   | "flow"
   | "arc_manifest_choice"
   | "arc_manifest_picker"
@@ -206,7 +218,17 @@ export default function ActNowFlowScreen({
 }) {
   const [phase, setPhase] = useState<ScreenPhase>("loading");
   const [session, setSession] = useState<ActNowSessionState | null>(null);
-  const [savedSnapshot, setSavedSnapshot] = useState<ActNowSnapshot | null>(null);
+  /**
+   * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
+   * which SavedArcExercise (if any) the CURRENT session was seeded
+   * from -- either at mount (a task with a preferred saved exercise)
+   * or after switching tasks mid-flow at goal_first_action. Lets
+   * startSmallActionTimer tell "unedited reuse" (increment the SAME
+   * record's usageCount) apart from "diverged / never had one"
+   * (create/update a record via createSavedArcExerciseFromSession).
+   * null for a genuinely fresh session with no matching saved exercise.
+   */
+  const [prefillSource, setPrefillSource] = useState<SavedArcExercise | null>(null);
   const [encodingPhase, setEncodingPhase] = useState<EncodingPhase>("spreading");
   const [timerRun, setTimerRun] = useState<ActNowSmallActionTimerRun | null>(null);
   const [dwellTimerRun, setDwellTimerRun] = useState<ActNowDwellTimerRun | null>(null);
@@ -268,23 +290,32 @@ export default function ActNowFlowScreen({
         return;
       }
       if (taskId) {
-        const task = await getTask(taskId);
-        if (!cancelled && task?.savedActNowExerciseId) {
-          const snapshots = await loadActNowSnapshots();
-          const snapshot = findActNowSnapshotById(snapshots, task.savedActNowExerciseId);
-          if (snapshot) {
-            setSavedSnapshot(snapshot);
-            setPhase("confirm_resume");
-            return;
-          }
+        // ARC Behaviour / Need ARC Shared Exercise Templates task,
+        // Stage 6: a full pre-fill (every field, not just 3) from
+        // whichever saved exercise this task's own history prefers --
+        // never a "confirm first" interstitial, since the trainee just
+        // walks the pre-filled sequence directly (section 2's own "no
+        // component re-selection needed"). Need-ARC-sourced exercises
+        // only (an arc_behaviour-sourced one belongs to a DIFFERENT
+        // flow's own playback, a later stage's concern).
+        const allExercises = await loadSavedArcExercises();
+        const forTask = savedArcExercisesForTask(allExercises, taskId).filter((exercise) => exercise.source === "need_arc");
+        const preferred = resolvePreferredSavedArcExercise(forTask);
+        if (!cancelled && preferred) {
+          void clearSupportiveExperienceContext();
+          const fresh = createActNowSession(taskId, new Date().toISOString());
+          setSession(applySavedArcExerciseToSession(fresh, preferred));
+          setPrefillSource(preferred);
+          setPhase("flow");
+          return;
         }
       }
       if (!cancelled) {
         // Need ARC / ARC Focus / ARC Behaviour Expansion task, section 8:
-        // a genuinely fresh flow start (no resumable timer/snapshot found
-        // above) clears any stale SupportiveExperienceContext left over
-        // from an unrelated, possibly-abandoned earlier run, before this
-        // run writes its own fresh one on completion -- "never leak
+        // a genuinely fresh flow start (no resumable timer/saved exercise
+        // found above) clears any stale SupportiveExperienceContext left
+        // over from an unrelated, possibly-abandoned earlier run, before
+        // this run writes its own fresh one on completion -- "never leak
         // stale data from a previous exercise run."
         void clearSupportiveExperienceContext();
         // ARC Enjoy task, section 5: pre-fills (never force-skips) the
@@ -292,6 +323,9 @@ export default function ActNowFlowScreen({
         // action, so the encoding step imagines performing THIS action
         // -- still shown/editable at the goal_first_action step exactly
         // like any other firstActionText, zero changes needed there.
+        // Only reached when no saved exercise applied above, so the
+        // saved exercise's own firstActionText always wins when both
+        // could apply.
         setSession(
           enjoyActionText
             ? setFirstActionText(createActNowSession(taskId, new Date().toISOString()), enjoyActionText)
@@ -383,29 +417,40 @@ export default function ActNowFlowScreen({
     setDwellDurationMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   }
 
-  function resumeFromSnapshot() {
-    if (!savedSnapshot) return;
-    void clearSupportiveExperienceContext();
-    resetPerPracticeState();
-    const fresh = createActNowSession(taskId, new Date().toISOString());
-    setSession({ ...applyActNowSnapshotToSession(fresh, savedSnapshot), currentStep: "cut_thought" });
-    setPhase("flow");
-  }
-
-  function editFromSnapshot() {
-    if (!savedSnapshot) return;
-    void clearSupportiveExperienceContext();
-    resetPerPracticeState();
-    const fresh = createActNowSession(taskId, new Date().toISOString());
-    setSession(applyActNowSnapshotToSession(fresh, savedSnapshot));
-    setPhase("flow");
-  }
-
-  function startFreshIgnoringSnapshot() {
-    void clearSupportiveExperienceContext();
-    resetPerPracticeState();
-    setSession(createActNowSession(taskId, new Date().toISOString()));
-    setPhase("flow");
+  /**
+   * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
+   * fires when the trainee picks a task at goal_first_action (either
+   * the "current task" chip or an "other task" chip) -- sets the
+   * ordinary linked-task fields exactly as before, then re-runs the
+   * SAME preferred-saved-exercise lookup for the NEWLY picked task and,
+   * if one applies, re-applies it to ONLY the step-3-through-11 fields
+   * (contractionRegions/openingRegions/selectedBodyLanguageOptionIds/
+   * desiredSuccessText) -- never the feeling already chosen at
+   * goal_feeling (selectedFeeling/customFeelingText/resolvedFeelingMantra),
+   * and never firstActionText/linkedTaskId/linkedTaskTitle, which
+   * setFirstActionFromLinkedTask above already set correctly for THIS
+   * task (the exercise's own firstActionText belongs to whichever task
+   * it was originally captured for, never this one).
+   */
+  async function handlePickTask(pickedTaskId: string, pickedTaskTitle: string) {
+    updateSession((current) => setFirstActionFromLinkedTask(current, pickedTaskId, pickedTaskTitle));
+    const allExercises = await loadSavedArcExercises();
+    const forTask = savedArcExercisesForTask(allExercises, pickedTaskId).filter((exercise) => exercise.source === "need_arc");
+    const preferred = resolvePreferredSavedArcExercise(forTask);
+    if (preferred) {
+      setPrefillSource(preferred);
+      updateSession((current) => ({
+        ...applySavedArcExerciseToSession(current, preferred),
+        selectedFeeling: current.selectedFeeling,
+        customFeelingText: current.customFeelingText,
+        resolvedFeelingMantra: current.resolvedFeelingMantra,
+        linkedTaskId: current.linkedTaskId,
+        linkedTaskTitle: current.linkedTaskTitle,
+        firstActionText: current.firstActionText,
+      }));
+    } else {
+      setPrefillSource(null);
+    }
   }
 
   async function finishFlowAndStartTimer() {
@@ -516,16 +561,43 @@ export default function ActNowFlowScreen({
   async function startSmallActionTimer(durationMinutes: number) {
     if (!session) return;
     const nowIso = new Date().toISOString();
-    const existingId = taskId ? (await getTask(taskId))?.savedActNowExerciseId ?? null : null;
-    const existingSnapshotList = await loadActNowSnapshots();
-    const existing = existingId ? findActNowSnapshotById(existingSnapshotList, existingId) : null;
-    const freshCapture = captureActNowSnapshot(session, existing?.id ?? generateActNowSnapshotId(), nowIso);
-    const snapshot = existing ? { ...freshCapture, createdAt: existing.createdAt } : freshCapture;
-    await upsertActNowSnapshotEntry(snapshot);
-    if (taskId) {
-      const task = await getTask(taskId);
-      if (task) await upsertTask({ ...task, savedActNowExerciseId: snapshot.id });
+    // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
+    // "unedited reuse" of exactly the exercise this session was
+    // pre-filled from just bumps that SAME record's usageCount (never a
+    // new id); anything else -- no prefillSource at all, or the
+    // trainee changed something -- upserts a record (reusing
+    // prefillSource's own id when one exists, so a small in-place edit
+    // updates that template rather than minting a fresh duplicate;
+    // starting from a genuinely blank session always mints a new id).
+    // Supports "several exercises per task" for Need-ARC-sourced
+    // records too, same multi-entry store ARC Behaviour's own manual
+    // builder (a later stage) also writes into.
+    const comparableFields = (state: Pick<ActNowSessionState, "selectedFeeling" | "customFeelingText" | "resolvedFeelingMantra" | "firstActionText" | "desiredSuccessText" | "contractionRegions" | "openingRegions" | "selectedBodyLanguageOptionIds">) => ({
+      selectedFeeling: state.selectedFeeling,
+      customFeelingText: state.customFeelingText,
+      resolvedFeelingMantra: state.resolvedFeelingMantra,
+      firstActionText: state.firstActionText,
+      desiredSuccessText: state.desiredSuccessText,
+      contractionRegions: state.contractionRegions,
+      openingRegions: state.openingRegions,
+      selectedBodyLanguageOptionIds: state.selectedBodyLanguageOptionIds,
+    });
+    const unedited = prefillSource !== null && JSON.stringify(comparableFields(session)) === JSON.stringify(comparableFields(prefillSource));
+    const allExercises = await loadSavedArcExercises();
+    let updated: SavedArcExercise;
+    if (unedited && prefillSource) {
+      updated = incrementSavedArcExerciseUsage(prefillSource, nowIso);
+    } else if (prefillSource) {
+      // Edited, but still reusing the exercise it was pre-filled from --
+      // an in-place edit of that same template (same id), never a fresh
+      // duplicate. Its own liked/usageCount/createdAt survive the edit;
+      // only the actual content fields + updatedAt refresh.
+      const refreshed = createSavedArcExerciseFromSession(session, prefillSource.id, "need_arc", nowIso, { taskId });
+      updated = { ...refreshed, liked: prefillSource.liked, usageCount: prefillSource.usageCount, createdAt: prefillSource.createdAt };
+    } else {
+      updated = createSavedArcExerciseFromSession(session, generateSavedArcExerciseId(), "need_arc", nowIso, { taskId });
     }
+    await saveSavedArcExercises(upsertSavedArcExerciseInList(allExercises, updated));
 
     const run = createActNowSmallActionTimerRun(taskId, durationMinutes, nowIso, session.firstActionText);
     await saveActNowSmallActionTimerRun(run);
@@ -656,6 +728,7 @@ export default function ActNowFlowScreen({
     void clearSupportiveExperienceContext();
     setEncodingPhase("spreading");
     resetPerPracticeState();
+    setPrefillSource(null);
     setSession(createActNowSession(taskId, new Date().toISOString()));
     setPhase("flow");
   }
@@ -665,28 +738,6 @@ export default function ActNowFlowScreen({
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.centered}>
           <Text style={styles.hint}>טוען...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (phase === "confirm_resume") {
-    return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.centered}>
-          <Text style={styles.title}>Need ARC</Text>
-          <Text style={styles.prompt}>זה מה שהגדרת בפעם הקודמת</Text>
-          <View style={styles.row}>
-            <Pressable style={styles.primaryButton} onPress={resumeFromSnapshot}>
-              <Text style={styles.primaryButtonText}>המשך</Text>
-            </Pressable>
-            <Pressable style={styles.secondaryButton} onPress={editFromSnapshot}>
-              <Text style={styles.secondaryButtonText}>ערוך</Text>
-            </Pressable>
-          </View>
-          <Pressable style={styles.linkButton} onPress={startFreshIgnoringSnapshot}>
-            <Text style={styles.linkButtonText}>התחל מההתחלה</Text>
-          </Pressable>
         </View>
       </SafeAreaView>
     );
@@ -881,7 +932,7 @@ export default function ActNowFlowScreen({
         {currentTaskOption && (
           <Pressable
             style={[styles.chip, session!.linkedTaskId === currentTaskOption.id && styles.chipSelected]}
-            onPress={() => updateSession((current) => setFirstActionFromLinkedTask(current, currentTaskOption.id, currentTaskOption.title))}
+            onPress={() => void handlePickTask(currentTaskOption.id, currentTaskOption.title)}
           >
             <Text style={[styles.chipText, session!.linkedTaskId === currentTaskOption.id && styles.chipTextSelected]}>{`המשימה הנוכחית: ${currentTaskOption.title}`}</Text>
           </Pressable>
@@ -900,7 +951,7 @@ export default function ActNowFlowScreen({
                   key={option.id}
                   style={[styles.chip, selected && styles.chipSelected]}
                   onPress={() => {
-                    updateSession((current) => setFirstActionFromLinkedTask(current, option.id, option.title));
+                    void handlePickTask(option.id, option.title);
                     setShowOtherTasksPicker(false);
                   }}
                 >
