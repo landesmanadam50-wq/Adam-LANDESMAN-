@@ -135,9 +135,24 @@ import type { TaskLinkedAction } from "../arc/taskLinkedAction.ts";
 import { resolveLinkedActionStaticRoute } from "../arc/taskLinkedAction.ts";
 import { recomputeTaskMemoryReminderNotification } from "../data/taskActionReminderNotification.ts";
 import { addPendingContinuousRoutineSmiles, takePendingContinuousRoutineSmiles } from "../data/continuousRoutineGroup.ts";
-import { hasConfiguredActionStages, resolveFirstActionStage, resolveNextActionStage, sumActionStageDurations } from "../arc/taskStage.ts";
-import { advanceStageProgress, createTaskStageProgress, isStageCompleted, markStageCompleted, resolveCompletedDurationMinutes } from "../arc/taskStageProgress.ts";
+import { createTaskActionStage, hasConfiguredActionStages, resolveFirstActionStage, resolveNextActionStage, sumActionStageDurations } from "../arc/taskStage.ts";
+import type { TaskActionStage } from "../arc/taskStage.ts";
+import {
+  advanceStageProgress,
+  createTaskStageProgress,
+  isStageCompleted,
+  markStageCompleted,
+  resolveCompletedDurationMinutes,
+  resolveEffectiveActionStages,
+} from "../arc/taskStageProgress.ts";
 import type { TaskStageProgress } from "../arc/taskStageProgress.ts";
+// ARC Enjoy task, section 3/4: the task-start chooser (this screen's own
+// handleStart/performStart) and the two-timer split it feeds -- a fresh,
+// transient TaskStageProgress.overrideStages, never a write to this
+// task's own permanent Task.actionStages.
+import { resolvePreferredEnjoyableAction } from "../arc/taskEnjoyableAction.ts";
+import type { TaskEnjoyableAction } from "../arc/taskEnjoyableAction.ts";
+import { listEnjoyableActionsForTask, recordEnjoyableActionUsage, saveNewEnjoyableAction } from "../data/taskEnjoyableAction.ts";
 import { loadPurposeManifests } from "../data/storage.ts";
 import { loadArcBookChapters } from "../data/storage.ts";
 import type { PurposeManifest } from "../arc/purposeManifest.ts";
@@ -294,6 +309,22 @@ export default function ActiveTaskScreen({
   /** Daily Visualization task, requirement 5: "before the user begins their first scheduled task... direct them to complete the Daily Visualization" -- shown instead of actually starting, from handleStart below. */
   const [showVisualizationGate, setShowVisualizationGate] = useState(false);
   const [visualizationGateBusy, setVisualizationGateBusy] = useState(false);
+  /**
+   * ARC Enjoy task, section 3: shown instead of actually starting,
+   * exactly like the Daily Visualization gate above (checked AFTER it,
+   * since this is task-specific and only makes sense once a task is
+   * actually about to start) -- when a task with no editor-configured
+   * Task.actionStages already has at least one saved TaskEnjoyableAction.
+   * chosenEnjoyableAction is read once by performStart() below and reset
+   * back to null there, so it can never leak into a later, unrelated
+   * start of this same task.
+   */
+  const [showEnjoyChooserGate, setShowEnjoyChooserGate] = useState(false);
+  const [enjoyChoicesForTask, setEnjoyChoicesForTask] = useState<TaskEnjoyableAction[]>([]);
+  const [chosenEnjoyableAction, setChosenEnjoyableAction] = useState<TaskEnjoyableAction | null>(null);
+  const [newEnjoyActionText, setNewEnjoyActionText] = useState("");
+  const [newEnjoyActionMinutes, setNewEnjoyActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+  const [savingNewEnjoyAction, setSavingNewEnjoyAction] = useState(false);
   /** Unified Task Stages task: null for a task with no configured stage breakdown, or whenever no stage-aware run is currently in flight -- every stage-specific rendering/behavior below is gated on this being non-null, so a legacy task's screen is completely unaffected. */
   const [stageProgress, setStageProgress] = useState<TaskStageProgress | null>(null);
   /**
@@ -1146,7 +1177,53 @@ export default function ActiveTaskScreen({
       setShowVisualizationGate(true);
       return;
     }
+    // ARC Enjoy task, section 3: only ever offered for a task with no
+    // editor-configured stage breakdown of its own (two independent
+    // stage-breakdown sources on the same task would be confusing) --
+    // and only when at least one enjoyable action has actually been
+    // saved for it. A task with none at all starts exactly as it always
+    // has, with no gate ever shown.
+    if (!hasConfiguredActionStages(task.actionStages)) {
+      const saved = await listEnjoyableActionsForTask(task.id);
+      if (saved.length > 0) {
+        setEnjoyChoicesForTask(saved);
+        setShowEnjoyChooserGate(true);
+        return;
+      }
+    }
     await performStart();
+  }
+
+  async function handleStartWithEnjoyableAction(action: TaskEnjoyableAction) {
+    setShowEnjoyChooserGate(false);
+    setChosenEnjoyableAction(action);
+    // ARC Enjoy, section 3: "the more the user tries actions... the
+    // more the app learns" -- recorded the instant this action is
+    // actually chosen to start with, never only on a later like.
+    await recordEnjoyableActionUsage(action.id);
+    await performStart();
+  }
+
+  function handleSkipEnjoyChoice() {
+    setShowEnjoyChooserGate(false);
+    setChosenEnjoyableAction(null);
+    void performStart();
+  }
+
+  async function handleDefineNewEnjoyableActionAndStart() {
+    if (!task || savingNewEnjoyAction) return;
+    const trimmed = newEnjoyActionText.trim();
+    if (!trimmed) return;
+    setSavingNewEnjoyAction(true);
+    try {
+      const created = await saveNewEnjoyableAction(task.id, trimmed, newEnjoyActionMinutes);
+      if (!created) return;
+      setNewEnjoyActionText("");
+      setNewEnjoyActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+      await handleStartWithEnjoyableAction(created);
+    } finally {
+      setSavingNewEnjoyAction(false);
+    }
   }
 
   function handleOpenVisualizationFromGate() {
@@ -1283,8 +1360,36 @@ export default function ActiveTaskScreen({
     // with that one stage's own planned duration. A legacy task (no
     // configured stages) is completely unaffected: durationMinutes and
     // stageProgress below resolve exactly as they always have.
-    const staged = hasConfiguredActionStages(task.actionStages);
-    const firstStage = staged ? resolveFirstActionStage(task.actionStages!) : null;
+    // ARC Enjoy task, section 3/4: a trainee-chosen enjoyable action
+    // synthesizes a TRANSIENT 2-stage breakdown for THIS run only --
+    // stage 1 "the enjoyable action" (kind "small", the trainee's own
+    // chosen duration), stage 2 "the rest of the task" (kind "main",
+    // whatever's left of the task's own total duration). This is never
+    // written onto Task.actionStages itself -- it only ever lives
+    // inside the fresh TaskStageProgress.overrideStages created below,
+    // so a later, ordinary start of this same task (no chosen action)
+    // is completely unaffected. Only ever computed for a task with no
+    // EDITOR-configured stage breakdown of its own (handleStart's own
+    // gate already guarantees this, but re-checked here defensively).
+    const enjoyOverride: TaskActionStage[] | null =
+      chosenEnjoyableAction && !hasConfiguredActionStages(task.actionStages)
+        ? [
+            createTaskActionStage("enjoy_action", "small", chosenEnjoyableAction.text, chosenEnjoyableAction.durationMinutes),
+            createTaskActionStage(
+              "rest_of_task",
+              "main",
+              task.currentAction ?? task.firstAction,
+              Math.max(1, (task.expectedDurationMinutes ?? 25) - chosenEnjoyableAction.durationMinutes)
+            ),
+          ]
+        : null;
+    // Reset immediately after reading -- never leaks into a LATER,
+    // unrelated start of this same task (e.g. after this run ends and
+    // the trainee starts it again without going through the chooser).
+    setChosenEnjoyableAction(null);
+    const effectiveStagesForStart = enjoyOverride ?? task.actionStages;
+    const staged = hasConfiguredActionStages(effectiveStagesForStart);
+    const firstStage = staged ? resolveFirstActionStage(effectiveStagesForStart!) : null;
     // Smart To-Do List task, section 6 (optional task splitting): a
     // split's own chosen duration overrides the task's full remaining
     // duration -- ONLY for a To-Do item, ONLY when splitMinutes was
@@ -1317,7 +1422,7 @@ export default function ActiveTaskScreen({
     // cleared by the SAME clearTaskTimerRun() every completion/early-
     // finish/postponement call site already calls.
     if (isTodoSplit) await saveTodoSplitSession(createTodoSplitSession(task.id, splitMinutes));
-    const freshStageProgress = firstStage ? createTaskStageProgress(task.id, firstStage.id) : null;
+    const freshStageProgress = firstStage ? { ...createTaskStageProgress(task.id, firstStage.id), overrideStages: enjoyOverride } : null;
     if (freshStageProgress) await saveTaskStageProgress(freshStageProgress);
     setStageProgress(freshStageProgress);
     // Floating task timer task, requirements 1+6: appears the instant a
@@ -1567,7 +1672,7 @@ export default function ActiveTaskScreen({
    */
   async function handleCompleteStage() {
     if (!task || !timerRun || !stageProgress || completingStage) return;
-    const stages = task.actionStages;
+    const stages = resolveEffectiveActionStages(stageProgress, task.actionStages);
     if (!stages) return;
     if (isStageCompleted(stageProgress, stageProgress.activeStageId)) return;
     setCompletingStage(true);
@@ -2147,10 +2252,11 @@ export default function ActiveTaskScreen({
   // reads these, never re-deriving "which stage/what's next" its own
   // way. All null/0 for a legacy (no configured stages) task, so its
   // own screen renders exactly as it always has.
-  const activeStage = stageProgress && task.actionStages ? task.actionStages.find((stage) => stage.id === stageProgress.activeStageId) ?? null : null;
-  const nextStageAfterActive = stageProgress && task.actionStages && activeStage ? resolveNextActionStage(task.actionStages, activeStage.id) : null;
-  const completedStageMinutes = stageProgress && task.actionStages ? resolveCompletedDurationMinutes(task.actionStages, stageProgress) : 0;
-  const totalStageMinutes = task.actionStages ? sumActionStageDurations(task.actionStages) : 0;
+  const effectiveStages = resolveEffectiveActionStages(stageProgress, task.actionStages);
+  const activeStage = stageProgress && effectiveStages ? effectiveStages.find((stage) => stage.id === stageProgress.activeStageId) ?? null : null;
+  const nextStageAfterActive = stageProgress && effectiveStages && activeStage ? resolveNextActionStage(effectiveStages, activeStage.id) : null;
+  const completedStageMinutes = stageProgress && effectiveStages ? resolveCompletedDurationMinutes(effectiveStages, stageProgress) : 0;
+  const totalStageMinutes = effectiveStages ? sumActionStageDurations(effectiveStages) : 0;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -2797,6 +2903,64 @@ export default function ActiveTaskScreen({
           </View>
         </View>
       </Modal>
+
+      {/* ARC Enjoy task, section 3: offers the learned-preferred saved
+          enjoyable action, every other saved alternative, and a "define
+          a new one" inline form -- never forced, "דילוג והתחלה כרגיל"
+          always starts the task exactly as it would without this
+          feature at all. */}
+      <Modal visible={showEnjoyChooserGate} transparent animationType="fade" onRequestClose={() => setShowEnjoyChooserGate(false)}>
+        <View style={styles.visualizationGateOverlay}>
+          <View style={styles.visualizationGateCard}>
+            <Text style={styles.visualizationGateText}>רוצה להתחיל את המשימה מהפעולה המהנה?</Text>
+            {(() => {
+              const preferred = resolvePreferredEnjoyableAction(enjoyChoicesForTask);
+              const others = enjoyChoicesForTask.filter((action) => action.id !== preferred?.id);
+              return (
+                <>
+                  {preferred && (
+                    <Pressable style={styles.primaryButton} onPress={() => void handleStartWithEnjoyableAction(preferred)}>
+                      <Text style={styles.primaryButtonText}>{`התחל עם ${preferred.text} (${preferred.durationMinutes} דק')`}</Text>
+                    </Pressable>
+                  )}
+                  {others.length > 0 && (
+                    <View style={styles.enjoyChooserChipRow}>
+                      {others.map((action) => (
+                        <Pressable key={action.id} style={styles.chip} onPress={() => void handleStartWithEnjoyableAction(action)}>
+                          <Text style={styles.chipText}>{`${action.text} (${action.durationMinutes} דק')`}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
+                </>
+              );
+            })()}
+            <Text style={styles.enjoyChooserNewActionLabel}>הגדר פעולה חדשה</Text>
+            <TextInput
+              style={styles.textInput}
+              value={newEnjoyActionText}
+              onChangeText={setNewEnjoyActionText}
+              textAlign="right"
+              placeholder="תיאור הפעולה המהנה..."
+            />
+            <View style={styles.enjoyChooserDurationRow}>
+              <Pressable style={styles.enjoyChooserDurationChip} onPress={() => setNewEnjoyActionMinutes((prev) => decrementAdjustableTimerMinutes(prev))}>
+                <Text style={styles.enjoyChooserDurationChipText}>−</Text>
+              </Pressable>
+              <Text style={styles.enjoyChooserDurationValueText}>{`${newEnjoyActionMinutes} דקות`}</Text>
+              <Pressable style={styles.enjoyChooserDurationChip} onPress={() => setNewEnjoyActionMinutes((prev) => incrementAdjustableTimerMinutes(prev))}>
+                <Text style={styles.enjoyChooserDurationChipText}>+</Text>
+              </Pressable>
+            </View>
+            <Pressable style={styles.secondaryButton} onPress={handleDefineNewEnjoyableActionAndStart} disabled={savingNewEnjoyAction}>
+              <Text style={styles.secondaryButtonText}>שמור והתחל</Text>
+            </Pressable>
+            <Pressable style={[styles.secondaryButton, styles.visualizationGateBypassButton]} onPress={handleSkipEnjoyChoice}>
+              <Text style={styles.secondaryButtonText}>דילוג והתחלה כרגיל</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -2840,6 +3004,12 @@ const styles = StyleSheet.create({
   visualizationGateCard: { backgroundColor: "#fff", borderRadius: 16, padding: 20, width: "100%", maxWidth: 420 },
   visualizationGateText: { fontSize: 16, textAlign: "right", color: "#222", lineHeight: 23, marginBottom: 16 },
   visualizationGateBypassButton: { marginTop: 10 },
+  enjoyChooserChipRow: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  enjoyChooserNewActionLabel: { fontSize: 14, fontWeight: "600", textAlign: "right", marginTop: 16, marginBottom: 6 },
+  enjoyChooserDurationRow: { flexDirection: "row-reverse", alignItems: "center", gap: 14, marginTop: 10, justifyContent: "center" },
+  enjoyChooserDurationChip: { borderWidth: 1, borderColor: "#ccc", borderRadius: 16, paddingVertical: 8, paddingHorizontal: 14 },
+  enjoyChooserDurationChipText: { fontSize: 16, color: "#333", fontWeight: "600" },
+  enjoyChooserDurationValueText: { fontSize: 15, fontWeight: "600", color: "#222", minWidth: 70, textAlign: "center" },
   hint: { fontSize: 14, textAlign: "right", color: "#666" },
   subtasksBlock: { marginBottom: 16 },
   subtaskRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 },

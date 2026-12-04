@@ -181,8 +181,11 @@ test("live/ActiveTaskScreen.tsx's handleStart is the ONE gate every task-start p
   const fnIndex = activeTaskScreen.indexOf("async function handleStart()");
   // ARCHI -- To-Do Bank + Duration/Split Selection task, section 3: the window
   // was widened to also cover the new To-Do duration-selection redirect this
-  // function now checks BEFORE isDailyVisualizationNeededNow.
-  const fnBody = activeTaskScreen.slice(fnIndex, fnIndex + 1000);
+  // function now checks BEFORE isDailyVisualizationNeededNow. Widened again
+  // (1000 -> 1700) for ARC Enjoy task, section 3's own enjoy-action chooser
+  // gate, inserted AFTER this gate's own early-return, pushing the final
+  // "await performStart();" fallthrough further from the anchor.
+  const fnBody = activeTaskScreen.slice(fnIndex, fnIndex + 1700);
   assert.ok(fnBody.includes("if (await isDailyVisualizationNeededNow()) {"));
   assert.ok(fnBody.includes("setShowVisualizationGate(true);"));
   assert.ok(fnBody.includes("await performStart();"));

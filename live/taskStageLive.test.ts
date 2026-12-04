@@ -24,15 +24,18 @@ const screen = readSource("live/ActiveTaskScreen.tsx");
 
 test("performStart starts the FIRST configured stage's own duration (never the whole task's total at once) and creates a fresh TaskStageProgress for it -- a legacy (no stages) task falls back to task.expectedDurationMinutes exactly as before", () => {
   const fnIndex = screen.indexOf("async function performStart()");
-  // Window widened (9900 -> 10700 -> 11000 -> 11600): Action-Based Tasks
-  // task's own recomputeTaskMemoryReminderNotification call/comment,
-  // then ARCHI -- Replan Time task's own recomputeReplanTimeNotification
-  // call/comment, then ARCHI -- Rolling Dynamic Planning task's own
-  // recomputeDynamicPlanningNotification call/comment, all inserted
-  // near the top of performStart, pushed every later line further from the anchor.
-  const fnBody = screen.slice(fnIndex, fnIndex + 11600);
-  assert.ok(fnBody.includes("const staged = hasConfiguredActionStages(task.actionStages);"));
-  assert.ok(fnBody.includes("const firstStage = staged ? resolveFirstActionStage(task.actionStages!) : null;"));
+  // Window widened (9900 -> 10700 -> 11000 -> 11600 -> 12600): ARC Enjoy
+  // task's own enjoyOverride computation, inserted right before the
+  // staged/firstStage lines, pushed every later line further from the
+  // anchor. staged/firstStage/freshStageProgress now read from
+  // effectiveStagesForStart (enjoyOverride ?? task.actionStages) rather
+  // than task.actionStages directly -- a task with no chosen enjoyable
+  // action (enjoyOverride null) resolves to task.actionStages exactly
+  // as before this feature existed.
+  const fnBody = screen.slice(fnIndex, fnIndex + 12600);
+  assert.ok(fnBody.includes("const effectiveStagesForStart = enjoyOverride ?? task.actionStages;"));
+  assert.ok(fnBody.includes("const staged = hasConfiguredActionStages(effectiveStagesForStart);"));
+  assert.ok(fnBody.includes("const firstStage = staged ? resolveFirstActionStage(effectiveStagesForStart!) : null;"));
   // Smart To-Do List task, section 6, and ARCHI -- To-Do Bank +
   // Duration/Split Selection task, section 3/4: the duration
   // calculation also checks pendingSplitSegment/isTodoSplit now, but
@@ -44,8 +47,47 @@ test("performStart starts the FIRST configured stage's own duration (never the w
       "const durationMinutes = firstStage\n      ? firstStage.durationMinutes\n      : pendingSplitSegment\n      ? pendingSplitSegment.durationMinutes\n      : isTodoSplit\n      ? splitMinutes\n      : task.expectedDurationMinutes ?? 25;"
     )
   );
-  assert.ok(fnBody.includes("const freshStageProgress = firstStage ? createTaskStageProgress(task.id, firstStage.id) : null;"));
+  assert.ok(
+    fnBody.includes("const freshStageProgress = firstStage ? { ...createTaskStageProgress(task.id, firstStage.id), overrideStages: enjoyOverride } : null;")
+  );
   assert.ok(fnBody.includes("await saveTaskStageProgress(freshStageProgress);"));
+});
+
+// --- ARC Enjoy task, section 3/4: the enjoyable-action chooser + the transient 2-stage override ---
+
+test("the enjoy-chooser gate in handleStart() only ever appears for a task with NO editor-configured Task.actionStages AND at least one saved TaskEnjoyableAction -- otherwise performStart() runs immediately, exactly as before this feature existed", () => {
+  const fnIndex = screen.indexOf("async function handleStart()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("if (!hasConfiguredActionStages(task.actionStages)) {"));
+  assert.ok(fnBody.includes("const saved = await listEnjoyableActionsForTask(task.id);"));
+  assert.ok(fnBody.includes("if (saved.length > 0) {"));
+  assert.ok(fnBody.includes("setShowEnjoyChooserGate(true);"));
+  // The fallthrough "await performStart();" at the very end of handleStart
+  // is reached unconditionally whenever the gate above did NOT return --
+  // i.e. a task with its own configured stages, or with zero saved
+  // enjoyable actions, starts exactly as it always has.
+  assert.ok(fnBody.trimEnd().endsWith("await performStart();"));
+});
+
+test("performStart() computes enjoyOverride as a 2-entry stage breakdown (kind \"small\" for the chosen enjoyable action, kind \"main\" for the rest of the task) ONLY when chosenEnjoyableAction is set AND the task has no editor-configured stages of its own -- never both an enjoy override AND the task's own actionStages honored at once", () => {
+  const fnIndex = screen.indexOf("async function performStart()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 12600);
+  const overrideIndex = fnBody.indexOf("const enjoyOverride: TaskActionStage[] | null =");
+  assert.ok(overrideIndex !== -1);
+  const overrideBody = fnBody.slice(overrideIndex, overrideIndex + 900);
+  assert.ok(overrideBody.includes("chosenEnjoyableAction && !hasConfiguredActionStages(task.actionStages)"));
+  assert.ok(overrideBody.includes('createTaskActionStage("enjoy_action", "small", chosenEnjoyableAction.text, chosenEnjoyableAction.durationMinutes)'));
+  assert.ok(overrideBody.includes('"rest_of_task",\n              "main",'));
+  assert.ok(overrideBody.includes("Math.max(1, (task.expectedDurationMinutes ?? 25) - chosenEnjoyableAction.durationMinutes)"));
+  // Reset immediately after being read, so it can never leak into a
+  // LATER, unrelated start of this same task.
+  assert.ok(fnBody.includes("setChosenEnjoyableAction(null);"));
+});
+
+test("Task.actionStages itself is never assigned/written anywhere in performStart() -- the enjoy override only ever lives inside the fresh TaskStageProgress.overrideStages, never persisted onto the Task record (persistTask/upsertTask never receive an actionStages field in this function)", () => {
+  const fnIndex = screen.indexOf("async function performStart()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n\n  async function openLinkedAction", fnIndex));
+  assert.ok(!/\bactionStages\s*:/.test(fnBody), "performStart() must never write an actionStages field onto any persisted record");
 });
 
 // --- handleCompleteStage: idempotency, advance vs. final completion ---
@@ -128,6 +170,23 @@ test("the top-of-screen action label shows the ACTIVE STAGE's own description (n
 test("the next stage's own description is shown in a distinct hint line, and overall progress is the completed/total MINUTES readout -- both only rendered once a stage is active", () => {
   assert.ok(screen.includes("{nextStageAfterActive && <Text style={styles.hint}>{`הפעולה הבאה: ${nextStageAfterActive.description}`}</Text>}"));
   assert.ok(screen.includes("התקדמות במשימה: ${completedStageMinutes} מתוך ${totalStageMinutes} דקות"));
+});
+
+test("handleCompleteStage reads the EFFECTIVE stages (an ARC-Enjoy overrideStages when present, else the task's own actionStages) via resolveEffectiveActionStages -- so completing the enjoy-action stage of a chosen-enjoyable-action run advances into the rest-of-task stage via the exact same single code path a legacy staged task already uses", () => {
+  const fnIndex = screen.indexOf("async function handleCompleteStage()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 400);
+  assert.ok(fnBody.includes("const stages = resolveEffectiveActionStages(stageProgress, task.actionStages);"));
+  assert.ok(!fnBody.includes("const stages = task.actionStages;"));
+});
+
+test("the render block's activeStage/nextStageAfterActive/completedStageMinutes/totalStageMinutes are ALL derived from the one shared effectiveStages (resolveEffectiveActionStages), never from task.actionStages directly -- so the existing 'current action'/'next action'/progress-minutes UI already generalizes to an ARC-Enjoy override with zero further rendering changes", () => {
+  const blockIndex = screen.indexOf("const effectiveStages = resolveEffectiveActionStages(stageProgress, task.actionStages);");
+  assert.ok(blockIndex !== -1);
+  const blockBody = screen.slice(blockIndex, blockIndex + 700);
+  assert.ok(blockBody.includes("const activeStage = stageProgress && effectiveStages ? effectiveStages.find((stage) => stage.id === stageProgress.activeStageId) ?? null : null;"));
+  assert.ok(blockBody.includes("const nextStageAfterActive = stageProgress && effectiveStages && activeStage ? resolveNextActionStage(effectiveStages, activeStage.id) : null;"));
+  assert.ok(blockBody.includes("const completedStageMinutes = stageProgress && effectiveStages ? resolveCompletedDurationMinutes(effectiveStages, stageProgress) : 0;"));
+  assert.ok(blockBody.includes("const totalStageMinutes = effectiveStages ? sumActionStageDurations(effectiveStages) : 0;"));
 });
 
 // --- Clearing stage progress alongside the timer run ---
