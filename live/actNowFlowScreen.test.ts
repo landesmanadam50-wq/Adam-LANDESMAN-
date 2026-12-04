@@ -222,7 +222,11 @@ test("the short-action timer is preceded by a universal duration stepper (the 's
 
 test("ARC Manifest is an optional step inserted strictly between encoding and the short-action duration stepper -- never shown for the ARC Focus/ARC Behaviour hand-off paths (returnTo), since those never reach a short action at all; skipped entirely when the trainee has zero eligible PurposeManifest", () => {
   const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 3000);
+  // Window widened (3000 -> 3300): ARC Enjoy task, section 5's own
+  // setManifestBehaviorPrefs(await loadArcEnjoyPreferences()) call +
+  // comment, inserted right before setEligibleManifests/setPhase,
+  // pushed the anchor further from fnIndex.
+  const fnBody = screen.slice(fnIndex, fnIndex + 3300);
   const returnToFocusIndex = fnBody.indexOf('returnTo === "arc_focus"');
   const returnToBehaviourIndex = fnBody.indexOf('returnTo === "arc_behaviour"');
   const manifestCheckIndex = fnBody.indexOf("resolveEligiblePurposeManifests(manifests)");
@@ -242,7 +246,11 @@ test("the ARC Manifest choice screen skips the picker when exactly one manifest 
 
 test("the ARC Manifest pages reuse ArcBodyMantraCircle's existing 'encoding' stage verbatim (never a new stage), with body-language instruction lines as belowCircleLines and the page's own resolved mantra, advancing linearly via resolveNextManifestPage until it lands on the short-action duration stepper", () => {
   const phaseIndex = screen.indexOf('if (phase === "arc_manifest_pages" && manifestStepState)');
-  const phaseBody = screen.slice(phaseIndex, phaseIndex + 1100); // widened (900 -> 1100) to include onAdvance
+  // Window widened (1100 -> 2400): ARC Enjoy task, section 5/6's own
+  // "חזור למשימה" + per-behavior like buttons, inserted right after
+  // the ArcBodyMantraCircle call, pushed the phase's own closing tags
+  // further from the anchor.
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 2400);
   assert.ok(phaseBody.includes('stage="encoding"'));
   assert.ok(phaseBody.includes("mantra={manifestMantra}"));
   assert.ok(phaseBody.includes("belowCircleLines={manifestBelowLines}"));
@@ -258,6 +266,55 @@ test("the ARC Manifest pages reuse ArcBodyMantraCircle's existing 'encoding' sta
   // stage) rather than inlining setPhase("short_action_duration")
   // directly -- see the dedicated proceedPastArcManifest test below.
   assert.ok(advanceBody.includes("await proceedPastArcManifest();"));
+});
+
+// --- ARC Enjoy task, section 5/6: "חזור למשימה" + per-behavior like + weighted draw ---
+
+test("the ARC Manifest pages render a taskId-guarded 'חזור למשימה' button calling returnToTaskOrBack() UNMODIFIED, and a per-behavior like button -- both sibling to, never inside/replacing, the existing ArcBodyMantraCircle call", () => {
+  const phaseIndex = screen.indexOf('if (phase === "arc_manifest_pages" && manifestStepState)');
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 2400);
+  const circleIndex = phaseBody.indexOf("<ArcBodyMantraCircle");
+  const circleCloseIndex = phaseBody.indexOf("/>", circleIndex);
+  const afterCircle = phaseBody.slice(circleCloseIndex);
+  assert.ok(afterCircle.includes("{taskId && ("), "the return-to-task button must be guarded by taskId");
+  assert.ok(afterCircle.includes("onPress={returnToTaskOrBack}"));
+  assert.ok(afterCircle.includes("חזור למשימה"));
+  assert.ok(afterCircle.includes("onPress={() => void toggleManifestBehaviorLike()}"));
+  assert.ok(afterCircle.includes("אהבתי את ההתנהגות הזאת"));
+});
+
+test("returnToTaskOrBack() is pure navigation only -- it never calls saveTaskTimerRun/saveTaskStageProgress/clearTaskTimerRun, so the new 'חזור למשימה' button can never mutate timer/stage state", () => {
+  const fnIndex = screen.indexOf("function returnToTaskOrBack()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(!/saveTaskTimerRun|saveTaskStageProgress|clearTaskTimerRun/.test(fnBody));
+  assert.ok(fnBody.includes("syncFloatingTertiaryTimer(null)"));
+  assert.ok(fnBody.includes('router.replace({ pathname: "/tasks/[id]", params: { id: taskId } })'));
+});
+
+test("selectManifestForArcManifest draws the behavior via the weighted pickWeightedBehavior (never the old uniform pickRandomBehavior), parameterized by the loaded manifestBehaviorPrefs", () => {
+  const fnIndex = screen.indexOf("function selectManifestForArcManifest(manifest: PurposeManifest)");
+  // Window widened (400 -> 700): ARC Enjoy task, section 5's own
+  // explanatory comment, inserted right before the pickWeightedBehavior
+  // call, pushed it further from fnIndex.
+  const fnBody = screen.slice(fnIndex, fnIndex + 700);
+  assert.ok(fnBody.includes("pickWeightedBehavior(resolveEligibleBehaviors(manifest), manifestBehaviorPrefs)"));
+  // A mention inside an explanatory comment is fine -- what matters is
+  // that it's never actually CALLED (invoked with parens) anywhere.
+  assert.ok(!screen.includes("pickRandomBehavior("), "pickRandomBehavior must no longer be called from this screen");
+});
+
+test("manifestBehaviorPrefs is loaded once, right alongside eligibleManifests, via loadArcEnjoyPreferences()", () => {
+  const eligibleSetIndex = screen.indexOf("setEligibleManifests(eligible);");
+  const before = screen.slice(Math.max(0, eligibleSetIndex - 400), eligibleSetIndex);
+  assert.ok(before.includes("setManifestBehaviorPrefs(await loadArcEnjoyPreferences());"));
+});
+
+test("toggleManifestBehaviorLike uses the ACCUMULATING-WEIGHT incrementPreference, never the simple toggleLike 0/1 pattern -- so a 2nd tap on an already-liked behavior keeps growing its pickWeightedBehavior draw weight rather than un-liking it, while isLiked's own likeCount > 0 definition keeps the ♡/♥ icon state correct", () => {
+  const fnIndex = screen.indexOf("async function toggleManifestBehaviorLike()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 400);
+  assert.ok(fnBody.includes('incrementPreference(manifestBehaviorPrefs, "manifest_behavior", manifestStepState.behaviorId, new Date().toISOString())'));
+  assert.ok(!fnBody.includes("toggleLike("), "manifest-behavior likes must never use the simple toggleLike 0/1 pattern");
+  assert.ok(screen.includes('isLiked(manifestBehaviorPrefs, "manifest_behavior", manifestStepState.behaviorId)'));
 });
 
 test("advancing past the dwelling step (ordinary or skip) always clears any in-flight dwell timer run first", () => {

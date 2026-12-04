@@ -39,7 +39,6 @@ import { resolveEffectiveScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import { parseCalendarDate, todayLocalDateString } from "../program/dateUtils.ts";
 import {
   createArcManifestStepState,
-  pickRandomBehavior,
   resolveEligibleBehaviors,
   resolveEligiblePurposeManifests,
   resolveManifestPageMantra,
@@ -47,6 +46,11 @@ import {
 } from "../arc/arcManifestStep.ts";
 import type { ArcManifestStepState } from "../arc/arcManifestStep.ts";
 import type { PurposeManifest } from "../arc/purposeManifest.ts";
+// ARC Enjoy task, section 5: the weighted (never exclusive) behavior
+// draw + the per-behavior like signal -- the ONE shared preference
+// module (arc/arcEnjoyPreferences.ts), category "manifest_behavior".
+import { incrementPreference, isLiked, pickWeightedBehavior } from "../arc/arcEnjoyPreferences.ts";
+import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
 import { resolveBodyLanguageInstructionLines } from "../arc/bodyLanguageSecondPersonCopy.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
 import {
@@ -59,6 +63,8 @@ import {
   saveActNowDwellTimerRun,
   clearActNowDwellTimerRun,
   clearSupportiveExperienceContext,
+  loadArcEnjoyPreferences,
+  saveArcEnjoyPreferences,
   loadDailyScheduleModeOverrides,
   loadPurposeManifests,
   loadTaskOccurrenceCompletions,
@@ -204,6 +210,8 @@ export default function ActNowFlowScreen({
   const [showOtherTasksPicker, setShowOtherTasksPicker] = useState(false);
   const [eligibleManifests, setEligibleManifests] = useState<PurposeManifest[]>([]);
   const [manifestStepState, setManifestStepState] = useState<ArcManifestStepState | null>(null);
+  /** ARC Enjoy task, section 5: loaded once alongside eligibleManifests -- feeds both the weighted behavior draw and the per-behavior like button's own current state. */
+  const [manifestBehaviorPrefs, setManifestBehaviorPrefs] = useState<ArcEnjoyPreference[]>([]);
   const [shortActionMinutes, setShortActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   const [dwellDurationMinutes, setDwellDurationMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   const [now, setNow] = useState(Date.now());
@@ -398,6 +406,11 @@ export default function ActNowFlowScreen({
     const manifests = await loadPurposeManifests();
     const eligible = resolveEligiblePurposeManifests(manifests);
     if (eligible.length > 0) {
+      // ARC Enjoy task, section 5: loaded once here, right alongside
+      // eligibleManifests itself -- feeds selectManifestForArcManifest's
+      // own weighted draw below and the per-behavior like button's
+      // current state once a manifest's pages are actually shown.
+      setManifestBehaviorPrefs(await loadArcEnjoyPreferences());
       setEligibleManifests(eligible);
       setPhase("arc_manifest_choice");
       return;
@@ -488,7 +501,13 @@ export default function ActNowFlowScreen({
   }
 
   function selectManifestForArcManifest(manifest: PurposeManifest) {
-    const behavior = pickRandomBehavior(resolveEligibleBehaviors(manifest));
+    // ARC Enjoy task, section 5: weighted toward previously-liked
+    // behaviors, but NEVER exclusively -- every eligible behavior keeps
+    // a real, nonzero share of the draw (arc/arcEnjoyPreferences.ts's
+    // own pickWeightedBehavior). Replaces the old uniform
+    // pickRandomBehavior (arc/arcManifestStep.ts's own export stays
+    // untouched -- it's simply no longer called from this screen).
+    const behavior = pickWeightedBehavior(resolveEligibleBehaviors(manifest), manifestBehaviorPrefs);
     if (!behavior) {
       // Shouldn't happen -- resolveEligiblePurposeManifests already
       // guarantees every eligible manifest has >=1 eligible behavior --
@@ -559,6 +578,28 @@ export default function ActNowFlowScreen({
     void syncFloatingTertiaryTimer(null);
     if (taskId) router.replace({ pathname: "/tasks/[id]", params: { id: taskId } });
     else router.back();
+  }
+
+  /**
+   * ARC Enjoy task, section 5: per-behavior like -- uses the
+   * ACCUMULATING-WEIGHT pattern (incrementPreference), matching
+   * arc/arcEnjoyPreferences.ts's own documented design for the
+   * "manifest_behavior" category ("never removes/zeroes an entry --
+   * there is no 'unlike' for this usage pattern, only ever-growing
+   * preference signal"), deliberately NOT the simple toggleLike 0/1
+   * pattern used for "task"/"exercise_session". A second tap on an
+   * already-liked behavior legitimately means "I REALLY like this
+   * one" -- it keeps incrementing (and so keeps growing
+   * pickWeightedBehavior's own draw weight for it); it's just never
+   * un-likeable. isLiked's own `likeCount > 0` definition already
+   * makes the ♡/♥ icon state correct either way, with zero extra
+   * bookkeeping needed here.
+   */
+  async function toggleManifestBehaviorLike() {
+    if (!manifestStepState) return;
+    const updated = incrementPreference(manifestBehaviorPrefs, "manifest_behavior", manifestStepState.behaviorId, new Date().toISOString());
+    setManifestBehaviorPrefs(updated);
+    await saveArcEnjoyPreferences(updated);
   }
 
   function restartFlow() {
@@ -690,6 +731,27 @@ export default function ActNowFlowScreen({
               onAdvance={advanceArcManifestPage}
             />
           </View>
+          {/* ARC Enjoy task, section 6/5: "חזור למשימה" -- a pure,
+              parallel navigation action (returnToTaskOrBack, reused
+              unmodified) that coexists with, never replaces, the
+              circle's own tap-anywhere-to-advance surface above.
+              Renders on ALL 4 manifest pages, not just the last, so a
+              trainee who needs to bail mid-imagery never has to tap
+              through the rest first. Never touches
+              TaskTimerRun/TaskStageProgress. */}
+          {taskId && (
+            <Pressable style={styles.secondaryButton} onPress={returnToTaskOrBack}>
+              <Text style={styles.secondaryButtonText}>חזור למשימה</Text>
+            </Pressable>
+          )}
+          {/* ARC Enjoy task, section 5: per-behavior like, alongside
+              the return button -- see toggleManifestBehaviorLike's own
+              doc for why this increments rather than toggles. */}
+          <Pressable style={styles.secondaryButton} onPress={() => void toggleManifestBehaviorLike()}>
+            <Text style={styles.secondaryButtonText}>
+              {isLiked(manifestBehaviorPrefs, "manifest_behavior", manifestStepState.behaviorId) ? "♥ אהבתי את ההתנהגות הזאת" : "♡ אהבתי את ההתנהגות הזאת"}
+            </Text>
+          </Pressable>
         </ScrollView>
       </SafeAreaView>
     );
