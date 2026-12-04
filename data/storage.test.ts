@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+/**
+ * data/storage.test.ts
+ *
+ * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 4:
+ * source-text regression guard for data/storage.ts's own
+ * AsyncStorage-backed SavedArcExercise store + its one-time, lazy,
+ * non-destructive migration off the legacy ActNowSnapshot store -- same
+ * "not callable from a plain `node --test` run, source-text only"
+ * convention data/taskReflection.test.ts already established for every
+ * data/*.ts AsyncStorage-orchestration file in this codebase. The pure
+ * SavedArcExercise model itself (createSavedArcExerciseFromSession,
+ * normalizeSavedArcExercise, fromLegacyActNowSnapshot, etc.) is fully
+ * exercised in arc/savedArcExercise.test.ts.
+ */
+function readSource(relativePath: string): string {
+  const path = fileURLToPath(new URL(`../${relativePath}`, import.meta.url));
+  return readFileSync(path, "utf8");
+}
+
+const storageModule = readSource("data/storage.ts");
+
+function sliceFunctionBody(moduleSource: string, fnSignature: string, maxLength = 1200): string {
+  const index = moduleSource.indexOf(fnSignature);
+  assert.ok(index !== -1, `expected to find "${fnSignature}" in the module source`);
+  return moduleSource.slice(index, index + maxLength);
+}
+
+test("SavedArcExercise has its own dedicated storage key, completely separate from the legacy ActNowSnapshot store", () => {
+  assert.match(storageModule, /const SAVED_ARC_EXERCISES_KEY = "archi\.savedArcExercises\.v1";/);
+  assert.match(storageModule, /export async function loadSavedArcExercises\(\): Promise<SavedArcExercise\[\]>/);
+  assert.match(storageModule, /export async function saveSavedArcExercises\(exercises: SavedArcExercise\[\]\): Promise<void>/);
+});
+
+test("loadSavedArcExercises distinguishes a never-migrated key (AsyncStorage returns null) from a migrated-but-genuinely-empty one (a present, parseable \"[]\") by checking `raw !== null`, never a falsy/truthy check that would re-run migration on an empty list", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function loadSavedArcExercises(): Promise<SavedArcExercise[]> {");
+  assert.ok(fnBody.includes("const raw = await AsyncStorage.getItem(SAVED_ARC_EXERCISES_KEY);"));
+  assert.ok(fnBody.includes("if (raw !== null) {"), "must distinguish null (never migrated) from a present empty-array string, not use a bare `if (!raw)` style check");
+});
+
+test("loadSavedArcExercises's migration branch reuses the EXISTING loadActNowSnapshots() (never re-parses ACT_NOW_SNAPSHOTS_KEY itself) and converts via arc/savedArcExercise.ts's own fromLegacyActNowSnapshot, filtering out every null (a legacy taskId: null snapshot never converts)", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function loadSavedArcExercises(): Promise<SavedArcExercise[]> {");
+  assert.ok(fnBody.includes("const legacySnapshots = await loadActNowSnapshots();"));
+  assert.ok(fnBody.includes("fromLegacyActNowSnapshot(snapshot, now)"));
+  assert.ok(fnBody.includes("filter((entry): entry is SavedArcExercise => entry !== null)"));
+});
+
+test("loadSavedArcExercises writes the migrated (possibly empty) list back via saveSavedArcExercises exactly once, and NEVER writes to or deletes ACT_NOW_SNAPSHOTS_KEY anywhere in its own body -- the legacy store is read-only, forever, per the plan's own explicit non-destructive-migration requirement", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function loadSavedArcExercises(): Promise<SavedArcExercise[]> {");
+  assert.ok(fnBody.includes("await saveSavedArcExercises(migrated);"));
+  assert.ok(!fnBody.includes("AsyncStorage.setItem(ACT_NOW_SNAPSHOTS_KEY"), "loadSavedArcExercises must never write to the legacy snapshot key");
+  assert.ok(!fnBody.includes("AsyncStorage.removeItem(ACT_NOW_SNAPSHOTS_KEY"), "loadSavedArcExercises must never delete the legacy snapshot key");
+});
+
+test("saveSavedArcExercises is a plain whole-array write, mirroring saveTaskEnjoyableActions's own exact convention", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function saveSavedArcExercises(exercises: SavedArcExercise[]): Promise<void> {", 200);
+  assert.ok(fnBody.includes("await AsyncStorage.setItem(SAVED_ARC_EXERCISES_KEY, JSON.stringify(exercises));"));
+});
+
+test("the existing ActNowSnapshot store's own functions (loadActNowSnapshots/upsertActNowSnapshotEntry/deleteActNowSnapshotEntry/ACT_NOW_SNAPSHOTS_KEY) are completely untouched by this stage -- still present, unmodified", () => {
+  assert.match(storageModule, /const ACT_NOW_SNAPSHOTS_KEY = "archi\.actNowSnapshots\.v1";/);
+  assert.match(storageModule, /export async function loadActNowSnapshots\(\): Promise<ActNowSnapshot\[\]>/);
+  assert.match(storageModule, /export async function upsertActNowSnapshotEntry\(snapshot: ActNowSnapshot\): Promise<void>/);
+  assert.match(storageModule, /export async function deleteActNowSnapshotEntry\(id: string\): Promise<void>/);
+});

@@ -132,6 +132,8 @@ import type { ActNowSmallActionTimerRun } from "../arc/actNowSmallActionTimer.ts
 import type { ActNowDwellTimerRun } from "../arc/actNowDwellTimer.ts";
 import type { ActNowSnapshot } from "../arc/actNowSaving.ts";
 import { upsertActNowSnapshotInList, deleteActNowSnapshotFromList, migrateLegacySelectedBodyLanguageOptionIds } from "../arc/actNowSaving.ts";
+import { normalizeSavedArcExercise, fromLegacyActNowSnapshot } from "../arc/savedArcExercise.ts";
+import type { SavedArcExercise } from "../arc/savedArcExercise.ts";
 import type { SupportiveExperienceContext } from "../arc/supportiveExperienceContext.ts";
 import type { ArcBehaviourSession } from "../arc/arcBehaviourSession.ts";
 import { migrateLegacyArcBehaviourSession } from "../arc/arcBehaviourSession.ts";
@@ -4788,6 +4790,53 @@ export async function upsertActNowSnapshotEntry(snapshot: ActNowSnapshot): Promi
 export async function deleteActNowSnapshotEntry(id: string): Promise<void> {
   const snapshots = await loadActNowSnapshots();
   await AsyncStorage.setItem(ACT_NOW_SNAPSHOTS_KEY, JSON.stringify(deleteActNowSnapshotFromList(snapshots, id)));
+}
+
+const SAVED_ARC_EXERCISES_KEY = "archi.savedArcExercises.v1";
+
+/**
+ * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 4: the
+ * one shared, multi-entry-per-task SavedArcExercise store -- supersedes
+ * ActNowSnapshot's own single-value-per-task role above, going forward.
+ *
+ * On a genuinely first-ever read (AsyncStorage.getItem returns `null`
+ * for SAVED_ARC_EXERCISES_KEY -- distinct from a present-but-"[]" key,
+ * which parses to `[]` just like every other store in this file), this
+ * lazily, non-destructively migrates every task-linked legacy
+ * ActNowSnapshot (archi.actNowSnapshots.v1, read via loadActNowSnapshots()
+ * above -- NEVER written or deleted by this migration) into a
+ * SavedArcExercise via arc/savedArcExercise.ts's own
+ * fromLegacyActNowSnapshot (which itself drops any taskId: null legacy
+ * snapshot -- no stable identity to preserve), writes the converted
+ * list once via saveSavedArcExercises below, and returns it. That one
+ * write -- even of an empty array, when there was nothing to migrate --
+ * is what makes SAVED_ARC_EXERCISES_KEY "present" (a real, parseable
+ * "[]" rather than `null`) from then on, so this whole migration branch
+ * can only ever run once per install; every later call takes the plain
+ * read-and-return path above instead.
+ */
+export async function loadSavedArcExercises(): Promise<SavedArcExercise[]> {
+  const raw = await AsyncStorage.getItem(SAVED_ARC_EXERCISES_KEY);
+  if (raw !== null) {
+    try {
+      const parsed = JSON.parse(raw) as SavedArcExercise[];
+      return Array.isArray(parsed) ? parsed.map(normalizeSavedArcExercise) : [];
+    } catch (error) {
+      console.warn("[storage] Stored SavedArcExercises are not valid JSON -- returning an empty list rather than crashing.", error);
+      return [];
+    }
+  }
+  const legacySnapshots = await loadActNowSnapshots();
+  const now = new Date().toISOString();
+  const migrated = legacySnapshots
+    .map((snapshot) => fromLegacyActNowSnapshot(snapshot, now))
+    .filter((entry): entry is SavedArcExercise => entry !== null);
+  await saveSavedArcExercises(migrated);
+  return migrated;
+}
+
+export async function saveSavedArcExercises(exercises: SavedArcExercise[]): Promise<void> {
+  await AsyncStorage.setItem(SAVED_ARC_EXERCISES_KEY, JSON.stringify(exercises));
 }
 
 const SUPPORTIVE_EXPERIENCE_CONTEXT_KEY = "archi.supportiveExperienceContext.v1";
