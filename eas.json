@@ -29,7 +29,8 @@
       "channel": "production",
       "android": {
         "buildType": "apk",
-        "autoIncrement": true
+        "autoIncrement": true,
+        "credentialsSource": "local"
       }
     }
   },

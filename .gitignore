@@ -33,6 +33,11 @@ yarn-error.*
 # local env files
 .env*.local
 
+# EAS local-credentials override (points at the gitignored debug
+# keystore path + its well-known default password; no real secret,
+# but this file is a local build-machine artifact, not project source)
+credentials.json
+
 # typescript
 *.tsbuildinfo
 
