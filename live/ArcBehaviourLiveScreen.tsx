@@ -74,6 +74,7 @@ import {
   removeSavedArcExerciseFromList,
   savedArcExercisesForTask,
   savedArcExercisesStandalone,
+  setSavedArcExerciseLiked,
   upsertSavedArcExerciseInList,
 } from "../arc/savedArcExercise.ts";
 import type { SavedArcExercise } from "../arc/savedArcExercise.ts";
@@ -374,6 +375,23 @@ export default function ArcBehaviourLiveScreen({ taskId, standaloneBehaviourId =
     setArcBehaviourExercises((prev) => prev.filter((exercise) => exercise.id !== id));
   }
 
+  /**
+   * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 9:
+   * the "changing their likes" half of section 7's exercise-management
+   * requirement -- toggles THIS saved exercise's own `liked` field
+   * (arc/savedArcExercise.ts), completely independent of the generic
+   * "task"/"exercise_session" like toggles arc/arcEnjoyPreferences.ts
+   * already provides elsewhere. This is what resolvePreferredSavedArcExercise
+   * actually reads to prioritize a liked exercise over others saved for
+   * the same action -- the per-exercise, not per-category, signal.
+   */
+  async function toggleExerciseLiked(exercise: SavedArcExercise) {
+    const all = await loadSavedArcExercises();
+    const updated = setSavedArcExerciseLiked(exercise, !exercise.liked, new Date().toISOString());
+    await saveSavedArcExercises(upsertSavedArcExerciseInList(all, updated));
+    setArcBehaviourExercises((prev) => prev.map((entry) => (entry.id === updated.id ? updated : entry)));
+  }
+
   /** "תרגל" from exercise_list -- re-practicing an existing exercise skips builder_setup entirely and lands straight in "steps", pre-filled from that exercise. */
   function practiceExercise(exercise: SavedArcExercise) {
     const fresh = createActNowSession(taskId, new Date().toISOString());
@@ -645,7 +663,13 @@ export default function ArcBehaviourLiveScreen({ taskId, standaloneBehaviourId =
               .join(", ");
             return (
               <View key={exercise.id} style={styles.exerciseRow}>
-                <Text style={styles.prompt}>{exercise.firstActionText}</Text>
+                <View style={styles.row}>
+                  <Text style={styles.prompt}>{exercise.firstActionText}</Text>
+                  {/* Stage 9: toggles THIS exercise's own liked field -- the per-exercise signal resolvePreferredSavedArcExercise actually prioritizes, independent of the generic "exercise_session" like toggle on the imagery phase. */}
+                  <Pressable onPress={() => void toggleExerciseLiked(exercise)}>
+                    <Text style={styles.hint}>{exercise.liked ? "♥" : "♡"}</Text>
+                  </Pressable>
+                </View>
                 {!!optionalLabels && <Text style={styles.hint}>{optionalLabels}</Text>}
                 <View style={styles.row}>
                   <Pressable style={styles.primaryButton} onPress={() => practiceExercise(exercise)}>
