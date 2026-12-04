@@ -3,9 +3,13 @@ import assert from "node:assert/strict";
 import {
   ACT_NOW_BODY_LANGUAGE_OPTIONS,
   ACT_NOW_STEP_ORDER,
+  ARC_BEHAVIOUR_MANDATORY_STEPS,
+  ARC_BEHAVIOUR_OPTIONAL_STEPS,
   advanceActNowSession,
   completeActNowSession,
   createActNowSession,
+  resolveArcBehaviourFirstStep,
+  resolveArcBehaviourIncludedSteps,
   resolveBodyLanguageArousalMode,
   resolveBodyLanguageOptionRegionKeys,
   resolveEligibleBodyLanguageOptions,
@@ -20,6 +24,7 @@ import {
   setOpeningRegion,
   toggleContractionRegion,
 } from "./actNowFlow.ts";
+import type { ActNowStepId } from "./actNowFlow.ts";
 
 const NOW = "2026-11-10T08:00:00.000Z";
 
@@ -72,6 +77,66 @@ test("advanceActNowSession moves through every step in order and stops advancing
   }
   const stillEncoding = advanceActNowSession(session);
   assert.equal(stillEncoding.currentStep, "encoding");
+});
+
+// --- ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 2: skip-aware advancing ---
+
+test("resolveNextStep with an includedSteps set skips every excluded step, and still returns null past the last included step", () => {
+  const included: ReadonlySet<ActNowStepId> = new Set(["goal_feeling", "choose_body_language", "encoding"]);
+  assert.equal(resolveNextStep("goal_feeling", included), "choose_body_language");
+  assert.equal(resolveNextStep("choose_body_language", included), "encoding");
+  assert.equal(resolveNextStep("encoding", included), null);
+});
+
+test("resolveNextStep with no includedSteps argument reproduces the exact plain walk, unaffected by the new parameter's existence", () => {
+  for (let i = 0; i < ACT_NOW_STEP_ORDER.length - 1; i++) {
+    assert.equal(resolveNextStep(ACT_NOW_STEP_ORDER[i]), ACT_NOW_STEP_ORDER[i + 1]);
+  }
+  assert.equal(resolveNextStep("encoding"), null);
+});
+
+test("advanceActNowSession with an includedSteps set skips straight to the next included step, and leaves the session unchanged once no included step remains", () => {
+  const included: ReadonlySet<ActNowStepId> = new Set(["dwell_in_sensation", "encoding"]);
+  let session = { ...createActNowSession("task-1", NOW), currentStep: "dwell_in_sensation" as ActNowStepId };
+  session = advanceActNowSession(session, included);
+  assert.equal(session.currentStep, "encoding");
+  const unchanged = advanceActNowSession(session, included);
+  assert.equal(unchanged.currentStep, "encoding");
+});
+
+test("ARC_BEHAVIOUR_MANDATORY_STEPS/ARC_BEHAVIOUR_OPTIONAL_STEPS are disjoint and never include any of the 3 bypassed goal-setting steps", () => {
+  assert.deepEqual(ARC_BEHAVIOUR_MANDATORY_STEPS, ["choose_body_language", "acceptance", "regulation", "encoding"]);
+  assert.deepEqual(ARC_BEHAVIOUR_OPTIONAL_STEPS, ["cut_thought", "widen_field", "sound_awareness", "dwell_in_sensation"]);
+  for (const step of ["goal_feeling", "goal_first_action", "goal_desired_success"] as const) {
+    assert.ok(!ARC_BEHAVIOUR_MANDATORY_STEPS.includes(step));
+    assert.ok(!ARC_BEHAVIOUR_OPTIONAL_STEPS.includes(step));
+  }
+  for (const step of ARC_BEHAVIOUR_MANDATORY_STEPS) assert.ok(!ARC_BEHAVIOUR_OPTIONAL_STEPS.includes(step));
+});
+
+test("resolveArcBehaviourIncludedSteps always includes all 4 mandatory steps regardless of input, and unions in only the valid optional ones", () => {
+  const withNone = resolveArcBehaviourIncludedSteps([]);
+  for (const step of ARC_BEHAVIOUR_MANDATORY_STEPS) assert.ok(withNone.has(step));
+  assert.equal(withNone.size, ARC_BEHAVIOUR_MANDATORY_STEPS.length);
+
+  const withSome = resolveArcBehaviourIncludedSteps(["cut_thought", "sound_awareness"]);
+  assert.ok(withSome.has("cut_thought"));
+  assert.ok(withSome.has("sound_awareness"));
+  assert.ok(!withSome.has("widen_field"));
+  assert.ok(!withSome.has("dwell_in_sensation"));
+  for (const step of ARC_BEHAVIOUR_MANDATORY_STEPS) assert.ok(withSome.has(step));
+
+  // Garbage/mandatory/bypassed step ids passed in componentStepIds are silently ignored, never double-counted or wrongly included.
+  const withGarbage = resolveArcBehaviourIncludedSteps(["goal_feeling", "encoding", "cut_thought"]);
+  assert.ok(withGarbage.has("cut_thought"));
+  assert.equal(withGarbage.size, ARC_BEHAVIOUR_MANDATORY_STEPS.length + 1);
+  assert.ok(!withGarbage.has("goal_feeling"));
+});
+
+test("resolveArcBehaviourFirstStep returns the earliest included optional step when at least one is included, else the earliest mandatory step", () => {
+  assert.equal(resolveArcBehaviourFirstStep(resolveArcBehaviourIncludedSteps([])), "choose_body_language");
+  assert.equal(resolveArcBehaviourFirstStep(resolveArcBehaviourIncludedSteps(["dwell_in_sensation"])), "dwell_in_sensation");
+  assert.equal(resolveArcBehaviourFirstStep(resolveArcBehaviourIncludedSteps(["sound_awareness", "cut_thought"])), "cut_thought");
 });
 
 test("setFeelingSelection freezes the resolved mantra from the catalog at selection time", () => {

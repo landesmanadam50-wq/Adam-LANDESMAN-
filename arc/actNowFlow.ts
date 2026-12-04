@@ -128,18 +128,75 @@ export function createActNowSession(taskId: string | null, now: string): ActNowS
   };
 }
 
-/** Pure linear order -- null once past the final ("encoding") step, never wraps or loops. */
-export function resolveNextStep(current: ActNowStepId): ActNowStepId | null {
-  const index = ACT_NOW_STEP_ORDER.indexOf(current);
-  if (index === -1 || index === ACT_NOW_STEP_ORDER.length - 1) return null;
-  return ACT_NOW_STEP_ORDER[index + 1];
+/**
+ * Pure linear order -- null once past the final ("encoding") step, never
+ * wraps or loops. ARC Behaviour / Need ARC Shared Exercise Templates
+ * task, Stage 2: the optional `includedSteps` lets an ARC-Behaviour-
+ * sourced playback (see ARC_BEHAVIOUR_MANDATORY_STEPS/
+ * ARC_BEHAVIOUR_OPTIONAL_STEPS below) skip whichever of its own 4
+ * optional steps the trainee didn't include when building that
+ * exercise -- omitted (every existing call site), this reproduces
+ * today's exact plain indexOf+1 walk, byte-for-byte.
+ */
+export function resolveNextStep(current: ActNowStepId, includedSteps?: ReadonlySet<ActNowStepId>): ActNowStepId | null {
+  let index = ACT_NOW_STEP_ORDER.indexOf(current);
+  if (index === -1) return null;
+  while (true) {
+    index += 1;
+    if (index >= ACT_NOW_STEP_ORDER.length) return null;
+    const candidate = ACT_NOW_STEP_ORDER[index];
+    if (!includedSteps || includedSteps.has(candidate)) return candidate;
+  }
 }
 
-/** Advances the session to resolveNextStep's result, or leaves it unchanged if already at the last step (caller's job to call completeActNowSession instead at that point). */
-export function advanceActNowSession(session: ActNowSessionState): ActNowSessionState {
-  const next = resolveNextStep(session.currentStep);
+/** Advances the session to resolveNextStep's result, or leaves it unchanged if already at the last step (caller's job to call completeActNowSession instead at that point). `includedSteps` threads straight through to resolveNextStep -- see its own doc. */
+export function advanceActNowSession(session: ActNowSessionState, includedSteps?: ReadonlySet<ActNowStepId>): ActNowSessionState {
+  const next = resolveNextStep(session.currentStep, includedSteps);
   if (!next) return session;
   return { ...session, currentStep: next };
+}
+
+/**
+ * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 2: the
+ * 4 steps a hand-assembled ARC Behaviour exercise can never exclude
+ * (goal_feeling/goal_first_action/goal_desired_success are bypassed
+ * entirely for ARC-Behaviour-sourced playback -- set directly from the
+ * trigger/reaction/mantra fields rather than rendered at all, so they
+ * never appear in either list below).
+ */
+export const ARC_BEHAVIOUR_MANDATORY_STEPS: readonly ActNowStepId[] = ["choose_body_language", "acceptance", "regulation", "encoding"];
+
+/** The 4 steps ARC Behaviour's own manual component picker lets the trainee individually include/exclude when hand-assembling an exercise. */
+export const ARC_BEHAVIOUR_OPTIONAL_STEPS: readonly ActNowStepId[] = ["cut_thought", "widen_field", "sound_awareness", "dwell_in_sensation"];
+
+/**
+ * The full included-steps set for a given ARC-Behaviour componentStepIds
+ * subset -- the 4 mandatory steps are ALWAYS present regardless of
+ * componentStepIds' own contents, unioned with whichever of the 4
+ * optional steps were actually chosen. Anything in componentStepIds
+ * that isn't one of ARC_BEHAVIOUR_OPTIONAL_STEPS's own 4 values (a
+ * mandatory step id, a bypassed goal-setting step id, or garbage data)
+ * is silently ignored, never included twice/incorrectly.
+ */
+export function resolveArcBehaviourIncludedSteps(componentStepIds: readonly ActNowStepId[]): Set<ActNowStepId> {
+  return new Set([...ARC_BEHAVIOUR_MANDATORY_STEPS, ...componentStepIds.filter((id) => ARC_BEHAVIOUR_OPTIONAL_STEPS.includes(id))]);
+}
+
+/**
+ * The first step an ARC-Behaviour playback should actually land on --
+ * the earliest step (in ACT_NOW_STEP_ORDER's own order) present in
+ * includedSteps. Since goal_feeling/goal_first_action/goal_desired_success
+ * are never in includedSteps (resolveArcBehaviourIncludedSteps never
+ * adds them), this always resolves to the earliest INCLUDED optional
+ * step, or "choose_body_language" (the earliest mandatory step) if no
+ * optional ones were chosen. Falls back to the same "choose_body_language"
+ * mandatory step (same defensive-fallback style as
+ * arc/arcManifestStep.ts's own selectManifestForArcManifest -- never
+ * crash on an unexpected shape) in the genuinely-unreachable case of an
+ * includedSteps set missing even the mandatory steps.
+ */
+export function resolveArcBehaviourFirstStep(includedSteps: ReadonlySet<ActNowStepId>): ActNowStepId {
+  return ACT_NOW_STEP_ORDER.find((step) => includedSteps.has(step)) ?? "choose_body_language";
 }
 
 /** Step 1 ("איזה רגש אתה רוצה לחזק כדי לפעול?"): resolves and freezes the mantra at selection time, exactly once -- never re-resolved later even if the catalog changes mid-session. */
