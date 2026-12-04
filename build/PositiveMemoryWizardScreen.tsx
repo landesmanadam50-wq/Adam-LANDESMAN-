@@ -17,6 +17,7 @@ import {
 } from "../data/storage.ts";
 import type { Task } from "../arc/tasks.ts";
 import MonthlyCalendar from "../live/components/MonthlyCalendar.tsx";
+import PositiveFeelingMultiSelect from "../live/components/PositiveFeelingMultiSelect.tsx";
 
 const SUCCESS_STEPS = ["task_link", "what_succeeded", "feeling_moment", "feeling_select", "when_where", "what_special", "review"];
 const FEELING_STEPS = ["feeling_select", "what_happened", "feeling_moment", "when_where", "what_special", "review"];
@@ -283,44 +284,12 @@ function FeelingSelectStep({
   allowSkip: boolean;
   onNext: () => void;
 }) {
-  const [customText, setCustomText] = useState("");
   const options = resolvePositiveFeelingOptions();
-
-  function isSelected(feeling: string) {
-    return selectedFeelings.some((entry) => entry.feeling === feeling);
-  }
-
-  function toggle(feeling: string) {
-    if (isSelected(feeling)) {
-      onChange(selectedFeelings.filter((entry) => entry.feeling !== feeling));
-      return;
-    }
-    onChange([...selectedFeelings, { feeling, moment: "", intensity: null }]);
-  }
-
-  function addCustom() {
-    const trimmed = customText.trim();
-    if (!trimmed || isSelected(trimmed)) return;
-    onChange([...selectedFeelings, { feeling: trimmed, moment: "", intensity: null }]);
-    setCustomText("");
-  }
 
   return (
     <View style={styles.stepBlock}>
       <Text style={styles.question}>איזו תחושה חיובית {allowSkip ? "הרגשת?" : "חווית?"}</Text>
-      <View style={styles.chipRow}>
-        {options.map((feeling) => (
-          <Pressable key={feeling} style={[styles.chip, isSelected(feeling) && styles.chipActive]} onPress={() => toggle(feeling)}>
-            <Text style={[styles.chipText, isSelected(feeling) && styles.chipTextActive]}>{feeling}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <View style={styles.customFeelingRow}>
-        <TextInput style={styles.customFeelingInput} value={customText} onChangeText={setCustomText} textAlign="right" placeholder="תחושה אחרת..." />
-        <Pressable style={styles.smallButton} onPress={addCustom}>
-          <Text style={styles.smallButtonText}>הוסף</Text>
-        </Pressable>
-      </View>
+      <PositiveFeelingMultiSelect selectedFeelings={selectedFeelings} onChange={onChange} options={options} />
       {allowSkip && (
         <Pressable onPress={() => onChange([])}>
           <Text style={styles.navLinkText}>לא הרגשתי תחושה חיובית מסוימת</Text>
@@ -437,10 +406,6 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: "#D98324" },
   chipText: { color: "#D98324", fontSize: 14, textAlign: "right" },
   chipTextActive: { color: "#fff" },
-  customFeelingRow: { flexDirection: "row-reverse", gap: 8 },
-  customFeelingInput: { flex: 1, borderWidth: 1, borderColor: "#ccc", borderRadius: 8, padding: 10, textAlign: "right" },
-  smallButton: { borderWidth: 1, borderColor: "#D98324", borderRadius: 8, paddingHorizontal: 14, justifyContent: "center" },
-  smallButtonText: { color: "#D98324", fontSize: 14 },
   momentBlock: { gap: 6 },
   feelingLabel: { fontSize: 14, fontWeight: "700", color: "#D98324", textAlign: "right" },
   dateButton: { borderWidth: 1, borderColor: "#ccc", borderRadius: 8, padding: 12, alignItems: "center" },

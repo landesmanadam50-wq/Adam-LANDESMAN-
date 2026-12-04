@@ -4,15 +4,20 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 
 import type { Task } from "../arc/tasks.ts";
-import { getTask, loadLastEncodingFeelingForTask, upsertPositiveMemoryDraftEntry, upsertPositiveMemoryEntry } from "../data/storage.ts";
+import { getTask, upsertPositiveMemoryEntry } from "../data/storage.ts";
 import { saveNewTaskReflection } from "../data/taskReflection.ts";
 // Positive Memory, Success Recall & Quick Capture task, sections
 // 11-12 ("allow skipping documentation after task completion" /
-// "save completed success reflections as memories"): additive to
-// this existing, unchanged screen -- documenting is always optional
-// and finalizes ONLY on explicit confirmation, never on its own.
-import { createPositiveMemory, generatePositiveMemoryId, setPositiveMemoryFeelings, updatePositiveMemory } from "../arc/positiveMemory.ts";
-import { createPositiveMemoryDraft, generatePositiveMemoryDraftId, updatePositiveMemoryDraftFields } from "../arc/positiveMemoryDraft.ts";
+// "save completed success reflections as memories"), reworked by the
+// ARC Routine task, section 3/Stage 2: documenting is always optional
+// and finalizes ONLY on explicit confirmation, never on its own. The
+// ONE save action below saves whatever subset of moments/emotions/
+// outcome the trainee actually filled in -- a true partial save, no
+// up-front choice to pass through first.
+import { createPositiveMemory, generatePositiveMemoryId, setPositiveMemoryFeelings, setPositiveMemoryMoments, updatePositiveMemory } from "../arc/positiveMemory.ts";
+import type { PositiveMemoryFeelingEntry } from "../arc/positiveMemory.ts";
+import { resolvePositiveFeelingOptions } from "../arc/positiveFeelingOptions.ts";
+import PositiveFeelingMultiSelect from "./components/PositiveFeelingMultiSelect.tsx";
 
 /**
  * live/SessionReflectionScreen.tsx (route /tasks/[id]/reflect)
@@ -57,6 +62,23 @@ import { createPositiveMemoryDraft, generatePositiveMemoryDraftId, updatePositiv
  * blank is already a no-op there (saveNewTaskReflection trims and
  * returns null for empty text) -- "allow immediate completion without
  * answering" needs no extra guard here.
+ *
+ * ARC Routine task, section 3 / Stage 2: ABOVE that one remaining
+ * question, this screen now also offers an always-visible, optional
+ * "document a positive experience" block -- 3 independently-optional
+ * fields (positive moments, positive emotions, the action's outcome)
+ * saved as a single finalized PositiveMemory via one explicit "שמור
+ * תיעוד" action, a true partial save (any subset, or none at all).
+ * This REPLACES the older gated single-feeling "document a success"
+ * sub-flow this screen used to have (its up-front undecided/
+ * documenting/skipped choice, its single personalized-feeling
+ * question seeded from the task's most recent encoding feeling, and
+ * its "save as draft on exit" escape hatch are all gone) -- the new
+ * design never requires passing through a choice screen first, and
+ * reuses the same multi-select+custom-text chip pattern the Positive
+ * Memory Wizard already established
+ * (live/components/PositiveFeelingMultiSelect.tsx) rather than a
+ * single personalized feeling field.
  */
 export default function SessionReflectionScreen({
   taskId,
@@ -82,103 +104,61 @@ export default function SessionReflectionScreen({
   const finishingRef = useRef(false);
 
   /**
-   * Positive Memory, Success Recall & Quick Capture task, section 11
-   * ("allow skipping documentation after task completion"): the
-   * choice is entirely additive and optional -- "undecided" shows
-   * both options, "skipped" hides this block for the rest of this
-   * mount (never re-prompting, never creating an empty record), and
-   * "documenting" reveals the section 10 question block. The existing
-   * single favoritePartText question and שמירה/דלג buttons below are
-   * rendered completely unconditionally either way.
+   * ARC Routine task, section 3 / Stage 2: 3 always-visible,
+   * independently-optional fields -- no up-front choice to pass
+   * through first, and no single "undecided"/"skipped" gate. `moments`
+   * supports several distinct highlights (plural, per the spec);
+   * `feelings` is the multi-select + custom-text emotions list
+   * (PositiveFeelingMultiSelect, reused verbatim from the Positive
+   * Memory Wizard); `outcomeText` maps directly onto the existing
+   * `PositiveMemory.successDescription` field -- never a second,
+   * duplicate field for "what happened."
    */
-  const [successDocChoice, setSuccessDocChoice] = useState<"undecided" | "documenting" | "skipped">("undecided");
-  const [lastEncodingFeeling, setLastEncodingFeeling] = useState<string | null>(null);
-  const [successWhatSucceeded, setSuccessWhatSucceeded] = useState("");
-  const [successFeelingPart, setSuccessFeelingPart] = useState("");
-  const [successFeelingNotExperienced, setSuccessFeelingNotExperienced] = useState(false);
-  const [successWhereWhen, setSuccessWhereWhen] = useState("");
-  const [successWhatWasSpecial, setSuccessWhatWasSpecial] = useState("");
-  const [successSaved, setSuccessSaved] = useState(false);
-  const savingSuccessRef = useRef(false);
+  const [moments, setMoments] = useState<string[]>([]);
+  const [momentDraft, setMomentDraft] = useState("");
+  const [feelings, setFeelings] = useState<PositiveMemoryFeelingEntry[]>([]);
+  const [outcomeText, setOutcomeText] = useState("");
+  const [documentationSaved, setDocumentationSaved] = useState(false);
+  const savingDocumentationRef = useRef(false);
+  const feelingOptions = resolvePositiveFeelingOptions();
 
   useFocusEffect(
     useCallback(() => {
       getTask(taskId).then(setTask);
-      loadLastEncodingFeelingForTask(taskId).then(setLastEncodingFeeling);
     }, [taskId])
   );
 
-  /** Section 10, question 2: personalized to the REAL feeling resolved in encoding when known -- never assumed/invented when it isn't. */
-  function resolveSuccessFeelingQuestionText(): string {
-    return lastEncodingFeeling
-      ? `באיזה חלק מהפעולה הרגשת ${lastEncodingFeeling} (התחושה שחווית בקידוד)?`
-      : "באיזה חלק מהפעולה הרגשת את התחושה שחווית בקידוד?";
+  /** Appends the typed moment text (trimmed, never a blank entry) and clears the input -- mirrors PositiveFeelingMultiSelect's own addCustom convention. */
+  function addMoment() {
+    const trimmed = momentDraft.trim();
+    if (!trimmed) return;
+    setMoments((prev) => [...prev, trimmed]);
+    setMomentDraft("");
   }
 
-  function chooseDocumentSuccess() {
-    setSuccessDocChoice("documenting");
-  }
-
-  /** Section 11: never opens documentation, never creates an empty record -- the ordinary completion flow below is entirely unaffected. */
-  function skipSuccessDocumentation() {
-    setSuccessDocChoice("skipped");
+  function removeMoment(index: number) {
+    setMoments((prev) => prev.filter((_, i) => i !== index));
   }
 
   /**
-   * Section 11: "if the user starts documenting then wants to stop,
-   * preserve the incomplete work as an automatic draft" -- a REAL
-   * PositiveMemoryDraft, structurally distinct from a finalized
-   * PositiveMemory (arc/positiveMemoryDraft.ts's own collection), so
-   * it can never be auto-selected until explicitly finalized later.
+   * ARC Routine task, section 3: "support partial saves" -- saves
+   * whatever subset of the 3 fields actually has content; when all
+   * three are empty, this is a deliberate no-op (never creates an
+   * empty PositiveMemory record). Guarded against a double-tap/
+   * re-entry the same way finish() below is guarded.
    */
-  async function exitSuccessDocumentationAsDraft() {
+  async function saveDocumentation() {
+    if (savingDocumentationRef.current || documentationSaved) return;
+    const trimmedOutcome = outcomeText.trim();
+    if (moments.length === 0 && feelings.length === 0 && !trimmedOutcome) return;
+    savingDocumentationRef.current = true;
     const now = new Date().toISOString();
-    const draft = createPositiveMemoryDraft(generatePositiveMemoryDraftId(), "success", "task_completion_reflection", now, taskId);
-    const withFields = updatePositiveMemoryDraftFields(
-      draft,
-      {
-        successDescription: successWhatSucceeded,
-        whatWasSpecial: successWhatWasSpecial,
-        location: successWhereWhen.trim() ? successWhereWhen : null,
-        feelings:
-          !successFeelingNotExperienced && lastEncodingFeeling && successFeelingPart.trim()
-            ? [{ feeling: lastEncodingFeeling, moment: successFeelingPart, intensity: null }]
-            : [],
-      },
-      now
-    );
-    await upsertPositiveMemoryDraftEntry(withFields);
-    setSuccessDocChoice("skipped");
-  }
-
-  /**
-   * Section 12: finalizes ONLY on this explicit confirmation --
-   * "שמור כהצלחה חדשה". Never falsely associates the encoding feeling
-   * when the user indicated it was not actually experienced. Guarded
-   * against a double-tap/re-entry the same way finish() below is
-   * guarded, so reopening this same completed mount can never create
-   * a second record from one real confirmation.
-   */
-  async function saveAsNewSuccess() {
-    if (savingSuccessRef.current || successSaved) return;
-    savingSuccessRef.current = true;
-    const now = new Date().toISOString();
-    let memory = createPositiveMemory(generatePositiveMemoryId(), "success", successWhatSucceeded.trim() || task?.title || "הצלחה", now);
-    memory = updatePositiveMemory(
-      memory,
-      {
-        successDescription: successWhatSucceeded,
-        location: successWhereWhen.trim() ? successWhereWhen : null,
-        whatWasSpecial: successWhatWasSpecial,
-        taskId,
-      },
-      now
-    );
-    if (!successFeelingNotExperienced && lastEncodingFeeling && successFeelingPart.trim()) {
-      memory = setPositiveMemoryFeelings(memory, [{ feeling: lastEncodingFeeling, moment: successFeelingPart, intensity: null }], now);
-    }
+    let memory = createPositiveMemory(generatePositiveMemoryId(), "success", task?.title || "הצלחה", now);
+    memory = updatePositiveMemory(memory, { successDescription: trimmedOutcome || null, taskId }, now);
+    memory = setPositiveMemoryFeelings(memory, feelings, now);
+    memory = setPositiveMemoryMoments(memory, moments, now);
     await upsertPositiveMemoryEntry(memory);
-    setSuccessSaved(true);
+    setDocumentationSaved(true);
   }
 
   // Unified ARC & Productivity Update task, requirement 9: "one
@@ -224,55 +204,39 @@ export default function SessionReflectionScreen({
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>{continuousRoutineSummary ? "רפלקציה מסכמת לשגרה (רשות)" : "רפלקציה קצרה (רשות)"}</Text>
 
-        {successDocChoice === "undecided" && (
-          <View style={styles.successDocBlock}>
-            <Pressable style={styles.primaryButton} onPress={chooseDocumentSuccess}>
-              <Text style={styles.primaryButtonText}>תעד הצלחה</Text>
-            </Pressable>
-            <Pressable style={styles.successSkipLink} onPress={skipSuccessDocumentation}>
-              <Text style={styles.skipLinkText}>דלג על התיעוד</Text>
-            </Pressable>
-          </View>
-        )}
+        <View style={styles.successDocBlock}>
+          <Text style={styles.sectionTitle}>תיעוד חוויה חיובית (רשות)</Text>
 
-        {successDocChoice === "documenting" && !successSaved && (
-          <View style={styles.successDocBlock}>
-            <Text style={styles.question}>במה הצלחתי?</Text>
-            <TextInput style={styles.textInput} value={successWhatSucceeded} onChangeText={setSuccessWhatSucceeded} textAlign="right" multiline />
-
-            <Text style={styles.question}>{resolveSuccessFeelingQuestionText()}</Text>
-            <TextInput
-              style={styles.textInput}
-              value={successFeelingPart}
-              onChangeText={setSuccessFeelingPart}
-              textAlign="right"
-              multiline
-              editable={!successFeelingNotExperienced}
-            />
-            <Pressable style={styles.checkboxRow} onPress={() => setSuccessFeelingNotExperienced((prev) => !prev)}>
-              <Text style={styles.checkboxText}>{successFeelingNotExperienced ? "☑" : "☐"} בפועל לא הרגשתי את התחושה הזאת</Text>
-            </Pressable>
-
-            <Text style={styles.question}>איפה ומתי זה קרה?</Text>
-            <TextInput style={styles.textInput} value={successWhereWhen} onChangeText={setSuccessWhereWhen} textAlign="right" multiline />
-
-            <Text style={styles.question}>מה היה מיוחד בחלק הזה של הפעולה?</Text>
-            <TextInput style={styles.textInput} value={successWhatWasSpecial} onChangeText={setSuccessWhatWasSpecial} textAlign="right" multiline />
-
-            <Pressable style={styles.primaryButton} onPress={saveAsNewSuccess}>
-              <Text style={styles.primaryButtonText}>שמור כהצלחה חדשה</Text>
-            </Pressable>
-            <Pressable style={styles.successSkipLink} onPress={exitSuccessDocumentationAsDraft}>
-              <Text style={styles.skipLinkText}>יציאה (שמירה כטיוטה)</Text>
+          <Text style={styles.question}>רגעים חיוביים</Text>
+          <View style={styles.momentRow}>
+            <TextInput style={[styles.textInput, styles.momentInput]} value={momentDraft} onChangeText={setMomentDraft} textAlign="right" placeholder="רגע חיובי..." />
+            <Pressable style={styles.smallButton} onPress={addMoment}>
+              <Text style={styles.smallButtonText}>הוסף</Text>
             </Pressable>
           </View>
-        )}
+          {moments.map((moment, index) => (
+            <View key={`${index}-${moment}`} style={styles.momentListRow}>
+              <Text style={styles.momentListText}>{moment}</Text>
+              <Pressable onPress={() => removeMoment(index)}>
+                <Text style={styles.removeMomentText}>✕</Text>
+              </Pressable>
+            </View>
+          ))}
 
-        {successSaved && (
-          <View style={styles.successDocBlock}>
-            <Text style={styles.hint}>ההצלחה נשמרה בהצלחה.</Text>
-          </View>
-        )}
+          <Text style={styles.question}>תחושות חיוביות</Text>
+          <PositiveFeelingMultiSelect selectedFeelings={feelings} onChange={setFeelings} options={feelingOptions} />
+
+          <Text style={styles.question}>תוצאות הפעולה</Text>
+          <TextInput style={styles.textInput} value={outcomeText} onChangeText={setOutcomeText} textAlign="right" multiline />
+
+          {documentationSaved ? (
+            <Text style={styles.hint}>התיעוד נשמר בהצלחה.</Text>
+          ) : (
+            <Pressable style={styles.primaryButton} onPress={saveDocumentation}>
+              <Text style={styles.primaryButtonText}>שמור תיעוד</Text>
+            </Pressable>
+          )}
+        </View>
 
         <Text style={styles.question}>לאיזה חלק מהמשימה הכי התחברתי?</Text>
         <TextInput style={styles.textInput} value={favoritePartText} onChangeText={setFavoritePartText} textAlign="right" multiline />
@@ -300,7 +264,12 @@ const styles = StyleSheet.create({
   skipLink: { marginTop: 14, alignItems: "center" },
   skipLinkText: { color: "#666", fontSize: 14 },
   successDocBlock: { marginBottom: 20, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: "#eee" },
-  successSkipLink: { marginTop: 14, alignItems: "center" },
-  checkboxRow: { marginTop: 8 },
-  checkboxText: { fontSize: 14, textAlign: "right", color: "#555" },
+  sectionTitle: { fontSize: 17, fontWeight: "700", textAlign: "right" },
+  momentRow: { flexDirection: "row-reverse", gap: 8, marginTop: 4 },
+  momentInput: { flex: 1, minHeight: 44 },
+  smallButton: { borderWidth: 1, borderColor: "#0a7ea4", borderRadius: 8, paddingHorizontal: 14, justifyContent: "center" },
+  smallButtonText: { color: "#0a7ea4", fontSize: 14 },
+  momentListRow: { flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", paddingVertical: 6 },
+  momentListText: { flex: 1, textAlign: "right", fontSize: 14, color: "#333" },
+  removeMomentText: { color: "#999", fontSize: 16, paddingHorizontal: 8 },
 });
