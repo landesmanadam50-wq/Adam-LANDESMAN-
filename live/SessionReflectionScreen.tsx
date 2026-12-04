@@ -18,6 +18,43 @@ import { createPositiveMemory, generatePositiveMemoryId, setPositiveMemoryFeelin
 import type { PositiveMemoryFeelingEntry } from "../arc/positiveMemory.ts";
 import { resolvePositiveFeelingOptions } from "../arc/positiveFeelingOptions.ts";
 import PositiveFeelingMultiSelect from "./components/PositiveFeelingMultiSelect.tsx";
+// ARC Enjoy task, section 2: a 4th always-visible, independently-optional
+// section -- "what part did you enjoy most" -- saving a REUSABLE,
+// taskId-keyed TaskEnjoyableAction (its own duration + like + usage
+// counter), never folded into the PositiveMemory block above (a
+// from-scratch-every-save documentation entry, not a start-of-task
+// action template). Also a top-level task-level like, stored in the ONE
+// shared arc/arcEnjoyPreferences.ts module (category "task") rather than
+// on PositiveMemory, since saveDocumentation() below is a no-op when all
+// 3 of its own fields are blank and a bare like must still persist.
+import { deleteEnjoyableAction, editEnjoyableAction, listEnjoyableActionsForTask, saveNewEnjoyableAction, toggleEnjoyableActionLiked } from "../data/taskEnjoyableAction.ts";
+import type { TaskEnjoyableAction } from "../arc/taskEnjoyableAction.ts";
+import { isLiked, toggleLike } from "../arc/arcEnjoyPreferences.ts";
+import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
+import { loadArcEnjoyPreferences, saveArcEnjoyPreferences } from "../data/storage.ts";
+import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
+
+/**
+ * ARC Enjoy task, section 2: a small, local +/- duration row -- NOT
+ * live/components/TimerDurationStepper.tsx, whose contract bakes in a
+ * "start" button (used by Need ARC's own short-action/dwell timers);
+ * repurposing that shared component here would be misleading and risks
+ * an unrelated regression. Deliberately stateless/presentational, same
+ * split as that component.
+ */
+function DurationStepperRow({ minutes, onIncrement, onDecrement }: { minutes: number; onIncrement: () => void; onDecrement: () => void }) {
+  return (
+    <View style={styles.durationRow}>
+      <Pressable style={styles.durationChip} onPress={onDecrement}>
+        <Text style={styles.durationChipText}>−</Text>
+      </Pressable>
+      <Text style={styles.durationValueText}>{`${minutes} דקות`}</Text>
+      <Pressable style={styles.durationChip} onPress={onIncrement}>
+        <Text style={styles.durationChipText}>+</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 /**
  * live/SessionReflectionScreen.tsx (route /tasks/[id]/reflect)
@@ -122,11 +159,78 @@ export default function SessionReflectionScreen({
   const savingDocumentationRef = useRef(false);
   const feelingOptions = resolvePositiveFeelingOptions();
 
+  /**
+   * ARC Enjoy task, section 2: this task's own saved, reusable
+   * enjoyable actions (not just this session's) -- loaded fresh on
+   * every focus alongside `task`, same convention as every other
+   * per-task side-table this screen already reads.
+   */
+  const [enjoyableActions, setEnjoyableActions] = useState<TaskEnjoyableAction[]>([]);
+  const [newActionText, setNewActionText] = useState("");
+  const [newActionMinutes, setNewActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+  const [editingActionId, setEditingActionId] = useState<string | null>(null);
+  const [editActionText, setEditActionText] = useState("");
+  const [editActionMinutes, setEditActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+  /** ARC Enjoy task: the one shared preference list -- read here only for the top-level task-like toggle's own current state. */
+  const [arcEnjoyPrefs, setArcEnjoyPrefs] = useState<ArcEnjoyPreference[]>([]);
+
   useFocusEffect(
     useCallback(() => {
       getTask(taskId).then(setTask);
+      listEnjoyableActionsForTask(taskId).then(setEnjoyableActions);
+      loadArcEnjoyPreferences().then(setArcEnjoyPrefs);
     }, [taskId])
   );
+
+  /** Saves a brand-new enjoyable action and appends it to the already-loaded list -- no full screen reload needed. A blank text is a no-op (saveNewEnjoyableAction's own convention). */
+  async function handleSaveNewEnjoyableAction() {
+    const created = await saveNewEnjoyableAction(taskId, newActionText, newActionMinutes);
+    if (!created) return;
+    setEnjoyableActions((prev) => [...prev, created]);
+    setNewActionText("");
+    setNewActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+  }
+
+  function startEditingEnjoyableAction(action: TaskEnjoyableAction) {
+    setEditingActionId(action.id);
+    setEditActionText(action.text);
+    setEditActionMinutes(action.durationMinutes);
+  }
+
+  async function handleSaveEditedEnjoyableAction() {
+    if (!editingActionId) return;
+    const trimmed = editActionText.trim();
+    if (!trimmed) return;
+    await editEnjoyableAction(editingActionId, editActionText, editActionMinutes);
+    setEnjoyableActions((prev) => prev.map((action) => (action.id === editingActionId ? { ...action, text: trimmed, durationMinutes: editActionMinutes } : action)));
+    setEditingActionId(null);
+  }
+
+  async function handleToggleEnjoyableActionLiked(action: TaskEnjoyableAction) {
+    const nextLiked = !action.liked;
+    await toggleEnjoyableActionLiked(action.id, nextLiked);
+    setEnjoyableActions((prev) => prev.map((entry) => (entry.id === action.id ? { ...entry, liked: nextLiked } : entry)));
+  }
+
+  async function handleDeleteEnjoyableAction(id: string) {
+    await deleteEnjoyableAction(id);
+    setEnjoyableActions((prev) => prev.filter((action) => action.id !== id));
+    if (editingActionId === id) setEditingActionId(null);
+  }
+
+  /**
+   * The top-level "like the task itself" toggle -- independent of
+   * saveDocumentation()'s own "no-op if all 3 fields are blank" rule,
+   * since a bare like must persist even with nothing else filled in.
+   * Goes through the ONE shared arc/arcEnjoyPreferences.ts module
+   * (category "task"), never PositiveMemory.
+   */
+  async function handleToggleTaskLiked() {
+    const nextLiked = !isLiked(arcEnjoyPrefs, "task", taskId);
+    const updated = toggleLike(arcEnjoyPrefs, "task", taskId, nextLiked, new Date().toISOString());
+    setArcEnjoyPrefs(updated);
+    await saveArcEnjoyPreferences(updated);
+  }
 
   /** Appends the typed moment text (trimmed, never a blank entry) and clears the input -- mirrors PositiveFeelingMultiSelect's own addCustom convention. */
   function addMoment() {
@@ -204,6 +308,11 @@ export default function SessionReflectionScreen({
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>{continuousRoutineSummary ? "רפלקציה מסכמת לשגרה (רשות)" : "רפלקציה קצרה (רשות)"}</Text>
 
+        {/* ARC Enjoy task, section 2: a bare task-level like, independent of every field below. */}
+        <Pressable style={styles.taskLikeButton} onPress={handleToggleTaskLiked}>
+          <Text style={styles.taskLikeButtonText}>{isLiked(arcEnjoyPrefs, "task", taskId) ? "💙 אהבתי את המשימה" : "🤍 אהבתי את המשימה"}</Text>
+        </Pressable>
+
         <View style={styles.successDocBlock}>
           <Text style={styles.sectionTitle}>תיעוד חוויה חיובית (רשות)</Text>
 
@@ -235,6 +344,51 @@ export default function SessionReflectionScreen({
             <Pressable style={styles.primaryButton} onPress={saveDocumentation}>
               <Text style={styles.primaryButtonText}>שמור תיעוד</Text>
             </Pressable>
+          )}
+        </View>
+
+        {/* ARC Enjoy task, section 2: a 4th always-visible, independently-optional section -- a reusable TaskEnjoyableAction, distinct from the PositiveMemory block above and from the single reflection question below. */}
+        <View style={styles.enjoyableActionBlock}>
+          <Text style={styles.sectionTitle}>מה היה החלק שהכי נהנית ממנו במשימה?</Text>
+          <TextInput style={styles.textInput} value={newActionText} onChangeText={setNewActionText} textAlign="right" placeholder="תיאור הפעולה המהנה..." multiline />
+          <DurationStepperRow
+            minutes={newActionMinutes}
+            onIncrement={() => setNewActionMinutes((prev) => incrementAdjustableTimerMinutes(prev))}
+            onDecrement={() => setNewActionMinutes((prev) => decrementAdjustableTimerMinutes(prev))}
+          />
+          <Pressable style={styles.primaryButton} onPress={handleSaveNewEnjoyableAction}>
+            <Text style={styles.primaryButtonText}>שמור פעולה מהנה</Text>
+          </Pressable>
+
+          {enjoyableActions.map((action) =>
+            editingActionId === action.id ? (
+              <View key={action.id} style={styles.enjoyableActionRow}>
+                <TextInput style={styles.textInput} value={editActionText} onChangeText={setEditActionText} textAlign="right" multiline />
+                <DurationStepperRow
+                  minutes={editActionMinutes}
+                  onIncrement={() => setEditActionMinutes((prev) => incrementAdjustableTimerMinutes(prev))}
+                  onDecrement={() => setEditActionMinutes((prev) => decrementAdjustableTimerMinutes(prev))}
+                />
+                <Pressable style={styles.smallButton} onPress={handleSaveEditedEnjoyableAction}>
+                  <Text style={styles.smallButtonText}>שמור</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View key={action.id} style={styles.enjoyableActionRow}>
+                <Text style={styles.enjoyableActionText}>{`${action.text} · ${action.durationMinutes} דק'`}</Text>
+                <View style={styles.enjoyableActionButtonsRow}>
+                  <Pressable onPress={() => handleToggleEnjoyableActionLiked(action)}>
+                    <Text style={styles.likeIcon}>{action.liked ? "♥" : "♡"}</Text>
+                  </Pressable>
+                  <Pressable onPress={() => startEditingEnjoyableAction(action)}>
+                    <Text style={styles.smallButtonText}>ערוך</Text>
+                  </Pressable>
+                  <Pressable onPress={() => handleDeleteEnjoyableAction(action.id)}>
+                    <Text style={styles.smallButtonText}>מחק</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )
           )}
         </View>
 
@@ -272,4 +426,15 @@ const styles = StyleSheet.create({
   momentListRow: { flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", paddingVertical: 6 },
   momentListText: { flex: 1, textAlign: "right", fontSize: 14, color: "#333" },
   removeMomentText: { color: "#999", fontSize: 16, paddingHorizontal: 8 },
+  taskLikeButton: { alignSelf: "flex-end", borderWidth: 1, borderColor: "#0a7ea4", borderRadius: 16, paddingVertical: 8, paddingHorizontal: 14, marginBottom: 12 },
+  taskLikeButtonText: { color: "#0a7ea4", fontSize: 14, fontWeight: "600" },
+  enjoyableActionBlock: { marginBottom: 20, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: "#eee" },
+  enjoyableActionRow: { borderTopWidth: 1, borderTopColor: "#f0f0f0", paddingTop: 10, marginTop: 10, gap: 8 },
+  enjoyableActionText: { flex: 1, textAlign: "right", fontSize: 14, color: "#333" },
+  enjoyableActionButtonsRow: { flexDirection: "row-reverse", gap: 16, alignItems: "center", marginTop: 4 },
+  likeIcon: { fontSize: 18, color: "#e0527a" },
+  durationRow: { flexDirection: "row-reverse", alignItems: "center", gap: 14, marginTop: 10, justifyContent: "center" },
+  durationChip: { borderWidth: 1, borderColor: "#ccc", borderRadius: 16, paddingVertical: 8, paddingHorizontal: 14 },
+  durationChipText: { fontSize: 16, color: "#333", fontWeight: "600" },
+  durationValueText: { fontSize: 15, fontWeight: "600", color: "#222", minWidth: 70, textAlign: "center" },
 });
