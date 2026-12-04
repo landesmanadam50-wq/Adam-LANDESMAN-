@@ -443,3 +443,45 @@ test("the title/restart-button strings are fully renamed to 'Need ARC' -- no lef
   assert.ok(!screen.includes("קשה לפעול"));
   assert.ok(screen.includes(">Need ARC<"));
 });
+
+// --- ARC Enjoy task, section 1/6: body-language preference priority ---
+
+test("renderChooseBodyLanguage wraps the already-eligible options with sortByPreferenceBoost -- a STABLE boost applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering, never changing which options are eligible, only their order", () => {
+  const fnIndex = screen.indexOf("function renderChooseBodyLanguage() {");
+  const fnBody = screen.slice(fnIndex, fnIndex + 650);
+  assert.ok(
+    fnBody.includes(
+      'const eligible = sortByPreferenceBoost(resolveEligibleBodyLanguageOptions(session!.contractionRegions), bodyLanguagePrefs, "body_language");'
+    ),
+    "sortByPreferenceBoost must wrap resolveEligibleBodyLanguageOptions' own result, never replace or precede its own eligibility filtering"
+  );
+});
+
+test("bodyLanguagePrefs is loaded only once the trainee actually reaches choose_body_language -- never speculatively on mount, same convention as goal_first_action's own effect", () => {
+  const effectIndex = screen.indexOf('session.currentStep !== "choose_body_language"');
+  assert.ok(effectIndex !== -1);
+  const effectBody = screen.slice(Math.max(0, effectIndex - 50), effectIndex + 300);
+  assert.ok(effectBody.includes("loadArcEnjoyPreferences()"));
+  assert.ok(effectBody.includes("setBodyLanguagePrefs("));
+});
+
+test("ActNowBodyLanguagePicker.tsx owns its own per-chip like toggle -- loads/saves its own slice of the one shared arc/arcEnjoyPreferences.ts list, via the accumulating-weight incrementPreference, a tap target distinct from the select/deselect chip above it", () => {
+  assert.ok(picker.includes('import { incrementPreference, isLiked } from "../../arc/arcEnjoyPreferences.ts";'));
+  assert.ok(picker.includes('import { loadArcEnjoyPreferences, saveArcEnjoyPreferences } from "../../data/storage.ts";'));
+  const fnIndex = picker.indexOf("async function handleLike(optionId: BodyLanguageOptionId) {");
+  const fnBody = picker.slice(fnIndex, fnIndex + 250);
+  assert.ok(fnBody.includes('incrementPreference(prefs, "body_language", optionId, new Date().toISOString())'));
+  assert.ok(fnBody.includes("await saveArcEnjoyPreferences(updated)"));
+  // The select area and the like area are two SEPARATE Pressables, so liking never also (de)selects and selecting never affects the like.
+  const renderIndex = picker.indexOf("{eligibleOptions.map((option) => {");
+  const renderBody = picker.slice(renderIndex, renderIndex + 1000);
+  assert.ok(renderBody.includes("onPress={() => onToggle(option.id)}"));
+  assert.ok(renderBody.includes("onPress={() => void handleLike(option.id)}"));
+});
+
+test("the picker's own like state never affects onToggle's selection callback, nor vice versa -- liked is read independently via isLiked, selected independently via selectedOptionIds.includes", () => {
+  const renderIndex = picker.indexOf("{eligibleOptions.map((option) => {");
+  const renderBody = picker.slice(renderIndex, renderIndex + 1000);
+  assert.ok(renderBody.includes("const selected = selectedOptionIds.includes(option.id);"));
+  assert.ok(renderBody.includes('const liked = isLiked(prefs, "body_language", option.id);'));
+});

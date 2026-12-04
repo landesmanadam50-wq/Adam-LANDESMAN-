@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import type { Task } from "../../arc/tasks.ts";
@@ -5,6 +6,18 @@ import { ACT_NOW_BODY_LANGUAGE_OPTIONS } from "../../arc/arcRoutineFlow.ts";
 import type { ArcRoutineTaskExpectation } from "../../arc/arcRoutineFlow.ts";
 import { resolveArcRoutineExpectationMantra } from "../../arc/arcRoutineExpectationMantra.ts";
 import type { BodyLanguageOptionId } from "../../arc/actNowFlow.ts";
+// ARC Enjoy task, section 1/6: this component renders its OWN
+// single-select body-language chips (never ActNowBodyLanguagePicker --
+// a genuinely different, multi-select component whose prop contract
+// doesn't fit this screen's single bodyLanguageOptionId field), so the
+// sort-with-boost + per-chip like toggle are wired directly here rather
+// than inherited from that component. Owns its own small load/
+// increment/save cycle, same self-contained pattern
+// ActNowBodyLanguagePicker.tsx uses, so no parent screen needs any new
+// code to support this.
+import { incrementPreference, isLiked, sortByPreferenceBoost } from "../../arc/arcEnjoyPreferences.ts";
+import type { ArcEnjoyPreference } from "../../arc/arcEnjoyPreferences.ts";
+import { loadArcEnjoyPreferences, saveArcEnjoyPreferences } from "../../data/storage.ts";
 
 /**
  * live/components/ArcRoutineExpectationEditor.tsx
@@ -35,9 +48,30 @@ export function resolveArcRoutineTaskActionText(task: Task): string {
 
 export default function ArcRoutineExpectationEditor({ task, expectation, onChange }: ArcRoutineExpectationEditorProps) {
   const actionText = resolveArcRoutineTaskActionText(task);
+  /** ARC Enjoy task, section 1/6: this component's own copy of the one shared preference list -- read for the sort order + the ♡/♥ icon, written on each like tap. */
+  const [prefs, setPrefs] = useState<ArcEnjoyPreference[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void loadArcEnjoyPreferences().then((loaded) => {
+      if (!cancelled) setPrefs(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  // A STABLE boost, never a filter -- every option stays available, in
+  // its same relative place among other never-liked options, just
+  // reordered toward whichever the trainee has liked before.
+  const sortedBodyLanguageOptions = sortByPreferenceBoost(ACT_NOW_BODY_LANGUAGE_OPTIONS, prefs, "body_language");
 
   function selectBodyLanguage(optionId: BodyLanguageOptionId) {
     onChange({ bodyLanguageOptionId: optionId });
+  }
+
+  async function likeBodyLanguageOption(optionId: BodyLanguageOptionId) {
+    const updated = incrementPreference(prefs, "body_language", optionId, new Date().toISOString());
+    setPrefs(updated);
+    await saveArcEnjoyPreferences(updated);
   }
 
   return (
@@ -58,11 +92,20 @@ export default function ArcRoutineExpectationEditor({ task, expectation, onChang
 
       <Text style={styles.question}>שפת גוף תומכת</Text>
       <View style={styles.chipRow}>
-        {ACT_NOW_BODY_LANGUAGE_OPTIONS.map((option) => (
-          <Pressable key={option.id} style={[styles.chip, expectation.bodyLanguageOptionId === option.id && styles.chipActive]} onPress={() => selectBodyLanguage(option.id)}>
-            <Text style={[styles.chipText, expectation.bodyLanguageOptionId === option.id && styles.chipTextActive]}>{option.label}</Text>
-          </Pressable>
-        ))}
+        {sortedBodyLanguageOptions.map((option) => {
+          const active = expectation.bodyLanguageOptionId === option.id;
+          return (
+            <View key={option.id} style={[styles.chip, active && styles.chipActive]}>
+              <Pressable style={styles.chipSelectArea} onPress={() => selectBodyLanguage(option.id)}>
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{option.label}</Text>
+              </Pressable>
+              {/* ARC Enjoy task, section 1/6: a distinct tap target -- liking never also selects the option. */}
+              <Pressable style={styles.chipLikeArea} onPress={() => void likeBodyLanguageOption(option.id)}>
+                <Text style={styles.chipLikeIcon}>{isLiked(prefs, "body_language", option.id) ? "♥" : "♡"}</Text>
+              </Pressable>
+            </View>
+          );
+        })}
       </View>
 
       <Text style={styles.question}>מנטרה</Text>
@@ -83,8 +126,11 @@ const styles = StyleSheet.create({
   historyBlock: { marginBottom: 20, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: "#eee" },
   taskTitle: { fontSize: 16, fontWeight: "700", textAlign: "right", marginBottom: 6 },
   chipRow: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 },
-  chip: { borderWidth: 1, borderColor: "#00B0FF", borderRadius: 10, padding: 10, marginBottom: 8 },
+  chip: { flexDirection: "row-reverse", alignItems: "center", borderWidth: 1, borderColor: "#00B0FF", borderRadius: 10, marginBottom: 8 },
   chipActive: { backgroundColor: "#00B0FF" },
+  chipSelectArea: { padding: 10 },
   chipText: { color: "#00B0FF", fontSize: 13, textAlign: "right" },
   chipTextActive: { color: "#fff" },
+  chipLikeArea: { paddingVertical: 10, paddingHorizontal: 8 },
+  chipLikeIcon: { fontSize: 15, color: "#e0527a" },
 });

@@ -49,7 +49,7 @@ import type { PurposeManifest } from "../arc/purposeManifest.ts";
 // ARC Enjoy task, section 5: the weighted (never exclusive) behavior
 // draw + the per-behavior like signal -- the ONE shared preference
 // module (arc/arcEnjoyPreferences.ts), category "manifest_behavior".
-import { incrementPreference, isLiked, pickWeightedBehavior } from "../arc/arcEnjoyPreferences.ts";
+import { incrementPreference, isLiked, pickWeightedBehavior, sortByPreferenceBoost } from "../arc/arcEnjoyPreferences.ts";
 import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
 import { resolveBodyLanguageInstructionLines } from "../arc/bodyLanguageSecondPersonCopy.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
@@ -212,6 +212,8 @@ export default function ActNowFlowScreen({
   const [manifestStepState, setManifestStepState] = useState<ArcManifestStepState | null>(null);
   /** ARC Enjoy task, section 5: loaded once alongside eligibleManifests -- feeds both the weighted behavior draw and the per-behavior like button's own current state. */
   const [manifestBehaviorPrefs, setManifestBehaviorPrefs] = useState<ArcEnjoyPreference[]>([]);
+  /** ARC Enjoy task, section 1/6: loaded once the trainee reaches choose_body_language -- feeds the sort-with-boost wrap below (the per-chip like icon's own state/persistence is owned by ActNowBodyLanguagePicker itself). */
+  const [bodyLanguagePrefs, setBodyLanguagePrefs] = useState<ArcEnjoyPreference[]>([]);
   const [shortActionMinutes, setShortActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   const [dwellDurationMinutes, setDwellDurationMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   const [now, setNow] = useState(Date.now());
@@ -314,6 +316,18 @@ export default function ActNowFlowScreen({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- taskId is a stable route param.
+  }, [session?.currentStep]);
+
+  /** ARC Enjoy task, section 1/6: loaded only once the trainee actually reaches this step -- never speculatively on mount, same convention as goal_first_action's own effect above. Feeds renderChooseBodyLanguage's own sortByPreferenceBoost wrap. */
+  useEffect(() => {
+    if (!session || session.currentStep !== "choose_body_language") return;
+    let cancelled = false;
+    void loadArcEnjoyPreferences().then((loaded) => {
+      if (!cancelled) setBodyLanguagePrefs(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [session?.currentStep]);
 
   useEffect(() => {
@@ -922,7 +936,12 @@ export default function ActNowFlowScreen({
   }
 
   function renderChooseBodyLanguage() {
-    const eligible = resolveEligibleBodyLanguageOptions(session!.contractionRegions);
+    // ARC Enjoy task, section 1/6: a STABLE boost, never a filter --
+    // resolveEligibleBodyLanguageOptions' own eligibility filtering
+    // happens first and is completely unaffected; sortByPreferenceBoost
+    // only ever reorders what's already eligible, never drops/adds an
+    // entry, so every option (liked or not) stays available to try.
+    const eligible = sortByPreferenceBoost(resolveEligibleBodyLanguageOptions(session!.contractionRegions), bodyLanguagePrefs, "body_language");
     function handleToggle(optionId: BodyLanguageOptionId) {
       updateSession((current) => toggleBodyLanguageOption(current, optionId));
     }
