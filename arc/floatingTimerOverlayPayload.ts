@@ -23,6 +23,7 @@ import { getTaskTimerStatus } from "./taskTimer.ts";
 import type { TaskTimerRun } from "./taskTimer.ts";
 import type { Task } from "./tasks.ts";
 import { resolveNextActionStage } from "./taskStage.ts";
+import { resolveEffectiveActionStages } from "./taskStageProgress.ts";
 import type { TaskStageProgress } from "./taskStageProgress.ts";
 
 /**
@@ -91,8 +92,9 @@ export function resolveFloatingTimerOverlayPayload(
 ): FloatingTimerOverlayPayload {
   const status = getTaskTimerStatus(run, now);
   const ended = run.completedAt !== null || status.complete;
-  const activeStage = stageProgress && task.actionStages ? task.actionStages.find((stage) => stage.id === stageProgress.activeStageId) ?? null : null;
-  const nextStage = activeStage && task.actionStages ? resolveNextActionStage(task.actionStages, activeStage.id) : null;
+  const effectiveStages = resolveEffectiveActionStages(stageProgress, task.actionStages);
+  const activeStage = stageProgress && effectiveStages ? effectiveStages.find((stage) => stage.id === stageProgress.activeStageId) ?? null : null;
+  const nextStage = activeStage && effectiveStages ? resolveNextActionStage(effectiveStages, activeStage.id) : null;
   return {
     taskId: task.id,
     title: task.title,

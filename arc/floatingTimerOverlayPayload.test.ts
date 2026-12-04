@@ -94,6 +94,29 @@ test("on the FINAL (main) stage, nextActionTitle is null -- there is nothing aft
   assert.equal(payload.showCompleteButton, true);
 });
 
+// --- ARC Enjoy: a stageProgress carrying overrideStages wins over the task's own actionStages ---
+
+test("with stageProgress.overrideStages present, actionTitle/nextActionTitle/showCompleteButton all come from the OVERRIDE, never from the task's own (possibly different, or absent) actionStages", () => {
+  const overrideStages = [createTaskActionStage("enjoy_action", "small", "לגלות קשר מעניין", 5), createTaskActionStage("rest_of_task", "main", "ממשיך בכתיבת הדוח", 20)];
+  // The task itself has NO configured actionStages at all -- confirming the override is used instead of (not merged with) task.actionStages.
+  const run = createTaskTimerRun(task.id, "run1", 5, NOW_ISO);
+  const progress = { ...createTaskStageProgress(task.id, "enjoy_action"), overrideStages };
+  const payload = resolveFloatingTimerOverlayPayload(run, task, true, progress, NOW_MS);
+  assert.equal(payload.actionTitle, "לגלות קשר מעניין");
+  assert.equal(payload.nextActionTitle, "ממשיך בכתיבת הדוח");
+  assert.equal(payload.showCompleteButton, true);
+});
+
+test("with stageProgress.overrideStages present, the task's own unrelated actionStages (if any) are completely ignored", () => {
+  const taskWithOwnStages = { ...task, actionStages: [createTaskActionStage("s-main", "main", "שלב שהוגדר בעורך המשימות", 25)] };
+  const overrideStages = [createTaskActionStage("enjoy_action", "small", "הפעולה המהנה", 5), createTaskActionStage("rest_of_task", "main", "שאר המשימה", 20)];
+  const run = createTaskTimerRun(taskWithOwnStages.id, "run1", 5, NOW_ISO);
+  const progress = { ...createTaskStageProgress(taskWithOwnStages.id, "enjoy_action"), overrideStages };
+  const payload = resolveFloatingTimerOverlayPayload(run, taskWithOwnStages, true, progress, NOW_MS);
+  assert.equal(payload.actionTitle, "הפעולה המהנה");
+  assert.notEqual(payload.actionTitle, "שלב שהוגדר בעורך המשימות");
+});
+
 // --- Lock-Screen Timer, Next-Task Schedule and Smart Alarm Conflict Management task ---
 
 test("test 3: resting is true only for a 'rest' kind run, never for the plain task timer, running or paused alike", () => {

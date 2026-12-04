@@ -82,6 +82,9 @@ import { normalizeTaskJournalEntry } from "./taskJournal.ts";
 import type { TaskJournalEntry } from "./taskJournal.ts";
 import { normalizeTaskReflection } from "../arc/taskReflection.ts";
 import type { TaskReflection } from "../arc/taskReflection.ts";
+import { normalizeTaskEnjoyableAction } from "../arc/taskEnjoyableAction.ts";
+import type { TaskEnjoyableAction } from "../arc/taskEnjoyableAction.ts";
+import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
 import { normalizeTaskStageProgress } from "../arc/taskStageProgress.ts";
 import type { TaskStageProgress } from "../arc/taskStageProgress.ts";
 import { normalizeTodoSplitSession } from "../arc/todoSplitSession.ts";
@@ -2182,6 +2185,55 @@ export async function loadTaskReflections(): Promise<TaskReflection[]> {
 
 export async function saveTaskReflections(reflections: TaskReflection[]): Promise<void> {
   await AsyncStorage.setItem(TASK_REFLECTIONS_KEY, JSON.stringify(reflections));
+}
+
+/**
+ * ARC Enjoy task: TaskEnjoyableAction's own store -- same deliberately
+ * separate, editable/deletable-in-full shape as TASK_REFLECTIONS_KEY
+ * just above, for a different (taskId-keyed, duration+like+usage
+ * bearing) per-task record.
+ */
+const TASK_ENJOYABLE_ACTIONS_KEY = "archi.taskEnjoyableActions.v1";
+
+export async function loadTaskEnjoyableActions(): Promise<TaskEnjoyableAction[]> {
+  const raw = await AsyncStorage.getItem(TASK_ENJOYABLE_ACTIONS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as TaskEnjoyableAction[];
+    return Array.isArray(parsed) ? parsed.map(normalizeTaskEnjoyableAction) : [];
+  } catch (error) {
+    console.warn("[storage] Stored task enjoyable actions are not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+export async function saveTaskEnjoyableActions(actions: TaskEnjoyableAction[]): Promise<void> {
+  await AsyncStorage.setItem(TASK_ENJOYABLE_ACTIONS_KEY, JSON.stringify(actions));
+}
+
+/**
+ * ARC Enjoy task: ArcEnjoyPreference's own store -- one shared list for
+ * every "liked" signal the feature introduces (task-level, per-exercise
+ * session, body-language option, ARC Manifest behavior), keyed by
+ * (category, id) inside each entry rather than by a second storage key
+ * per category.
+ */
+const ARC_ENJOY_PREFERENCES_KEY = "archi.arcEnjoyPreferences.v1";
+
+export async function loadArcEnjoyPreferences(): Promise<ArcEnjoyPreference[]> {
+  const raw = await AsyncStorage.getItem(ARC_ENJOY_PREFERENCES_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as ArcEnjoyPreference[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    console.warn("[storage] Stored ARC Enjoy preferences are not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+export async function saveArcEnjoyPreferences(prefs: ArcEnjoyPreference[]): Promise<void> {
+  await AsyncStorage.setItem(ARC_ENJOY_PREFERENCES_KEY, JSON.stringify(prefs));
 }
 
 /** Single-slot read, mirroring loadTimerRun's own shape -- null when no task timer is currently in flight. `kind` defaults to "task" for a run persisted before that field existed (Stage J), so an in-flight main timer from an earlier app version is never misread as a rest timer. */

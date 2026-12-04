@@ -8,8 +8,10 @@ import {
   markStageCompleted,
   normalizeTaskStageProgress,
   resolveCompletedDurationMinutes,
+  resolveEffectiveActionStages,
   type TaskStageProgress,
 } from "./taskStageProgress.ts";
+import { createTaskActionStage } from "./taskStage.ts";
 
 test("createTaskStageProgress starts with no completed stages and the given active stage", () => {
   const progress = createTaskStageProgress("task-1", "s-trigger");
@@ -65,4 +67,34 @@ test("resolveCompletedDurationMinutes sums only the COMPLETED stages' own durati
 test("normalizeTaskStageProgress backfills a missing completedStageIds array without crashing", () => {
   const legacy = { taskId: "task-1", activeStageId: "s-trigger" } as unknown as TaskStageProgress;
   assert.deepEqual(normalizeTaskStageProgress(legacy).completedStageIds, []);
+});
+
+test("normalizeTaskStageProgress backfills a missing overrideStages to null (a record saved before ARC Enjoy existed)", () => {
+  const legacy = { taskId: "task-1", activeStageId: "s-trigger", completedStageIds: [] } as unknown as TaskStageProgress;
+  assert.equal(normalizeTaskStageProgress(legacy).overrideStages, null);
+});
+
+test("createTaskStageProgress starts with overrideStages: null", () => {
+  assert.equal(createTaskStageProgress("task-1", "s-trigger").overrideStages, null);
+});
+
+// --- ARC Enjoy: resolveEffectiveActionStages ---
+
+test("resolveEffectiveActionStages returns the stageProgress's own overrideStages when present, never the task's own actionStages", () => {
+  const taskStages = [createTaskActionStage("s-main", "main", "המשימה המקורית", 25)];
+  const overrideStages = [createTaskActionStage("enjoy_action", "small", "הפעולה המהנה", 5), createTaskActionStage("rest_of_task", "main", "שאר המשימה", 20)];
+  const progress = { ...createTaskStageProgress("task-1", "enjoy_action"), overrideStages };
+  assert.deepEqual(resolveEffectiveActionStages(progress, taskStages), overrideStages);
+});
+
+test("resolveEffectiveActionStages falls back to the task's own actionStages when overrideStages is absent/null", () => {
+  const taskStages = [createTaskActionStage("s-main", "main", "המשימה המקורית", 25)];
+  const progress = createTaskStageProgress("task-1", "s-main");
+  assert.deepEqual(resolveEffectiveActionStages(progress, taskStages), taskStages);
+  assert.equal(resolveEffectiveActionStages(null, taskStages), taskStages);
+});
+
+test("resolveEffectiveActionStages returns null when both the stageProgress's override and the task's own actionStages are absent (a legacy, unstaged task)", () => {
+  assert.equal(resolveEffectiveActionStages(null, null), null);
+  assert.equal(resolveEffectiveActionStages(createTaskStageProgress("task-1", "s-main"), null), null);
 });

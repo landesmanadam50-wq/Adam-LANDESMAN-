@@ -10,21 +10,52 @@
  * time a staged task is (re)started, never reused across a later
  * occurrence of a recurring task -- "completed" here is per-run, never
  * baked into the stage template itself.
+ *
+ * ARC Enjoy task: `overrideStages` lets a single run use a stage
+ * breakdown that did NOT come from the task's own permanent, editor-
+ * configured Task.actionStages -- set only when the trainee chose an
+ * enjoyable action at start time (a 2-entry [enjoy action, rest of
+ * task] breakdown, synthesized fresh each run), absent/null for every
+ * other run. Task.actionStages itself is never read, written, or
+ * mutated by that choice -- resolveEffectiveActionStages below is the
+ * ONE place "which stages array is actually active" gets decided, so
+ * every caller that used to read task.actionStages directly reads this
+ * instead, with zero other behavior change when overrideStages is
+ * absent.
  */
+
+import type { TaskActionStage } from "./taskStage.ts";
 
 export interface TaskStageProgress {
   taskId: string;
   activeStageId: string;
   completedStageIds: string[];
+  overrideStages?: TaskActionStage[] | null;
 }
 
 export function createTaskStageProgress(taskId: string, activeStageId: string): TaskStageProgress {
-  return { taskId, activeStageId, completedStageIds: [] };
+  return { taskId, activeStageId, completedStageIds: [], overrideStages: null };
 }
 
 /** Backfills a record saved before a later field existed. */
 export function normalizeTaskStageProgress(progress: TaskStageProgress): TaskStageProgress {
-  return { ...progress, completedStageIds: Array.isArray(progress.completedStageIds) ? progress.completedStageIds : [] };
+  return {
+    ...progress,
+    completedStageIds: Array.isArray(progress.completedStageIds) ? progress.completedStageIds : [],
+    overrideStages: progress.overrideStages ?? null,
+  };
+}
+
+/**
+ * The one place "which stages array is actually active" is decided --
+ * an ARC-Enjoy-chosen overrideStages always wins when present, never
+ * layered with/compared against the task's own actionStages; otherwise
+ * falls back to the task's own breakdown (or null, for a legacy task
+ * with no breakdown at all) exactly as every caller already behaved
+ * before this field existed.
+ */
+export function resolveEffectiveActionStages(stageProgress: TaskStageProgress | null, taskActionStages: TaskActionStage[] | null): TaskActionStage[] | null {
+  return stageProgress?.overrideStages ?? taskActionStages;
 }
 
 export function isStageCompleted(progress: TaskStageProgress, stageId: string): boolean {

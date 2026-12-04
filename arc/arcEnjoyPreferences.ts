@@ -1,0 +1,112 @@
+/**
+ * arc/arcEnjoyPreferences.ts
+ *
+ * ARC Enjoy task: one shared preference-storage shape for every
+ * "liked" signal this feature introduces -- the task-level like, all 6
+ * ARC exercises' own session-level like, body-language-option likes,
+ * and ARC Manifest behavior likes -- never 4+ parallel like-storage
+ * mechanisms. Two usage patterns share the one shape:
+ *   - toggleLike/isLiked: a plain boolean toggle ("task"/"exercise_session").
+ *   - incrementPreference/sortByPreferenceBoost/pickWeightedBehavior:
+ *     an accumulating weight ("body_language"/"manifest_behavior"),
+ *     used only to BOOST, never to exclude -- every option/behavior
+ *     keeps nonzero visibility/probability regardless of likeCount, and
+ *     mandatory step order is never touched by anything in this file.
+ *
+ * Pure, no React/AsyncStorage -- same split as every other arc/*.ts
+ * module; the caller loads/saves the whole list via data/storage.ts.
+ */
+
+export type ArcEnjoyPreferenceCategory = "body_language" | "manifest_behavior" | "exercise_session" | "task";
+
+export interface ArcEnjoyPreference {
+  category: ArcEnjoyPreferenceCategory;
+  id: string;
+  likeCount: number;
+  updatedAt: string;
+}
+
+export function resolvePreference(prefs: ArcEnjoyPreference[], category: ArcEnjoyPreferenceCategory, id: string): ArcEnjoyPreference | null {
+  return prefs.find((pref) => pref.category === category && pref.id === id) ?? null;
+}
+
+/** True iff this exact (category, id) has a strictly positive likeCount -- absent entirely counts as not liked. */
+export function isLiked(prefs: ArcEnjoyPreference[], category: ArcEnjoyPreferenceCategory, id: string): boolean {
+  return (resolvePreference(prefs, category, id)?.likeCount ?? 0) > 0;
+}
+
+/**
+ * The simple boolean-toggle usage ("task"/"exercise_session"): sets the
+ * matching entry's likeCount to 1 when liked, 0 when unliked -- creates
+ * a fresh entry when liking something with no prior entry at all, and
+ * leaves a not-yet-liked, not-yet-recorded (category, id) simply absent
+ * when asked to unlike it (never invents a zero-count entry for
+ * something that was never liked in the first place).
+ */
+export function toggleLike(prefs: ArcEnjoyPreference[], category: ArcEnjoyPreferenceCategory, id: string, liked: boolean, now: string): ArcEnjoyPreference[] {
+  const index = prefs.findIndex((pref) => pref.category === category && pref.id === id);
+  if (index === -1) {
+    if (!liked) return prefs;
+    return [...prefs, { category, id, likeCount: 1, updatedAt: now }];
+  }
+  const next = [...prefs];
+  next[index] = { ...next[index], likeCount: liked ? 1 : 0, updatedAt: now };
+  return next;
+}
+
+/**
+ * The accumulating-weight usage ("body_language"/"manifest_behavior"):
+ * +1 on the matching entry, creating one at count 1 if it doesn't exist
+ * yet. Never removes/zeroes an entry -- there is no "unlike" for this
+ * usage pattern, only ever-growing preference signal.
+ */
+export function incrementPreference(prefs: ArcEnjoyPreference[], category: ArcEnjoyPreferenceCategory, id: string, now: string): ArcEnjoyPreference[] {
+  const index = prefs.findIndex((pref) => pref.category === category && pref.id === id);
+  if (index === -1) return [...prefs, { category, id, likeCount: 1, updatedAt: now }];
+  const next = [...prefs];
+  next[index] = { ...next[index], likeCount: next[index].likeCount + 1, updatedAt: now };
+  return next;
+}
+
+/**
+ * "Give priority... when they fit" -- a STABLE boost, never a filter:
+ * liked-first by likeCount desc, ties preserve the original catalog
+ * order exactly (so an option never liked at all still appears, in its
+ * same relative place among other never-liked options, satisfying
+ * "keep allowing new options to be tried"). Never drops, duplicates, or
+ * invents an entry -- the returned array is always a permutation of
+ * `options` itself.
+ */
+export function sortByPreferenceBoost<T extends { id: string }>(options: readonly T[], prefs: ArcEnjoyPreference[], category: ArcEnjoyPreferenceCategory): T[] {
+  return options
+    .map((option, index) => ({ option, index, likeCount: resolvePreference(prefs, category, option.id)?.likeCount ?? 0 }))
+    .sort((a, b) => (b.likeCount !== a.likeCount ? b.likeCount - a.likeCount : a.index - b.index))
+    .map((entry) => entry.option);
+}
+
+/**
+ * Picks one behavior, weighted toward previously-liked ones but NEVER
+ * exclusively -- weight = likeCount + 1, so even a never-liked behavior
+ * (likeCount 0) keeps a real, nonzero share of the draw. Same
+ * injectable-random idiom as arc/arcManifestStep.ts's own
+ * pickRandomBehavior (default `pickIndex` draws uniformly over the
+ * total weight), so this stays deterministically testable. null for an
+ * empty list -- never invented, matching pickRandomBehavior's own
+ * convention.
+ */
+export function pickWeightedBehavior<T extends { id: string }>(
+  behaviors: readonly T[],
+  prefs: ArcEnjoyPreference[],
+  pickIndex: (max: number) => number = (max) => Math.floor(Math.random() * max)
+): T | null {
+  if (behaviors.length === 0) return null;
+  const weights = behaviors.map((behavior) => (resolvePreference(prefs, "manifest_behavior", behavior.id)?.likeCount ?? 0) + 1);
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  const draw = pickIndex(totalWeight);
+  let cumulative = 0;
+  for (let i = 0; i < behaviors.length; i++) {
+    cumulative += weights[i];
+    if (draw < cumulative) return behaviors[i];
+  }
+  return behaviors[behaviors.length - 1];
+}

@@ -1,0 +1,102 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { incrementPreference, isLiked, pickWeightedBehavior, resolvePreference, sortByPreferenceBoost, toggleLike, type ArcEnjoyPreference } from "./arcEnjoyPreferences.ts";
+
+test("toggleLike creates a fresh entry at likeCount 1 when liking something with no prior entry, and leaves an unliked never-recorded entry simply absent", () => {
+  const liked = toggleLike([], "task", "task-A", true, "2026-11-10T08:00:00.000Z");
+  assert.equal(liked.length, 1);
+  assert.equal(liked[0].likeCount, 1);
+  assert.equal(isLiked(liked, "task", "task-A"), true);
+
+  const stillEmpty = toggleLike([], "task", "task-B", false, "2026-11-10T08:00:00.000Z");
+  assert.equal(stillEmpty.length, 0);
+});
+
+test("toggleLike flips an existing entry between likeCount 1 and 0, never removing the entry itself", () => {
+  let prefs: ArcEnjoyPreference[] = toggleLike([], "exercise_session", "need_arc", true, "2026-11-10T08:00:00.000Z");
+  assert.equal(isLiked(prefs, "exercise_session", "need_arc"), true);
+  prefs = toggleLike(prefs, "exercise_session", "need_arc", false, "2026-11-11T08:00:00.000Z");
+  assert.equal(isLiked(prefs, "exercise_session", "need_arc"), false);
+  assert.equal(resolvePreference(prefs, "exercise_session", "need_arc")?.likeCount, 0, "unliking flips the count to 0, it does not delete the record");
+  prefs = toggleLike(prefs, "exercise_session", "need_arc", true, "2026-11-12T08:00:00.000Z");
+  assert.equal(isLiked(prefs, "exercise_session", "need_arc"), true, "re-liking after unliking must work (never a one-way toggle)");
+});
+
+test("toggleLike/isLiked never mix categories or ids -- liking one (category, id) pair never affects another", () => {
+  let prefs: ArcEnjoyPreference[] = toggleLike([], "body_language", "open_hands", true, "2026-11-10T08:00:00.000Z");
+  assert.equal(isLiked(prefs, "body_language", "open_chest"), false);
+  assert.equal(isLiked(prefs, "manifest_behavior", "open_hands"), false, "same id, different category, must stay independent");
+  prefs = toggleLike(prefs, "task", "task-A", true, "2026-11-10T08:00:00.000Z");
+  assert.equal(isLiked(prefs, "body_language", "open_hands"), true, "liking an unrelated (category, id) must never affect an existing one");
+});
+
+test("incrementPreference never removes/zeroes an entry -- it only ever grows, creating a fresh entry at 1 if none exists", () => {
+  let prefs: ArcEnjoyPreference[] = [];
+  prefs = incrementPreference(prefs, "manifest_behavior", "b1", "2026-11-10T08:00:00.000Z");
+  assert.equal(resolvePreference(prefs, "manifest_behavior", "b1")?.likeCount, 1);
+  prefs = incrementPreference(prefs, "manifest_behavior", "b1", "2026-11-11T08:00:00.000Z");
+  prefs = incrementPreference(prefs, "manifest_behavior", "b1", "2026-11-12T08:00:00.000Z");
+  assert.equal(resolvePreference(prefs, "manifest_behavior", "b1")?.likeCount, 3);
+  assert.equal(prefs.length, 1, "repeated increments of the SAME id must never create duplicate entries");
+});
+
+// --- sortByPreferenceBoost: never drops/duplicates, liked-first, ties preserve original order ---
+
+test("sortByPreferenceBoost never drops, duplicates, or invents an entry -- the result is always a permutation of the input", () => {
+  const options = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
+  const prefs: ArcEnjoyPreference[] = incrementPreference([], "body_language", "c", "2026-11-10T08:00:00.000Z");
+  const sorted = sortByPreferenceBoost(options, prefs, "body_language");
+  assert.deepEqual(
+    sorted.map((o) => o.id).slice().sort(),
+    options.map((o) => o.id).slice().sort()
+  );
+  assert.equal(sorted.length, options.length);
+});
+
+test("sortByPreferenceBoost puts liked-more entries first, by likeCount desc", () => {
+  const options = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  let prefs: ArcEnjoyPreference[] = incrementPreference([], "body_language", "c", "2026-11-10T08:00:00.000Z");
+  prefs = incrementPreference(prefs, "body_language", "c", "2026-11-10T08:00:01.000Z");
+  prefs = incrementPreference(prefs, "body_language", "a", "2026-11-10T08:00:02.000Z");
+  const sorted = sortByPreferenceBoost(options, prefs, "body_language");
+  assert.deepEqual(sorted.map((o) => o.id), ["c", "a", "b"]);
+});
+
+test("sortByPreferenceBoost preserves original catalog order among ties (including the all-never-liked case) -- 'keep allowing new options to be tried'", () => {
+  const options = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  assert.deepEqual(
+    sortByPreferenceBoost(options, [], "body_language").map((o) => o.id),
+    ["a", "b", "c"]
+  );
+});
+
+// --- pickWeightedBehavior: boosted but never exclusive ---
+
+test("pickWeightedBehavior returns null for an empty list", () => {
+  assert.equal(pickWeightedBehavior([], []), null);
+});
+
+test("pickWeightedBehavior with no preferences at all picks uniformly -- every behavior has an equal, nonzero share", () => {
+  const behaviors = [{ id: "b1" }, { id: "b2" }];
+  // Weight is 1 each (likeCount 0 + 1), total weight 2 -- draw 0 -> b1, draw 1 -> b2.
+  assert.equal(pickWeightedBehavior(behaviors, [], () => 0)?.id, "b1");
+  assert.equal(pickWeightedBehavior(behaviors, [], () => 1)?.id, "b2");
+});
+
+test("pickWeightedBehavior gives a liked behavior a larger share of the draw while an unliked one keeps a real, nonzero share", () => {
+  const behaviors = [{ id: "liked" }, { id: "unliked" }];
+  let prefs: ArcEnjoyPreference[] = [];
+  for (let i = 0; i < 4; i++) prefs = incrementPreference(prefs, "manifest_behavior", "liked", "2026-11-10T08:00:00.000Z");
+  // weights: liked = 4 + 1 = 5, unliked = 0 + 1 = 1, total = 6.
+  let pickedUnlikedTotal = 0;
+  const totalTrials = 6;
+  for (let draw = 0; draw < totalTrials; draw++) {
+    const picked = pickWeightedBehavior(behaviors, prefs, () => draw);
+    if (picked?.id === "unliked") pickedUnlikedTotal++;
+  }
+  assert.equal(pickedUnlikedTotal, 1, "exactly one of the 6 possible draws (the last one) should land on the unliked behavior, matching its 1-of-6 weight share");
+
+  // The unliked behavior must still be reachable -- never a zero-probability option.
+  assert.equal(pickWeightedBehavior(behaviors, prefs, () => 5)?.id, "unliked");
+});

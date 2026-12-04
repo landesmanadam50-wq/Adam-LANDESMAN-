@@ -672,6 +672,11 @@ export function generateTaskActionStageId(): string {
   return `task-stage-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+/** Same id-generator convention, for arc/taskEnjoyableAction.ts's TaskEnjoyableAction. */
+export function generateTaskEnjoyableActionId(): string {
+  return `task-enjoyable-action-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /**
  * "Start now" (or resuming a paused/postponed task). Clears any leftover
  * postponement fields -- a task that's actively being worked on again is
