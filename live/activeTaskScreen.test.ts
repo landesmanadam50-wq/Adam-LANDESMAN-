@@ -230,11 +230,11 @@ test("the auto-action effect checks needArc before the 'a timer is already runni
   assert.ok(needArcBranch.includes("handleNeedArc();"));
 });
 
-test("ARC Behaviour task, Stage 6: a '🎯 תרגול ARC Behaviour' button is gated on BOTH actionTriggerText and actionReactionText being set (not taskKind, unlike the arcFocus/arcWriting buttons above it), and opens /tasks/[id]/arc-behaviour", () => {
-  const gateIndex = screen.indexOf("!!task.actionTriggerText && !!task.actionReactionText &&");
-  assert.ok(gateIndex !== -1);
-  const buttonBody = screen.slice(gateIndex, gateIndex + 300);
-  assert.ok(buttonBody.includes('pathname: "/tasks/[id]/arc-behaviour"'));
+test("ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 10: the '🎯 תרגול ARC Behaviour' button is now UNCONDITIONAL on every task (the earlier actionTriggerText/actionReactionText gate is gone -- ArcBehaviourLiveScreen's own define_trigger phase handles that case inline), and still opens /tasks/[id]/arc-behaviour with this exact task's id", () => {
+  assert.ok(!screen.includes("!!task.actionTriggerText && !!task.actionReactionText"), "the old gate must be fully removed, not just unreachable");
+  const buttonIndex = screen.indexOf('pathname: "/tasks/[id]/arc-behaviour"');
+  assert.ok(buttonIndex !== -1);
+  const buttonBody = screen.slice(buttonIndex - 100, buttonIndex + 300);
   assert.ok(buttonBody.includes("params: { id: task.id }"));
   assert.ok(buttonBody.includes("🎯 תרגול ARC Behaviour"));
 });

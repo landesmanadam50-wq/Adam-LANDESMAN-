@@ -47,7 +47,7 @@ test("Today shows the ARC window as its own tappable row, computed from resolveA
 
 test("Task LIVE's pre-start block offers the ARC-window button ONLY when the task has one set, and the plain 'התחלה' button is never gated behind it", () => {
   const preStartIndex = activeTaskScreen.indexOf("{!showIdentityInsightPrompt && !timerRun && !restRun && !timerEnded && !continuationLoop && (");
-  const preStartBlock = activeTaskScreen.slice(preStartIndex, preStartIndex + 4500); // widened (3700 -> 4500) for the Stage 6 ARC Behaviour entry-point button inserted above this block
+  const preStartBlock = activeTaskScreen.slice(preStartIndex, preStartIndex + 5300); // widened (3700 -> 4500 -> 5300): Stage 6 ARC Behaviour entry-point button inserted above this block, then its ARC Behaviour / Need ARC Shared Exercise Templates task Stage 10 comment grew (removing the actionTriggerText/actionReactionText gate)
   assert.ok(preStartBlock.includes("task.arcWindowMinutesBefore !== null && ("));
   assert.ok(preStartBlock.includes('pathname: "/tasks/[id]/arc-window"'));
   const startButtonIndex = preStartBlock.indexOf("onPress={handleStart}");

@@ -2790,14 +2790,23 @@ export default function ActiveTaskScreen({
             )}
             {/* Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 6:
                 visible on ANY task (not gated on taskKind, unlike the two
-                buttons above) once both actionTriggerText/actionReactionText
-                are set -- the same gate data/taskActionReminderNotification.ts's
-                own taskQualifiesForActionReminder uses. */}
-            {!!task.actionTriggerText && !!task.actionReactionText && (
-              <Pressable style={styles.secondaryButton} onPress={() => router.push({ pathname: "/tasks/[id]/arc-behaviour", params: { id: task.id } })}>
-                <Text style={styles.secondaryButtonText}>🎯 תרגול ARC Behaviour</Text>
-              </Pressable>
-            )}
+                buttons above).
+                ARC Behaviour / Need ARC Shared Exercise Templates task,
+                Stage 10: the earlier actionTriggerText/actionReactionText
+                gate is removed -- this button is now unconditional on
+                every task, per the user's own explicit requirement that
+                it appear on every task (fixed/weekly/flexible/To-Do), not
+                only ones that already have a trigger defined.
+                live/ArcBehaviourLiveScreen.tsx's own "define_trigger"
+                phase (Stage 7) already handles the "not set yet" case
+                inline, so there is nothing left for this gate to protect.
+                data/taskActionReminderNotification.ts's own, separate
+                taskQualifiesForActionReminder gate is untouched -- it
+                governs the 5-minutes-before notification, not this
+                button. */}
+            <Pressable style={styles.secondaryButton} onPress={() => router.push({ pathname: "/tasks/[id]/arc-behaviour", params: { id: task.id } })}>
+              <Text style={styles.secondaryButtonText}>🎯 תרגול ARC Behaviour</Text>
+            </Pressable>
             {/* ARC-system upgrade task, Part 2: an OPTIONAL window, never a
                 required gate -- "התחלה" above always remains available
                 without ever going through this. */}
