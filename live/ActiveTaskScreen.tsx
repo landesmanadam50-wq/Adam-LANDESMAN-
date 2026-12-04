@@ -231,6 +231,7 @@ export default function ActiveTaskScreen({
   addInsight = false,
   addQuestion = false,
   addPositiveEvent = false,
+  resumeEnjoyStage = false,
   splitMinutes = null,
 }: {
   taskId: string;
@@ -246,6 +247,16 @@ export default function ActiveTaskScreen({
   addQuestion?: boolean;
   /** Positive Memory, Success Recall & Quick Capture task, section 3A: the floating cube's/Android widget's own "✨ הוסף אירוע חיובי" button, while a task session is active/paused, deep-links here with addPositiveEvent=1 -- opens the positive-event documentation entry screen with this task as its return context, never finishing/canceling/resetting the active task or timer. */
   addPositiveEvent?: boolean;
+  /**
+   * ARC Enjoy task, section 5: live/ActNowFlowScreen.tsx's own
+   * proceedPastArcManifest() deep-links here with resumeEnjoyStage=1
+   * when Need ARC is finishing from a session seeded by this exact
+   * task's own active ARC-Enjoy enjoy stage -- consumed once by the
+   * auto-action effect below, resuming (never duplicating) the
+   * existing, paused TaskTimerRun via the EXACT SAME handleResume()
+   * the explicit "המשך" button already uses.
+   */
+  resumeEnjoyStage?: boolean;
   /**
    * Smart To-Do List task, section 6: set ONLY when ARC LIVE's
    * returnToTask (or the Time Planning popup) sent the trainee here
@@ -1007,6 +1018,18 @@ export default function ActiveTaskScreen({
       handleCompleteStage();
       return;
     }
+    // ARC Enjoy task, section 5: live/ActNowFlowScreen.tsx's own
+    // proceedPastArcManifest() deep-links here with resumeEnjoyStage=1
+    // -- checked here for the exact same reason needArc/completeStage
+    // are checked above a running timer: this is only ever meaningful
+    // WHILE a run already exists for this task, so it must act before
+    // the generic "timer already running" early-return right below
+    // would otherwise just mark it consumed and do nothing.
+    if (resumeEnjoyStage) {
+      autoActionConsumed.current = true;
+      void handleResumeFromEnjoyStage();
+      return;
+    }
     // ARCHI -- Unified Floating Overlay & Mini ARC Improvements task,
     // section 4: the unified panel's own "עבור למשימה הבאה" button --
     // checked here for the exact same reason needArc/completeStage are
@@ -1079,7 +1102,7 @@ export default function ActiveTaskScreen({
       // fully intact and still reachable from inside this same flow.
       router.push({ pathname: "/tasks/[id]/postpone-obstacle", params: { id: taskId } });
     }
-  }, [task, timerRun, restRun, autoStart, openPostpone, needArc, completeStage, nextTask, addInsight, addQuestion, addPositiveEvent, taskId]);
+  }, [task, timerRun, restRun, autoStart, openPostpone, needArc, completeStage, nextTask, addInsight, addQuestion, addPositiveEvent, resumeEnjoyStage, taskId]);
 
   if (!task) {
     return (
@@ -1612,6 +1635,25 @@ export default function ActiveTaskScreen({
     setTimerRun(resumedWithNotification);
     await updateFloatingTimerOverlay(resumedWithNotification, task, stageProgress, nextScheduledTaskForOverlay);
     await persistTask(startTask(task, new Date().toISOString()));
+  }
+
+  /**
+   * ARC Enjoy task, section 5: "Timer 1 will start" once Need ARC
+   * finishes from a session seeded by this exact task's own active
+   * enjoy stage -- calls the EXACT SAME handleResume() the explicit
+   * "המשך" button already uses (its own alarm re-arm + overlay update
+   * apply verbatim, never duplicated here), only when this task's own
+   * run is STILL the one Need ARC paused before leaving (matching
+   * taskId, still genuinely paused). If the run already ended/doesn't
+   * match (e.g. it was completed or replaced while Need ARC was open),
+   * this is a deliberate no-op -- the screen's own ordinary "run ended"
+   * UI already takes over on its own, with no special case needed, and
+   * NEVER calls performStart()/creates a second TaskTimerRun.
+   */
+  async function handleResumeFromEnjoyStage() {
+    if (timerRun && timerRun.taskId === task?.id && timerRun.pausedAt !== null) {
+      await handleResume();
+    }
   }
 
   async function handleFinishEarly() {
@@ -2257,6 +2299,11 @@ export default function ActiveTaskScreen({
   const nextStageAfterActive = stageProgress && effectiveStages && activeStage ? resolveNextActionStage(effectiveStages, activeStage.id) : null;
   const completedStageMinutes = stageProgress && effectiveStages ? resolveCompletedDurationMinutes(effectiveStages, stageProgress) : 0;
   const totalStageMinutes = effectiveStages ? sumActionStageDurations(effectiveStages) : 0;
+  // ARC Enjoy task, section 5: distinguishes "the active stage is ARC
+  // Enjoy's own stage 1" (overrideStages present) from an ordinary
+  // editor-configured "small" stage (overrideStages absent) -- only the
+  // former should seed Need ARC's encoding step with this exact text.
+  const currentEnjoyActionText = stageProgress?.overrideStages && activeStage?.kind === "small" ? activeStage.description : null;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -2555,7 +2602,12 @@ export default function ActiveTaskScreen({
                 style={styles.secondaryButton}
                 onPress={async () => {
                   await handlePause();
-                  router.push({ pathname: "/act-now", params: { taskId: task.id } });
+                  // ARC Enjoy task, section 5: when the active stage is
+                  // ARC Enjoy's own chosen enjoyable action, pass its
+                  // text through so Need ARC's encoding step imagines
+                  // performing THIS action -- absent for every other
+                  // task, which behaves exactly as before.
+                  router.push({ pathname: "/act-now", params: { taskId: task.id, ...(currentEnjoyActionText ? { enjoyActionText: currentEnjoyActionText } : {}) } });
                 }}
               >
                 <Text style={styles.secondaryButtonText}>Need ARC</Text>

@@ -61,7 +61,10 @@ test("Unified ARC Simplification: the active-task moodButtonRow contains EXACTLY
   const row = activeTaskScreen.slice(rowIndex, rowEnd);
   assert.ok(!row.includes("😟 פחות טוב") && !row.includes("🙂 סבבה"));
   assert.match(row, /Need ARC/);
-  assert.match(row, /await handlePause\(\);\s*\n\s*router\.push\(\{ pathname: "\/act-now", params: \{ taskId: task\.id \} \}\);/);
+  // ARC Enjoy task, section 5: widened once a comment block was
+  // inserted between handlePause() and the router.push call, and the
+  // push's own params gained a conditional enjoyActionText spread.
+  assert.match(row, /await handlePause\(\);[\s\S]*?router\.push\(\{ pathname: "\/act-now", params: \{ taskId: task\.id,/);
   assert.ok(!row.includes("openMiniOrFullArcChoice"), "the removed choice screen must never be dispatched from here again");
 });
 

@@ -50,9 +50,15 @@ test("the screen only applies startMode when creating a FRESH session -- an exis
 test("Task LIVE no longer offers a dedicated 'Mini ARC' button, nor any Mini-vs-Full-ARC choice, nor the old mood smileys -- the single 'Need ARC' mood button opens the new Act Now flow directly, pausing the timer first", () => {
   assert.ok(!activeTaskScreen.includes(">Mini ARC<"), "the old dedicated Mini ARC button is gone");
   assert.ok(!activeTaskScreen.includes("openMiniOrFullArcChoice"), "the removed choice screen is never dispatched from here");
-  const moodButtonIndex = activeTaskScreen.indexOf('pathname: "/act-now", params: { taskId: task.id }');
+  // ARC Enjoy task, section 5: widened from an exact literal match once
+  // the "Need ARC" button's params gained a conditional enjoyActionText
+  // spread.
+  const moodButtonIndex = activeTaskScreen.search(/pathname: "\/act-now", params: \{ taskId: task\.id,/);
   assert.ok(moodButtonIndex !== -1);
-  const nearbyBefore = activeTaskScreen.slice(Math.max(0, moodButtonIndex - 300), moodButtonIndex);
+  // Window widened (300 -> 500): ARC Enjoy task, section 5's own
+  // explanatory comment, inserted between handlePause() and the
+  // router.push call, pushed the anchor further from handlePause().
+  const nearbyBefore = activeTaskScreen.slice(Math.max(0, moodButtonIndex - 500), moodButtonIndex);
   assert.ok(nearbyBefore.includes("await handlePause()"));
 });
 

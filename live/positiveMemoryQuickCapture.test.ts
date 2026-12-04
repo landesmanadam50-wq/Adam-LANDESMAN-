@@ -57,7 +57,9 @@ test("live/ActiveTaskScreen.tsx accepts addPositiveEvent, defaulting to false, a
   const fnIndex = activeTaskScreen.indexOf("if (addPositiveEvent) {");
   const fnBody = activeTaskScreen.slice(fnIndex, fnIndex + 200);
   assert.ok(fnBody.includes('router.push({ pathname: "/positive-memories/new", params: { returnToTaskId: task.id } });'));
-  assert.ok(activeTaskScreen.includes("addPositiveEvent, taskId]);"), "addPositiveEvent must be in the effect's own dependency array");
+  // ARC Enjoy task, section 5: widened once resumeEnjoyStage was added
+  // to the dependency array right after addPositiveEvent.
+  assert.ok(activeTaskScreen.includes("addPositiveEvent, resumeEnjoyStage, taskId]);"), "addPositiveEvent must be in the effect's own dependency array");
 });
 
 test("app/tasks/[id].tsx reads addPositiveEvent from the URL and threads it straight through, same convention as addInsight", () => {

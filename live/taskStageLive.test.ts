@@ -148,7 +148,11 @@ test("a ✓ button is rendered in the active-timer block, calling handleComplete
 
 test("the floating overlay's own ✓ button deep-links here with completeStage=1, consumed by the SAME auto-action effect that already handles needArc=1 and autoStart -- checked before the generic 'timer already running' early-return, since this action is only meaningful while a timer IS running", () => {
   const effectIndex = screen.indexOf("if (autoActionConsumed.current) return;");
-  const effectBody = screen.slice(effectIndex, effectIndex + 4400);
+  // Window widened (4400 -> 5100): ARC Enjoy task, section 5's own
+  // resumeEnjoyStage check/comment, inserted between completeStage's
+  // own check and the generic "timer already running" catch-all,
+  // pushed the catch-all further from the anchor.
+  const effectBody = screen.slice(effectIndex, effectIndex + 5100);
   const completeStageIndex = effectBody.indexOf("if (completeStage) {");
   const timerRunningIndex = effectBody.indexOf("if (timerRun || restRun) {");
   assert.ok(completeStageIndex !== -1 && timerRunningIndex !== -1 && completeStageIndex < timerRunningIndex);

@@ -29,8 +29,15 @@ const layout = readSource("app/_layout.tsx");
 test("the /act-now route is registered and the thin route wrapper reads an optional taskId param, defaulting to null for a standalone launch", () => {
   assert.match(layout, /<Stack\.Screen name="act-now"/);
   assert.match(route, /import ActNowFlowScreen from "\.\.\/live\/ActNowFlowScreen\.tsx";/);
-  assert.ok(route.includes('useLocalSearchParams<{ taskId?: string; returnTo?: "arc_focus" | "arc_behaviour"; arcFocusPracticeId?: string }>()'));
+  // ARC Enjoy task, section 5: widened from a single-line
+  // useLocalSearchParams<{...}>() match to independent substring checks
+  // once enjoyActionText was added as a 4th destructured param.
+  assert.ok(route.includes("taskId?: string;"));
+  assert.ok(route.includes('returnTo?: "arc_focus" | "arc_behaviour";'));
+  assert.ok(route.includes("arcFocusPracticeId?: string;"));
+  assert.ok(route.includes("enjoyActionText?: string;"));
   assert.ok(route.includes("taskId={taskId ?? null}"));
+  assert.ok(route.includes("enjoyActionText={enjoyActionText ?? null}"));
 });
 
 test("on mount, a task with a saved snapshot shows the confirm_resume phase ('המשך'/'ערוך'), never silently re-asking the 3-question intro from scratch", () => {
@@ -104,9 +111,14 @@ test("widen_field/sound_awareness render a purely decorative, screen-level arrow
 
 test("finishFlowAndStartTimer completes the session and, once neither ARC Focus/Behaviour hand-off nor ARC Manifest applies, proceeds to the duration stepper -- the actual snapshot-capture/small-action-timer-creation tail lives in the separate startSmallActionTimer function, parameterized by the trainee's own chosen duration, never a hardcoded constant", () => {
   const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 3000);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n\n  /**\n   * ARC Enjoy task, section 5", fnIndex));
   assert.ok(fnBody.includes("completeActNowSession(session, nowIso)"));
-  assert.ok(fnBody.includes('setPhase("short_action_duration")'));
+  // ARC Enjoy task, section 5: the no-eligible-manifest fallthrough now
+  // calls the ONE shared proceedPastArcManifest() (which itself lands
+  // on "short_action_duration" for every task with no active enjoy
+  // stage) rather than inlining setPhase("short_action_duration")
+  // directly -- see the dedicated proceedPastArcManifest test below.
+  assert.ok(fnBody.includes("await proceedPastArcManifest();"));
   assert.ok(!fnBody.includes("SMALL_ACTION_DURATION_MINUTES"), "the old hardcoded duration constant must be gone");
 
   const tailIndex = screen.indexOf("async function startSmallActionTimer(durationMinutes: number)");
@@ -240,7 +252,12 @@ test("the ARC Manifest pages reuse ArcBodyMantraCircle's existing 'encoding' sta
   const advanceIndex = screen.indexOf("function advanceArcManifestPage()");
   const advanceBody = screen.slice(advanceIndex, advanceIndex + 400);
   assert.ok(advanceBody.includes("resolveNextManifestPage(manifestStepState.currentPage)"));
-  assert.ok(advanceBody.includes('setPhase("short_action_duration")'));
+  // ARC Enjoy task, section 5: the terminal branch now calls the ONE
+  // shared proceedPastArcManifest() (which itself lands on
+  // "short_action_duration" for every task with no active enjoy
+  // stage) rather than inlining setPhase("short_action_duration")
+  // directly -- see the dedicated proceedPastArcManifest test below.
+  assert.ok(advanceBody.includes("await proceedPastArcManifest();"));
 });
 
 test("advancing past the dwelling step (ordinary or skip) always clears any in-flight dwell timer run first", () => {
@@ -306,6 +323,63 @@ test("finishFlowAndStartTimer's returnTo === 'arc_behaviour' branch (Stage 6) re
   assert.ok(branchBody.includes("await saveSupportiveExperienceContext("));
   assert.ok(branchBody.includes('pathname: "/tasks/[id]/arc-behaviour"'));
   assert.ok(branchBody.includes("return;"), "must return before reaching the ordinary snapshot/small-action-timer logic below");
+});
+
+// --- ARC Enjoy task, section 5: enjoyActionText encoding seed + the shared proceedPastArcManifest() hand-off ---
+
+test("the /act-now route also reads an optional enjoyActionText param, passed straight through to ActNowFlowScreen (never renamed/transformed)", () => {
+  assert.ok(route.includes("enjoyActionText?: string;"));
+  assert.ok(route.includes("enjoyActionText={enjoyActionText ?? null}"));
+});
+
+test("ActNowFlowScreen accepts enjoyActionText, defaulting to null, and seeds ONLY a genuinely fresh session's firstActionText from it via the existing setFirstActionText -- never the resumed-snapshot or already-running-small-action-timer branches above it in the same mount effect", () => {
+  const sigIndex = screen.indexOf("export default function ActNowFlowScreen({");
+  const sigBody = screen.slice(sigIndex, sigIndex + 700);
+  assert.ok(sigBody.includes("enjoyActionText = null,"));
+  assert.ok(sigBody.includes("enjoyActionText?: string | null;"));
+
+  const freshBranchIndex = screen.indexOf("setSession(\n          enjoyActionText");
+  assert.ok(freshBranchIndex !== -1, "the genuinely-fresh-session mount-effect branch must still exist in its own known shape");
+  const freshBranchBody = screen.slice(freshBranchIndex, freshBranchIndex + 300);
+  assert.ok(freshBranchBody.includes("? setFirstActionText(createActNowSession(taskId, new Date().toISOString()), enjoyActionText)"));
+  assert.ok(freshBranchBody.includes(": createActNowSession(taskId, new Date().toISOString())"));
+  // The anchor sits directly after the existing clearSupportiveExperienceContext() call, inside the SAME "genuinely fresh" mount-effect branch.
+  assert.ok(screen.slice(freshBranchIndex - 600, freshBranchIndex).includes("void clearSupportiveExperienceContext();"));
+
+  // The resumed-snapshot branches (resumeFromSnapshot/editFromSnapshot)
+  // and restartFlow must never read enjoyActionText at all -- confirms
+  // this prop is consumed exactly once, at the initial mount effect.
+  const resumeIndex = screen.indexOf("function resumeFromSnapshot()");
+  const resumeBody = screen.slice(resumeIndex, screen.indexOf("function startFreshIgnoringSnapshot()"));
+  assert.ok(!resumeBody.includes("enjoyActionText"));
+});
+
+test("proceedPastArcManifest() is the ONE shared tail for all 3 'ARC Manifest is done/skipped' call sites (finishFlowAndStartTimer's own no-eligible-manifest fallthrough, skipArcManifest, advanceArcManifestPage's terminal branch) -- no duplicated inline setShortActionMinutes/setPhase(\"short_action_duration\") two-liner remains anywhere else in the file", () => {
+  const fnIndex = screen.indexOf("async function proceedPastArcManifest()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("async function startSmallActionTimer"));
+  assert.ok(fnBody.includes("loadTaskStageProgress(), loadTaskTimerRun()"));
+  assert.ok(fnBody.includes('activeStage?.kind === "small"'));
+  assert.ok(fnBody.includes('resumeEnjoyStage: "1"'));
+  assert.ok(fnBody.includes('setShortActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);\n    setPhase("short_action_duration");'));
+
+  // Every ORIGINAL call site now routes through this one function --
+  // the literal two-liner must appear EXACTLY once in the whole file
+  // (inside proceedPastArcManifest itself), never duplicated inline at
+  // finishFlowAndStartTimer/skipArcManifest/advanceArcManifestPage.
+  const occurrences = screen.split('setShortActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);\n    setPhase("short_action_duration");').length - 1;
+  assert.equal(occurrences, 1, "the inline two-liner must exist in exactly one place -- inside the shared proceedPastArcManifest()");
+
+  assert.ok(screen.includes("async function skipArcManifest() {\n    await proceedPastArcManifest();\n  }"));
+});
+
+test("proceedPastArcManifest() only ever routes to the resumeEnjoyStage deep link when taskId is present AND the active stage is an ARC-Enjoy overrideStages 'small' stage AND its TaskTimerRun is still genuinely in flight -- every other case (no taskId, no override, an ordinary editor-configured 'small' stage, or an already-ended run) falls through to the ordinary short_action_duration stepper exactly as before this feature existed", () => {
+  const fnIndex = screen.indexOf("async function proceedPastArcManifest()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("async function startSmallActionTimer"));
+  assert.ok(fnBody.includes("if (taskId) {"));
+  assert.ok(fnBody.includes("currentProgress?.taskId === taskId"));
+  assert.ok(fnBody.includes("currentRun?.taskId === taskId && currentRun.completedAt === null"));
+  assert.ok(fnBody.includes('router.replace({ pathname: "/tasks/[id]", params: { id: taskId, resumeEnjoyStage: "1" } });'));
 });
 
 test("the title/restart-button strings are fully renamed to 'Need ARC' -- no leftover 'קשה לפעול' anywhere in this screen", () => {

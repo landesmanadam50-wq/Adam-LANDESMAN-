@@ -63,6 +63,8 @@ import {
   loadPurposeManifests,
   loadTaskOccurrenceCompletions,
   loadTaskOccurrenceOverrides,
+  loadTaskStageProgress,
+  loadTaskTimerRun,
   loadTasks,
   loadWeeklyScheduleModeSettings,
   saveSupportiveExperienceContext,
@@ -183,10 +185,13 @@ export default function ActNowFlowScreen({
   taskId = null,
   returnTo = null,
   arcFocusPracticeId = null,
+  enjoyActionText = null,
 }: {
   taskId?: string | null;
   returnTo?: "arc_focus" | "arc_behaviour" | null;
   arcFocusPracticeId?: string | null;
+  /** ARC Enjoy task, section 5: the active ARC-Enjoy enjoy-stage's own chosen action text, passed through by live/ActiveTaskScreen.tsx's "Need ARC" button -- seeds a genuinely fresh session's own firstActionText (never the resumed-snapshot/already-running-timer branches), so the encoding step imagines performing THIS action. null for every task with no active enjoy stage, which behaves exactly as before. */
+  enjoyActionText?: string | null;
 }) {
   const [phase, setPhase] = useState<ScreenPhase>("loading");
   const [session, setSession] = useState<ActNowSessionState | null>(null);
@@ -237,7 +242,16 @@ export default function ActNowFlowScreen({
         // run writes its own fresh one on completion -- "never leak
         // stale data from a previous exercise run."
         void clearSupportiveExperienceContext();
-        setSession(createActNowSession(taskId, new Date().toISOString()));
+        // ARC Enjoy task, section 5: pre-fills (never force-skips) the
+        // first-action text from the active enjoy stage's own chosen
+        // action, so the encoding step imagines performing THIS action
+        // -- still shown/editable at the goal_first_action step exactly
+        // like any other firstActionText, zero changes needed there.
+        setSession(
+          enjoyActionText
+            ? setFirstActionText(createActNowSession(taskId, new Date().toISOString()), enjoyActionText)
+            : createActNowSession(taskId, new Date().toISOString())
+        );
         setPhase("flow");
       }
     })();
@@ -389,6 +403,41 @@ export default function ActNowFlowScreen({
       return;
     }
 
+    await proceedPastArcManifest();
+  }
+
+  /**
+   * ARC Enjoy task, section 5: the ONE shared "proceed past ARC
+   * Manifest" tail -- replaces the identical two-liner that used to sit
+   * inline at all 3 of this screen's own "manifest is done/skipped" call
+   * sites (finishFlowAndStartTimer's own no-eligible-manifest
+   * fallthrough above, skipArcManifest, and advanceArcManifestPage's
+   * terminal branch below). When this session was seeded from an
+   * active ARC-Enjoy enjoy stage (overrideStages present, its own
+   * "small" stage still the active one, and its TaskTimerRun still
+   * genuinely in flight -- never a stale/already-ended run), "Timer 1
+   * will start" happens by simply resuming that EXACT existing run via
+   * live/ActiveTaskScreen.tsx's own handleResume() (re-arms its alarm +
+   * updates the overlay, never duplicated here) -- this screen itself
+   * never creates/mutates any TaskTimerRun/TaskStageProgress, only
+   * signals back via the resumeEnjoyStage deep link, the same
+   * convention needArc/completeStage/nextTask already use. Every other
+   * task (no active enjoy stage, or none at all) falls through to the
+   * ordinary short-action-duration stepper exactly as before this
+   * feature existed -- arc/actNowSmallActionTimer.ts's own mechanism is
+   * never touched.
+   */
+  async function proceedPastArcManifest() {
+    if (taskId) {
+      const [currentProgress, currentRun] = await Promise.all([loadTaskStageProgress(), loadTaskTimerRun()]);
+      const activeStage = currentProgress?.overrideStages?.find((stage) => stage.id === currentProgress.activeStageId) ?? null;
+      const isActiveEnjoyStage =
+        currentProgress?.taskId === taskId && activeStage?.kind === "small" && currentRun?.taskId === taskId && currentRun.completedAt === null;
+      if (isActiveEnjoyStage) {
+        router.replace({ pathname: "/tasks/[id]", params: { id: taskId, resumeEnjoyStage: "1" } });
+        return;
+      }
+    }
     setShortActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
     setPhase("short_action_duration");
   }
@@ -434,9 +483,8 @@ export default function ActNowFlowScreen({
     setPhase("arc_manifest_picker");
   }
 
-  function skipArcManifest() {
-    setShortActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
-    setPhase("short_action_duration");
+  async function skipArcManifest() {
+    await proceedPastArcManifest();
   }
 
   function selectManifestForArcManifest(manifest: PurposeManifest) {
@@ -446,22 +494,21 @@ export default function ActNowFlowScreen({
       // guarantees every eligible manifest has >=1 eligible behavior --
       // but never crash on an unexpected shape, just skip to the
       // duration stepper same as an ordinary skip.
-      skipArcManifest();
+      void skipArcManifest();
       return;
     }
     setManifestStepState(createArcManifestStepState(manifest, behavior));
     setPhase("arc_manifest_pages");
   }
 
-  function advanceArcManifestPage() {
+  async function advanceArcManifestPage() {
     if (!manifestStepState) return;
     const next = resolveNextManifestPage(manifestStepState.currentPage);
     if (next) {
       setManifestStepState({ ...manifestStepState, currentPage: next });
       return;
     }
-    setShortActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
-    setPhase("short_action_duration");
+    await proceedPastArcManifest();
   }
 
   async function finishSmallActionTimerEarly() {

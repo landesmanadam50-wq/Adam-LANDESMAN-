@@ -52,9 +52,15 @@ test("entry: the end-of-timer 'צריך ARC' choice is gone -- there is no more 
 test("entry: the new unified Act Now flow remains accessible while the task timer is active via the mood-based button; productivity upgrade requirement 4: it pauses the task's own work timer first (reusing handlePause, never a duplicated pause path, never clearing/discarding the run)", () => {
   const activeBlockIndex = activeTaskScreen.indexOf("!timerEnded && !restRun && timerRun && !timerRunEnded && status && (");
   const activeBlock = activeTaskScreen.slice(activeBlockIndex, activeBlockIndex + 4500);
-  assert.match(activeBlock, /pathname: "\/act-now", params: \{ taskId: task\.id \}/);
+  // ARC Enjoy task, section 5: widened from an exact literal match once
+  // the "Need ARC" button's params gained a conditional enjoyActionText
+  // spread.
+  assert.match(activeBlock, /pathname: "\/act-now", params: \{ taskId: task\.id,/);
   const arcButtonIndex = activeBlock.indexOf('pathname: "/act-now"');
-  const nearbyBefore = activeBlock.slice(Math.max(0, arcButtonIndex - 300), arcButtonIndex);
+  // Window widened (300 -> 500): ARC Enjoy task, section 5's own
+  // explanatory comment, inserted between handlePause() and the
+  // router.push call, pushed the anchor further from handlePause().
+  const nearbyBefore = activeBlock.slice(Math.max(0, arcButtonIndex - 500), arcButtonIndex);
   assert.ok(!nearbyBefore.includes("clearTaskTimerRun()"), "entering the flow from an active timer must never clear/discard that timer's run");
   assert.ok(nearbyBefore.includes("await handlePause()"), "entering the flow from an active timer must pause the task's own work timer, via the exact same handlePause() the explicit pause button uses");
 });

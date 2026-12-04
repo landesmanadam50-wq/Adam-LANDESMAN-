@@ -83,3 +83,64 @@ test("Task.actionStages is never assigned anywhere in the new enjoy-chooser/perf
   assert.ok(!/task\.actionStages\s*=/.test(region), "task.actionStages must never be assigned to");
   assert.ok(region.includes("overrideStages: enjoyOverride"));
 });
+
+// --- ARC Enjoy task, section 5: Need ARC integration (encoding seed + Timer-1 hand-off) ---
+
+test("currentEnjoyActionText is derived from the active stage ONLY when it came from an ARC-Enjoy overrideStages split (never an ordinary editor-configured 'small' stage) -- the 'Need ARC' button passes it through to /act-now only when set, otherwise behaving exactly as before", () => {
+  const signalIndex = screen.indexOf("const currentEnjoyActionText =");
+  assert.ok(signalIndex !== -1);
+  const signalLine = screen.slice(signalIndex, signalIndex + 200);
+  assert.ok(signalLine.includes('stageProgress?.overrideStages && activeStage?.kind === "small" ? activeStage.description : null'));
+
+  // There are two "/act-now" push sites in this file (the continuation
+  // loop's own unrelated one, and the "Need ARC" button) -- anchor
+  // directly on the enjoyActionText param spread, which is unique to
+  // the "Need ARC" button's own call.
+  const buttonIndex = screen.indexOf("...(currentEnjoyActionText ? { enjoyActionText: currentEnjoyActionText } : {})");
+  assert.ok(buttonIndex !== -1);
+  const buttonBody = screen.slice(screen.lastIndexOf("onPress={async () => {", buttonIndex), buttonIndex + 100);
+  assert.ok(buttonBody.includes("await handlePause();"), "must still pause the main timer first, unconditionally");
+  assert.ok(buttonBody.includes('pathname: "/act-now"'));
+});
+
+test("resumeEnjoyStage is accepted as a prop (defaulting to false, so every pre-existing call site without it is unaffected) and is wired into the route wrapper app/tasks/[id].tsx exactly like needArc/completeStage/nextTask already are", () => {
+  const sigIndex = screen.indexOf("export default function ActiveTaskScreen({");
+  const sigBody = screen.slice(sigIndex, sigIndex + 500);
+  assert.ok(sigBody.includes("resumeEnjoyStage = false,"));
+
+  const route = readSource("app/tasks/[id].tsx");
+  assert.ok(route.includes("resumeEnjoyStage?: string;"));
+  assert.ok(route.includes('resumeEnjoyStage={resumeEnjoyStage === "1"}'));
+});
+
+test("the resumeEnjoyStage deep link is checked in the auto-action effect at the SAME priority as completeStage (before the generic 'timer already running' catch-all) and calls handleResumeFromEnjoyStage, never performStart/a second TaskTimerRun", () => {
+  const effectIndex = screen.indexOf("if (autoActionConsumed.current) return;");
+  const effectBody = screen.slice(effectIndex, effectIndex + 5100);
+  const completeStageIndex = effectBody.indexOf("if (completeStage) {");
+  const resumeEnjoyIndex = effectBody.indexOf("if (resumeEnjoyStage) {");
+  const timerRunningIndex = effectBody.indexOf("if (timerRun || restRun) {");
+  assert.ok(completeStageIndex !== -1 && resumeEnjoyIndex !== -1 && timerRunningIndex !== -1);
+  assert.ok(completeStageIndex < resumeEnjoyIndex && resumeEnjoyIndex < timerRunningIndex);
+  assert.ok(effectBody.slice(resumeEnjoyIndex, resumeEnjoyIndex + 150).includes("void handleResumeFromEnjoyStage();"));
+
+  assert.ok(screen.includes("resumeEnjoyStage,"), "must be included in the effect's own dependency array list somewhere on the same line/area");
+  const depsLine = screen.slice(screen.indexOf("}, [task, timerRun, restRun, autoStart"), screen.indexOf("}, [task, timerRun, restRun, autoStart") + 250);
+  assert.ok(depsLine.includes("resumeEnjoyStage"));
+});
+
+test("handleResumeFromEnjoyStage only ever calls the EXISTING, unmodified handleResume() -- never creates a new TaskTimerRun/calls performStart -- and only when the current run still matches this task and is still genuinely paused; otherwise it's a deliberate no-op (the ordinary 'run ended' UI takes over)", () => {
+  const fnIndex = screen.indexOf("async function handleResumeFromEnjoyStage()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex) + 3);
+  assert.ok(fnBody.includes("timerRun && timerRun.taskId === task?.id && timerRun.pausedAt !== null"));
+  assert.ok(fnBody.includes("await handleResume();"));
+  assert.ok(!fnBody.includes("performStart"), "must never start a fresh task run");
+  assert.ok(!fnBody.includes("createTaskTimerRun"), "must never create a second TaskTimerRun");
+
+  // handleResume() itself must remain completely unmodified by this stage.
+  const resumeIndex = screen.indexOf("async function handleResume() {");
+  const resumeBody = screen.slice(resumeIndex, screen.indexOf("\n  }", resumeIndex));
+  assert.ok(resumeBody.includes("resumeTaskTimerRun(timerRun, new Date().toISOString())"));
+  assert.ok(resumeBody.includes("scheduleTaskTimerNotification(resumed, task)"));
+  assert.ok(resumeBody.includes("updateFloatingTimerOverlay(resumedWithNotification, task, stageProgress, nextScheduledTaskForOverlay)"));
+});
