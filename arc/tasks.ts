@@ -300,6 +300,18 @@ export interface Task {
    * possible today, since nothing deletes an ActNowSnapshot, but kept
    * null-safe regardless) simply falls back to the ordinary, un-pre-
    * filled flow -- never a crash.
+   *
+   * DEPRECATED (ARC Behaviour / Need ARC Shared Exercise Templates
+   * task): superseded by arc/savedArcExercise.ts's own SavedArcExercise
+   * store, which supports several saved exercises per task (queried by
+   * taskId, no Task-side pointer at all -- see
+   * savedArcExercisesForTask) rather than this single-value pointer.
+   * No longer written by any code path; retained only so
+   * normalizeTask's own backfill keeps round-tripping it for an
+   * already-serialized task, and so data/storage.ts's one-time
+   * ActNowSnapshot -> SavedArcExercise migration has something to read
+   * independently of this field (that migration actually keys off
+   * ActNowSnapshot.taskId, never this pointer).
    */
   savedActNowExerciseId: string | null;
   /**
