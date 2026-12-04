@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+/**
+ * live/ArcRoutineFlowScreen.test.ts
+ *
+ * ARC Routine task, Stage 3: source-text regression guard for
+ * live/ArcRoutineFlowScreen.tsx and app/arc-routine.tsx -- no React
+ * Native component test renderer exists in this codebase, same
+ * convention as every other screen test.
+ */
+function readSource(relativePath: string): string {
+  const path = fileURLToPath(new URL(`../${relativePath}`, import.meta.url));
+  return readFileSync(path, "utf8");
+}
+
+const screen = readSource("live/ArcRoutineFlowScreen.tsx");
+const route = readSource("app/arc-routine.tsx");
+const layout = readSource("app/_layout.tsx");
+
+test("the route parses taskIds as a comma-joined list and nextTaskId as an optional param", () => {
+  assert.ok(route.includes('taskIds={(taskIds ?? "").split(",").filter(Boolean)}'));
+  assert.ok(route.includes("nextTaskId={nextTaskId ?? null}"));
+});
+
+test("the route is registered in app/_layout.tsx", () => {
+  assert.ok(layout.includes('<Stack.Screen name="arc-routine"'));
+});
+
+test("every outer step renders via one switch on session.currentOuterStep, covering all 6 steps", () => {
+  const switchIndex = screen.indexOf("switch (session.currentOuterStep) {");
+  assert.ok(switchIndex !== -1);
+  const switchBody = screen.slice(switchIndex, screen.indexOf("\n}", switchIndex));
+  for (const step of ['"history_review"', '"set_expectations"', '"imagery"', '"finale"', '"body_scan"', '"rest"']) {
+    assert.ok(switchBody.includes(`case ${step}:`), `missing case for ${step}`);
+  }
+});
+
+test("the imagery step resolves its stage via resolveArcRoutineImageryStage and its mantra via resolveArcRoutineImageryMantra, never hardcoding either", () => {
+  const fnIndex = screen.indexOf("function renderImagery() {");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  function renderFinale", fnIndex));
+  assert.ok(fnBody.includes("resolveArcRoutineImageryStage(session!.currentImageryMicroStep)"));
+  assert.ok(fnBody.includes("resolveArcRoutineImageryMantra(session!.currentImageryMicroStep, expectation, actionText, bodyLanguageLabel)"));
+  assert.ok(fnBody.includes("resolveArcRoutineImageryOpeningRegions(session!.currentImageryMicroStep, expectation.bodyLanguageOptionId)"));
+});
+
+test("the body-scan step renders stage=\"routine_body_scan\" with closureRegions driven by resolveArcRoutineBodyScanRegionAtElapsed, and an adjustable TimerDurationStepper", () => {
+  const fnIndex = screen.indexOf("function renderBodyScan() {");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  function renderRest", fnIndex));
+  assert.ok(fnBody.includes('stage="routine_body_scan"'));
+  assert.ok(fnBody.includes("resolveArcRoutineBodyScanRegionAtElapsed(bodyScanElapsedSeconds, session!.bodyScanDurationMinutes)"));
+  assert.ok(fnBody.includes("<TimerDurationStepper"));
+});
+
+test("the finale step renders ARC_ROUTINE_FINALE_STAGE with a mantra built from resolveArcRoutineFinaleMantra over every task's own action text", () => {
+  const fnIndex = screen.indexOf("function renderFinale() {");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  function renderBodyScan", fnIndex));
+  assert.ok(fnBody.includes("stage={ARC_ROUTINE_FINALE_STAGE}"));
+  assert.ok(fnBody.includes("resolveArcRoutineFinaleMantra(finaleTasks, lastExpectation?.feelingText || \"\")"));
+});
+
+test("startArcRoutineRest creates a kind:\"rest\" TaskTimerRun via createTaskTimerRun, arms the rest notification with the exact 'זמן המנוחה הסתיים' title, saves it, then navigates to /tasks/[id] -- the exact same sequence live/ActiveTaskScreen.tsx's own handleContinuationBreak uses", () => {
+  const fnIndex = screen.indexOf("async function startArcRoutineRest(");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes('createTaskTimerRun(forTaskId, generateTaskTimerRunId(), restMinutes, nowIso, "rest")'));
+  assert.ok(fnBody.includes('"זמן המנוחה הסתיים"'));
+  assert.ok(fnBody.includes("await saveTaskTimerRun({ ...run, notificationId });"));
+  assert.ok(fnBody.includes('router.replace({ pathname: "/tasks/[id]", params: { id: forTaskId } });'));
+});
+
+test("this screen never calls into data/floatingTimerOverlay.ts itself -- live/ActiveTaskScreen.tsx's own mount/focus effect already re-syncs the native overlay from whatever persisted rest run it finds", () => {
+  assert.ok(!screen.includes("floatingTimerOverlay"));
+});
+
+test("the rest step lets the trainee end it early and move straight to the next task, without ever requiring the rest timer to run its full course", () => {
+  assert.ok(screen.includes("סיום מוקדם של המנוחה ומעבר לפעולה"));
+});

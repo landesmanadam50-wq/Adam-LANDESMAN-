@@ -332,6 +332,8 @@ export default function RootLayout() {
         <Stack.Screen name="act-now" options={{ title: "Need ARC" }} />
         {/* ARCHI -- Unified ARC Simplification, Stage 4: the blocking "לפעול עכשיו" alert's own full-screen UI (data/actNowBlockingAlert.ts's own fullScreenAction target) -- headerShown: false, same convention as tasks/[id]/alarm above, since this screen renders its own emergency-exit affordance instead of relying on the native header's back button (which its own BackHandler override would otherwise fight). */}
         <Stack.Screen name="act-now-block" options={{ title: "לפעול עכשיו", headerShown: false }} />
+        {/* ARC Routine task, Stage 3: the exercise itself -- scoped to the next 1-3 tasks (comma-joined `taskIds` param); `nextTaskId` optionally tells the rest step which task the rest timer belongs to. */}
+        <Stack.Screen name="arc-routine" options={{ title: "ARC Routine" }} />
         {/* "Need ARC" / ARC Focus / ARC Behaviour Expansion task, section 1: the next-task picker -- an optional excludeTaskId query param (live/ActiveTaskScreen.tsx's own handleNextTask) excludes the task the trainee is currently on from its own candidate list. */}
         <Stack.Screen name="next-task-picker" options={{ title: "המשימה הבאה" }} />
         {/* "Need ARC" / ARC Focus / ARC Behaviour Expansion task, Stage 5: the "מעולה 😊" great-path feeling+body-language picker, shared between ARC Focus's own check-in and (Stage 6) ARC Behaviour. */}
