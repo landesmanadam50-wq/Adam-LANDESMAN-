@@ -73,9 +73,21 @@ import {
   incrementSavedArcExerciseUsage,
   removeSavedArcExerciseFromList,
   savedArcExercisesForTask,
+  savedArcExercisesStandalone,
   upsertSavedArcExerciseInList,
 } from "../arc/savedArcExercise.ts";
 import type { SavedArcExercise } from "../arc/savedArcExercise.ts";
+// ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 8: the
+// one existing, codebase-wide sentinel for "this screen is running
+// without a real task behind it" (see e.g. live/SpontaneousArcEntryScreen.tsx,
+// live/ActNowFlowScreen.tsx's own ARC Focus standalone case) -- reused
+// here rather than inventing a second convention. Used ONLY for the 2
+// internal bookkeeping records that still require a non-null taskId
+// (ArcBehaviourSession/ArcBehaviourImageryTimerRun); every
+// SavedArcExercise persisted from a standalone run still gets a
+// genuinely null taskId, exactly as arc/savedArcExercise.ts already
+// expects.
+import { STANDALONE_ARC_TASK_ID } from "../arc/newArcLiveTypes.ts";
 import NeedArcOrGreatPathChoice from "./components/NeedArcOrGreatPathChoice.tsx";
 import ActNowCircleStepRenderer from "./components/ActNowCircleStepRenderer.tsx";
 import type { EncodingPhase } from "./components/ActNowCircleStepRenderer.tsx";
@@ -116,7 +128,11 @@ type ScreenPhase = "loading" | "define_trigger" | "choice" | "exercise_list" | "
  * saved exercises" management the user asked for lives in the new
  * "exercise_list" phase below.
  */
-export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
+export default function ArcBehaviourLiveScreen({ taskId, standaloneBehaviourId = null }: { taskId: string | null; standaloneBehaviourId?: string | null }) {
+  /** ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 8: taskId === null means this screen is running standalone (no scheduled task behind it) -- the "define_trigger"/"choice" phases and the Need ARC/"מעולה" hand-offs never apply; only the 3rd ("custom exercise") path does. */
+  const isStandalone = taskId === null;
+  /** A real string wherever ArcBehaviourSession/ArcBehaviourImageryTimerRun (both typed taskId: string) still need one -- the SAME sentinel every other standalone ARC screen in this codebase already uses. Every persisted SavedArcExercise still gets a genuinely null taskId; this sentinel never reaches that record. */
+  const sessionTaskId = taskId ?? STANDALONE_ARC_TASK_ID;
   const [phase, setPhase] = useState<ScreenPhase>("loading");
   const [task, setTask] = useState<Task | null>(null);
   const [session, setSession] = useState<ArcBehaviourSession | null>(null);
@@ -130,6 +146,10 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
   const [triggerDraftText, setTriggerDraftText] = useState("");
   const [reactionDraftText, setReactionDraftText] = useState("");
   const [reminderDraftEnabled, setReminderDraftEnabled] = useState(false);
+
+  /** ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 8: standalone mode's own trigger/reaction draft -- there is no Task to read these from, so they're entered directly in "builder_setup" and captured onto the SavedArcExercise (and a fresh ArcBehaviourSession) when the builder is submitted. Unused, and never rendered, in task-linked mode. */
+  const [standaloneTriggerDraftText, setStandaloneTriggerDraftText] = useState("");
+  const [standaloneReactionDraftText, setStandaloneReactionDraftText] = useState("");
 
   /** This task's own saved, reusable arc_behaviour-sourced exercises -- loaded fresh each time "exercise_list" is entered. */
   const [arcBehaviourExercises, setArcBehaviourExercises] = useState<SavedArcExercise[]>([]);
@@ -188,6 +208,7 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
    * already had -- never a second, divergent copy of it.
    */
   async function proceedWithTriggerSet(currentTask: Task) {
+    if (isStandalone) return;
     const triggerText = currentTask.actionTriggerText!;
     const reactionText = currentTask.actionReactionText!;
     const existingSession = await loadArcBehaviourSession();
@@ -221,6 +242,28 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      if (isStandalone) {
+        // ARC Behaviour / Need ARC Shared Exercise Templates task,
+        // Stage 8: no Task, no define_trigger form, no Need ARC/"מעולה"
+        // hand-off -- straight to this standalone behaviour's own
+        // saved-exercise list (or straight into the builder for a
+        // genuinely new one), exactly per the user's own spec for this
+        // screen.
+        const all = await loadSavedArcExercises();
+        const existing = savedArcExercisesStandalone(all);
+        if (cancelled) return;
+        setArcBehaviourExercises(existing);
+        if (standaloneBehaviourId) {
+          const target = existing.find((exercise) => exercise.id === standaloneBehaviourId);
+          if (target) {
+            openBuilderForEdit(target);
+            return;
+          }
+        }
+        if (existing.length > 0) setPhase("exercise_list");
+        else openBuilderForNew();
+        return;
+      }
       const loadedTask = await getTask(taskId);
       if (cancelled) return;
       if (!loadedTask) {
@@ -240,7 +283,7 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per mount; taskId is a stable route param.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per mount; taskId/standaloneBehaviourId are stable route params.
   }, []);
 
   /** Mirrors live/ActNowFlowScreen.tsx's own timer-ticking convention -- only while the imagery timer is actually running (never while paused/finished). */
@@ -270,10 +313,12 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
   }, [builderSession?.currentStep]);
 
   function chooseGreatPath() {
+    if (isStandalone) return;
     router.push({ pathname: "/great-path-choice", params: { origin: "arc_behaviour", taskId } });
   }
 
   function chooseNeedArc() {
+    if (isStandalone) return;
     router.push({ pathname: "/act-now", params: { taskId, returnTo: "arc_behaviour" } });
   }
 
@@ -296,6 +341,7 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
    * the builder.
    */
   async function chooseCustomExercise() {
+    if (isStandalone) return;
     const all = await loadSavedArcExercises();
     const existing = savedArcExercisesForTask(all, taskId).filter((exercise) => exercise.source === "arc_behaviour");
     setArcBehaviourExercises(existing);
@@ -307,6 +353,8 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     setEditingExerciseId(null);
     setBuilderSelectedStepIds([]);
     setBuilderMantraText("");
+    setStandaloneTriggerDraftText("");
+    setStandaloneReactionDraftText("");
     setPhase("builder_setup");
   }
 
@@ -314,6 +362,8 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     setEditingExerciseId(exercise.id);
     setBuilderSelectedStepIds(exercise.componentStepIds ?? []);
     setBuilderMantraText(exercise.resolvedFeelingMantra ?? "");
+    setStandaloneTriggerDraftText(exercise.triggerText ?? "");
+    setStandaloneReactionDraftText(exercise.reactionText ?? "");
     setPhase("builder_setup");
   }
 
@@ -330,6 +380,18 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     const applied = applySavedArcExerciseToSession(fresh, exercise);
     const stepIds = exercise.componentStepIds ?? [];
     const includedSteps = resolveArcBehaviourIncludedSteps(stepIds);
+    if (isStandalone) {
+      // Stage 8: re-practicing a standalone exercise never went through
+      // "choice"/proceedWithTriggerSet, so there is no ArcBehaviourSession
+      // yet -- built here from the exercise's own stored trigger/reaction
+      // (always set for an arc_behaviour-sourced record), so the later
+      // "imagery" rehearsal step has one to read, exactly as the
+      // task-linked path already guarantees.
+      const nowIso = new Date().toISOString();
+      const newSession = createArcBehaviourSession(sessionTaskId, exercise.triggerText ?? "", exercise.reactionText ?? "", nowIso);
+      setSession(newSession);
+      void saveArcBehaviourSession(newSession);
+    }
     setComponentStepIds(stepIds);
     setEditingExerciseId(exercise.id);
     setEncodingPhase("spreading");
@@ -341,15 +403,41 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     setBuilderSelectedStepIds((prev) => (prev.includes(stepId) ? prev.filter((id) => id !== stepId) : [...prev, stepId]));
   }
 
-  /** builder_setup's own submit -- seeds a fresh ActNowSessionState directly from this session's own triggerText/reactionText + the chosen mantra, bypassing goal_feeling/goal_first_action/goal_desired_success entirely (never rendered for an ARC-Behaviour-sourced playback). */
+  /**
+   * builder_setup's own submit -- seeds a fresh ActNowSessionState
+   * directly from this exercise's own trigger/reaction + the chosen
+   * mantra, bypassing goal_feeling/goal_first_action/goal_desired_success
+   * entirely (never rendered for an ARC-Behaviour-sourced playback).
+   *
+   * Stage 8: in task-linked mode, `session` (and its triggerText/
+   * reactionText) already exists by the time builder_setup is reached
+   * -- exactly as before this stage. In standalone mode there is no
+   * Task to have derived a session from yet, so this is where one is
+   * created for the first time, directly from this screen's own
+   * standaloneTriggerDraftText/standaloneReactionDraftText inputs.
+   */
   function submitBuilderSetup() {
-    if (!session) return;
     const nowIso = new Date().toISOString();
     const mantra = builderMantraText.trim();
     const includedSteps = resolveArcBehaviourIncludedSteps(builderSelectedStepIds);
+
+    let reactionText: string;
+    if (isStandalone) {
+      const trimmedTrigger = standaloneTriggerDraftText.trim();
+      const trimmedReaction = standaloneReactionDraftText.trim();
+      if (!trimmedTrigger || !trimmedReaction) return;
+      const newSession = createArcBehaviourSession(sessionTaskId, trimmedTrigger, trimmedReaction, nowIso);
+      setSession(newSession);
+      void saveArcBehaviourSession(newSession);
+      reactionText = trimmedReaction;
+    } else {
+      if (!session) return;
+      reactionText = session.reactionText;
+    }
+
     const seeded: ActNowSessionState = {
       ...createActNowSession(taskId, nowIso),
-      firstActionText: session.reactionText,
+      firstActionText: reactionText,
       customFeelingText: mantra || null,
       resolvedFeelingMantra: mantra,
       currentStep: resolveArcBehaviourFirstStep(includedSteps),
@@ -394,7 +482,7 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     const all = await loadSavedArcExercises();
     const existing = editingExerciseId ? all.find((exercise) => exercise.id === editingExerciseId) ?? null : null;
     const captured = createSavedArcExerciseFromSession(builderSession, editingExerciseId ?? generateSavedArcExerciseId(), "arc_behaviour", nowIso, {
-      taskId,
+      taskId: isStandalone ? null : taskId,
       triggerText: session.triggerText,
       reactionText: session.reactionText,
       componentStepIds,
@@ -414,7 +502,7 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     const startedSession = startArcBehaviourSession(session, new Date().toISOString());
     setSession(startedSession);
     void saveArcBehaviourSession(startedSession);
-    const run = createArcBehaviourImageryTimerRun(taskId, durationMinutes, new Date().toISOString());
+    const run = createArcBehaviourImageryTimerRun(sessionTaskId, durationMinutes, new Date().toISOString());
     setImageryTimerRun(run);
     void saveArcBehaviourImageryTimerRun(run);
     // Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8:
@@ -480,6 +568,10 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     if (session) await saveArcBehaviourSession(completeArcBehaviourSession(session, new Date().toISOString()));
     await clearArcBehaviourSession();
     await clearSupportiveExperienceContext();
+    if (isStandalone) {
+      router.replace("/arc-behaviour");
+      return;
+    }
     router.replace({ pathname: "/tasks/[id]", params: { id: taskId } });
   }
 
@@ -531,24 +623,16 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     );
   }
 
-  if (!session) return null;
-
-  if (phase === "choice") {
-    return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.centered}>
-          <Text style={styles.title}>🎯 ARC Behaviour</Text>
-          <Text style={styles.prompt}>{session.triggerText}</Text>
-          <NeedArcOrGreatPathChoice onChooseNeedArc={chooseNeedArc} onChooseGreatPath={chooseGreatPath} />
-          {/* ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 7: a 3rd, independent path -- additive alongside the 2 choices above, which stay completely untouched. */}
-          <Pressable style={styles.secondaryButton} onPress={() => void chooseCustomExercise()}>
-            <Text style={styles.secondaryButtonText}>תרגיל מותאם אישית</Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
+  // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 8:
+  // "exercise_list"/"builder_setup"/"steps" never read `session` in
+  // their own render (only the exercise list / builderSession /
+  // componentStepIds state) -- moved ahead of the `!session` gate
+  // below so standalone mode (which never creates a session until the
+  // builder is actually submitted, see submitBuilderSetup/
+  // practiceExercise) can reach them directly. In task-linked mode
+  // `session` is already set by the time any of these phases is ever
+  // reached (via proceedWithTriggerSet, exactly as before this stage),
+  // so this reordering changes nothing about its runtime behavior.
   if (phase === "exercise_list") {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -580,7 +664,8 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
           <Pressable style={styles.primaryButton} onPress={openBuilderForNew}>
             <Text style={styles.primaryButtonText}>+ תרגיל חדש</Text>
           </Pressable>
-          <Pressable style={styles.linkButton} onPress={() => setPhase("choice")}>
+          {/* Stage 8: task-linked mode returns to the existing "choice" phase; standalone mode has no such phase, so it leaves the screen entirely instead. */}
+          <Pressable style={styles.linkButton} onPress={() => (isStandalone ? router.back() : setPhase("choice"))}>
             <Text style={styles.linkButtonText}>חזרה</Text>
           </Pressable>
         </ScrollView>
@@ -593,6 +678,26 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.content}>
           <Text style={styles.title}>בניית תרגיל מותאם אישית</Text>
+          {/* Stage 8: standalone mode has no Task to read a trigger/reaction from, so they're entered directly here instead. Never rendered in task-linked mode, which already has both from session.triggerText/reactionText. */}
+          {isStandalone && (
+            <>
+              <Text style={styles.hint}>הגדר טריגר ופעולה רצויה בתגובה אליו.</Text>
+              <TextInput
+                style={styles.textInput}
+                value={standaloneTriggerDraftText}
+                onChangeText={setStandaloneTriggerDraftText}
+                textAlign="right"
+                placeholder="כשאני מרגיש צורך לפתוח את הטלפון בזמן הלימודים"
+              />
+              <TextInput
+                style={styles.textInput}
+                value={standaloneReactionDraftText}
+                onChangeText={setStandaloneReactionDraftText}
+                textAlign="right"
+                placeholder="אני מניח את הטלפון בצד וממשיך לקרוא"
+              />
+            </>
+          )}
           <ArcBehaviourComponentPicker
             selectedStepIds={builderSelectedStepIds}
             onToggleStep={toggleBuilderStep}
@@ -601,7 +706,7 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
             onSubmit={submitBuilderSetup}
             submitLabel="התחל תרגיל"
           />
-          <Pressable style={styles.linkButton} onPress={() => setPhase("choice")}>
+          <Pressable style={styles.linkButton} onPress={() => setPhase(isStandalone ? "exercise_list" : "choice")}>
             <Text style={styles.linkButtonText}>ביטול</Text>
           </Pressable>
         </ScrollView>
@@ -694,6 +799,30 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
             onHeardSoundTextChange={(text) => updateBuilderSession((current) => setHeardSoundText(current, text))}
           />
         </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  // Stage 8: "choice" (and the imagery fallthrough just below) are the
+  // only 2 remaining phases that read `session` directly -- standalone
+  // mode never reaches either (it never sets phase to "choice", and by
+  // the time it reaches "imagery" a session has already been created
+  // in submitBuilderSetup/practiceExercise), so this gate's position
+  // here is purely a type-narrowing device, not a behavior change.
+  if (!session) return null;
+
+  if (phase === "choice") {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.centered}>
+          <Text style={styles.title}>🎯 ARC Behaviour</Text>
+          <Text style={styles.prompt}>{session.triggerText}</Text>
+          <NeedArcOrGreatPathChoice onChooseNeedArc={chooseNeedArc} onChooseGreatPath={chooseGreatPath} />
+          {/* ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 7: a 3rd, independent path -- additive alongside the 2 choices above, which stay completely untouched. */}
+          <Pressable style={styles.secondaryButton} onPress={() => void chooseCustomExercise()}>
+            <Text style={styles.secondaryButtonText}>תרגיל מותאם אישית</Text>
+          </Pressable>
+        </View>
       </SafeAreaView>
     );
   }

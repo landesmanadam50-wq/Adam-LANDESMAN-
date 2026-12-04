@@ -212,6 +212,15 @@ export default function TodayScreen() {
           </Pressable>
         )}
 
+        {/* ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 8:
+            no existing standalone-ARC hub screen hosts ARC Behaviour's
+            own entry point (confirmed: build/ArcGymScreen.tsx explicitly
+            dropped ARC Behaviour from ARC GYM in an earlier project) --
+            placed here instead, per the plan's own fallback. */}
+        <Pressable style={[styles.button, styles.fullWidthButton]} onPress={() => router.push("/arc-behaviour")}>
+          <Text style={styles.buttonText}>🎯 ARC Behaviour -- התנהגויות עצמאיות</Text>
+        </Pressable>
+
         <Pressable style={[styles.button, styles.fullWidthButton]} onPress={() => router.push("/tasks")}>
           <Text style={styles.buttonText}>כל המשימות</Text>
         </Pressable>

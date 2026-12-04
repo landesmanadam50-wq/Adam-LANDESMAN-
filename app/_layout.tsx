@@ -292,6 +292,9 @@ export default function RootLayout() {
         {/* ARC-system upgrade task, Part B: a global entry point, available
             at any moment -- not nested under any one task's own route. */}
         <Stack.Screen name="arc-spontaneous" options={{ title: "ARC ספונטני" }} />
+        {/* ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 8:
+            the standalone (task-less) ARC Behaviour entry point. */}
+        <Stack.Screen name="arc-behaviour" options={{ title: "ARC Behaviour" }} />
         {/* ARC-system upgrade task, Part D: the trainee's own library of
             named, editable planned Full/Mini ARCs. */}
         <Stack.Screen name="planned-arcs/index" options={{ title: "ספריית ARC מתוכננים" }} />
