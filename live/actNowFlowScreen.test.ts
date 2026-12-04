@@ -25,6 +25,12 @@ const screen = readSource("live/ActNowFlowScreen.tsx");
 const picker = readSource("live/components/ActNowBodyLanguagePicker.tsx");
 const route = readSource("app/act-now.tsx");
 const layout = readSource("app/_layout.tsx");
+// ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 3: the
+// former renderCircleStep()/renderDwellInSensation() were extracted out
+// of ActNowFlowScreen.tsx into these two shared components -- tests that
+// used to check their content inside `screen` now read from here.
+const circleStepRenderer = readSource("live/components/ActNowCircleStepRenderer.tsx");
+const dwellStepRenderer = readSource("live/components/ActNowDwellStepRenderer.tsx");
 
 test("the /act-now route is registered and the thin route wrapper reads an optional taskId param, defaulting to null for a standalone launch", () => {
   assert.match(layout, /<Stack\.Screen name="act-now"/);
@@ -61,11 +67,13 @@ test("the 11-step flow is driven purely by session.currentStep, never a second, 
 });
 
 test("dwell_in_sensation renders ONLY BodyMapMagnifier (contraction marking), never simultaneously with ArcBodyMantraCircle -- same touch-surface-safety convention as the old engine's own circle/non-circle step split", () => {
-  const fnIndex = screen.indexOf("function renderDwellInSensation()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 700);
-  assert.ok(fnBody.includes("<BodyMapMagnifier"));
-  assert.ok(!fnBody.includes("<ArcBodyMantraCircle"));
-  assert.ok(fnBody.includes("toggleContractionRegion"));
+  assert.ok(dwellStepRenderer.includes("<BodyMapMagnifier"));
+  assert.ok(!dwellStepRenderer.includes("<ArcBodyMantraCircle"));
+  assert.ok(dwellStepRenderer.includes("onToggle={onToggleContractionRegion}"));
+  assert.ok(
+    screen.includes("onToggleContractionRegion={(region, side) => updateSession((current) => toggleContractionRegion(current, region, side))}"),
+    "the screen must wire the extracted dwell renderer's toggle callback to the real toggleContractionRegion function"
+  );
 });
 
 test("the 6 circle/mantra steps reuse ArcBodyMantraCircle's EXISTING stage ids unchanged -- never a new stage added to that shared component", () => {
@@ -76,36 +84,44 @@ test("the 6 circle/mantra steps reuse ArcBodyMantraCircle's EXISTING stage ids u
     'acceptance: { stage: "acceptance_part_two"',
     'regulation: { stage: "regulation"',
   ]) {
-    assert.ok(screen.includes(stageMapping));
+    assert.ok(circleStepRenderer.includes(stageMapping));
   }
-  assert.ok(screen.includes('stage="encoding"'));
+  assert.ok(circleStepRenderer.includes('stage="encoding"'));
+  assert.ok(screen.includes('stage="encoding"'), "the ARC Manifest pages block also reuses the encoding stage verbatim");
 });
 
 test("the mantra shown inside the circle is the trainee's own resolved supportive-feeling mantra, consistent across every mantra step (Stage 3's own documented simplification) -- the step's own distinct framing renders separately, as belowCircleLines", () => {
-  assert.ok(screen.includes("mantra={session!.resolvedFeelingMantra}"));
-  assert.ok(screen.includes("belowCircleLines={copy.instruction ? [copy.instruction] : []}"));
+  assert.ok(circleStepRenderer.includes("mantra={session.resolvedFeelingMantra}"));
+  assert.ok(circleStepRenderer.includes("belowCircleLines={copy.instruction ? [copy.instruction] : []}"));
 });
 
 test("regulation passes an EMPTY contractionRegions array -- red must be fully gone, not merely faded, once Regulation begins", () => {
-  const mappingIndex = screen.indexOf("const stageMap:");
-  const mappingBody = screen.slice(mappingIndex, mappingIndex + 600);
+  const mappingIndex = circleStepRenderer.indexOf("const stageMap:");
+  assert.ok(mappingIndex !== -1);
+  const mappingBody = circleStepRenderer.slice(mappingIndex, mappingIndex + 600);
   assert.ok(mappingBody.includes('regulation: { stage: "regulation", contraction: false }'));
-  assert.ok(screen.includes("contractionRegions={mapping.contraction ? session!.contractionRegions : []}"));
+  assert.ok(circleStepRenderer.includes("contractionRegions={mapping.contraction ? session.contractionRegions : []}"));
 });
 
 test("encoding is a two-sub-phase local flow (spreading -> imagery -> finish), never a 12th ActNowStepId -- the spreading mantra and the imagery mantra are each resolved from the existing pure catalog/flow functions, never hand-written here", () => {
-  const fnIndex = screen.indexOf('if (session!.currentStep === "encoding") {');
-  const fnBody = screen.slice(fnIndex, fnIndex + 900);
-  assert.ok(fnBody.includes('encodingPhase === "spreading" ? resolveEncodingSpreadMantra(feelingLabel) : resolveEncodingImageryMantra(session!.firstActionText, session!.desiredSuccessText)'));
-  assert.ok(fnBody.includes('setEncodingPhase("imagery")'));
-  assert.ok(fnBody.includes("finishFlowAndStartTimer()"));
+  const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "encoding") {');
+  assert.ok(fnIndex !== -1);
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 700);
+  assert.ok(fnBody.includes('encodingPhase === "spreading" ? resolveEncodingSpreadMantra(feelingLabel) : resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText)'));
+  assert.ok(fnBody.includes("onAdvance={onEncodingAdvance}"), "the encoding stage's own advance must be handled by the parent screen (which owns the timeout ref + finishFlowAndStartTimer), never duplicated here");
+
+  const handlerIndex = screen.indexOf("function handleEncodingAdvance()");
+  assert.ok(handlerIndex !== -1, "the parent screen must own the 2-phase advance handler, since it needs its own encodingTimeoutRef + finishFlowAndStartTimer");
+  const handlerBody = screen.slice(handlerIndex, handlerIndex + 400);
+  assert.ok(handlerBody.includes('setEncodingPhase("imagery")'));
+  assert.ok(handlerBody.includes("finishFlowAndStartTimer()"));
 });
 
 test("widen_field/sound_awareness render a purely decorative, screen-level arrows layer (pointerEvents none) -- never a new prop added to the shared ArcBodyMantraCircle component", () => {
-  assert.ok(screen.includes('const showArrows = session!.currentStep === "widen_field" || session!.currentStep === "sound_awareness";'));
-  const arrowsBlockIndex = screen.indexOf("styles.arrowsLayer");
+  assert.ok(circleStepRenderer.includes('const showArrows = session.currentStep === "widen_field" || session.currentStep === "sound_awareness";'));
+  const arrowsBlockIndex = circleStepRenderer.indexOf("styles.arrowsLayer");
   assert.ok(arrowsBlockIndex !== -1);
-  const nearby = screen.slice(screen.lastIndexOf("{showArrows &&", arrowsBlockIndex), arrowsBlockIndex + 50);
+  const nearby = circleStepRenderer.slice(circleStepRenderer.lastIndexOf("{showArrows &&", arrowsBlockIndex), arrowsBlockIndex + 50);
   assert.ok(nearby.includes('pointerEvents="none"'));
 });
 
@@ -161,15 +177,22 @@ test("the screen imports the multi-select toggleBodyLanguageOption (never the de
 });
 
 test("every ArcBodyMantraCircle call (the circle-driven steps, encoding, and the ARC Manifest pages) passes arousalMode, resolved from the session's own selected body-language options -- never hardcoded/omitted", () => {
-  const occurrences = screen.split("<ArcBodyMantraCircle").length - 1;
-  // Within renderCircleStep's own nested closures TS can't narrow the outer `session`
-  // across the function boundary, hence `session!.`; the ARC Manifest pages render sits
-  // directly in the main body (already past `if (!session) return null;`), so it uses the
-  // narrowed `session.` form instead -- both forms count toward "every call passes arousalMode".
-  const arousalModeOccurrencesBang = screen.split("arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}").length - 1;
-  const arousalModeOccurrencesPlain = screen.split("arousalMode={resolveBodyLanguageArousalMode(session.selectedBodyLanguageOptionIds)}").length - 1;
+  // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 3:
+  // the circle-step/encoding calls now live in the extracted
+  // circleStepRenderer (session is a non-null prop there, so no `!`
+  // needed); only the ARC Manifest pages' own call remains in `screen`
+  // (also non-bang, since it sits past `if (!session) return null;`).
+  // Both sources' own occurrences count toward "every call passes
+  // arousalMode."
+  const sources = [screen, circleStepRenderer];
+  let occurrences = 0;
+  let arousalModeOccurrences = 0;
+  for (const source of sources) {
+    occurrences += source.split("<ArcBodyMantraCircle").length - 1;
+    arousalModeOccurrences += source.split("arousalMode={resolveBodyLanguageArousalMode(session.selectedBodyLanguageOptionIds)}").length - 1;
+  }
   assert.ok(occurrences >= 3, "expected at least the circle-step, encoding, and ARC Manifest pages' ArcBodyMantraCircle calls");
-  assert.equal(arousalModeOccurrencesBang + arousalModeOccurrencesPlain, occurrences, "every ArcBodyMantraCircle call must pass arousalMode");
+  assert.equal(arousalModeOccurrences, occurrences, "every ArcBodyMantraCircle call must pass arousalMode");
 });
 
 test("finishing the flow also captures and saves the one shared SupportiveExperienceContext (section 8's own 'one shared mechanism'), tagged with origin kind 'need_arc'", () => {
@@ -194,18 +217,21 @@ test("the small-action-timer phase renders the chosen action's own text (from th
 });
 
 test("the dwelling step offers the shared adjustable TimerDurationStepper (1-minute default, free increment/decrement -- never the old fixed [2,5,10]-minute preset chips), start/pause/resume controls, and a skip-ahead -- but the ordinary advance button is NEVER gated on the timer's state", () => {
-  const fnIndex = screen.indexOf("function renderDwellInSensation()");
-  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderChooseBodyLanguage()"));
-  assert.ok(fnBody.includes("<TimerDurationStepper"));
-  assert.ok(fnBody.includes("minutes={dwellDurationMinutes}"));
-  assert.ok(fnBody.includes("onStart={() => startDwellTimer(dwellDurationMinutes)}"));
-  assert.ok(!fnBody.includes("DWELL_TIMER_DURATION_OPTIONS_MINUTES"), "the old fixed preset-chip menu must be gone");
-  assert.ok(fnBody.includes("startDwellTimer("));
-  assert.ok(fnBody.includes("pauseDwellTimer"));
-  assert.ok(fnBody.includes("resumeDwellTimer"));
-  assert.ok(fnBody.includes("דלג לשלב הבא"));
-  assert.ok(fnBody.includes('onPress={() => void advanceFromDwellInSensation()}'));
-  assert.ok(!fnBody.includes("disabled={!dwellTimerRun"), "the ordinary advance control must never be disabled based on the dwell timer's state");
+  assert.ok(dwellStepRenderer.includes("<TimerDurationStepper"));
+  assert.ok(dwellStepRenderer.includes("minutes={dwellDurationMinutes}"));
+  assert.ok(dwellStepRenderer.includes("onStart={onStartDwellTimer}"));
+  assert.ok(!dwellStepRenderer.includes("DWELL_TIMER_DURATION_OPTIONS_MINUTES"), "the old fixed preset-chip menu must be gone");
+  assert.ok(dwellStepRenderer.includes("onPress={onPauseDwellTimer}"));
+  assert.ok(dwellStepRenderer.includes("onPress={onResumeDwellTimer}"));
+  assert.ok(dwellStepRenderer.includes("דלג לשלב הבא"));
+  assert.ok(dwellStepRenderer.includes("onPress={onAdvance}"));
+  assert.ok(!dwellStepRenderer.includes("disabled={!dwellTimerRun"), "the ordinary advance control must never be disabled based on the dwell timer's state");
+
+  // The real duration-stepper/start/pause/resume/advance functions are wired at the screen's own call site.
+  assert.ok(screen.includes("onStartDwellTimer={() => startDwellTimer(dwellDurationMinutes)}"));
+  assert.ok(screen.includes("onPauseDwellTimer={pauseDwellTimer}"));
+  assert.ok(screen.includes("onResumeDwellTimer={resumeDwellTimer}"));
+  assert.ok(screen.includes("onAdvance={() => void advanceFromDwellInSensation()}"));
 });
 
 test("the short-action timer is preceded by a universal duration stepper (the 'short_action_duration' phase) -- shown Manifest-or-no-Manifest, always resetting fresh to the 1-minute default, never carrying over a prior practice's chosen duration", () => {

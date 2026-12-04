@@ -9,7 +9,6 @@ import {
   createActNowSession,
   resolveBodyLanguageArousalMode,
   resolveEligibleBodyLanguageOptions,
-  resolveEncodingImageryMantra,
   toggleBodyLanguageOption,
   setDesiredSuccessText,
   setFeelingSelection,
@@ -20,12 +19,12 @@ import {
 } from "../arc/actNowFlow.ts";
 import type { ActNowSessionState, BodyLanguageOptionId } from "../arc/actNowFlow.ts";
 import { ACT_NOW_STEP_COPY } from "../arc/actNowCopy.ts";
-import { SUPPORTIVE_FEELINGS, resolveEncodingSpreadMantra, resolveSupportiveFeelingLabel } from "../arc/supportiveFeelingCatalog.ts";
+import { SUPPORTIVE_FEELINGS } from "../arc/supportiveFeelingCatalog.ts";
 import { applyActNowSnapshotToSession, captureActNowSnapshot, findActNowSnapshotById, generateActNowSnapshotId } from "../arc/actNowSaving.ts";
 import type { ActNowSnapshot } from "../arc/actNowSaving.ts";
 import { createActNowSmallActionTimerRun, finishActNowSmallActionTimerRunEarly, getActNowSmallActionTimerStatus } from "../arc/actNowSmallActionTimer.ts";
 import type { ActNowSmallActionTimerRun } from "../arc/actNowSmallActionTimer.ts";
-import { createActNowDwellTimerRun, getActNowDwellTimerStatus, pauseActNowDwellTimerRun, resumeActNowDwellTimerRun } from "../arc/actNowDwellTimer.ts";
+import { createActNowDwellTimerRun, pauseActNowDwellTimerRun, resumeActNowDwellTimerRun } from "../arc/actNowDwellTimer.ts";
 import type { ActNowDwellTimerRun } from "../arc/actNowDwellTimer.ts";
 import {
   captureSupportiveExperienceContextFromActNowSession,
@@ -79,8 +78,15 @@ import {
 } from "../data/storage.ts";
 import ArcBodyMantraCircle from "./components/ArcBodyMantraCircle.tsx";
 import ActNowBodyLanguagePicker from "./components/ActNowBodyLanguagePicker.tsx";
-import BodyMapMagnifier from "./components/BodyMapMagnifier.tsx";
 import TimerDurationStepper from "./components/TimerDurationStepper.tsx";
+// ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 3: the
+// pure extraction of this screen's own former renderCircleStep()/
+// renderDwellInSensation() -- byte-for-byte the same JSX/logic, now
+// shared so ARC Behaviour's own builder/playback screen (a later stage)
+// can render the exact same step UI without duplicating it.
+import ActNowCircleStepRenderer from "./components/ActNowCircleStepRenderer.tsx";
+import type { EncodingPhase } from "./components/ActNowCircleStepRenderer.tsx";
+import ActNowDwellStepRenderer from "./components/ActNowDwellStepRenderer.tsx";
 
 /**
  * live/ActNowFlowScreen.tsx (route /act-now)
@@ -134,7 +140,6 @@ type ScreenPhase =
   | "arc_manifest_pages"
   | "short_action_duration"
   | "small_action_timer";
-type EncodingPhase = "spreading" | "imagery";
 
 interface OtherTaskOption {
   id: string;
@@ -932,55 +937,6 @@ export default function ActNowFlowScreen({
     );
   }
 
-  function renderDwellInSensation() {
-    const dwellStatus = dwellTimerRun ? getActNowDwellTimerStatus(dwellTimerRun, now) : null;
-    return (
-      <View style={styles.stepBlock}>
-        <Text style={styles.prompt}>{copy.instruction}</Text>
-        <Text style={styles.hint}>אפשר לסמן אזורים מכווצים, או להמשיך בלי לסמן.</Text>
-        <BodyMapMagnifier
-          selectedColor="#D32F2F"
-          isSelected={(region, side) => session!.contractionRegions.some((entry) => entry.region === region && entry.side === side)}
-          onToggle={(region, side) => updateSession((current) => toggleContractionRegion(current, region, side))}
-        />
-        {!dwellTimerRun && (
-          <TimerDurationStepper
-            minutes={dwellDurationMinutes}
-            onIncrement={() => setDwellDurationMinutes((current) => incrementAdjustableTimerMinutes(current))}
-            onDecrement={() => setDwellDurationMinutes((current) => decrementAdjustableTimerMinutes(current))}
-            onStart={() => startDwellTimer(dwellDurationMinutes)}
-          />
-        )}
-        {dwellTimerRun && dwellStatus && (
-          <View style={styles.stepBlock}>
-            <Text style={styles.hint}>{dwellStatus.paused ? "הטיימר מושהה" : `נותרו ${Math.max(0, Math.ceil(dwellStatus.remainingSeconds / 60))} דקות`}</Text>
-            <View style={styles.row}>
-              {dwellStatus.paused ? (
-                <Pressable style={styles.secondaryButton} onPress={resumeDwellTimer}>
-                  <Text style={styles.secondaryButtonText}>המשך טיימר</Text>
-                </Pressable>
-              ) : (
-                <Pressable style={styles.secondaryButton} onPress={pauseDwellTimer}>
-                  <Text style={styles.secondaryButtonText}>השהה</Text>
-                </Pressable>
-              )}
-            </View>
-          </View>
-        )}
-        <View style={styles.row}>
-          <Pressable style={styles.primaryButton} onPress={() => void advanceFromDwellInSensation()}>
-            <Text style={styles.primaryButtonText}>המשך</Text>
-          </Pressable>
-          {dwellTimerRun && (
-            <Pressable style={styles.secondaryButton} onPress={() => void advanceFromDwellInSensation()}>
-              <Text style={styles.secondaryButtonText}>דלג לשלב הבא</Text>
-            </Pressable>
-          )}
-        </View>
-      </View>
-    );
-  }
-
   function renderChooseBodyLanguage() {
     // ARC Enjoy task, section 1/6: a STABLE boost, never a filter --
     // resolveEligibleBodyLanguageOptions' own eligibility filtering
@@ -1002,78 +958,24 @@ export default function ActNowFlowScreen({
     );
   }
 
-  function renderCircleStep() {
-    const feelingLabel = resolveSupportiveFeelingLabel(session!.selectedFeeling, session!.customFeelingText);
-    if (session!.currentStep === "encoding") {
-      const mantra = encodingPhase === "spreading" ? resolveEncodingSpreadMantra(feelingLabel) : resolveEncodingImageryMantra(session!.firstActionText, session!.desiredSuccessText);
-      function handleAdvance() {
-        if (encodingPhase === "spreading") {
-          setEncodingPhase("imagery");
-          encodingTimeoutRef.current = setTimeout(() => void finishFlowAndStartTimer(), 2000);
-          return;
-        }
-        if (encodingTimeoutRef.current) clearTimeout(encodingTimeoutRef.current);
-        void finishFlowAndStartTimer();
-      }
-      return (
-        <View style={styles.circleWrap}>
-          <ArcBodyMantraCircle
-            stage="encoding"
-            mantra={mantra}
-            presenceColor="#00B0FF"
-            contractionRegions={[]}
-            closureRegions={[]}
-            openingRegions={session!.openingRegions}
-            arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}
-            onAdvance={handleAdvance}
-          />
-        </View>
-      );
+  /**
+   * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 3:
+   * the encoding step's own 2-phase (spreading -> imagery -> finish)
+   * advance -- stays here, never inside the extracted
+   * ActNowCircleStepRenderer, since it needs this screen's own
+   * encodingTimeoutRef + finishFlowAndStartTimer (previously a local
+   * closure inside the old renderCircleStep's own encoding branch,
+   * now a named function passed down as that component's own
+   * onEncodingAdvance prop).
+   */
+  function handleEncodingAdvance() {
+    if (encodingPhase === "spreading") {
+      setEncodingPhase("imagery");
+      encodingTimeoutRef.current = setTimeout(() => void finishFlowAndStartTimer(), 2000);
+      return;
     }
-
-    const stageMap: Record<string, { stage: Parameters<typeof ArcBodyMantraCircle>[0]["stage"]; contraction: boolean }> = {
-      cut_thought: { stage: "center_attention", contraction: false },
-      widen_field: { stage: "visual_field", contraction: false },
-      sound_awareness: { stage: "sound_awareness", contraction: false },
-      acceptance: { stage: "acceptance_part_two", contraction: true },
-      regulation: { stage: "regulation", contraction: false },
-    };
-    const mapping = stageMap[session!.currentStep];
-    if (!mapping) return null;
-    const showArrows = session!.currentStep === "widen_field" || session!.currentStep === "sound_awareness";
-
-    return (
-      <View style={styles.circleWrap}>
-        {showArrows && (
-          <View style={styles.arrowsLayer} pointerEvents="none">
-            <Text style={[styles.arrow, styles.arrowUp]}>↑</Text>
-            <Text style={[styles.arrow, styles.arrowDown]}>↓</Text>
-            <Text style={[styles.arrow, styles.arrowLeft]}>←</Text>
-            <Text style={[styles.arrow, styles.arrowRight]}>→</Text>
-          </View>
-        )}
-        <ArcBodyMantraCircle
-          stage={mapping.stage}
-          mantra={session!.resolvedFeelingMantra}
-          belowCircleLines={copy.instruction ? [copy.instruction] : []}
-          presenceColor="#00B0FF"
-          contractionRegions={mapping.contraction ? session!.contractionRegions : []}
-          closureRegions={[]}
-          openingRegions={session!.openingRegions}
-          arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}
-          onAdvance={() => updateSession((current) => advanceActNowSession(current))}
-        />
-        {session!.currentStep === "sound_awareness" && (
-          <TextInput
-            style={styles.textInput}
-            placeholder={copy.question}
-            value={session!.heardSoundText ?? ""}
-            onChangeText={(text) => updateSession((current) => setHeardSoundText(current, text))}
-            textAlign="right"
-          />
-        )}
-      </View>
-    );
+    if (encodingTimeoutRef.current) clearTimeout(encodingTimeoutRef.current);
+    void finishFlowAndStartTimer();
   }
 
   return (
@@ -1083,9 +985,33 @@ export default function ActNowFlowScreen({
         {session.currentStep === "goal_feeling" && renderGoalFeeling()}
         {session.currentStep === "goal_first_action" && renderGoalFirstAction()}
         {session.currentStep === "goal_desired_success" && renderGoalDesiredSuccess()}
-        {session.currentStep === "dwell_in_sensation" && renderDwellInSensation()}
+        {session.currentStep === "dwell_in_sensation" && (
+          <ActNowDwellStepRenderer
+            instruction={copy.instruction}
+            contractionRegions={session.contractionRegions}
+            onToggleContractionRegion={(region, side) => updateSession((current) => toggleContractionRegion(current, region, side))}
+            dwellTimerRun={dwellTimerRun}
+            now={now}
+            dwellDurationMinutes={dwellDurationMinutes}
+            onIncrementDwellDuration={() => setDwellDurationMinutes((current) => incrementAdjustableTimerMinutes(current))}
+            onDecrementDwellDuration={() => setDwellDurationMinutes((current) => decrementAdjustableTimerMinutes(current))}
+            onStartDwellTimer={() => startDwellTimer(dwellDurationMinutes)}
+            onPauseDwellTimer={pauseDwellTimer}
+            onResumeDwellTimer={resumeDwellTimer}
+            onAdvance={() => void advanceFromDwellInSensation()}
+          />
+        )}
         {session.currentStep === "choose_body_language" && renderChooseBodyLanguage()}
-        {["cut_thought", "widen_field", "sound_awareness", "acceptance", "regulation", "encoding"].includes(session.currentStep) && renderCircleStep()}
+        {["cut_thought", "widen_field", "sound_awareness", "acceptance", "regulation", "encoding"].includes(session.currentStep) && (
+          <ActNowCircleStepRenderer
+            session={session}
+            copy={copy}
+            encodingPhase={encodingPhase}
+            onAdvance={() => updateSession((current) => advanceActNowSession(current))}
+            onEncodingAdvance={handleEncodingAdvance}
+            onHeardSoundTextChange={(text) => updateSession((current) => setHeardSoundText(current, text))}
+          />
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -1114,10 +1040,4 @@ const styles = StyleSheet.create({
   linkButton: { paddingVertical: 10 },
   linkButtonText: { color: "#666", fontSize: 13 },
   circleWrap: { width: "100%", alignItems: "center", gap: 10 },
-  arrowsLayer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
-  arrow: { position: "absolute", fontSize: 28, color: "#00B0FF", opacity: 0.6 },
-  arrowUp: { top: "6%" },
-  arrowDown: { bottom: "6%" },
-  arrowLeft: { left: "6%" },
-  arrowRight: { right: "6%" },
 });
