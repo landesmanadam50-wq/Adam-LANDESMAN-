@@ -26,6 +26,10 @@ import type { Task } from "../arc/tasks.ts";
 import type { TaskTimerRun } from "../arc/taskTimer.ts";
 import { parseCalendarDate, todayLocalDateString } from "../program/dateUtils.ts";
 import { isRecurringMaterializedAsFixedToday } from "../arc/taskOccurrenceOverride.ts";
+import { resolveArcRoutineProgressToday } from "../arc/arcRoutineProgress.ts";
+import type { ArcRoutineProgressToday } from "../arc/arcRoutineProgress.ts";
+import { resolveNextArcRoutineTasks } from "../arc/nextThreeArcRoutineTasks.ts";
+import type { ArcRoutineUpcomingTask } from "../arc/nextThreeArcRoutineTasks.ts";
 import { loadDailyScheduleModeOverrides, loadTaskOccurrenceCompletions, loadTaskOccurrenceOverrides, loadTasks, loadWeeklyScheduleModeSettings } from "./storage.ts";
 
 export async function resolveTodaysScheduledPlan(now: Date = new Date()): Promise<ScheduledPlanEntry[]> {
@@ -226,4 +230,28 @@ export async function resolveMostUrgentScheduledTask(
   const scheduled = await resolveTodaysScheduledPlan(now);
   const state = resolveCurrentTaskState(scheduled, now, activeRun, excludeTaskId);
   return resolveMostUrgentScheduledEntry(state);
+}
+
+/**
+ * ARC Routine task, Stage 4: the ONE IO-level lookup live/ActiveTaskScreen.tsx's
+ * own completion block needs -- built entirely from resolveTodaysScheduledPlan
+ * above (never a second, independent "what's scheduled today"
+ * calculation), then threaded straight into Stage 1's own pure
+ * resolveArcRoutineProgressToday/resolveNextArcRoutineTasks. Returns
+ * both the "did the trainee just finish a routine of 3" gate and the
+ * next routine's own 1-3 tasks in one round trip, so the completion
+ * screen never needs two separate reloads of the same plan.
+ */
+export interface ArcRoutineTaskLiveContext {
+  progress: ArcRoutineProgressToday;
+  nextRoutineTasks: ArcRoutineUpcomingTask[];
+}
+
+export async function resolveArcRoutineTaskLiveContext(excludeTaskId: string | null, now: Date = new Date()): Promise<ArcRoutineTaskLiveContext> {
+  const scheduled = await resolveTodaysScheduledPlan(now);
+  const dateLocal = todayLocalDateString(now);
+  return {
+    progress: resolveArcRoutineProgressToday(scheduled, dateLocal),
+    nextRoutineTasks: resolveNextArcRoutineTasks(scheduled, now, excludeTaskId),
+  };
 }

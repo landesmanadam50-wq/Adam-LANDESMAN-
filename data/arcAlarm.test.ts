@@ -234,7 +234,17 @@ test("the list screen shows the alarm badge only when arcAlarmEnabled, using the
 
 test("TodayScreen reconciles planned-ARC alarms alongside task alarms on every focus, the same lazy reconcile-on-touch pattern", () => {
   assert.match(todayScreen, /import\s*\{\s*reconcilePlannedArcAlarms,\s*reconcileTaskAlarms\s*\}\s*from\s*["']\.\.\/data\/taskAlarm\.ts["']/);
-  assert.ok(todayScreen.includes("Promise.all([reconcileTaskAlarms(), reconcilePlannedArcAlarms(), loadTaskOccurrenceCompletions(), loadTaskOccurrenceOverrides(), loadTaskTimerRun()])"));
+  // ARC Routine task, Stage 4: widened to a multi-line Promise.all (a 6th
+  // entry, resolveArcRoutineTaskLiveContext, was added alongside these
+  // five) -- asserted piecewise rather than as one exact single-line
+  // string, so the reconcile calls themselves stay pinned regardless of
+  // formatting/ordering of the newly-added entry.
+  assert.ok(todayScreen.includes("Promise.all(["));
+  assert.ok(todayScreen.includes("reconcileTaskAlarms(),"));
+  assert.ok(todayScreen.includes("reconcilePlannedArcAlarms(),"));
+  assert.ok(todayScreen.includes("loadTaskOccurrenceCompletions(),"));
+  assert.ok(todayScreen.includes("loadTaskOccurrenceOverrides(),"));
+  assert.ok(todayScreen.includes("loadTaskTimerRun(),"));
 });
 
 test("TaskEditorScreen reconciles planned-ARC alarms immediately after both saving a task's new schedule and archiving it -- a 'before_task' alarm linked to this task must never wait for Today's own next focus", () => {

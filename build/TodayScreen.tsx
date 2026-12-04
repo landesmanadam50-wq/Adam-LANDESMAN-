@@ -15,6 +15,8 @@ import type { TaskOccurrenceOverride } from "../arc/taskOccurrenceOverride.ts";
 import { resolveContinuousRoutineOutcome } from "../data/dailyRoutine.ts";
 import { recordSilentTaskCompletionReward } from "../data/postTaskRewards.ts";
 import { reconcilePlannedArcAlarms, reconcileTaskAlarms } from "../data/taskAlarm.ts";
+import { resolveArcRoutineTaskLiveContext } from "../data/dailyPlan.ts";
+import type { ArcRoutineUpcomingTask } from "../arc/nextThreeArcRoutineTasks.ts";
 import { TASK_STATUS_LABELS } from "./TasksListScreen.tsx";
 
 /**
@@ -57,6 +59,16 @@ export default function TodayScreen() {
   // buildTodaySections below so an "active" task that is actually a stale
   // overnight run is never promoted to "המשימה עכשיו" here either.
   const [activeRun, setActiveRun] = useState<TaskTimerRun | null>(null);
+  /**
+   * ARC Routine task, Stage 4: the proactive "start ARC Routine during
+   * free time" entry point, available even before the day's very
+   * first routine -- built from resolveArcRoutineTaskLiveContext's own
+   * reuse of the real Flexible Daily Schedule (arc/dailyPlan.ts's
+   * engine, deliberately separate from this screen's own
+   * buildTodaySections/arc/todaySchedule.ts), since resolveNextArcRoutineTasks
+   * only operates on that engine's ScheduledPlanEntry[] shape.
+   */
+  const [nextRoutineTasks, setNextRoutineTasks] = useState<ArcRoutineUpcomingTask[]>([]);
 
   const reload = useCallback(() => {
     // Productivity upgrade task, requirement 2: the same "lazily
@@ -70,14 +82,20 @@ export default function TodayScreen() {
     // alongside it so a "before_task" ARC alarm also stays in sync with
     // its own linked task's time/recurrence/deletion/archival, without
     // waiting for that specific exercise's own editor to be reopened.
-    Promise.all([reconcileTaskAlarms(), reconcilePlannedArcAlarms(), loadTaskOccurrenceCompletions(), loadTaskOccurrenceOverrides(), loadTaskTimerRun()]).then(
-      ([reconciledTasks, , loadedCompletions, loadedOverrides, loadedRun]) => {
-        setTasks(reconciledTasks);
-        setCompletions(loadedCompletions);
-        setOverrides(loadedOverrides);
-        setActiveRun(loadedRun);
-      }
-    );
+    Promise.all([
+      reconcileTaskAlarms(),
+      reconcilePlannedArcAlarms(),
+      loadTaskOccurrenceCompletions(),
+      loadTaskOccurrenceOverrides(),
+      loadTaskTimerRun(),
+      resolveArcRoutineTaskLiveContext(null),
+    ]).then(([reconciledTasks, , loadedCompletions, loadedOverrides, loadedRun, arcRoutineContext]) => {
+      setTasks(reconciledTasks);
+      setCompletions(loadedCompletions);
+      setOverrides(loadedOverrides);
+      setActiveRun(loadedRun);
+      setNextRoutineTasks(arcRoutineContext.nextRoutineTasks);
+    });
   }, []);
 
   useFocusEffect(reload);
@@ -186,6 +204,16 @@ export default function TodayScreen() {
         <TaskSection title="מאוחר יותר היום" entries={sections.laterToday} onComplete={handleComplete} />
         <TaskSection title="ללא תזמון" entries={sections.unscheduled} onComplete={handleComplete} />
         <TaskSection title="הושלמו היום" entries={sections.completedToday} onComplete={handleComplete} completedSection />
+
+        {/* ARC Routine task, Stage 4: the proactive entry point -- visible whenever at least one real task remains, so it's available even before the day's first routine. Never replaces the post-3rd-task button in Task LIVE. */}
+        {nextRoutineTasks.length > 0 && (
+          <Pressable
+            style={[styles.button, styles.fullWidthButton]}
+            onPress={() => router.push({ pathname: "/arc-routine", params: { taskIds: nextRoutineTasks.map((entry) => entry.task.id).join(",") } })}
+          >
+            <Text style={styles.buttonText}>ARC Routine -- הכנה למשימות הבאות</Text>
+          </Pressable>
+        )}
 
         <Pressable style={[styles.button, styles.fullWidthButton]} onPress={() => router.push("/tasks")}>
           <Text style={styles.buttonText}>כל המשימות</Text>

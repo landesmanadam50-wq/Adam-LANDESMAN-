@@ -153,3 +153,14 @@ test("resolveTodaysScheduledPlan (the shared five-call IO pipeline underneath bo
   assert.ok(fnBody.includes("const plan = resolveDailyPlan(tasks, overrides, completions, dateLocal, dateObj);"));
   assert.ok(fnBody.includes("return applyScheduleMode(plan, effectiveMode);"));
 });
+
+test("ARC Routine task, Stage 4: resolveArcRoutineTaskLiveContext is built from the SAME resolveTodaysScheduledPlan pipeline (never a second, independent schedule reload), then threads straight into Stage 1's own pure resolveArcRoutineProgressToday/resolveNextArcRoutineTasks", () => {
+  const fnMatch = source.match(/export async function resolveArcRoutineTaskLiveContext[\s\S]*?\n}\n/);
+  assert.ok(fnMatch, "resolveArcRoutineTaskLiveContext function body not found");
+  const fnBody = fnMatch[0];
+  assert.ok(fnBody.includes("const scheduled = await resolveTodaysScheduledPlan(now);"));
+  assert.ok(fnBody.includes("resolveArcRoutineProgressToday(scheduled, dateLocal)"));
+  assert.ok(fnBody.includes("resolveNextArcRoutineTasks(scheduled, now, excludeTaskId)"));
+  assert.match(source, /import \{ resolveArcRoutineProgressToday \} from "\.\.\/arc\/arcRoutineProgress\.ts";/);
+  assert.match(source, /import \{ resolveNextArcRoutineTasks \} from "\.\.\/arc\/nextThreeArcRoutineTasks\.ts";/);
+});

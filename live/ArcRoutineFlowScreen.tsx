@@ -58,14 +58,14 @@ import TimerDurationStepper from "./components/TimerDurationStepper.tsx";
 export interface ArcRoutineFlowScreenProps {
   taskIds: string[];
   /**
-   * The first task of the NEXT routine, once the caller (Stage 4's
-   * Task LIVE integration) has re-resolved the schedule after this
-   * routine's own 1-3 tasks -- this screen has no way to know that on
-   * its own, since it's only ever given the CURRENT routine's own
-   * taskIds. Falls back to the LAST task in `taskIds` when absent (a
-   * reasonable placeholder before Stage 4 wires the real value
-   * through), so the rest timer always has a real task to be scoped
-   * to.
+   * Stage 4 correction: an explicit override for which task the rest
+   * step transitions into -- normally unnecessary, since every real
+   * call site scopes `taskIds` to exactly the routine about to be
+   * performed, so the rest step's own default (`taskIds[0]`, the
+   * routine's own first task -- "after the exercise+rest, user starts
+   * the first task of the routine") is already correct. Kept only as
+   * an escape hatch for a future caller with a genuinely different
+   * target.
    */
   nextTaskId?: string | null;
 }
@@ -180,7 +180,18 @@ export default function ArcRoutineFlowScreen({ taskIds, nextTaskId = null }: Arc
     );
   }
 
-  const restTargetTaskId = nextTaskId ?? taskIds[taskIds.length - 1] ?? null;
+  // Stage 4 correction: "after the exercise+rest, user starts the
+  // FIRST task of the [just-prepared-for] routine" -- the rest step
+  // always transitions into taskIds[0], the routine's own first task,
+  // never a task after it (there is no well-defined "task after this
+  // routine" at prep time, since none of the 3 tasks have been
+  // performed yet). `nextTaskId` stays available as an explicit
+  // override for a caller that genuinely needs a different target,
+  // but no real call site needs one -- every entry point (the
+  // proactive "before today's first routine" start, and Task LIVE's
+  // post-3rd-task "prepare for the next 3" button) scopes `taskIds`
+  // to exactly the routine about to be performed.
+  const restTargetTaskId = nextTaskId ?? taskIds[0] ?? null;
 
   function renderHistoryReview() {
     return (

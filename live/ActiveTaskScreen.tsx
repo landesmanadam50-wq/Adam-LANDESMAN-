@@ -82,6 +82,14 @@ import { isScreenLockedOrOffAsync, showFloatingTimerOverlay, showIdleFloatingOve
 import { displayProactiveSupportNotification } from "../data/proactiveSupportNotification.ts";
 import { displayActNowBlockingAlert, resolveShouldBlockForTask } from "../data/actNowBlockingAlert.ts";
 import type { NextScheduledTaskForOverlay } from "../arc/floatingTimerOverlayPayload.ts";
+// ARC Routine task, Stage 4: the completion block's own 4-option menu
+// (documentation link / prep for the next 3 tasks / rest without
+// exercise / the existing next-task button), shown only once the
+// trainee has just finished a routine of 3 real tasks today.
+import { resolveArcRoutineTaskLiveContext } from "../data/dailyPlan.ts";
+import type { ArcRoutineTaskLiveContext } from "../data/dailyPlan.ts";
+import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
+import TimerDurationStepper from "./components/TimerDurationStepper.tsx";
 import { playBreakStartSound, playTimerCompletionSound } from "../data/timerSound.ts";
 import { resolveTaskClockTime } from "../arc/todaySchedule.ts";
 import { todayLocalDateString } from "../program/dateUtils.ts";
@@ -270,6 +278,18 @@ export default function ActiveTaskScreen({
   const [timerRun, setTimerRun] = useState<TaskTimerRun | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [restRun, setRestRun] = useState<TaskTimerRun | null>(null);
+  /**
+   * ARC Routine task, Stage 4: loaded fresh (never cached stale from
+   * mount) exactly when the completion block is about to render --
+   * built from resolveArcRoutineTaskLiveContext's own single reuse of
+   * resolveTodaysScheduledPlan, never a second independent "what's
+   * scheduled today" calculation. null until that load resolves, or
+   * whenever the completion block isn't shown at all, which the
+   * gating effect below never even attempts to fill.
+   */
+  const [arcRoutineContext, setArcRoutineContext] = useState<ArcRoutineTaskLiveContext | null>(null);
+  const [restWithoutExerciseMinutes, setRestWithoutExerciseMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+  const [restWithoutExerciseStarting, setRestWithoutExerciseStarting] = useState(false);
   const [showNotificationExplanation, setShowNotificationExplanation] = useState(false);
   /** Daily Visualization task, requirement 5: "before the user begins their first scheduled task... direct them to complete the Daily Visualization" -- shown instead of actually starting, from handleStart below. */
   const [showVisualizationGate, setShowVisualizationGate] = useState(false);
@@ -1860,6 +1880,57 @@ export default function ActiveTaskScreen({
   }
 
   /**
+   * ARC Routine task, Stage 4: loads fresh exactly when the completion
+   * block is about to show its own "just finished a routine of 3"
+   * gate -- built from resolveArcRoutineTaskLiveContext's own single
+   * reuse of the real, already-resolved Flexible Daily Schedule
+   * (never a second independent "what's scheduled today"
+   * calculation). Left at null (no gate rendered) for every other
+   * render of this screen.
+   */
+  useEffect(() => {
+    if (!task) return;
+    if (!(task.status === "completed" || taskCompleting)) return;
+    let cancelled = false;
+    void resolveArcRoutineTaskLiveContext(task.id, new Date()).then((context) => {
+      if (!cancelled) setArcRoutineContext(context);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [task, taskCompleting]);
+
+  /** "ARC Routine -- הכנה ל-3 המשימות הבאות": scopes the exercise to whatever resolveArcRoutineTaskLiveContext already resolved as the next routine's own 1-3 tasks. */
+  function navigateToNextArcRoutine() {
+    if (!arcRoutineContext || arcRoutineContext.nextRoutineTasks.length === 0) return;
+    const taskIds = arcRoutineContext.nextRoutineTasks.map((entry) => entry.task.id).join(",");
+    router.push({ pathname: "/arc-routine", params: { taskIds } });
+  }
+
+  /**
+   * "מנוחה בלי תרגיל": the exact same kind:"rest" TaskTimerRun +
+   * notification sequence live/ArcRoutineFlowScreen.tsx's own rest
+   * step uses (and handleContinuationBreak above), reusing THIS
+   * screen's own local scheduleRestTimerNotification closure -- scoped
+   * to the next routine's own FIRST task (never this already-completed
+   * one), since that's the task the trainee actually resumes into
+   * after resting. The newly-navigated-to Task LIVE screen for that
+   * task picks up the persisted rest run via its own mount effect,
+   * exactly like every other "I need rest" entry point already relies
+   * on -- no floating-overlay call needed here.
+   */
+  async function handleArcRoutineRestWithoutExercise() {
+    const nextTask = arcRoutineContext?.nextRoutineTasks[0]?.task ?? null;
+    if (!nextTask || restWithoutExerciseStarting) return;
+    setRestWithoutExerciseStarting(true);
+    const nowIso = new Date().toISOString();
+    const run = createTaskTimerRun(nextTask.id, generateTaskTimerRunId(), restWithoutExerciseMinutes, nowIso, "rest");
+    const notificationId = await scheduleRestTimerNotification(run, nextTask);
+    await saveTaskTimerRun({ ...run, notificationId });
+    router.replace({ pathname: "/tasks/[id]", params: { id: nextTask.id } });
+  }
+
+  /**
    * Floating ARC button task: reached only via the native floating
    * overlay's own ARC button (its deep link sets needArc=1, consumed by
    * the auto-action effect above). Pauses the work timer first -- the
@@ -2636,6 +2707,14 @@ export default function ActiveTaskScreen({
         {!showIdentityInsightPrompt && (task.status === "completed" || taskCompleting) ? (
           <View>
             <Text style={styles.completedLabel}>המשימה הושלמה</Text>
+            {/* ARC Routine task, Stage 4: an always-shown, optional link
+                to the existing positive-experience documentation screen
+                -- new wiring (an ordinary single-task completion never
+                reached /tasks/[id]/reflect before this), never gating
+                anything below it. */}
+            <Pressable style={styles.secondaryButton} onPress={() => router.push({ pathname: "/tasks/[id]/reflect", params: { id: task.id } })}>
+              <Text style={styles.secondaryButtonText}>תיעוד חוויה חיובית (רשות)</Text>
+            </Pressable>
             {/* ARCHI -- Consolidated Implementation Request, Part 12.3/
                 12.4: "😄 מעולה" never appears as a THIRD active-task mood
                 button (it's absent from the moodButtonRow above) -- it
@@ -2652,10 +2731,35 @@ export default function ActiveTaskScreen({
                 task.status or the reward/reflection recording that already
                 ran inside handleComplete just before this state became
                 true, so completion records/rewards/reflections are
-                neither duplicated nor re-triggered by pressing it. */}
-            <Pressable style={styles.secondaryButton} onPress={handleNextTask}>
-              <Text style={styles.secondaryButtonText}>😄 מעולה · המשימה הבאה</Text>
-            </Pressable>
+                neither duplicated nor re-triggered by pressing it.
+
+                ARC Routine task, Stage 4: once resolveArcRoutineTaskLiveContext
+                reports justFinishedRoutineOfThree, this single button is
+                replaced by a 4-option menu (documentation link above,
+                ARC Routine prep, rest-without-exercise, and this exact
+                same handleNextTask) -- handleNextTask itself is never
+                gated or altered by any of the new options. */}
+            {arcRoutineContext?.progress.justFinishedRoutineOfThree && arcRoutineContext.nextRoutineTasks.length > 0 ? (
+              <View>
+                <Pressable style={styles.secondaryButton} onPress={navigateToNextArcRoutine}>
+                  <Text style={styles.secondaryButtonText}>ARC Routine -- הכנה ל-3 המשימות הבאות</Text>
+                </Pressable>
+                <Text style={styles.hint}>מנוחה בלי תרגיל</Text>
+                <TimerDurationStepper
+                  minutes={restWithoutExerciseMinutes}
+                  onIncrement={() => setRestWithoutExerciseMinutes((prev) => incrementAdjustableTimerMinutes(prev))}
+                  onDecrement={() => setRestWithoutExerciseMinutes((prev) => decrementAdjustableTimerMinutes(prev))}
+                  onStart={handleArcRoutineRestWithoutExercise}
+                />
+                <Pressable style={styles.secondaryButton} onPress={handleNextTask}>
+                  <Text style={styles.secondaryButtonText}>😄 מעולה · המשימה הבאה</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable style={styles.secondaryButton} onPress={handleNextTask}>
+                <Text style={styles.secondaryButtonText}>😄 מעולה · המשימה הבאה</Text>
+              </Pressable>
+            )}
           </View>
         ) : !showIdentityInsightPrompt && (
           // ARC-system upgrade task, Part J: three distinct, separately

@@ -251,13 +251,20 @@ test("scenario 6 (superseded by ARC Reminders requirement 5/8, then by the Adapt
 // ARC Reminders task, requirement 8: superseded -- handleComplete's
 // normal (one-time) line and finishIdentityInsight no longer navigate to
 // reflect at all (see live/postponementAndReflection.test.ts's own
-// dedicated test for the same count). Only the continuous-summary branch
-// remains, and it still uses `replace`, so Back still can never reach a
-// stale Task LIVE screen.
-test("scenario 7 (superseded by ARC Reminders requirement 8): the one remaining reflect-navigation call site in ActiveTaskScreen.tsx (the continuous-summary branch) uses router.replace, never router.push -- so pressing Back after completion can never return to the now-stale Task LIVE screen", () => {
-  assert.ok(!screen.includes('router.push({ pathname: "/tasks/[id]/reflect"'), "no push-based navigation to the reflect route must remain");
+// dedicated test for the same count). The continuous-summary branch
+// still uses `replace`, so Back still can never reach a stale Task LIVE
+// screen there. ARC Routine task, Stage 4: a SECOND, always-shown,
+// optional "תיעוד חוויה חיובית" link was added to the completion block --
+// this one deliberately uses `push`, not `replace`, since Task LIVE's
+// own completed-state screen is NOT stale (the task really is done) and
+// pressing Back from the documentation screen should return the trainee
+// right there, exactly like every other optional/non-terminal navigation
+// in this screen already works.
+test("scenario 7 (superseded by ARC Reminders requirement 8, extended by ARC Routine Stage 4): the continuous-summary branch's own reflect navigation still uses router.replace (Back can never reach a stale Task LIVE screen there); the new always-shown optional documentation link uses router.push instead (Back correctly returns to the still-valid completed screen)", () => {
   const replaceCount = screen.split('router.replace({ pathname: "/tasks/[id]/reflect"').length - 1;
-  assert.equal(replaceCount, 1, "only the continuous-summary branch still navigates to reflect; handleComplete's normal line and finishIdentityInsight no longer do");
+  assert.equal(replaceCount, 1, "only the continuous-summary branch replaces to reflect");
+  const pushCount = screen.split('router.push({ pathname: "/tasks/[id]/reflect"').length - 1;
+  assert.equal(pushCount, 1, "only the new optional documentation link pushes to reflect");
 });
 
 // --- 8. Floating-overlay cleanup after completion ------------------------

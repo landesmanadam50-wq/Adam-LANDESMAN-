@@ -40,12 +40,17 @@ test("the route passes the id param straight through to SessionReflectionScreen"
 // finishIdentityInsight no longer force-navigate to reflect at all (see
 // live/activeTaskScreen.test.ts/live/identityInsightPrompt.test.ts's own
 // dedicated tests for what they do instead -- recordSilentTaskCompletionReward
-// + recomputeTaskTransitionNotification, staying on screen). The ONLY
-// remaining reflect destination in ActiveTaskScreen.tsx is the
-// continuous-routine branch's own one combined summary reflection.
-test("ActiveTaskScreen links to the reflection screen from EXACTLY ONE remaining place -- the continuous-routine branch's own one combined summary reflection -- never from the (now auto-advancing, non-navigating) non-continuous fallback or finishIdentityInsight", () => {
+// + recomputeTaskTransitionNotification, staying on screen). ARC Routine
+// task, Stage 4: a SECOND, always-shown, optional "תיעוד חוויה חיובית"
+// link was added to the completion block -- a genuine new entry point
+// (an ordinary single-task completion never reached /tasks/[id]/reflect
+// before Stage 4), never forced/gating. So there are now exactly TWO
+// reflect destinations in ActiveTaskScreen.tsx: the continuous-routine
+// branch's own one combined summary reflection, and this new optional
+// per-completion documentation link.
+test("ActiveTaskScreen links to the reflection screen from EXACTLY TWO places -- the continuous-routine branch's own one combined summary reflection, and the new always-shown optional documentation link -- never from the (auto-advancing, non-navigating) non-continuous fallback or finishIdentityInsight", () => {
   const occurrences = activeTaskScreen.split('pathname: "/tasks/[id]/reflect"').length - 1;
-  assert.equal(occurrences, 1, "only the continuous-routine summary branch should still navigate to reflect");
+  assert.equal(occurrences, 2, "exactly the continuous-routine summary branch and the new optional documentation link should navigate to reflect");
 });
 
 // Psychology/Smiling/Positive-Reinforcement task: "דלג" no longer
