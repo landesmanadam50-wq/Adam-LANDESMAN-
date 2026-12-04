@@ -257,3 +257,52 @@ test("fromLegacyActNowSnapshot returns null for a taskId:null legacy snapshot --
   };
   assert.equal(fromLegacyActNowSnapshot(snapshot, "2026-11-10T08:00:00.000Z"), null);
 });
+
+// --- Stage 11: cross-cutting coverage the plan calls for explicitly ---
+
+test("multiple SavedArcExercises saved for the SAME task (one need_arc-sourced, one arc_behaviour-sourced, one more arc_behaviour-sourced) all coexist, remain independently addressable by id, and liking/using one never touches the others -- this module links records purely by the task's own stable id (never a schedule field), so nothing here needs updating across a recurring task's reschedule", () => {
+  const session = seededSession("task-A");
+  let all: SavedArcExercise[] = [
+    createSavedArcExerciseFromSession(session, "ex1", "need_arc", "2026-11-10T08:00:00.000Z", { taskId: "task-A" }),
+    createSavedArcExerciseFromSession(session, "ex2", "arc_behaviour", "2026-11-10T09:00:00.000Z", { taskId: "task-A", triggerText: "טריגר 1", reactionText: "תגובה 1" }),
+    createSavedArcExerciseFromSession(session, "ex3", "arc_behaviour", "2026-11-10T10:00:00.000Z", { taskId: "task-A", triggerText: "טריגר 2", reactionText: "תגובה 2" }),
+  ];
+  assert.deepEqual(savedArcExercisesForTask(all, "task-A").map((e) => e.id), ["ex1", "ex2", "ex3"]);
+
+  // Liking + using ex2 only.
+  const liked = setSavedArcExerciseLiked(all.find((e) => e.id === "ex2")!, true, "2026-11-10T11:00:00.000Z");
+  const used = incrementSavedArcExerciseUsage(liked, "2026-11-10T11:00:00.000Z");
+  all = upsertSavedArcExerciseInList(all, used);
+
+  const forTask = savedArcExercisesForTask(all, "task-A");
+  assert.deepEqual(forTask.map((e) => e.id), ["ex1", "ex2", "ex3"], "the list is neither reordered nor pruned by an in-place update");
+  const ex1 = forTask.find((e) => e.id === "ex1")!;
+  const ex2 = forTask.find((e) => e.id === "ex2")!;
+  const ex3 = forTask.find((e) => e.id === "ex3")!;
+  assert.equal(ex2.liked, true);
+  assert.equal(ex2.usageCount, 1);
+  assert.equal(ex1.liked, false, "ex1 must be untouched by ex2's own update");
+  assert.equal(ex1.usageCount, 0, "ex1 must be untouched by ex2's own update");
+  assert.equal(ex3.liked, false, "ex3 must be untouched by ex2's own update");
+  assert.equal(ex3.usageCount, 0, "ex3 must be untouched by ex2's own update");
+  // Removing one leaves the other two exactly as they were.
+  const afterRemoval = removeSavedArcExerciseFromList(all, "ex1");
+  assert.deepEqual(savedArcExercisesForTask(afterRemoval, "task-A").map((e) => e.id), ["ex2", "ex3"]);
+});
+
+test("savedArcExercisesForTask and savedArcExercisesStandalone are mutually exclusive over the SAME mixed list -- a standalone (taskId: null) arc_behaviour record is excluded from every task-scoped query, and every task-linked record (any source, any task) is excluded from the standalone query", () => {
+  const taskSession = seededSession("task-A");
+  const standaloneSession = seededSession(null);
+  const all: SavedArcExercise[] = [
+    createSavedArcExerciseFromSession(taskSession, "linked-need-arc", "need_arc", "2026-11-10T08:00:00.000Z", { taskId: "task-A" }),
+    createSavedArcExerciseFromSession(taskSession, "linked-behaviour", "arc_behaviour", "2026-11-10T09:00:00.000Z", { taskId: "task-A" }),
+    createSavedArcExerciseFromSession(taskSession, "linked-other-task", "arc_behaviour", "2026-11-10T10:00:00.000Z", { taskId: "task-B" }),
+    createSavedArcExerciseFromSession(standaloneSession, "standalone-1", "arc_behaviour", "2026-11-10T11:00:00.000Z", { taskId: null }),
+  ];
+
+  assert.deepEqual(savedArcExercisesForTask(all, "task-A").map((e) => e.id).sort(), ["linked-behaviour", "linked-need-arc"]);
+  assert.ok(!savedArcExercisesForTask(all, "task-A").some((e) => e.id === "standalone-1"), "a standalone record must never appear in any task-scoped query");
+
+  assert.deepEqual(savedArcExercisesStandalone(all).map((e) => e.id), ["standalone-1"]);
+  assert.ok(!savedArcExercisesStandalone(all).some((e) => e.taskId !== null), "every task-linked record (own task or any other) must be excluded from the standalone query");
+});

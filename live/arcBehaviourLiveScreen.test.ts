@@ -19,12 +19,85 @@ function readSource(relativePath: string): string {
 
 const screen = readSource("live/ArcBehaviourLiveScreen.tsx");
 const route = readSource("app/tasks/[id]/arc-behaviour.tsx");
+const standaloneRoute = readSource("app/arc-behaviour.tsx");
 const layout = readSource("app/_layout.tsx");
 
 test("the route is registered and forwards taskId straight through", () => {
   assert.ok(layout.includes('name="tasks/[id]/arc-behaviour"'));
   assert.ok(route.includes("ArcBehaviourLiveScreen"));
   assert.ok(route.includes("taskId={id}"));
+});
+
+// --- ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 8: standalone ---
+
+test("the standalone route (/arc-behaviour) is registered and passes taskId={null}, never a real taskId", () => {
+  assert.ok(layout.includes('name="arc-behaviour"'));
+  assert.ok(standaloneRoute.includes("ArcBehaviourLiveScreen"));
+  assert.ok(standaloneRoute.includes("taskId={null}"));
+  assert.ok(standaloneRoute.includes("standaloneBehaviourId={behaviourId"));
+});
+
+test("ArcBehaviourLiveScreen's own prop type accepts taskId: string | null, deriving isStandalone from it rather than a separate boolean prop", () => {
+  assert.ok(screen.includes("taskId: string | null; standaloneBehaviourId?: string | null"));
+  assert.ok(screen.includes("const isStandalone = taskId === null;"));
+});
+
+test("standalone mode's own mount-effect branch never calls getTask, loads only savedArcExercisesStandalone, and goes straight to exercise_list (existing exercises) or the builder (none yet) -- never define_trigger or choice, which only apply when a real Task exists", () => {
+  const effectIndex = screen.indexOf("if (isStandalone) {", screen.indexOf("useEffect(() => {\n    let cancelled = false;"));
+  assert.ok(effectIndex !== -1);
+  const effectBody = screen.slice(effectIndex, effectIndex + 900);
+  assert.ok(effectBody.includes("savedArcExercisesStandalone(all)"));
+  assert.ok(effectBody.includes('setPhase("exercise_list")'));
+  assert.ok(effectBody.includes("openBuilderForNew()"));
+  assert.ok(!effectBody.includes("getTask(taskId)"), "standalone mode must never read a Task record");
+});
+
+test("the 3 task-linked-only navigation/selection functions (chooseGreatPath, chooseNeedArc, chooseCustomExercise) each guard on isStandalone first, since none of them makes sense without a real task", () => {
+  for (const fnName of ["function chooseGreatPath()", "function chooseNeedArc()"]) {
+    const fnIndex = screen.indexOf(fnName);
+    const fnBody = screen.slice(fnIndex, fnIndex + 150);
+    assert.ok(fnBody.includes("if (isStandalone) return;"), `${fnName} must guard on isStandalone`);
+  }
+  const chooseCustomIndex = screen.indexOf("async function chooseCustomExercise()");
+  const chooseCustomBody = screen.slice(chooseCustomIndex, chooseCustomIndex + 150);
+  assert.ok(chooseCustomBody.includes("if (isStandalone) return;"));
+});
+
+test("submitBuilderSetup creates a brand-new ArcBehaviourSession from standaloneTriggerDraftText/standaloneReactionDraftText when standalone (never requiring an already-set `session`, unlike task-linked mode), and silently refuses to proceed when either draft is blank", () => {
+  const fnIndex = screen.indexOf("function submitBuilderSetup()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 900);
+  assert.ok(fnBody.includes("if (isStandalone) {"));
+  assert.ok(fnBody.includes("standaloneTriggerDraftText.trim()"));
+  assert.ok(fnBody.includes("standaloneReactionDraftText.trim()"));
+  assert.ok(fnBody.includes("if (!trimmedTrigger || !trimmedReaction) return;"));
+  assert.ok(fnBody.includes("createArcBehaviourSession(sessionTaskId, trimmedTrigger, trimmedReaction, nowIso)"));
+  assert.ok(fnBody.includes("if (!session) return;"), "task-linked mode must still refuse without an existing session");
+});
+
+test("finishBuilderAndStartImagery persists a genuinely null taskId (never the STANDALONE_ARC_TASK_ID sentinel) onto the SavedArcExercise when standalone -- the sentinel is only for ArcBehaviourSession/ArcBehaviourImageryTimerRun's own non-nullable taskId field", () => {
+  const fnIndex = screen.indexOf("async function finishBuilderAndStartImagery()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 600);
+  assert.ok(fnBody.includes("taskId: isStandalone ? null : taskId,"));
+});
+
+test("finishImageryStep returns to the standalone hub (/arc-behaviour) instead of /tasks/[id] when standalone", () => {
+  const fnIndex = screen.indexOf("async function finishImageryStep()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 1100);
+  assert.ok(fnBody.includes('if (isStandalone) {\n      router.replace("/arc-behaviour");\n      return;\n    }'));
+  assert.ok(fnBody.includes('router.replace({ pathname: "/tasks/[id]", params: { id: taskId } });'));
+});
+
+// --- ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 9: per-exercise like toggle ---
+
+test("exercise_list renders a per-exercise like toggle wired to setSavedArcExerciseLiked (arc/savedArcExercise.ts) -- independent of the generic 'exercise_session'/'arc_behaviour' like toggle on the imagery phase", () => {
+  const listIndex = screen.indexOf('if (phase === "exercise_list")');
+  const listBody = screen.slice(listIndex, listIndex + 1200);
+  assert.ok(listBody.includes("toggleExerciseLiked(exercise)"));
+  assert.ok(listBody.includes('{exercise.liked ? "♥" : "♡"}'));
+  const toggleFnIndex = screen.indexOf("async function toggleExerciseLiked(exercise: SavedArcExercise)");
+  const toggleFnBody = screen.slice(toggleFnIndex, toggleFnIndex + 400);
+  assert.ok(toggleFnBody.includes("setSavedArcExerciseLiked(exercise, !exercise.liked, new Date().toISOString())"));
+  assert.ok(!toggleFnBody.includes("arcEnjoyPreferences"), "must never route through the generic category-based like mechanism");
 });
 
 test("a task missing actionTriggerText/actionReactionText renders a real inline 'define_trigger' form (ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 7: replaces the old dead-end 'missing_fields' message), never crashing", () => {
