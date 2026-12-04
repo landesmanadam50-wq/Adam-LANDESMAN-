@@ -77,13 +77,12 @@ test("every pre-existing option in the completion block survives this change -- 
   assert.ok(menuBody.includes(") : (\n              <Pressable style={styles.secondaryButton} onPress={handleNextTask}>"));
 });
 
-test("build/TodayScreen.tsx: the proactive ARC Routine entry point is visible whenever at least one real upcoming task exists, built from the SAME resolveArcRoutineTaskLiveContext reuse (never a second scheduling engine), and navigates to /arc-routine with those task ids", () => {
+test("build/TodayScreen.tsx: the proactive ARC Routine entry point is visible whenever at least one real upcoming task exists, built from the SAME resolveArcRoutineTaskLiveContext reuse (never a second scheduling engine), and opens the dedicated Stage 5 planning screen (which resolves its own next-routine tasks independently, so no taskIds param is needed here)", () => {
   assert.match(todayScreen, /import \{ resolveArcRoutineTaskLiveContext \} from "\.\.\/data\/dailyPlan\.ts";/);
   assert.ok(todayScreen.includes("resolveArcRoutineTaskLiveContext(null)"));
   assert.ok(todayScreen.includes("{nextRoutineTasks.length > 0 && ("));
-  const buttonBody = sliceFn(todayScreen, "{nextRoutineTasks.length > 0 && (", 400);
-  assert.ok(buttonBody.includes('pathname: "/arc-routine"'));
-  assert.ok(buttonBody.includes("nextRoutineTasks.map((entry) => entry.task.id).join(\",\")"));
+  const buttonBody = sliceFn(todayScreen, "{nextRoutineTasks.length > 0 && (", 300);
+  assert.ok(buttonBody.includes('router.push("/arc-routine-setup")'));
 });
 
 test("build/TodayScreen.tsx: this new entry point never replaces the existing Task LIVE post-3rd-task button -- it is additive, a completely separate screen/button", () => {

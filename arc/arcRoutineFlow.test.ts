@@ -11,6 +11,7 @@ import {
   resolveArcRoutineImageryMantra,
   resolveArcRoutineImageryOpeningRegions,
   resolveArcRoutineImageryStage,
+  resolveArcRoutineSeededExpectations,
   resolveNextArcRoutineStep,
   setArcRoutineBodyScanDurationMinutes,
   setArcRoutineExpectation,
@@ -18,6 +19,9 @@ import {
 } from "./arcRoutineFlow.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES } from "./adjustableTimerDuration.ts";
 import { resolveOpeningRegionsForBodyLanguageOptions } from "./actNowFlow.ts";
+import { createEmptyTask } from "./tasks.ts";
+
+const TASK_NOW = "2026-01-01T00:00:00.000Z";
 
 const NOW = "2026-01-01T10:00:00.000Z";
 
@@ -188,4 +192,47 @@ test("resolveArcRoutineImageryOpeningRegions: only body_language/feeling_spread 
 test("resolveArcRoutineImageryOpeningRegions returns nothing at all when no body-language option has been chosen yet", () => {
   assert.deepEqual(resolveArcRoutineImageryOpeningRegions("body_language", null), []);
   assert.deepEqual(resolveArcRoutineImageryOpeningRegions("feeling_spread", null), []);
+});
+
+test("resolveArcRoutineSeededExpectations: a task with real history gets a suggested expectation/feeling/mantra, usedSuggestionFromHistory=true", () => {
+  const task = createEmptyTask("t1", "עבודה על מחקר", "לעבוד על מחקר", TASK_NOW);
+  const history = [{ taskId: "t1", recentMoments: ["רגע טוב"], recentFeelings: ["עניין ומשמעות"], recentOutcomes: ["סיימתי בזמן"], hasHistory: true }];
+  const [expectation] = resolveArcRoutineSeededExpectations([task], history);
+  assert.equal(expectation.taskId, "t1");
+  assert.equal(expectation.expectationText, "סיימתי בזמן", "the most recent OUTCOME is preferred over a moment when both exist");
+  assert.equal(expectation.feelingText, "עניין ומשמעות");
+  assert.equal(expectation.mantraText, "אני מצפה לסיימתי בזמן, ולכן אני פועל ללעבוד על מחקר.");
+  assert.equal(expectation.usedSuggestionFromHistory, true);
+  assert.equal(expectation.bodyLanguageOptionId, null, "body-language is never auto-suggested from history");
+});
+
+test("resolveArcRoutineSeededExpectations: falls back to the most recent MOMENT when there is no outcome", () => {
+  const task = createEmptyTask("t1", "t1", "action", TASK_NOW);
+  const history = [{ taskId: "t1", recentMoments: ["רגע טוב"], recentFeelings: [], recentOutcomes: [], hasHistory: true }];
+  const [expectation] = resolveArcRoutineSeededExpectations([task], history);
+  assert.equal(expectation.expectationText, "רגע טוב");
+});
+
+test("resolveArcRoutineSeededExpectations: a task with no history at all stays blank, usedSuggestionFromHistory=false", () => {
+  const task = createEmptyTask("t1", "t1", "action", TASK_NOW);
+  const [expectation] = resolveArcRoutineSeededExpectations([task], [{ taskId: "t1", recentMoments: [], recentFeelings: [], recentOutcomes: [], hasHistory: false }]);
+  assert.equal(expectation.expectationText, "");
+  assert.equal(expectation.feelingText, "");
+  assert.equal(expectation.mantraText, "");
+  assert.equal(expectation.usedSuggestionFromHistory, false);
+});
+
+test("resolveArcRoutineSeededExpectations: a task missing from the history summaries entirely still gets a blank expectation, never crashing", () => {
+  const task = createEmptyTask("t1", "t1", "action", TASK_NOW);
+  const [expectation] = resolveArcRoutineSeededExpectations([task], []);
+  assert.equal(expectation.taskId, "t1");
+  assert.equal(expectation.expectationText, "");
+  assert.equal(expectation.usedSuggestionFromHistory, false);
+});
+
+test("resolveArcRoutineSeededExpectations: returns one expectation per given task, in the given order", () => {
+  const taskA = createEmptyTask("a", "a", "action", TASK_NOW);
+  const taskB = createEmptyTask("b", "b", "action", TASK_NOW);
+  const result = resolveArcRoutineSeededExpectations([taskA, taskB], []);
+  assert.deepEqual(result.map((entry) => entry.taskId), ["a", "b"]);
 });

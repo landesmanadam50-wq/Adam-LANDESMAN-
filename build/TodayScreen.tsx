@@ -205,12 +205,9 @@ export default function TodayScreen() {
         <TaskSection title="ללא תזמון" entries={sections.unscheduled} onComplete={handleComplete} />
         <TaskSection title="הושלמו היום" entries={sections.completedToday} onComplete={handleComplete} completedSection />
 
-        {/* ARC Routine task, Stage 4: the proactive entry point -- visible whenever at least one real task remains, so it's available even before the day's first routine. Never replaces the post-3rd-task button in Task LIVE. */}
+        {/* ARC Routine task, Stage 4/5: the proactive entry point -- visible whenever at least one real task remains, so it's available even before the day's first routine. Opens the dedicated planning screen (Stage 5) rather than jumping straight into the exercise, so a trainee reaching this from free time can review history/edit expectations/durations first; that screen resolves its own next-routine tasks independently, so no taskIds param is needed here. Never replaces the post-3rd-task button in Task LIVE. */}
         {nextRoutineTasks.length > 0 && (
-          <Pressable
-            style={[styles.button, styles.fullWidthButton]}
-            onPress={() => router.push({ pathname: "/arc-routine", params: { taskIds: nextRoutineTasks.map((entry) => entry.task.id).join(",") } })}
-          >
+          <Pressable style={[styles.button, styles.fullWidthButton]} onPress={() => router.push("/arc-routine-setup")}>
             <Text style={styles.buttonText}>ARC Routine -- הכנה למשימות הבאות</Text>
           </Pressable>
         )}

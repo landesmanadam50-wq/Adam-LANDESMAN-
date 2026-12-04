@@ -39,8 +39,11 @@ import type { BodyLanguageOptionId } from "./actNowFlow.ts";
 import type { BodyScanOpeningSelection } from "./bodyScanSelection.ts";
 import type { ArcBodyMantraStage } from "./arcBodyMantraCircleLogic.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES } from "./adjustableTimerDuration.ts";
+import type { Task } from "./tasks.ts";
+import type { ArcRoutineTaskHistorySummary } from "./positiveMemoryHistoryForRoutine.ts";
 import {
   resolveArcRoutineBodyLanguageMantra,
+  resolveArcRoutineExpectationMantra,
   resolveArcRoutineFeelingSpreadMantra,
   resolveArcRoutineImagineFeelingMantra,
   resolveArcRoutineImagineOutcomeMantra,
@@ -95,6 +98,31 @@ function createEmptyExpectation(taskId: string): ArcRoutineTaskExpectation {
 /** Same injectable-random-suffix idiom as arc/actNowFlow.ts's own generateActNowSessionId. */
 export function generateArcRoutineSessionId(): string {
   return `arc-routine-session-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * ARC Routine task, section 4 (Stage 1) / Stage 5: one expectation per
+ * given task, pre-filled from that task's own history summary when it
+ * has one (the most recent outcome, else the most recent moment, as
+ * the suggested expectation text; the most recent feeling; a mantra
+ * built from arc/arcRoutineExpectationMantra.ts's own template) --
+ * blank and user-filled when it doesn't. The ONE seeding recipe BOTH
+ * live/ArcRoutineFlowScreen.tsx's own mount effect and the dedicated
+ * live/ArcRoutineHomeScreen.tsx (Stage 5) call, so a trainee sees the
+ * identical suggestion in either place, never two independently
+ * computed ones.
+ */
+export function resolveArcRoutineSeededExpectations(tasks: readonly Task[], historySummaries: readonly ArcRoutineTaskHistorySummary[]): ArcRoutineTaskExpectation[] {
+  return tasks.map((task) => {
+    const base = createEmptyExpectation(task.id);
+    const summary = historySummaries.find((entry) => entry.taskId === task.id);
+    if (!summary?.hasHistory) return base;
+    const actionText = task.currentAction || task.firstAction || task.title;
+    const expectationText = summary.recentOutcomes[0] ?? summary.recentMoments[0] ?? "";
+    const feelingText = summary.recentFeelings[0] ?? "";
+    const mantraText = expectationText ? resolveArcRoutineExpectationMantra(actionText, expectationText) : "";
+    return { ...base, expectationText, feelingText, mantraText, usedSuggestionFromHistory: expectationText !== "" };
+  });
 }
 
 /**

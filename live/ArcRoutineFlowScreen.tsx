@@ -13,14 +13,15 @@ import {
   resolveArcRoutineImageryMantra,
   resolveArcRoutineImageryOpeningRegions,
   resolveArcRoutineImageryStage,
+  resolveArcRoutineSeededExpectations,
   resolveNextArcRoutineStep,
   setArcRoutineBodyScanDurationMinutes,
   setArcRoutineExpectation,
   setArcRoutineRestDurationMinutes,
   ARC_ROUTINE_FINALE_STAGE,
 } from "../arc/arcRoutineFlow.ts";
-import type { ArcRoutineSessionState } from "../arc/arcRoutineFlow.ts";
-import { resolveArcRoutineExpectationMantra, resolveArcRoutineFinaleMantra } from "../arc/arcRoutineExpectationMantra.ts";
+import type { ArcRoutineSessionState, ArcRoutineTaskExpectation } from "../arc/arcRoutineFlow.ts";
+import { resolveArcRoutineFinaleMantra } from "../arc/arcRoutineExpectationMantra.ts";
 import { resolveArcRoutineHistoryForTasks } from "../arc/positiveMemoryHistoryForRoutine.ts";
 import type { ArcRoutineTaskHistorySummary } from "../arc/positiveMemoryHistoryForRoutine.ts";
 import { resolveArcRoutineBodyScanRegionAtElapsed } from "../arc/arcRoutineBodyScanCycle.ts";
@@ -29,6 +30,7 @@ import { armTaskTimerEndAlarm } from "../data/taskAlarm.ts";
 import { getTask, loadPositiveMemories, saveTaskTimerRun } from "../data/storage.ts";
 import ArcBodyMantraCircle from "./components/ArcBodyMantraCircle.tsx";
 import TimerDurationStepper from "./components/TimerDurationStepper.tsx";
+import ArcRoutineExpectationEditor from "./components/ArcRoutineExpectationEditor.tsx";
 
 /**
  * live/ArcRoutineFlowScreen.tsx (route /arc-routine)
@@ -68,13 +70,34 @@ export interface ArcRoutineFlowScreenProps {
    * target.
    */
   nextTaskId?: string | null;
+  /**
+   * ARC Routine task, Stage 5: expectations the trainee already
+   * defined/edited on the dedicated live/ArcRoutineHomeScreen.tsx
+   * before tapping "start now" -- when given, these REPLACE the
+   * history-derived suggestion for each matching taskId (the
+   * trainee's own more recent, explicit edit always wins over an
+   * auto-suggestion), never layered on top of it. Entries for a
+   * taskId not present here fall back to the ordinary history-seeded
+   * default, exactly as when this prop is omitted entirely.
+   */
+  preparedExpectations?: ArcRoutineTaskExpectation[] | null;
+  /** ARC Routine task, Stage 5: the duration the dedicated screen's own TimerDurationStepper was already set to before "start now" -- overrides arc/arcRoutineFlow.ts's own ADJUSTABLE_TIMER_DEFAULT_MINUTES default when given. */
+  bodyScanDurationMinutes?: number | null;
+  /** Same as bodyScanDurationMinutes, for the rest step's own duration. */
+  restDurationMinutes?: number | null;
 }
 
 function generateNowIso(): string {
   return new Date().toISOString();
 }
 
-export default function ArcRoutineFlowScreen({ taskIds, nextTaskId = null }: ArcRoutineFlowScreenProps) {
+export default function ArcRoutineFlowScreen({
+  taskIds,
+  nextTaskId = null,
+  preparedExpectations = null,
+  bodyScanDurationMinutes = null,
+  restDurationMinutes = null,
+}: ArcRoutineFlowScreenProps) {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState<ArcRoutineSessionState | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -94,21 +117,20 @@ export default function ArcRoutineFlowScreen({ taskIds, nextTaskId = null }: Arc
       setHistory(historySummaries);
 
       let initialSession = createArcRoutineSession(generateArcRoutineSessionId(), taskIds, generateNowIso());
-      for (const task of realTasks) {
-        const summary = historySummaries.find((entry) => entry.taskId === task.id);
-        const actionText = task.currentAction || task.firstAction || task.title;
-        if (summary?.hasHistory) {
-          const expectationText = summary.recentOutcomes[0] ?? summary.recentMoments[0] ?? "";
-          const feelingText = summary.recentFeelings[0] ?? "";
-          const mantraText = expectationText ? resolveArcRoutineExpectationMantra(actionText, expectationText) : "";
-          initialSession = setArcRoutineExpectation(initialSession, task.id, {
-            expectationText,
-            feelingText,
-            mantraText,
-            usedSuggestionFromHistory: expectationText !== "",
-          });
-        }
+      const seeded = resolveArcRoutineSeededExpectations(realTasks, historySummaries);
+      for (const expectation of seeded) {
+        const prepared = preparedExpectations?.find((entry) => entry.taskId === expectation.taskId);
+        const effective = prepared ?? expectation;
+        initialSession = setArcRoutineExpectation(initialSession, expectation.taskId, {
+          expectationText: effective.expectationText,
+          feelingText: effective.feelingText,
+          bodyLanguageOptionId: effective.bodyLanguageOptionId,
+          mantraText: effective.mantraText,
+          usedSuggestionFromHistory: effective.usedSuggestionFromHistory,
+        });
       }
+      if (bodyScanDurationMinutes !== null) initialSession = setArcRoutineBodyScanDurationMinutes(initialSession, bodyScanDurationMinutes);
+      if (restDurationMinutes !== null) initialSession = setArcRoutineRestDurationMinutes(initialSession, restDurationMinutes);
       setSession(initialSession);
       setLoading(false);
     })();
@@ -228,52 +250,13 @@ export default function ArcRoutineFlowScreen({ taskIds, nextTaskId = null }: Arc
         {tasks.map((task) => {
           const expectation = resolveArcRoutineExpectationForTask(session!, task.id);
           if (!expectation) return null;
-          const actionText = resolveActionText(task);
           return (
-            <View key={task.id} style={styles.historyBlock}>
-              <Text style={styles.taskTitle}>{task.title}</Text>
-
-              <Text style={styles.question}>מה הדבר החיובי שאתה מצפה שיקרה?</Text>
-              <TextInput
-                style={styles.textInput}
-                value={expectation.expectationText}
-                onChangeText={(text) => {
-                  updateSession((current) => setArcRoutineExpectation(current, task.id, { expectationText: text, usedSuggestionFromHistory: false }));
-                }}
-                textAlign="right"
-                multiline
-              />
-
-              <Text style={styles.question}>איזו תחושה חיובית מלווה את הציפייה הזאת?</Text>
-              <TextInput
-                style={styles.textInput}
-                value={expectation.feelingText}
-                onChangeText={(text) => updateSession((current) => setArcRoutineExpectation(current, task.id, { feelingText: text }))}
-                textAlign="right"
-              />
-
-              <Text style={styles.question}>שפת גוף תומכת</Text>
-              <View style={styles.chipRow}>
-                {ACT_NOW_BODY_LANGUAGE_OPTIONS.map((option) => (
-                  <Pressable
-                    key={option.id}
-                    style={[styles.chip, expectation.bodyLanguageOptionId === option.id && styles.chipActive]}
-                    onPress={() => updateSession((current) => setArcRoutineExpectation(current, task.id, { bodyLanguageOptionId: option.id }))}
-                  >
-                    <Text style={[styles.chipText, expectation.bodyLanguageOptionId === option.id && styles.chipTextActive]}>{option.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <Text style={styles.question}>מנטרה</Text>
-              <TextInput
-                style={styles.textInput}
-                value={expectation.mantraText || resolveArcRoutineExpectationMantra(actionText, expectation.expectationText)}
-                onChangeText={(text) => updateSession((current) => setArcRoutineExpectation(current, task.id, { mantraText: text }))}
-                textAlign="right"
-                multiline
-              />
-            </View>
+            <ArcRoutineExpectationEditor
+              key={task.id}
+              task={task}
+              expectation={expectation}
+              onChange={(patch) => updateSession((current) => setArcRoutineExpectation(current, task.id, patch))}
+            />
           );
         })}
         <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => resolveNextArcRoutineStep(current))}>
@@ -405,8 +388,6 @@ const styles = StyleSheet.create({
   content: { padding: 24, gap: 12 },
   hint: { fontSize: 14, textAlign: "right", color: "#666" },
   title: { fontSize: 20, fontWeight: "700", textAlign: "right", marginBottom: 8 },
-  question: { fontSize: 14, fontWeight: "600", textAlign: "right", marginTop: 10, marginBottom: 6 },
-  textInput: { borderWidth: 1, borderColor: "#ccc", borderRadius: 8, padding: 12, fontSize: 15, minHeight: 44 },
   primaryButton: { backgroundColor: "#00B0FF", paddingVertical: 14, borderRadius: 10, alignItems: "center", marginTop: 20 },
   primaryButtonText: { color: "#fff", fontWeight: "700", fontSize: 16 },
   skipLink: { marginTop: 20, alignItems: "center" },
@@ -415,11 +396,6 @@ const styles = StyleSheet.create({
   taskTitle: { fontSize: 16, fontWeight: "700", textAlign: "right", marginBottom: 6 },
   taskTitleAboveCircle: { fontSize: 15, fontWeight: "600", textAlign: "center", marginBottom: 8 },
   historyLine: { fontSize: 13, textAlign: "right", color: "#555", marginTop: 2 },
-  chipRow: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 },
-  chip: { borderWidth: 1, borderColor: "#00B0FF", borderRadius: 10, padding: 10, marginBottom: 8 },
-  chipActive: { backgroundColor: "#00B0FF" },
-  chipText: { color: "#00B0FF", fontSize: 13, textAlign: "right" },
-  chipTextActive: { color: "#fff" },
   circleWrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 16 },
   bodyScanControls: { marginTop: 20, alignItems: "center", gap: 14 },
 });

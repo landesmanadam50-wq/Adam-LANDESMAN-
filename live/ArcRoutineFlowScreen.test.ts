@@ -78,3 +78,35 @@ test("this screen never calls into data/floatingTimerOverlay.ts itself -- live/A
 test("the rest step lets the trainee end it early and move straight to the next task, without ever requiring the rest timer to run its full course", () => {
   assert.ok(screen.includes("סיום מוקדם של המנוחה ומעבר לפעולה"));
 });
+
+// --- ARC Routine task, Stage 5: preparedExpectations/duration-override wiring from live/ArcRoutineHomeScreen.tsx ---
+
+test("the route parses an optional JSON-encoded preparedExpectations param and optional duration overrides, passed through to ArcRoutineFlowScreen", () => {
+  assert.ok(route.includes("parsedPreparedExpectations = JSON.parse(preparedExpectations);"));
+  assert.ok(route.includes("preparedExpectations={parsedPreparedExpectations}"));
+  assert.ok(route.includes("bodyScanDurationMinutes={bodyScanDurationMinutes ? Number(bodyScanDurationMinutes) : null}"));
+  assert.ok(route.includes("restDurationMinutes={restDurationMinutes ? Number(restDurationMinutes) : null}"));
+});
+
+test("a malformed preparedExpectations param never crashes the route -- it safely falls back to null (history-derived seeding) rather than throwing", () => {
+  const tryIndex = route.indexOf("try {");
+  const catchBody = route.slice(tryIndex, route.indexOf("}", route.indexOf("catch")) + 1);
+  assert.ok(catchBody.includes("parsedPreparedExpectations = null;"));
+});
+
+test("when a prepared expectation exists for a taskId, it REPLACES the history-derived suggestion entirely (never layered/merged) -- a trainee's own more recent edit always wins", () => {
+  const effectBody = screen.slice(screen.indexOf("const seeded = resolveArcRoutineSeededExpectations"), screen.indexOf("if (bodyScanDurationMinutes !== null)"));
+  assert.ok(effectBody.includes("const prepared = preparedExpectations?.find((entry) => entry.taskId === expectation.taskId);"));
+  assert.ok(effectBody.includes("const effective = prepared ?? expectation;"));
+});
+
+test("duration overrides from the dedicated screen are applied once, right before the session is set -- never silently ignored", () => {
+  assert.ok(screen.includes("if (bodyScanDurationMinutes !== null) initialSession = setArcRoutineBodyScanDurationMinutes(initialSession, bodyScanDurationMinutes);"));
+  assert.ok(screen.includes("if (restDurationMinutes !== null) initialSession = setArcRoutineRestDurationMinutes(initialSession, restDurationMinutes);"));
+});
+
+test("the set_expectations step now renders through the SHARED ArcRoutineExpectationEditor component (Stage 5), never a second independently-written editing UI", () => {
+  assert.match(screen, /import ArcRoutineExpectationEditor from "\.\/components\/ArcRoutineExpectationEditor\.tsx";/);
+  const fnBody = screen.slice(screen.indexOf("function renderSetExpectations() {"), screen.indexOf("function renderImagery() {"));
+  assert.ok(fnBody.includes("<ArcRoutineExpectationEditor"));
+});
