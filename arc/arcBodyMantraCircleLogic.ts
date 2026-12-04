@@ -88,7 +88,21 @@ export type ArcBodyMantraStage =
   // below) -- this one screen stands in for the entire Presence ->
   // body-awareness transition that full depth spreads across several
   // separate pages.
-  | "quick_presence";
+  | "quick_presence"
+  // ARCHI -- ARC Routine task, section 8 ("body scan"): a dedicated
+  // stage for ARC Routine's own gradual-attention body scan --
+  // deliberately NOT a reuse of the pre-existing "body_scan" stage
+  // above, which is Full ARC's own single static mantra page with no
+  // region cycling at all (an unrelated, poor fit here). This stage
+  // shows the body (resolveShowBodyForStage below) with zero movement
+  // intensity ("observe... without trying to change them" -- no
+  // effort to strengthen or open anything at this stage) while the
+  // caller (live/ArcRoutineFlowScreen.tsx) cycles which region is
+  // highlighted via its own closureRegions prop -- the exact same
+  // static, blue, zero-movement "closure" rendering path every other
+  // screen's closure-region highlight already uses, so this needs no
+  // new color/movement logic of its own.
+  | "routine_body_scan";
 
 /**
  * Requirement 5 ("begin the selected anatomical opening movements
@@ -132,6 +146,11 @@ export const ARC_BODY_STAGE_INTENSITY: Record<ArcBodyMantraStage, number> = {
   // No movement yet -- same reasoning as every other pre-opening
   // stage above, even though the body itself is already visible here.
   quick_presence: 0,
+  // ARC Routine's body scan: "no effort to strengthen the positive
+  // feeling at this stage" -- the body is visible (resolveShowBodyForStage
+  // below) but never animates, regardless of which region is currently
+  // highlighted.
+  routine_body_scan: 0,
 };
 
 /**
@@ -176,6 +195,19 @@ export const ARC_BODY_CIRCLE_GROWTH_INDEX: Record<ArcBodyMantraStage, number> = 
   // in for that same point in the overall Presence progression for
   // both tracks' short depth.
   quick_presence: 2,
+  // ARC Routine's body scan: deliberately the SAME index as encoding
+  // (8, the current max) rather than one past it -- resolveClampedCircleSize
+  // below clamps every stage's own target size against a maxTarget
+  // derived from MAX_CIRCLE_SCALE, which is itself fixed at exactly
+  // this index; an index past 8 would make this stage's own
+  // unclamped target scale LARGER than that ceiling, so on a narrow
+  // screen (shrinkFactor < 1) the resulting size could still exceed
+  // the actually-available width -- the exact overflow
+  // resolveClampedCircleSize exists to prevent. Multiple stages
+  // already safely share one growth index this way (acceptance/
+  // acceptance_part_two both map to 6) -- this never shifts or
+  // re-uses any of the nine original stages' own meaning.
+  routine_body_scan: 8,
 };
 
 export const BASE_CIRCLE_SIZE = 280;
@@ -214,7 +246,10 @@ export function resolveShowBodyForStage(stage: ArcBodyMantraStage): boolean {
     stage === "acceptance_part_two" ||
     stage === "regulation" ||
     stage === "encoding" ||
-    stage === "quick_presence"
+    stage === "quick_presence" ||
+    // ARC Routine's own body scan always shows the body -- that's the
+    // entire point of the stage.
+    stage === "routine_body_scan"
   );
 }
 

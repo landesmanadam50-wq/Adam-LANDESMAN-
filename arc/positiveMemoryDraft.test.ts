@@ -22,6 +22,7 @@ test("createPositiveMemoryDraft starts with every field empty and the given firs
   assert.equal(draft.taskId, "task-1");
   assert.equal(draft.fields.title, "");
   assert.deepEqual(draft.fields.feelings, []);
+  assert.deepEqual(draft.fields.moments, []);
 });
 
 test("updatePositiveMemoryDraftFields merges shallowly, preserving fields not passed", () => {
@@ -83,6 +84,7 @@ test("finalizePositiveMemoryDraft maps every draft field onto the finalized Posi
       title: "הצלחתי בתרגיל",
       description: "תיאור מה קרה",
       feelings: [{ feeling: "ביטחון", moment: "באמצע", intensity: 3 }],
+      moments: ["רגע מיוחד"],
       location: "בבית",
       occurredAt: "2026-01-05T09:00:00.000Z",
       whatWasSpecial: "זה היה מיוחד",
@@ -97,6 +99,7 @@ test("finalizePositiveMemoryDraft maps every draft field onto the finalized Posi
   assert.equal(memory.title, "הצלחתי בתרגיל");
   assert.equal(memory.description, "תיאור מה קרה");
   assert.equal(memory.feelings.length, 1);
+  assert.deepEqual(memory.moments, ["רגע מיוחד"]);
   assert.equal(memory.location, "בבית");
   assert.equal(memory.occurredAt, "2026-01-05T09:00:00.000Z");
   assert.equal(memory.whatWasSpecial, "זה היה מיוחד");
@@ -117,6 +120,7 @@ test("normalizePositiveMemoryDraft backfills a legacy/partial record without cra
   const normalized = normalizePositiveMemoryDraft(legacy, NOW);
   assert.equal(normalized.currentStep, "task_link");
   assert.deepEqual(normalized.fields.feelings, []);
+  assert.deepEqual(normalized.fields.moments, []);
   assert.equal(normalized.taskId, null);
   assert.equal(normalized.createdAt, NOW);
 });

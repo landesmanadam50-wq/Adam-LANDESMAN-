@@ -61,6 +61,17 @@ export interface PositiveMemory {
   title: string;
   description: string;
   feelings: PositiveMemoryFeelingEntry[];
+  /**
+   * ARC Routine task, section 3: "document positive moments" -- plain,
+   * free-text highlights of the task just finished, independent of the
+   * per-feeling `moment` text above (that one is tied to a SPECIFIC
+   * feeling entry; this list is its own, feeling-agnostic set of
+   * highlights, since a trainee may want to note a moment without
+   * attaching it to any one documented feeling). Default `[]`, same
+   * "true empty state, never fabricated" convention as every other
+   * field here.
+   */
+  moments: string[];
   location: string | null;
   /** The event's own date/time -- distinct from createdAt/updatedAt below, which track when the RECORD was saved/edited, not when the real experience happened. */
   occurredAt: string;
@@ -110,6 +121,7 @@ export function createPositiveMemory(id: string, eventType: PositiveMemoryEventT
     title: title.trim(),
     description: "",
     feelings: [],
+    moments: [],
     location: null,
     occurredAt: now,
     whatWasSpecial: "",
@@ -142,6 +154,11 @@ export function updatePositiveMemory(
 /** Section 2: "allow users to... change their associated tasks or feelings" -- the one setter for the whole feelings array (the editing UI builds its own full list, then calls this once, never a sequence of granular add/remove calls that could drift). */
 export function setPositiveMemoryFeelings(memory: PositiveMemory, feelings: PositiveMemoryFeelingEntry[], now: string): PositiveMemory {
   return { ...memory, feelings, updatedAt: now };
+}
+
+/** Mirrors setPositiveMemoryFeelings' own "one setter for the whole list" convention for `moments` -- the caller builds its own full list (append/remove), then calls this once. */
+export function setPositiveMemoryMoments(memory: PositiveMemory, moments: string[], now: string): PositiveMemory {
+  return { ...memory, moments, updatedAt: now };
 }
 
 /** Section 2: "link existing events to additional relevant goals" -- idempotent, same shape as arc/arcResult.ts's own linkGoalToArcResultExercise. */
@@ -190,6 +207,7 @@ export function normalizePositiveMemory(memory: PositiveMemory, now: string): Po
     eventType: memory.eventType === "positive_feeling" ? "positive_feeling" : "success",
     description: typeof memory.description === "string" ? memory.description : "",
     feelings: Array.isArray(memory.feelings) ? memory.feelings : [],
+    moments: Array.isArray(memory.moments) ? memory.moments : [],
     location: typeof memory.location === "string" ? memory.location : null,
     occurredAt: typeof memory.occurredAt === "string" ? memory.occurredAt : now,
     whatWasSpecial: typeof memory.whatWasSpecial === "string" ? memory.whatWasSpecial : "",

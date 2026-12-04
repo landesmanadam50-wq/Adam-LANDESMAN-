@@ -10,6 +10,7 @@ import {
   resolvePositiveMemoriesForFeeling,
   resolvePositiveMemoriesForTask,
   setPositiveMemoryFeelings,
+  setPositiveMemoryMoments,
   unlinkGoalFromPositiveMemory,
   updatePositiveMemory,
   upsertPositiveMemoryInList,
@@ -27,6 +28,16 @@ test("createPositiveMemory starts with every optional field at its true empty st
   assert.equal(memory.successDescription, null);
   assert.equal(memory.taskId, null);
   assert.deepEqual(memory.linkedGoalIds, []);
+  assert.deepEqual(memory.moments, []);
+});
+
+test("setPositiveMemoryMoments replaces the whole moments list in one call, mirroring setPositiveMemoryFeelings' own convention", () => {
+  const memory = createPositiveMemory("m1", "success", "x", NOW);
+  const withMoments = setPositiveMemoryMoments(memory, ["רגע ראשון", "רגע שני"], "2026-01-02T00:00:00.000Z");
+  assert.deepEqual(withMoments.moments, ["רגע ראשון", "רגע שני"]);
+  assert.equal(withMoments.updatedAt, "2026-01-02T00:00:00.000Z");
+  const cleared = setPositiveMemoryMoments(withMoments, [], NOW);
+  assert.deepEqual(cleared.moments, []);
 });
 
 test("updatePositiveMemory only touches the fields explicitly passed, leaving everything else untouched", () => {
@@ -97,6 +108,7 @@ test("normalizePositiveMemory backfills every field a pre-existing record might 
   const legacy = { id: "m1", eventType: "success", title: "x" } as any;
   const normalized = normalizePositiveMemory(legacy, NOW);
   assert.deepEqual(normalized.feelings, []);
+  assert.deepEqual(normalized.moments, []);
   assert.deepEqual(normalized.linkedGoalIds, []);
   assert.equal(normalized.location, null);
   assert.equal(normalized.taskId, null);

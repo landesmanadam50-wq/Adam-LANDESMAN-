@@ -82,6 +82,9 @@ test("ARC_BODY_STAGE_INTENSITY: urge_acceptance/thought_acceptance/interpretatio
     // task: the new combined "quick presence" short-depth screen --
     // same "nothing selected/body hidden yet" value.
     quick_presence: 0,
+    // ARC Routine's own body scan: "no effort to strengthen the
+    // positive feeling at this stage" -- body visible, never animates.
+    routine_body_scan: 0,
   });
   const ordered = ["dwelling", "acceptance", "regulation", "encoding"] as const;
   for (let i = 1; i < ordered.length; i++) {
@@ -114,6 +117,12 @@ test("Fix All Confirmed ARC Android Bugs task, requirement 4: the circle grows b
     // task: same growth index as visual_field/mini_presence -- the same
     // tier in the overall Presence progression.
     quick_presence: 2,
+    // ARC Routine's own body scan: deliberately the SAME index as
+    // encoding (8) -- an index past the current max would make this
+    // stage's own unclamped target size exceed MAX_CIRCLE_SCALE's own
+    // fixed ceiling, defeating resolveClampedCircleSize's own overflow
+    // protection on a narrow screen.
+    routine_body_scan: 8,
   });
   const scales = ALL_NINE_STAGES.map((stage) => 1 + CIRCLE_GROWTH_PER_STAGE * ARC_BODY_CIRCLE_GROWTH_INDEX[stage]);
   assert.deepEqual(scales, [1.0, 1.03, 1.06, 1.09, 1.12, 1.15, 1.18, 1.21, 1.24]);
@@ -135,7 +144,7 @@ test("resolveShowBodyForStage: false for urge_acceptance/thought_acceptance/inte
   for (const stage of ["urge_acceptance", "thought_acceptance", "interpretation_acceptance", "natural_breathing", "center_attention", "visual_field", "sound_awareness"] as const) {
     assert.equal(resolveShowBodyForStage(stage), false, `${stage} must not show the body yet`);
   }
-  for (const stage of ["body_scan", "dwelling", "acceptance", "regulation", "encoding"] as const) {
+  for (const stage of ["body_scan", "dwelling", "acceptance", "regulation", "encoding", "routine_body_scan"] as const) {
     assert.equal(resolveShowBodyForStage(stage), true, `${stage} must show the body`);
   }
 });

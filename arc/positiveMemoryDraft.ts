@@ -19,7 +19,7 @@
  * React, same split as every other arc/*.ts module.
  */
 
-import { createPositiveMemory, setPositiveMemoryFeelings, updatePositiveMemory } from "./positiveMemory.ts";
+import { createPositiveMemory, setPositiveMemoryFeelings, setPositiveMemoryMoments, updatePositiveMemory } from "./positiveMemory.ts";
 import type { PositiveMemory, PositiveMemoryEventType, PositiveMemoryFeelingEntry } from "./positiveMemory.ts";
 
 /** Mirrors PositiveMemory's own editable surface (everything except id/createdAt/updatedAt) -- every field starts at its true "not yet entered" state. */
@@ -27,6 +27,8 @@ export interface PositiveMemoryDraftFields {
   title: string;
   description: string;
   feelings: PositiveMemoryFeelingEntry[];
+  /** Mirrors PositiveMemory.moments (arc/positiveMemory.ts) -- see that field's own doc. */
+  moments: string[];
   location: string | null;
   occurredAt: string | null;
   whatWasSpecial: string;
@@ -35,7 +37,7 @@ export interface PositiveMemoryDraftFields {
 }
 
 function createEmptyDraftFields(): PositiveMemoryDraftFields {
-  return { title: "", description: "", feelings: [], location: null, occurredAt: null, whatWasSpecial: "", successDescription: null, linkedGoalIds: [] };
+  return { title: "", description: "", feelings: [], moments: [], location: null, occurredAt: null, whatWasSpecial: "", successDescription: null, linkedGoalIds: [] };
 }
 
 export interface PositiveMemoryDraft {
@@ -132,7 +134,8 @@ export function finalizePositiveMemoryDraft(draft: PositiveMemoryDraft, memoryId
     now
   );
   const withFeelings = setPositiveMemoryFeelings(withFields, draft.fields.feelings, now);
-  return { ...withFeelings, linkedGoalIds: draft.fields.linkedGoalIds, createdAt: now, updatedAt: now };
+  const withMoments = setPositiveMemoryMoments(withFeelings, draft.fields.moments, now);
+  return { ...withMoments, linkedGoalIds: draft.fields.linkedGoalIds, createdAt: now, updatedAt: now };
 }
 
 /** Backfills a draft saved before a field existed. */
@@ -146,6 +149,7 @@ export function normalizePositiveMemoryDraft(draft: PositiveMemoryDraft, now: st
       title: typeof fields.title === "string" ? fields.title : "",
       description: typeof fields.description === "string" ? fields.description : "",
       feelings: Array.isArray(fields.feelings) ? fields.feelings : [],
+      moments: Array.isArray(fields.moments) ? fields.moments : [],
       location: typeof fields.location === "string" ? fields.location : null,
       occurredAt: typeof fields.occurredAt === "string" ? fields.occurredAt : null,
       whatWasSpecial: typeof fields.whatWasSpecial === "string" ? fields.whatWasSpecial : "",
