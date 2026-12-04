@@ -54,7 +54,12 @@ test("'Need ARC' routes to /act-now with returnTo 'arc_behaviour' and this exact
 });
 
 test("once a matching SupportiveExperienceContext exists (origin.kind 'arc_behaviour' + matching taskId), the screen renders the imagery step instead of the choice buttons", () => {
-  const mountEffectIndex = screen.indexOf("useEffect(() => {");
+  // ARC Enjoy task, section 1/7: anchored on `const task = await getTask(taskId);`
+  // (unique to this specific mount effect) rather than the bare
+  // `useEffect(() => {` opener, since the ARC Enjoy exercise-like
+  // toggle's own prefs-loading effect is now the FIRST useEffect in
+  // this file, which the old plain-opener search would match instead.
+  const mountEffectIndex = screen.indexOf("const task = await getTask(taskId);");
   const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 2000);
   assert.ok(mountEffectBody.includes('context.origin.kind === "arc_behaviour" && context.origin.taskId === taskId'));
   assert.ok(mountEffectBody.includes('setPhase("imagery")'));
@@ -89,4 +94,23 @@ test("finishing the imagery step clears the ARC Behaviour session, the shared su
 test("both paths (Need ARC hand-off and the great-path picker) converge onto the SAME imagery render -- no separate rendering branch per path", () => {
   const imageryOccurrences = screen.split('if (phase === "imagery")').length - 1 + (screen.match(/\/\/ phase === "imagery"/g)?.length ?? 0);
   assert.ok(imageryOccurrences <= 1, "there must be exactly one imagery-step render path, reached via the shared `phase` state regardless of which choice led here");
+});
+
+// --- ARC Enjoy task, section 1/7: the generic "I liked this exercise" toggle ---
+
+test("the imagery phase has an always-visible, inline like toggle (category exercise_session, fixed id arc_behaviour) -- this flow has NO stable finish screen, so the toggle sits on the only real screen state rather than a lingering summary screen", () => {
+  assert.ok(screen.includes('import { isLiked, toggleLike } from "../arc/arcEnjoyPreferences.ts";'));
+  const imageryIndex = screen.indexOf('// phase === "imagery"');
+  const imageryBody = screen.slice(imageryIndex);
+  assert.ok(imageryBody.includes("toggleArcBehaviourExerciseLike()"));
+  assert.ok(imageryBody.includes('isLiked(exerciseLikePrefs, "exercise_session", "arc_behaviour")'));
+});
+
+test("toggleArcBehaviourExerciseLike never navigates and never calls finishImageryStep() -- it only ever calls toggleLike/saveArcEnjoyPreferences", () => {
+  const fnIndex = screen.indexOf("async function toggleArcBehaviourExerciseLike()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 350);
+  assert.ok(fnBody.includes('toggleLike(exerciseLikePrefs, "exercise_session", "arc_behaviour", nextLiked, new Date().toISOString())'));
+  assert.ok(fnBody.includes("await saveArcEnjoyPreferences(updated)"));
+  assert.ok(!fnBody.includes("router."));
+  assert.ok(!fnBody.includes("finishImageryStep"));
 });

@@ -27,7 +27,10 @@ import type { ArcRoutineTaskHistorySummary } from "../arc/positiveMemoryHistoryF
 import { resolveArcRoutineBodyScanRegionAtElapsed } from "../arc/arcRoutineBodyScanCycle.ts";
 import { createTaskTimerRun, generateTaskTimerRunId, getTaskTimerStatus } from "../arc/taskTimer.ts";
 import { armTaskTimerEndAlarm } from "../data/taskAlarm.ts";
-import { getTask, loadPositiveMemories, saveTaskTimerRun } from "../data/storage.ts";
+import { getTask, loadArcEnjoyPreferences, loadPositiveMemories, saveArcEnjoyPreferences, saveTaskTimerRun } from "../data/storage.ts";
+// ARC Enjoy task, section 1/7: the generic, session-level "I liked this exercise" toggle -- category "exercise_session", fixed id "arc_routine".
+import { isLiked, toggleLike } from "../arc/arcEnjoyPreferences.ts";
+import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
 import ArcBodyMantraCircle from "./components/ArcBodyMantraCircle.tsx";
 import TimerDurationStepper from "./components/TimerDurationStepper.tsx";
 import ArcRoutineExpectationEditor from "./components/ArcRoutineExpectationEditor.tsx";
@@ -104,13 +107,23 @@ export default function ArcRoutineFlowScreen({
   const [history, setHistory] = useState<ArcRoutineTaskHistorySummary[]>([]);
   const [bodyScanElapsedSeconds, setBodyScanElapsedSeconds] = useState(0);
   const [restStarting, setRestStarting] = useState(false);
+  /** ARC Enjoy task, section 1/7: loaded alongside this session's own task/history load below -- feeds the "I liked this exercise" toggle on the rest/embedding screen. */
+  const [exerciseLikePrefs, setExerciseLikePrefs] = useState<ArcEnjoyPreference[]>([]);
   const bodyScanIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  async function toggleArcRoutineExerciseLike() {
+    const nextLiked = !isLiked(exerciseLikePrefs, "exercise_session", "arc_routine");
+    const updated = toggleLike(exerciseLikePrefs, "exercise_session", "arc_routine", nextLiked, generateNowIso());
+    setExerciseLikePrefs(updated);
+    await saveArcEnjoyPreferences(updated);
+  }
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [loadedTasks, memories] = await Promise.all([Promise.all(taskIds.map((id) => getTask(id))), loadPositiveMemories()]);
+      const [loadedTasks, memories, prefs] = await Promise.all([Promise.all(taskIds.map((id) => getTask(id))), loadPositiveMemories(), loadArcEnjoyPreferences()]);
       if (cancelled) return;
+      setExerciseLikePrefs(prefs);
       const realTasks = loadedTasks.filter((task): task is Task => task !== null);
       setTasks(realTasks);
       const historySummaries = resolveArcRoutineHistoryForTasks(memories, taskIds);
@@ -362,6 +375,10 @@ export default function ArcRoutineFlowScreen({
           onPress={() => restTargetTaskId && router.replace({ pathname: "/tasks/[id]", params: { id: restTargetTaskId } })}
         >
           <Text style={styles.skipLinkText}>סיום מוקדם של המנוחה ומעבר לפעולה</Text>
+        </Pressable>
+        {/* ARC Enjoy task, section 1/7: a generic, session-level like for the WHOLE ARC Routine exercise -- never gating/altering the rest timer or early-finish link above. */}
+        <Pressable style={styles.skipLink} onPress={() => void toggleArcRoutineExerciseLike()}>
+          <Text style={styles.skipLinkText}>{isLiked(exerciseLikePrefs, "exercise_session", "arc_routine") ? "♥ אהבתי את ARC Routine" : "♡ אהבתי את ARC Routine"}</Text>
         </Pressable>
       </View>
     );

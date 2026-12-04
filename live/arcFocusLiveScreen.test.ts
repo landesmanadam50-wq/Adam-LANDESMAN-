@@ -51,3 +51,22 @@ test("no banner markup exists outside the conditional -- absent context renders 
   const bannerBlock = screen.slice(bannerIndex, bannerCloseIndex);
   assert.ok(bannerBlock.includes("supportiveBanner"));
 });
+
+// --- ARC Enjoy task, section 1/7: the generic "I liked this exercise" toggle ---
+
+test("the completed-status summary screen has a session-level like toggle (category exercise_session, fixed id arc_focus), never gating/altering the finish button", () => {
+  assert.ok(screen.includes('import { isLiked, toggleLike } from "../arc/arcEnjoyPreferences.ts";'));
+  const completedIndex = screen.indexOf('if (session.engine.status === "completed") {');
+  const completedBody = screen.slice(completedIndex, completedIndex + 1800);
+  assert.ok(completedBody.includes("toggleArcFocusExerciseLike()"));
+  assert.ok(completedBody.includes('isLiked(exerciseLikePrefs, "exercise_session", "arc_focus")'));
+  assert.ok(completedBody.includes("onPress={finishAndLeave}"), "the existing finish button's own onPress must be unchanged");
+});
+
+test("toggleArcFocusExerciseLike only ever calls toggleLike/saveArcEnjoyPreferences -- never touches the ArcFocusSession/practice record", () => {
+  const fnIndex = screen.indexOf("async function toggleArcFocusExerciseLike()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 350);
+  assert.ok(fnBody.includes('toggleLike(exerciseLikePrefs, "exercise_session", "arc_focus", nextLiked, new Date().toISOString())'));
+  assert.ok(fnBody.includes("await saveArcEnjoyPreferences(updated)"));
+  assert.ok(!fnBody.includes("saveArcFocusSession"));
+});

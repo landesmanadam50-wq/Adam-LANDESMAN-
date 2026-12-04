@@ -26,11 +26,16 @@ import {
   getTask,
   loadArcBehaviourImageryTimerRun,
   loadArcBehaviourSession,
+  loadArcEnjoyPreferences,
   loadSupportiveExperienceContext,
   saveArcBehaviourImageryTimerRun,
   saveArcBehaviourSession,
+  saveArcEnjoyPreferences,
 } from "../data/storage.ts";
 import { syncFloatingTertiaryTimer } from "../data/floatingTimerOverlay.ts";
+// ARC Enjoy task, section 1/7: the generic, session-level "I liked this exercise" toggle -- category "exercise_session", fixed id "arc_behaviour". Placed inline on the imagery phase itself (this flow has NO stable finish screen -- finishImageryStep() completes and navigates away in one synchronous call), as an always-visible icon that ONLY records a like, never navigates/completes the session.
+import { isLiked, toggleLike } from "../arc/arcEnjoyPreferences.ts";
+import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
 import NeedArcOrGreatPathChoice from "./components/NeedArcOrGreatPathChoice.tsx";
 
 const IMAGERY_TIMER_DURATION_OPTIONS_MINUTES = [2, 5, 10];
@@ -58,6 +63,26 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
   const [supportiveContext, setSupportiveContext] = useState<SupportiveExperienceContext | null>(null);
   const [imageryTimerRun, setImageryTimerRun] = useState<ArcBehaviourImageryTimerRun | null>(null);
   const [now, setNow] = useState(Date.now());
+  /** ARC Enjoy task, section 1/7: loaded once on mount -- feeds the always-visible "I liked this exercise" icon on the imagery phase (this flow's only real screen state). */
+  const [exerciseLikePrefs, setExerciseLikePrefs] = useState<ArcEnjoyPreference[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadArcEnjoyPreferences().then((loaded) => {
+      if (!cancelled) setExerciseLikePrefs(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /** Records a like only -- never navigates, never calls finishImageryStep(), never otherwise affects the session. */
+  async function toggleArcBehaviourExerciseLike() {
+    const nextLiked = !isLiked(exerciseLikePrefs, "exercise_session", "arc_behaviour");
+    const updated = toggleLike(exerciseLikePrefs, "exercise_session", "arc_behaviour", nextLiked, new Date().toISOString());
+    setExerciseLikePrefs(updated);
+    await saveArcEnjoyPreferences(updated);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -217,6 +242,10 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>🎯 ARC Behaviour</Text>
+        {/* ARC Enjoy task, section 1/7: always-visible, records a like only -- no navigation, never touches finishImageryStep(). */}
+        <Pressable onPress={() => void toggleArcBehaviourExerciseLike()}>
+          <Text style={styles.hint}>{isLiked(exerciseLikePrefs, "exercise_session", "arc_behaviour") ? "♥ אהבתי את ARC Behaviour" : "♡ אהבתי את ARC Behaviour"}</Text>
+        </Pressable>
         <Text style={styles.prompt}>{session.triggerText}</Text>
         <Text style={styles.prompt}>{session.reactionText}</Text>
         <Text style={styles.hint}>{resolveArcBehaviourImageryPrompt(session.triggerText, session.reactionText)}</Text>

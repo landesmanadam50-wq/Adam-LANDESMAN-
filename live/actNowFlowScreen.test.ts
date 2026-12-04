@@ -485,3 +485,34 @@ test("the picker's own like state never affects onToggle's selection callback, n
   assert.ok(renderBody.includes("const selected = selectedOptionIds.includes(option.id);"));
   assert.ok(renderBody.includes('const liked = isLiked(prefs, "body_language", option.id);'));
 });
+
+// --- ARC Enjoy task, section 1/7: the generic "I liked this exercise" toggle ---
+
+test("Need ARC's small_action_timer finished block has a session-level like toggle (category exercise_session, fixed id need_arc), never gating/altering the existing 'המשך למשימה'/'Need ARC' buttons", () => {
+  assert.ok(screen.includes('import { incrementPreference, isLiked, pickWeightedBehavior, sortByPreferenceBoost, toggleLike } from "../arc/arcEnjoyPreferences.ts";'));
+  const phaseIndex = screen.indexOf('if (phase === "small_action_timer" && timerRun) {');
+  const phaseBody = screen.slice(phaseIndex, screen.indexOf('if (!session) return null;', phaseIndex));
+  assert.ok(phaseBody.includes('toggleExerciseSessionLike("need_arc")'));
+  assert.ok(phaseBody.includes('isLiked(exerciseLikePrefs, "exercise_session", "need_arc")'));
+  assert.ok(phaseBody.includes("onPress={returnToTaskOrBack}"), "the existing 'המשך למשימה' button must be unchanged");
+  assert.ok(phaseBody.includes("onPress={restartFlow}"), "the existing 'Need ARC' restart button must be unchanged");
+});
+
+test("ARC Manifest's pages render THREE distinguishable buttons -- return-to-task (Stage 5), per-behavior like (Stage 5, category manifest_behavior), and this stage's own exercise-level like (category exercise_session, fixed id arc_manifest) -- each a separate, independent signal", () => {
+  const phaseIndex = screen.indexOf('if (phase === "arc_manifest_pages" && manifestStepState) {');
+  const phaseBody = screen.slice(phaseIndex, screen.indexOf("if (phase === \"short_action_duration\")", phaseIndex));
+  assert.ok(phaseBody.includes("onPress={returnToTaskOrBack}"));
+  assert.ok(phaseBody.includes('isLiked(manifestBehaviorPrefs, "manifest_behavior", manifestStepState.behaviorId)'));
+  assert.ok(phaseBody.includes('toggleExerciseSessionLike("arc_manifest")'));
+  assert.ok(phaseBody.includes('isLiked(exerciseLikePrefs, "exercise_session", "arc_manifest")'));
+  assert.ok(phaseBody.includes("אהבתי את ARC Manifest"));
+  assert.ok(phaseBody.includes("אהבתי את ההתנהגות הזאת"));
+  assert.notEqual(phaseBody.indexOf("אהבתי את ARC Manifest"), phaseBody.indexOf("אהבתי את ההתנהגות הזאת"), "the two like labels must be genuinely distinct strings");
+});
+
+test("toggleExerciseSessionLike only ever calls toggleLike/saveArcEnjoyPreferences, parameterized by the fixed id passed in -- one shared handler for both Need ARC and ARC Manifest's own session-level likes", () => {
+  const fnIndex = screen.indexOf("async function toggleExerciseSessionLike(id: string)");
+  const fnBody = screen.slice(fnIndex, fnIndex + 400);
+  assert.ok(fnBody.includes('toggleLike(exerciseLikePrefs, "exercise_session", id, nextLiked, new Date().toISOString())'));
+  assert.ok(fnBody.includes("await saveArcEnjoyPreferences(updated)"));
+});

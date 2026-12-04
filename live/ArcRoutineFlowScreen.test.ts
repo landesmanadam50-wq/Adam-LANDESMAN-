@@ -110,3 +110,24 @@ test("the set_expectations step now renders through the SHARED ArcRoutineExpecta
   const fnBody = screen.slice(screen.indexOf("function renderSetExpectations() {"), screen.indexOf("function renderImagery() {"));
   assert.ok(fnBody.includes("<ArcRoutineExpectationEditor"));
 });
+
+// --- ARC Enjoy task, section 1/7: the generic "I liked this exercise" toggle ---
+
+test("renderRest() has a session-level like toggle (category exercise_session, fixed id arc_routine), never gating/altering the rest timer or its early-finish link", () => {
+  assert.ok(screen.includes('import { isLiked, toggleLike } from "../arc/arcEnjoyPreferences.ts";'));
+  const fnIndex = screen.indexOf("function renderRest() {");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("switch (session.currentOuterStep)", fnIndex));
+  assert.ok(fnBody.includes("toggleArcRoutineExerciseLike()"));
+  assert.ok(fnBody.includes('isLiked(exerciseLikePrefs, "exercise_session", "arc_routine")'));
+  assert.ok(fnBody.includes("onStart={() => restTargetTaskId && void startArcRoutineRest(restTargetTaskId, session!.restDurationMinutes)}"), "the existing rest-timer start control must be unchanged");
+  assert.ok(fnBody.includes('onPress={() => restTargetTaskId && router.replace({ pathname: "/tasks/[id]", params: { id: restTargetTaskId } })}'), "the existing early-finish link must be unchanged");
+});
+
+test("toggleArcRoutineExerciseLike only ever calls toggleLike/saveArcEnjoyPreferences -- never touches the ArcRoutineSessionState or any TaskTimerRun", () => {
+  const fnIndex = screen.indexOf("async function toggleArcRoutineExerciseLike()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 400);
+  assert.ok(fnBody.includes('toggleLike(exerciseLikePrefs, "exercise_session", "arc_routine", nextLiked, generateNowIso())'));
+  assert.ok(fnBody.includes("await saveArcEnjoyPreferences(updated)"));
+  assert.ok(!fnBody.includes("updateSession("));
+  assert.ok(!fnBody.includes("saveTaskTimerRun"));
+});

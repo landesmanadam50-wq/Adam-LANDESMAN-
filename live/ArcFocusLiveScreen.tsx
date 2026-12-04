@@ -26,8 +26,19 @@ import {
   tick,
 } from "../arc/arcFocusSession.ts";
 import type { ArcFocusPracticeRecord, ArcFocusSession } from "../arc/arcFocusSession.ts";
-import { clearArcFocusSession, loadArcFocusSession, loadSupportiveExperienceContext, saveArcFocusPracticeRecord, saveArcFocusSession } from "../data/storage.ts";
+import {
+  clearArcFocusSession,
+  loadArcEnjoyPreferences,
+  loadArcFocusSession,
+  loadSupportiveExperienceContext,
+  saveArcEnjoyPreferences,
+  saveArcFocusPracticeRecord,
+  saveArcFocusSession,
+} from "../data/storage.ts";
 import type { SupportiveExperienceContext } from "../arc/supportiveExperienceContext.ts";
+// ARC Enjoy task, section 1/7: the generic, session-level "I liked this exercise" toggle -- category "exercise_session", fixed id "arc_focus".
+import { isLiked, toggleLike } from "../arc/arcEnjoyPreferences.ts";
+import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
 import ArcFocusThoughtDialog from "./ArcFocusThoughtDialog.tsx";
 import ArcFocusAttentionCheckDialog from "./ArcFocusAttentionCheckDialog.tsx";
 
@@ -67,8 +78,27 @@ export default function ArcFocusLiveScreen({ taskId, arcFocusPracticeId }: { tas
   const [session, setSession] = useState<ArcFocusSession | null>(null);
   const [record, setRecord] = useState<ArcFocusPracticeRecord | null>(null);
   const [supportiveContext, setSupportiveContext] = useState<SupportiveExperienceContext | null>(null);
+  /** ARC Enjoy task, section 1/7: loaded once on mount -- feeds the "I liked this exercise" toggle on the completed-status summary screen. */
+  const [exerciseLikePrefs, setExerciseLikePrefs] = useState<ArcEnjoyPreference[]>([]);
   const recordSavingRef = useRef(false);
   const rotation = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadArcEnjoyPreferences().then((loaded) => {
+      if (!cancelled) setExerciseLikePrefs(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function toggleArcFocusExerciseLike() {
+    const nextLiked = !isLiked(exerciseLikePrefs, "exercise_session", "arc_focus");
+    const updated = toggleLike(exerciseLikePrefs, "exercise_session", "arc_focus", nextLiked, new Date().toISOString());
+    setExerciseLikePrefs(updated);
+    await saveArcEnjoyPreferences(updated);
+  }
 
   /**
    * Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 5: loads
@@ -211,6 +241,10 @@ export default function ArcFocusLiveScreen({ taskId, arcFocusPracticeId }: { tas
           <Text style={styles.summaryLine}>{`🔁 חזרות למיקוד: ${summary.focusRecoveryCount}`}</Text>
           <Text style={styles.summaryLine}>{`🎯 הרצף הארוך ביותר ללא הסחה (לפי דיווח עצמי): ${formatSeconds(summary.longestFocusStreakSeconds)}`}</Text>
           <Text style={styles.summaryNote}>הרצף מבוסס על דיווח עצמי בבדיקות תשומת הלב -- אינו הוכחה אובייקטיבית לריכוז רציף.</Text>
+          {/* ARC Enjoy task, section 1/7: a generic, session-level like for the WHOLE ARC Focus exercise -- never gating/altering the finish button below. */}
+          <Pressable style={styles.secondaryButton} onPress={() => void toggleArcFocusExerciseLike()}>
+            <Text style={styles.secondaryButtonText}>{isLiked(exerciseLikePrefs, "exercise_session", "arc_focus") ? "♥ אהבתי את ARC Focus" : "♡ אהבתי את ARC Focus"}</Text>
+          </Pressable>
           <Pressable style={styles.primaryButton} onPress={finishAndLeave} accessibilityLabel="בית ARC Gym">
             <Text style={styles.primaryButtonText}>🏋️ סיום וחזרה ל־ARC Gym</Text>
           </Pressable>

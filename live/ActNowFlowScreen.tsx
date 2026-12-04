@@ -49,7 +49,7 @@ import type { PurposeManifest } from "../arc/purposeManifest.ts";
 // ARC Enjoy task, section 5: the weighted (never exclusive) behavior
 // draw + the per-behavior like signal -- the ONE shared preference
 // module (arc/arcEnjoyPreferences.ts), category "manifest_behavior".
-import { incrementPreference, isLiked, pickWeightedBehavior, sortByPreferenceBoost } from "../arc/arcEnjoyPreferences.ts";
+import { incrementPreference, isLiked, pickWeightedBehavior, sortByPreferenceBoost, toggleLike } from "../arc/arcEnjoyPreferences.ts";
 import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
 import { resolveBodyLanguageInstructionLines } from "../arc/bodyLanguageSecondPersonCopy.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
@@ -214,10 +214,40 @@ export default function ActNowFlowScreen({
   const [manifestBehaviorPrefs, setManifestBehaviorPrefs] = useState<ArcEnjoyPreference[]>([]);
   /** ARC Enjoy task, section 1/6: loaded once the trainee reaches choose_body_language -- feeds the sort-with-boost wrap below (the per-chip like icon's own state/persistence is owned by ActNowBodyLanguagePicker itself). */
   const [bodyLanguagePrefs, setBodyLanguagePrefs] = useState<ArcEnjoyPreference[]>([]);
+  /**
+   * ARC Enjoy task, section 1/7: the generic, session-level "I liked
+   * this exercise" signal -- category "exercise_session", a fixed
+   * per-flow id ("need_arc"/"arc_manifest"), a plain boolean toggle
+   * (toggleLike/isLiked), never the accumulating-weight pattern used
+   * for body-language/manifest-behavior above. Loaded once on mount
+   * (unconditionally, since either anchor -- the small-action-timer's
+   * own finished state, or the manifest pages -- can be reached right
+   * after mount, e.g. when resuming an existing small-action timer run).
+   */
+  const [exerciseLikePrefs, setExerciseLikePrefs] = useState<ArcEnjoyPreference[]>([]);
   const [shortActionMinutes, setShortActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   const [dwellDurationMinutes, setDwellDurationMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   const [now, setNow] = useState(Date.now());
   const encodingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /** ARC Enjoy task, section 1/7: loaded once on mount, unconditionally -- feeds the "I liked this exercise" toggle on whichever of the two anchors (small-action-timer finished state, manifest pages) this session instance ends up reaching. */
+  useEffect(() => {
+    let cancelled = false;
+    void loadArcEnjoyPreferences().then((loaded) => {
+      if (!cancelled) setExerciseLikePrefs(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /** ARC Enjoy task, section 1/7: the one shared toggle handler for both the Need ARC and ARC Manifest session-level likes -- id is the fixed per-flow string ("need_arc"/"arc_manifest"), category always "exercise_session". */
+  async function toggleExerciseSessionLike(id: string) {
+    const nextLiked = !isLiked(exerciseLikePrefs, "exercise_session", id);
+    const updated = toggleLike(exerciseLikePrefs, "exercise_session", id, nextLiked, new Date().toISOString());
+    setExerciseLikePrefs(updated);
+    await saveArcEnjoyPreferences(updated);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -681,6 +711,10 @@ export default function ActNowFlowScreen({
               </Pressable>
             </View>
           )}
+          {/* ARC Enjoy task, section 1/7: a generic, session-level like for the WHOLE Need ARC exercise -- independent of any per-step signal, never gating/altering the buttons above. */}
+          <Pressable style={styles.secondaryButton} onPress={() => void toggleExerciseSessionLike("need_arc")}>
+            <Text style={styles.secondaryButtonText}>{isLiked(exerciseLikePrefs, "exercise_session", "need_arc") ? "♥ אהבתי את Need ARC" : "♡ אהבתי את Need ARC"}</Text>
+          </Pressable>
         </View>
       </SafeAreaView>
     );
@@ -764,6 +798,18 @@ export default function ActNowFlowScreen({
           <Pressable style={styles.secondaryButton} onPress={() => void toggleManifestBehaviorLike()}>
             <Text style={styles.secondaryButtonText}>
               {isLiked(manifestBehaviorPrefs, "manifest_behavior", manifestStepState.behaviorId) ? "♥ אהבתי את ההתנהגות הזאת" : "♡ אהבתי את ההתנהגות הזאת"}
+            </Text>
+          </Pressable>
+          {/* ARC Enjoy task, section 1/7: a THIRD, distinct signal from
+              the per-behavior like above -- liking the ARC Manifest
+              EXERCISE as a whole (category "exercise_session", fixed id
+              "arc_manifest") is independent of liking the specific
+              behavior that happened to be drawn this time (category
+              "manifest_behavior", keyed by behaviorId). Label kept
+              clearly distinguishable from the per-behavior button. */}
+          <Pressable style={styles.secondaryButton} onPress={() => void toggleExerciseSessionLike("arc_manifest")}>
+            <Text style={styles.secondaryButtonText}>
+              {isLiked(exerciseLikePrefs, "exercise_session", "arc_manifest") ? "♥ אהבתי את ARC Manifest" : "♡ אהבתי את ARC Manifest"}
             </Text>
           </Pressable>
         </ScrollView>

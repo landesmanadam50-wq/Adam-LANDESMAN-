@@ -144,3 +144,28 @@ test("review fix: WAIT_ELAPSED is never dropped by the busy guard; pending ARC e
   assert.match(session, /event\.type !== "ARC_UPDATE" && event\.type !== "WAIT_ELAPSED"/);
   assert.match(session, /if \(pendingArcRef\.current\) void dispatchAddictionEvent\(\{ type: "ARC_UPDATE", arc: pendingArcRef\.current \}\);/);
 });
+
+// --- ARC Enjoy task, section 1/7: the generic "I liked this exercise" toggle ---
+
+test("ArcAddictionArcRunner.tsx has one shared exercise-level like toggle (category exercise_session, fixed id arc_addiction), rendered at both final rating steps (efficacy_rating, acceptance_rating_after -- never acceptance_rating_before)", () => {
+  assert.ok(runner.includes('import { isLiked, toggleLike } from "../../arc/arcEnjoyPreferences.ts";'));
+  const toggleFnIndex = runner.indexOf("async function toggleArcAddictionExerciseLike()");
+  const toggleFnBody = runner.slice(toggleFnIndex, toggleFnIndex + 400);
+  assert.ok(toggleFnBody.includes('toggleLike(exerciseLikePrefs, "exercise_session", "arc_addiction", nextLiked, new Date().toISOString())'));
+
+  const efficacyIndex = runner.indexOf('case "efficacy_rating":');
+  const efficacyBody = runner.slice(efficacyIndex, runner.indexOf('case "acceptance_rating_before"', efficacyIndex));
+  assert.ok(efficacyBody.includes("renderArcAddictionExerciseLikeToggle()"));
+
+  const acceptanceIndex = runner.indexOf('case "acceptance_rating_before"');
+  const acceptanceBody = runner.slice(acceptanceIndex, runner.indexOf('case "name_reaction"', acceptanceIndex));
+  assert.ok(acceptanceBody.includes('step === "acceptance_rating_after" && renderArcAddictionExerciseLikeToggle()'));
+});
+
+test("the exercise-level like toggle never alters leave()'s own navigation, nor any existing rating row's onChange", () => {
+  const leaveIndex = session.indexOf("function leave() {");
+  const leaveBody = session.slice(leaveIndex, leaveIndex + 200);
+  assert.ok(leaveBody.includes('router.replace({ pathname: "/tasks/[id]", params: { id: taskId } });'));
+  assert.ok(leaveBody.includes('router.replace("/arc-addiction");'));
+  assert.ok(runner.includes('onChange={(value) => onChange(setArcRating(arc, "efficacyRating", value))}'));
+});

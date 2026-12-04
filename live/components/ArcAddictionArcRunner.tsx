@@ -42,7 +42,16 @@ import { SUPPORTIVE_SENSATION_OPTIONS } from "../../arc/newArcLiveTypes.ts";
 import type { PositiveMemory } from "../../arc/positiveMemory.ts";
 import { recordBodySensationDiscovery, recordBodySensationRating, resolveSuggestedBodySensations } from "../../arc/supportiveBodySensation.ts";
 import { mutateAddictionProfile } from "../../data/arcAddictionSession.ts";
-import { appendSupportiveBodySensationUsageEntry, loadSupportiveBodySensationUsages, updateSupportiveBodySensationUsageEntry } from "../../data/storage.ts";
+import {
+  appendSupportiveBodySensationUsageEntry,
+  loadArcEnjoyPreferences,
+  loadSupportiveBodySensationUsages,
+  saveArcEnjoyPreferences,
+  updateSupportiveBodySensationUsageEntry,
+} from "../../data/storage.ts";
+// ARC Enjoy task, section 1/7: the generic, session-level "I liked this exercise" toggle -- category "exercise_session", fixed id "arc_addiction" (shared across both the efficacy and acceptance arcs -- one exercise, not two).
+import { isLiked, toggleLike } from "../../arc/arcEnjoyPreferences.ts";
+import type { ArcEnjoyPreference } from "../../arc/arcEnjoyPreferences.ts";
 import ArcBodyMantraCircle from "./ArcBodyMantraCircle.tsx";
 import ArcAddictionRatingRow from "./ArcAddictionRatingRow.tsx";
 import BodyMapMagnifier from "./BodyMapMagnifier.tsx";
@@ -88,7 +97,34 @@ export default function ArcAddictionArcRunner({
 }: ArcAddictionArcRunnerProps) {
   const [pastOptions, setPastOptions] = useState<SupportiveOption[]>([]);
   const [customSupportive, setCustomSupportive] = useState("");
+  /** ARC Enjoy task, section 1/7: loaded once on mount -- feeds the "I liked this exercise" toggle on the final rating step (efficacy_rating / acceptance_rating_after). */
+  const [exerciseLikePrefs, setExerciseLikePrefs] = useState<ArcEnjoyPreference[]>([]);
   const completingRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadArcEnjoyPreferences().then((loaded) => {
+      if (!cancelled) setExerciseLikePrefs(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function toggleArcAddictionExerciseLike() {
+    const nextLiked = !isLiked(exerciseLikePrefs, "exercise_session", "arc_addiction");
+    const updated = toggleLike(exerciseLikePrefs, "exercise_session", "arc_addiction", nextLiked, new Date().toISOString());
+    setExerciseLikePrefs(updated);
+    await saveArcEnjoyPreferences(updated);
+  }
+
+  function renderArcAddictionExerciseLikeToggle() {
+    return (
+      <Pressable onPress={() => void toggleArcAddictionExerciseLike()}>
+        <Text style={styles.linkButtonText}>{isLiked(exerciseLikePrefs, "exercise_session", "arc_addiction") ? "♥ אהבתי את התרגיל" : "♡ אהבתי את התרגיל"}</Text>
+      </Pressable>
+    );
+  }
   const contextKey = resolveAddictionSensationContextKey(profile.id, arc.kind);
   const step = getCurrentArcStep(arc);
   const copy = getArcStepCopy(arc, profile);
@@ -329,6 +365,7 @@ export default function ArcAddictionArcRunner({
                 <ArcAddictionRatingRow label="עזרת התחושה התומכת" value={arc.supportiveEffectRating} onChange={(value) => onChange(setArcRating(arc, "supportiveEffectRating", value))} />
               </View>
             )}
+            {renderArcAddictionExerciseLikeToggle()}
           </View>
         );
       case "acceptance_rating_before":
@@ -349,6 +386,8 @@ export default function ArcAddictionArcRunner({
                 <ArcAddictionRatingRow label="עזרת התחושה התומכת" value={arc.supportiveEffectRating} onChange={(value) => onChange(setArcRating(arc, "supportiveEffectRating", value))} />
               </View>
             )}
+            {/* ARC Enjoy task, section 1/7: only on the FINAL acceptance rating step (never acceptance_rating_before, which isn't a finish point). */}
+            {step === "acceptance_rating_after" && renderArcAddictionExerciseLikeToggle()}
           </View>
         );
       }
