@@ -71,7 +71,12 @@ test("live/ArcFocusCheckInScreen.tsx and live/ArcBehaviourLiveScreen.tsx both cl
 
   // ArcBehaviourLiveScreen: same shape -- the clear call must sit AFTER
   // the matching-context branch's own early-return (setPhase("imagery"); return;).
-  const behaviourResumeReturnIndex = arcBehaviourLiveScreen.indexOf('setPhase("imagery");\n        return;');
+  // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 7:
+  // this logic was factored out of the mount effect's own inline IIFE
+  // into its own top-level proceedWithTriggerSet() function (shared
+  // with the new "define_trigger" form's submit handler), two
+  // indentation levels shallower than before (6 spaces, not 8).
+  const behaviourResumeReturnIndex = arcBehaviourLiveScreen.indexOf('setPhase("imagery");\n      return;');
   const behaviourClearIndex = arcBehaviourLiveScreen.indexOf("await clearSupportiveExperienceContext()");
   assert.ok(behaviourResumeReturnIndex !== -1 && behaviourClearIndex !== -1 && behaviourResumeReturnIndex < behaviourClearIndex, "ArcBehaviourLiveScreen's clear call must come after the resumption early-return, on the fresh-start ('choice') branch only");
 });
