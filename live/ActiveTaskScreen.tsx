@@ -2657,6 +2657,18 @@ export default function ActiveTaskScreen({
               <Text style={styles.secondaryButtonText}>{task.taskIsOnPhone ? "✓ המשימה היא בטלפון" : "המשימה היא בטלפון"}</Text>
             </Pressable>
 
+            {/* Bug fix: this button already exists in the "not yet
+                started" render block below (Stage 10's "unconditional on
+                every task" fix), but that block is itself gated on
+                `!timerRun` -- so once a task is actually started (the
+                exact moment a competing urge/trigger is most likely to
+                come up), the button disappeared entirely. Added here too
+                so it's reachable for the whole lifetime of the task, not
+                only before pressing "התחלה". */}
+            <Pressable style={styles.secondaryButton} onPress={() => router.push({ pathname: "/tasks/[id]/arc-behaviour", params: { id: task.id } })}>
+              <Text style={styles.secondaryButtonText}>🎯 תרגול ARC Behaviour</Text>
+            </Pressable>
+
             {/* Task Shortening/Rescheduling UI, section 5: a nonintrusive,
                 contextual section -- never an automatic replacement of
                 the current task, never a forced postponement/shortening/

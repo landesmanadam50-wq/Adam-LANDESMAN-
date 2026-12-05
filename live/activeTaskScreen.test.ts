@@ -238,3 +238,14 @@ test("ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 10: the '�
   assert.ok(buttonBody.includes("params: { id: task.id }"));
   assert.ok(buttonBody.includes("🎯 תרגול ARC Behaviour"));
 });
+
+test("bug fix: the '🎯 תרגול ARC Behaviour' button is reachable for the WHOLE lifetime of a task -- both before starting it AND while its timer is actively running/paused -- not only in the pre-start render block (a user-reported gap: the button vanished entirely the moment a task was started, exactly when a competing urge/trigger is most likely to come up)", () => {
+  const occurrences = screen.split('pathname: "/tasks/[id]/arc-behaviour"').length - 1;
+  assert.equal(occurrences, 2, "the button must appear in both the not-yet-started block and the timer-running block");
+  const runningBlockIndex = screen.indexOf('{!timerEnded && !restRun && timerRun && !timerRunEnded && status && (');
+  const notStartedBlockIndex = screen.indexOf("!showIdentityInsightPrompt && !timerRun && !restRun && !timerEnded && !continuationLoop");
+  assert.ok(runningBlockIndex !== -1 && notStartedBlockIndex !== -1 && runningBlockIndex < notStartedBlockIndex);
+  const runningBlockBody = screen.slice(runningBlockIndex, notStartedBlockIndex);
+  assert.ok(runningBlockBody.includes('pathname: "/tasks/[id]/arc-behaviour"'), "the running-timer block must also render the ARC Behaviour button");
+  assert.ok(runningBlockBody.includes("🎯 תרגול ARC Behaviour"));
+});
