@@ -33,6 +33,11 @@ import NeedArcOrGreatPathChoice from "./components/NeedArcOrGreatPathChoice.tsx"
 export default function ArcFocusCheckInScreen({ id, arcFocusPracticeId }: { id: string; arcFocusPracticeId: string }) {
   const [ready, setReady] = useState(false);
 
+  function chooseReady() {
+    const returnToTaskId = id === STANDALONE_ARC_TASK_ID ? null : id;
+    handleArcFocusCheckInChoice({ arcFocusPracticeId, returnToTaskId });
+  }
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -55,11 +60,6 @@ export default function ArcFocusCheckInScreen({ id, arcFocusPracticeId }: { id: 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per mount; arcFocusPracticeId is a stable route param.
   }, []);
-
-  function chooseReady() {
-    const returnToTaskId = id === STANDALONE_ARC_TASK_ID ? null : id;
-    handleArcFocusCheckInChoice({ arcFocusPracticeId, returnToTaskId });
-  }
 
   function chooseNeedArc() {
     const taskId = id === STANDALONE_ARC_TASK_ID ? null : id;

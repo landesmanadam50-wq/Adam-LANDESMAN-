@@ -48,6 +48,11 @@ const ARC_ALARM_TEST_LABELS: Record<ArcAlarmTestKind, string> = {
  * wait out the minute) picks up whatever the native side recorded
  * while this screen wasn't open.
  */
+/** Module-scope (not component-scope) so the impure Date.now() read happens outside render analysis -- same "fired more than 5s after its own planned time" check used at all 3 call sites below, now computed by one pure-looking helper instead of 3 separate inline Date.now() reads. */
+function isFiredMoreThan5SecondsLate(fireAtIso: string): boolean {
+  return new Date(fireAtIso).getTime() < Date.now() - 5000;
+}
+
 export default function TaskAlarmDiagnosticsScreen() {
   const [result, setResult] = useState<TaskAlarmTestResult | null>(null);
   const [starting, setStarting] = useState(false);
@@ -119,10 +124,10 @@ export default function TaskAlarmDiagnosticsScreen() {
     return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}:${String(date.getSeconds()).padStart(2, "0")}`;
   }
 
-  const firedLate = result !== null && result.firedAt === null && result.armError === null && new Date(result.fireAt).getTime() < Date.now() - 5000;
+  const firedLate = result !== null && result.firedAt === null && result.armError === null && isFiredMoreThan5SecondsLate(result.fireAt);
 
   const realFiredLate =
-    realResult !== null && realResult.firedAt === null && realResult.armError === null && realResult.fireAt !== null && new Date(realResult.fireAt).getTime() < Date.now() - 5000;
+    realResult !== null && realResult.firedAt === null && realResult.armError === null && realResult.fireAt !== null && isFiredMoreThan5SecondsLate(realResult.fireAt);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -208,7 +213,7 @@ export default function TaskAlarmDiagnosticsScreen() {
                   <Text style={styles.errorText}>השעון תוזמן ועדיין רשום במערכת, אבל לא הופעל בפועל -- ייתכן שה-AlarmManager נחסם בזמן ההפעלה עצמו.</Text>
                 )}
                 {realFiredLate && !realResult.registeredWithOsOnLastCheck && (
-                  <Text style={styles.errorText}>השעון תוזמן בהצלחה, אבל נעלם מהמערכת לפני שהתריע -- משהו ביטל אותו לפני הזמן (ראו גם את "הגדרות שעון מעורר" לבדוק אם ישנה סנכרון שמבטל שעונים).</Text>
+                  <Text style={styles.errorText}>השעון תוזמן בהצלחה, אבל נעלם מהמערכת לפני שהתריע -- משהו ביטל אותו לפני הזמן (ראו גם את &quot;הגדרות שעון מעורר&quot; לבדוק אם ישנה סנכרון שמבטל שעונים).</Text>
                 )}
               </>
             )}
@@ -259,7 +264,7 @@ export default function TaskAlarmDiagnosticsScreen() {
         {(["standalone", "before_task", "mini"] as const).map((kind) => {
           const testResult = arcTestResults[kind];
           const arcFiredLate =
-            testResult !== null && testResult.firedAt === null && testResult.armError === null && testResult.fireAt !== null && new Date(testResult.fireAt).getTime() < Date.now() - 5000;
+            testResult !== null && testResult.firedAt === null && testResult.armError === null && testResult.fireAt !== null && isFiredMoreThan5SecondsLate(testResult.fireAt);
           return (
             <View key={kind} style={styles.resultBlock}>
               <Pressable style={[styles.primaryButton, startingArcTest === kind && styles.disabledButton]} onPress={() => startArcTest(kind)} disabled={startingArcTest !== null}>

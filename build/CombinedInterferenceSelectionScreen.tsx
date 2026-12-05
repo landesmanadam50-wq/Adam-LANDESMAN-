@@ -84,7 +84,12 @@ export default function CombinedInterferenceSelectionScreen() {
 
   function load() {
     if (!stateProfileId) return;
-    setStatus("loading");
+    // Deferred one microtask so this doesn't run synchronously inside
+    // useEffect's own commit pass below (avoids the "cascading renders"
+    // concern react-hooks/set-state-in-effect flags) -- same behavior
+    // either way, one tick later, whether called from that effect or
+    // from the manual retry button further down.
+    queueMicrotask(() => setStatus("loading"));
     Promise.all([getStateProfile(stateProfileId), loadInterferenceItems(), loadCombinedInterferenceSelections(), loadPresenceArcs()])
       .then(([profile, items, selections, presenceArcList]) => {
         if (!profile) {

@@ -34,7 +34,7 @@ export default function ArcGymFocusExerciseListScreen() {
           <Text style={styles.addButtonText}>+ תרגיל חדש</Text>
         </Pressable>
       </View>
-      <Text style={styles.subtitle}>תצורות ARC Focus שמורות שאפשר לפתוח שוב ולשייך למטרות ARC. לתרגול מהיר וחד-פעמי אפשר גם להשתמש בכרטיס "ARC Focus" הרגיל.</Text>
+      <Text style={styles.subtitle}>תצורות ARC Focus שמורות שאפשר לפתוח שוב ולשייך למטרות ARC. לתרגול מהיר וחד-פעמי אפשר גם להשתמש בכרטיס &quot;ARC Focus&quot; הרגיל.</Text>
 
       {exercises === null && <Text style={styles.hint}>טוען...</Text>}
       {exercises !== null && exercises.length === 0 && <Text style={styles.hint}>עדיין לא נוספו תרגילי Focus שמורים.</Text>}

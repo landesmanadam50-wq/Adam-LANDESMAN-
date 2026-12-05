@@ -31,7 +31,7 @@ export default function PositiveMemoryListScreen() {
         contentContainerStyle={styles.content}
         data={memories}
         keyExtractor={(memory) => memory.id}
-        ListEmptyComponent={<Text style={styles.hint}>אין עדיין אירועים מתועדים. לחץ על "הוסף אירוע חיובי" כדי להתחיל.</Text>}
+        ListEmptyComponent={<Text style={styles.hint}>אין עדיין אירועים מתועדים. לחץ על &quot;הוסף אירוע חיובי&quot; כדי להתחיל.</Text>}
         renderItem={({ item }) => (
           <Pressable style={styles.card} onPress={() => router.push({ pathname: "/positive-memories/[id]", params: { id: item.id } })}>
             <Text style={styles.eventTypeLabel}>{item.eventType === "success" ? "💪 הצלחה" : "✨ תחושה חיובית"}</Text>

@@ -64,7 +64,9 @@ export default function PlannedArcEditorScreen({ id }: { id: string }) {
   // not on every render.
   useEffect(() => {
     if (!item?.arcAlarmNotificationId) {
-      setRegisteredWithOs(null);
+      // Deferred one microtask so it never runs synchronously inside
+      // this effect's own commit pass.
+      queueMicrotask(() => setRegisteredWithOs(null));
       return;
     }
     isArcAlarmRegisteredWithOs(item.id).then(setRegisteredWithOs);

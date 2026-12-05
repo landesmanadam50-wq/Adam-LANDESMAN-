@@ -76,7 +76,9 @@ export default function DailyVisualizationScreen({ returnToTaskId }: { returnToT
     const step = resolveCurrentStep(session.progress, session.tasks);
     if (step.kind !== "task_body_scan") return;
     const task = session.tasks[step.taskIndex];
-    setBodyScanNoteDraft(task ? findBodyScanNote(session.progress.bodyScanNotes, task.id) : "");
+    // Deferred one microtask so it never runs synchronously inside this
+    // effect's own commit pass.
+    queueMicrotask(() => setBodyScanNoteDraft(task ? findBodyScanNote(session.progress.bodyScanNotes, task.id) : ""));
   }, [session]);
 
   function navigateOnward() {

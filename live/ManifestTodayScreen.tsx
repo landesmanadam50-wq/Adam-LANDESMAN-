@@ -41,7 +41,7 @@ export default function ManifestTodayScreen() {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.content}>
-          <Text style={styles.hint}>עדיין אין מניפסט שלם. ניתן להגדיר אחד ממסך "המניפסטים שלי".</Text>
+          <Text style={styles.hint}>עדיין אין מניפסט שלם. ניתן להגדיר אחד ממסך &quot;המניפסטים שלי&quot;.</Text>
         </View>
       </SafeAreaView>
     );

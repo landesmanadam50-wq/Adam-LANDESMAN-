@@ -365,10 +365,10 @@ export default function UrgeArcEditorScreen() {
           style={styles.toggleRow}
           onPress={() => setDraft({ ...draft, allowBothEncodingActions: !draft.allowBothEncodingActions })}
         >
-          <Text style={styles.question}>{draft.allowBothEncodingActions ? "☑" : "☐"} לאפשר ביצוע שתי פעולות הקידוד יחד כש"גם וגם" נבחר</Text>
+          <Text style={styles.question}>{draft.allowBothEncodingActions ? "☑" : "☐"} לאפשר ביצוע שתי פעולות הקידוד יחד כש&quot;גם וגם&quot; נבחר</Text>
         </Pressable>
 
-        <Text style={styles.question}>פעולת קידוד קבועה כשהתשובה "לא בטוח" (רשות)</Text>
+        <Text style={styles.question}>פעולת קידוד קבועה כשהתשובה &quot;לא בטוח&quot; (רשות)</Text>
         <TextInput
           style={styles.textInput}
           value={draft.standardFallbackEncodingAction}
@@ -555,7 +555,7 @@ export default function UrgeArcEditorScreen() {
                 />
 
                 <Text style={styles.question}>פעולת קידוד משנית (רשות)</Text>
-                <Text style={styles.helperText}>מעבר מהיר בין הפעולה הראשית לפעולה המשנית, רק כשאופן הופעת הדחף הוא "גם וגם" -- אף פעם לא חובה.</Text>
+                <Text style={styles.helperText}>מעבר מהיר בין הפעולה הראשית לפעולה המשנית, רק כשאופן הופעת הדחף הוא &quot;גם וגם&quot; -- אף פעם לא חובה.</Text>
                 <TextInput
                   style={styles.textInput}
                   value={miniSecondaryEncodingAction}

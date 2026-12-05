@@ -309,7 +309,7 @@ export default function BeliefArcEditorScreen() {
                 <TextInput style={styles.textInput} value={miniReplacementBelief} onChangeText={setMiniReplacementBelief} textAlign="right" multiline />
                 <Text style={styles.question}>רמז קידוד אחד</Text>
                 <TextInput style={styles.textInput} value={miniDraft.encodingAction} onChangeText={(value) => setMiniDraft({ ...miniDraft, encodingAction: value })} textAlign="right" multiline />
-                <Text style={styles.question}>רמז קידוד משני (רשות, ל"גם וגם")</Text>
+                <Text style={styles.question}>רמז קידוד משני (רשות, ל&quot;גם וגם&quot;)</Text>
                 <TextInput style={styles.textInput} value={miniSecondaryEncodingAction} onChangeText={setMiniSecondaryEncodingAction} textAlign="right" multiline />
                 <Text style={styles.question}>פעולה עקבית לאמונה, קצרה</Text>
                 <TextInput style={styles.textInput} value={miniDraft.beneficialAction} onChangeText={(value) => setMiniDraft({ ...miniDraft, beneficialAction: value })} textAlign="right" multiline />

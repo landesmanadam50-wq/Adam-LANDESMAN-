@@ -72,6 +72,16 @@ export default function BeliefArcLiveScreen() {
 
   const [miniStage, setMiniStage] = useState<MiniBeliefLiveStage>(getFirstMiniBeliefLiveStage());
 
+  function resetSession() {
+    setFullStage(getFirstBeliefLiveStage());
+    setFullState(createEmptyBeliefLiveState());
+    setMiniStage(getFirstMiniBeliefLiveStage());
+    setPendingText("");
+    setPendingSecondaryText("");
+    setPendingTertiaryText("");
+    setSessionStartedAt(new Date().toISOString());
+  }
+
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
@@ -96,16 +106,6 @@ export default function BeliefArcLiveScreen() {
       };
     }, [id, isSessionOnly, mode])
   );
-
-  function resetSession() {
-    setFullStage(getFirstBeliefLiveStage());
-    setFullState(createEmptyBeliefLiveState());
-    setMiniStage(getFirstMiniBeliefLiveStage());
-    setPendingText("");
-    setPendingSecondaryText("");
-    setPendingTertiaryText("");
-    setSessionStartedAt(new Date().toISOString());
-  }
 
   function startSessionOnlyRun() {
     setBeliefArc(createEmptyBeliefArc("session-belief", "", new Date().toISOString()));

@@ -295,6 +295,12 @@ export default function DynamicPlanningConfirmScreen({ precedingTaskId }: { prec
         {queue.length >= 2 && (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>סדר התכנון בפער הזה</Text>
+            {/* react-hooks/refs: queueRowLayoutsRef is only ever written
+                inside each row's own onLayout callback below (never
+                read/written synchronously during this render pass) -- a
+                ref, not state, is deliberate here so a row's layout
+                changing never triggers a re-render of this whole list. */}
+            {/* eslint-disable-next-line react-hooks/refs */}
             {queue.map((entry) => {
               const taskId = entry.task.id;
               const isDragging = draggingQueueId === taskId;

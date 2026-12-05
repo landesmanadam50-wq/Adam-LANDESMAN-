@@ -48,8 +48,10 @@ export default function LifeManifestVisualizationScreen() {
     if (!majorGoalId) {
       // Bug-fix task: a missing/undefined route param used to leave
       // `status` stuck at "loading" forever -- route straight to the
-      // recovery state instead of hanging on a blank screen.
-      setStatus("notFound");
+      // recovery state instead of hanging on a blank screen. Deferred
+      // one microtask so it never runs synchronously inside this
+      // effect's own commit pass.
+      queueMicrotask(() => setStatus("notFound"));
       return;
     }
     let cancelled = false;

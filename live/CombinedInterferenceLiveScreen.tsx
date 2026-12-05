@@ -350,6 +350,11 @@ export default function CombinedInterferenceLiveScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
+        {/* react-hooks/refs: update() reads mountedRef.current only when
+            actually CALLED (from an event handler/async callback), never
+            synchronously here -- passing the function reference itself
+            doesn't read the ref. */}
+        {/* eslint-disable-next-line react-hooks/refs */}
         {renderBody(session, update, {
           startFullPresenceSubSession,
           advanceFullPresenceFrom,

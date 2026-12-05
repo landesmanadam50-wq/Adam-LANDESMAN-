@@ -56,9 +56,12 @@ test("the generic default case gates its Continue button on canContinue, driven 
   assert.ok(defaultBody.includes("disabled={!canContinue}"));
   const dwellEffectIndex = screen.indexOf("const dwellSeconds = getStepContent(session).dwellSeconds;");
   assert.ok(dwellEffectIndex !== -1);
-  const dwellEffectBody = screen.slice(dwellEffectIndex, dwellEffectIndex + 200);
+  const dwellEffectBody = screen.slice(dwellEffectIndex, dwellEffectIndex + 300);
   assert.ok(dwellEffectBody.includes("if (!dwellSeconds) {"));
-  assert.ok(dwellEffectBody.includes("setCanContinue(true);"));
+  // Stability task: setCanContinue(true) is now deferred one microtask
+  // (react-hooks/set-state-in-effect fix) -- same call, same intent,
+  // no longer immediately followed by a bare ";".
+  assert.ok(dwellEffectBody.includes("setCanContinue(true)"));
 });
 
 test("integration: dwelling's own content never sets dwellSeconds, so the dwell-timer effect's '!dwellSeconds' branch is always taken -- Continue is enabled immediately, and no setTimeout (hence no auto-advance) is ever scheduled", () => {

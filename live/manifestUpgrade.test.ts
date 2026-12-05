@@ -130,8 +130,14 @@ test("cold-start detection: a module-scope boolean, set exactly once per real JS
 test("cold-start detection: the mount effect checks hasRunStartupSequenceThisProcess as its first meaningful statement (only a diagnostic log precedes it) and returns early if it is already true, otherwise sets it to true before doing anything else -- a second mount within the same process can never re-show the sequence", () => {
   const fnIndex = overlay.indexOf("useEffect(() => {\n    logStartupStep(\"mount effect starting\"");
   assert.ok(fnIndex !== -1, "the mount effect must log its own start, then check the flag, before anything else");
-  const fnBody = overlay.slice(fnIndex, fnIndex + 400);
-  assert.match(fnBody, /if \(hasRunStartupSequenceThisProcess\) \{\s*logStartupStep\("already ran this process -- step -> none"\);\s*setStep\("none"\);\s*return;\s*\}\s*hasRunStartupSequenceThisProcess = true;/);
+  const fnBody = overlay.slice(fnIndex, fnIndex + 500);
+  // Stability task: setStep("none") is now deferred one microtask
+  // (react-hooks/set-state-in-effect fix) -- same call, same intent,
+  // just no longer a direct statement in the effect's own body.
+  assert.match(
+    fnBody,
+    /if \(hasRunStartupSequenceThisProcess\) \{\s*logStartupStep\("already ran this process -- step -> none"\);[\s\S]*?setStep\("none"\)[\s\S]*?return;\s*\}\s*hasRunStartupSequenceThisProcess = true;/
+  );
 });
 
 test("the sequence is exactly two steps in order -- fact, then manifest", () => {

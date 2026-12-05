@@ -255,7 +255,7 @@ export default function ActNowFlowScreen({
   const [exerciseLikePrefs, setExerciseLikePrefs] = useState<ArcEnjoyPreference[]>([]);
   const [shortActionMinutes, setShortActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   const [dwellDurationMinutes, setDwellDurationMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const encodingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /** ARC Enjoy task, section 1/7: loaded once on mount, unconditionally -- feeds the "I liked this exercise" toggle on whichever of the two anchors (small-action-timer finished state, manifest pages) this session instance ends up reaching. */

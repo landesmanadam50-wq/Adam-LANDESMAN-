@@ -51,6 +51,11 @@ const RATING_OPTIONS: { rating: ArcRecallRating; label: string }[] = [
  * `taskId` (opened directly from "שליפת קשרים"), behavior is
  * unchanged: finishing returns to ARC Creativity home.
  */
+/** Module-scope (not component-scope) so the impure Date.now()/Math.random() read happens outside render analysis -- called only from this screen's own event handler, never during render. */
+function generateArcCreativityRecallRecordId(): string {
+  return `arc-creativity-recall-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export default function ArcCreativityRecallScreen({ taskId }: { taskId?: string }) {
   const [progress, setProgress] = useState<ArcCreativityRecallSessionProgress | null>(null);
   const [connection, setConnection] = useState<ArcCreativityConnection | null>(null);
@@ -101,7 +106,7 @@ export default function ArcCreativityRecallScreen({ taskId }: { taskId?: string 
   async function rate(rating: ArcRecallRating) {
     if (!connection || !progress) return;
     const now = new Date().toISOString();
-    await recordArcCreativityRecallEntry(connection.id, rating, `arc-creativity-recall-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, now);
+    await recordArcCreativityRecallEntry(connection.id, rating, generateArcCreativityRecallRecordId(), now);
     const advanced = advanceArcCreativityRecallSessionProgress(progress);
     if (advanced.currentIndex >= advanced.connectionIds.length) {
       await clearArcCreativityRecallSessionProgress();

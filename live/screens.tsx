@@ -208,8 +208,12 @@ function Title({ copy }: { copy: ArcStageCopy }) {
  * again after mount.
  */
 function RevealedLine({ text }: { text: string }) {
-  const opacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(8)).current;
+  // react-hooks/refs fix: useState's lazy initializer gives the exact
+  // same stable, mount-once Animated.Value instance useRef(...).current
+  // did, without the lint rule treating every later read as "accessing
+  // a ref during render."
+  const [opacity] = useState(() => new Animated.Value(0));
+  const [translateY] = useState(() => new Animated.Value(8));
   useEffect(() => {
     Animated.parallel([
       Animated.timing(opacity, { toValue: 1, duration: 350, useNativeDriver: true }),
@@ -264,8 +268,9 @@ function RevealedInstructionLines({ segments }: { segments: InstructionSegment[]
  * instruction lines, via RevealedInstructionLines) is untouched.
  */
 function RevealedRatingPrompt({ question, children }: { question: string; children: ReactNode }) {
-  const controlsOpacity = useRef(new Animated.Value(0)).current;
-  const controlsTranslateY = useRef(new Animated.Value(8)).current;
+  // react-hooks/refs fix: see RevealedLine's own identical comment above.
+  const [controlsOpacity] = useState(() => new Animated.Value(0));
+  const [controlsTranslateY] = useState(() => new Animated.Value(8));
   useEffect(() => {
     Animated.sequence([
       Animated.delay(350), // let the question line's own RevealedLine entrance finish first
@@ -1540,7 +1545,7 @@ export function ActionChoiceScreen({
                   onSelectAlternativeDuration(minutes);
                 }}
               >
-                <Text style={styles.buttonText}>{minutes} דק'</Text>
+                <Text style={styles.buttonText}>{minutes} דק&apos;</Text>
               </Pressable>
             ))}
           </View>
@@ -1664,7 +1669,7 @@ export function BeneficialActionDurationChoiceScreen({
       <View style={styles.chipRow}>
         {BENEFICIAL_ACTION_DURATION_OPTIONS.map((minutes) => (
           <Pressable key={minutes} style={styles.chip} onPress={() => onSelectDuration(minutes)}>
-            <Text style={styles.buttonText}>{minutes} דק'</Text>
+            <Text style={styles.buttonText}>{minutes} דק&apos;</Text>
           </Pressable>
         ))}
       </View>
@@ -1747,7 +1752,7 @@ export function SuccessFocusRetrospectiveScreen({ copy, onSubmit }: { copy: ArcS
       <View style={styles.chipRow}>
         {SUCCESS_FOCUS_EXTRA_MINUTES_OPTIONS.map((minutes) => (
           <Pressable key={minutes} style={styles.chip} onPress={() => onSubmit(minutes)}>
-            <Text style={styles.buttonText}>{minutes} דק'</Text>
+            <Text style={styles.buttonText}>{minutes} דק&apos;</Text>
           </Pressable>
         ))}
       </View>
@@ -1825,7 +1830,7 @@ export function FutureSuccessFocusScheduleScreen({
             style={[styles.chip, selectedDuration === minutes && styles.chipSelected]}
             onPress={() => setSelectedDuration(minutes)}
           >
-            <Text style={styles.buttonText}>{minutes} דק'</Text>
+            <Text style={styles.buttonText}>{minutes} דק&apos;</Text>
           </Pressable>
         ))}
       </View>
@@ -1908,7 +1913,7 @@ export function SuccessFocusScreen({
         <View style={styles.chipRow}>
           {minutesOptions.map((minutes) => (
             <Pressable key={minutes} style={styles.chip} onPress={() => onSelectMinutes(minutes)}>
-              <Text style={styles.buttonText}>{minutes} דק'</Text>
+              <Text style={styles.buttonText}>{minutes} דק&apos;</Text>
             </Pressable>
           ))}
         </View>

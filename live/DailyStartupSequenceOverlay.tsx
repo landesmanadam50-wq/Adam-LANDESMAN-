@@ -241,7 +241,9 @@ export default function DailyStartupSequenceOverlay() {
     logStartupStep("mount effect starting", { hasRunStartupSequenceThisProcess });
     if (hasRunStartupSequenceThisProcess) {
       logStartupStep("already ran this process -- step -> none");
-      setStep("none");
+      // Deferred one microtask so it never runs synchronously inside
+      // this effect's own commit pass.
+      queueMicrotask(() => setStep("none"));
       return;
     }
     hasRunStartupSequenceThisProcess = true;

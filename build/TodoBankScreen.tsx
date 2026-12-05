@@ -82,7 +82,7 @@ export default function TodoBankScreen() {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>🗂️ מאגר To-Do</Text>
-        <Text style={styles.hint}>משימות לשימוש חוזר -- ללא דחיפות, חשיבות או משך זמן. ניתן להוסיף כל משימה כאן ליום גמיש כלשהו דרך לשונית "To-Do List" בתכנון הזמן.</Text>
+        <Text style={styles.hint}>משימות לשימוש חוזר -- ללא דחיפות, חשיבות או משך זמן. ניתן להוסיף כל משימה כאן ליום גמיש כלשהו דרך לשונית &quot;To-Do List&quot; בתכנון הזמן.</Text>
 
         <View style={styles.addRow}>
           <TextInput style={styles.input} value={newTitleDraft} onChangeText={setNewTitleDraft} textAlign="right" placeholder="הוסף משימת To-Do למאגר" />

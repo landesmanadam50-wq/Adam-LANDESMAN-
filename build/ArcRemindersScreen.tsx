@@ -81,15 +81,22 @@ export default function ArcRemindersScreen({
   const [learningInsights, setLearningInsights] = useState<ArcLearningInsight[]>([]);
 
   useEffect(() => {
-    if (!prefill) return;
-    const now = new Date().toISOString();
-    if (prefill.kind === "mantra") {
-      setMantraWizard({ kind: "schedule", subtype: prefill.subtype, sourceRef: prefill.sourceRef });
-      setPendingMantraSchedule(defaultSchedule(now));
-    } else {
-      setRecallWizard({ kind: "schedule", sourceKind: prefill.sourceKind, sourceId: prefill.sourceId });
-      setPendingRecallSchedule(defaultSchedule(now));
-    }
+    // Deferred one microtask so these setState calls never run
+    // synchronously inside the effect's own commit pass (avoids the
+    // "cascading renders" concern the react-hooks/set-state-in-effect
+    // rule flags) -- purely a one-tick timing change, invisible to the
+    // trainee, same final state either way.
+    queueMicrotask(() => {
+      if (!prefill) return;
+      const now = new Date().toISOString();
+      if (prefill.kind === "mantra") {
+        setMantraWizard({ kind: "schedule", subtype: prefill.subtype, sourceRef: prefill.sourceRef });
+        setPendingMantraSchedule(defaultSchedule(now));
+      } else {
+        setRecallWizard({ kind: "schedule", sourceKind: prefill.sourceKind, sourceId: prefill.sourceId });
+        setPendingRecallSchedule(defaultSchedule(now));
+      }
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally once-per-mount, see doc above.
   }, []);
 

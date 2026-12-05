@@ -157,7 +157,7 @@ export default function LifeManifestListScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>למחוק את המניפסט הזה?</Text>
-            <Text style={styles.body}>הפעולה אינה הפיכה. הפרוטוקולים והמטרות המקושרים (ARC Build, ARC Goal וכו') לא יימחקו.</Text>
+            <Text style={styles.body}>הפעולה אינה הפיכה. הפרוטוקולים והמטרות המקושרים (ARC Build, ARC Goal וכו&apos;) לא יימחקו.</Text>
             <View style={styles.modalButtonRow}>
               <Pressable
                 style={[styles.button, styles.modalButton, styles.deleteButton]}

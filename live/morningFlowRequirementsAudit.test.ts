@@ -67,7 +67,10 @@ test("requirement 2: an optional per-task body-scan note is rendered on the task
   assert.ok(stepBody.includes("onChangeText={setBodyScanNoteDraft}"));
 
   const prefillIndex = visualizationScreen.indexOf('if (step.kind !== "task_body_scan") return;');
-  const prefillBody = visualizationScreen.slice(prefillIndex, prefillIndex + 300);
+  // Stability task: the setBodyScanNoteDraft call is now deferred one
+  // microtask (react-hooks/set-state-in-effect fix), pushing it further
+  // from prefillIndex than before -- window widened to still catch it.
+  const prefillBody = visualizationScreen.slice(prefillIndex, prefillIndex + 400);
   assert.ok(prefillBody.includes("findBodyScanNote(session.progress.bodyScanNotes, task.id)"));
 
   const continueIndex = visualizationScreen.indexOf('if (step.kind === "task_body_scan") {', visualizationScreen.indexOf("async function handleContinue"));

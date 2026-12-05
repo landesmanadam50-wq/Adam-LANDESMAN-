@@ -751,6 +751,12 @@ export default function NewArcLiveScreen({
   useFocusEffect(reload);
 
   useEffect(() => {
+    // Deferred one microtask so none of the per-step draft resets below
+    // run synchronously inside this effect's own commit pass (avoids
+    // the "cascading renders" concern react-hooks/set-state-in-effect
+    // flags) -- purely a one-tick timing change, invisible to the
+    // trainee, same final state either way.
+    queueMicrotask(() => {
     // Three-levels-of-acceptance task, section 7: the "thought" step's
     // own draft is prefilled from the session's existing currentThought
     // (e.g. carried over from a planned ARC via
@@ -831,6 +837,7 @@ export default function NewArcLiveScreen({
     // opened over are already safe regardless (see infoModal's own
     // doc comment above).
     setInfoModal(null);
+    });
   }, [session?.currentStep, session?.subIndex]);
 
   useEffect(() => {
@@ -838,10 +845,14 @@ export default function NewArcLiveScreen({
     if (!session) return;
     const dwellSeconds = getStepContent(session).dwellSeconds;
     if (!dwellSeconds) {
-      setCanContinue(true);
+      // Deferred one microtask so it never runs synchronously inside
+      // this effect's own commit pass.
+      queueMicrotask(() => setCanContinue(true));
       return;
     }
-    setCanContinue(false);
+    // Deferred one microtask -- the setTimeout/ref assignment right
+    // below stays fully synchronous, unaffected.
+    queueMicrotask(() => setCanContinue(false));
     dwellTimerRef.current = setTimeout(() => setCanContinue(true), dwellSeconds * 1000);
     return () => {
       if (dwellTimerRef.current) clearTimeout(dwellTimerRef.current);
@@ -869,7 +880,9 @@ export default function NewArcLiveScreen({
     const feeling = resolveFinalSupportiveFeeling(session);
     if (!feeling) {
       positiveMemoryEncodingResolvedKeyRef.current = null;
-      setPositiveMemoryForEncoding(null);
+      // Deferred one microtask so it never runs synchronously inside
+      // this effect's own commit pass.
+      queueMicrotask(() => setPositiveMemoryForEncoding(null));
       return;
     }
     const resolvedKey = `${session.currentStep}:${feeling.feeling.trim().toLowerCase()}`;

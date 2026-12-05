@@ -329,7 +329,7 @@ export default function IdentityExtensionScreen() {
                   style={[styles.chip, pendingAlternativeActionDuration === minutes && styles.chipSelected]}
                   onPress={() => setPendingAlternativeActionDuration(minutes)}
                 >
-                  <Text style={styles.chipText}>{minutes} דק'</Text>
+                  <Text style={styles.chipText}>{minutes} דק&apos;</Text>
                 </Pressable>
               ))}
             </View>

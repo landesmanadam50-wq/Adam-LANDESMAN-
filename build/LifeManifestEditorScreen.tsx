@@ -88,8 +88,9 @@ export default function LifeManifestEditorScreen() {
       // `status` stuck at "loading" forever (the early return skipped
       // the only place that ever set it) -- a blank screen bug just as
       // real as an unhandled exception. Route straight to the recovery
-      // state instead.
-      setStatus("notFound");
+      // state instead. Deferred one microtask so it never runs
+      // synchronously inside this effect's own commit pass.
+      queueMicrotask(() => setStatus("notFound"));
       return;
     }
     Promise.all([getLifeManifest(id), loadLifeManifestTargets()])

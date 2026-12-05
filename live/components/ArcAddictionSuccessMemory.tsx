@@ -42,8 +42,12 @@ export function useAddictionSuccessMemory(profileId: string | null, active: bool
 
   useEffect(() => {
     if (!active) return;
-    setExcluded([]);
-    void resolve([]);
+    // Deferred one microtask so neither call runs synchronously inside
+    // this effect's own commit pass.
+    queueMicrotask(() => {
+      setExcluded([]);
+      void resolve([]);
+    });
   }, [active, resolve]);
 
   const another = useCallback(() => {

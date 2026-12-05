@@ -68,6 +68,11 @@ const RATING_OPTIONS: { rating: ArcRecallRating; label: string }[] = [
  * With neither prop (opened directly from "שליפה וחזרה"), behavior is
  * unchanged: every due insight, finishing returns to ARC Learning home.
  */
+/** Module-scope (not component-scope) so the impure Date.now()/Math.random() read happens outside render analysis -- called only from this screen's own event handler, never during render. */
+function generateArcLearningRecallRecordId(): string {
+  return `arc-learning-recall-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export default function ArcLearningRecallScreen({ taskId, topicId }: { taskId?: string; topicId?: string }) {
   const [progress, setProgress] = useState<ArcLearningRecallSessionProgress | null>(null);
   const [insight, setInsight] = useState<ArcLearningInsight | null>(null);
@@ -130,7 +135,7 @@ export default function ArcLearningRecallScreen({ taskId, topicId }: { taskId?: 
   async function finishInsightAndAdvance(rating: ArcRecallRating) {
     if (!insight || !progress) return;
     const now = new Date().toISOString();
-    await recordArcLearningRecallEntry(insight.id, rating, `arc-learning-recall-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, now);
+    await recordArcLearningRecallEntry(insight.id, rating, generateArcLearningRecallRecordId(), now);
     const advanced = advanceArcLearningRecallSessionProgress(progress);
     if (advanced.currentIndex >= advanced.insightIds.length) {
       await clearArcLearningRecallSessionProgress();

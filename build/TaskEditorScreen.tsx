@@ -888,7 +888,7 @@ export default function TaskEditorScreen({
             on "העברה לארכיון" above for the same reason). */}
         {!isNew && (
           <Field label="רגשות תומכים ופעולות פנימיות למשימה זו (רשות)">
-            <Text style={styles.hint}>אפשר להגדיר כמה רגשות תומכים, ולכל רגש כמה פעולות פנימיות -- ישמשו את "אני צריך פעולה תומכת" בזמן אמת.</Text>
+            <Text style={styles.hint}>אפשר להגדיר כמה רגשות תומכים, ולכל רגש כמה פעולות פנימיות -- ישמשו את &quot;אני צריך פעולה תומכת&quot; בזמן אמת.</Text>
             {resolveFeelingsForTask(id, taskFeelingLinks, allFeelings).map((feeling) => {
               const isExpanded = expandedFeelingIds.has(feeling.id);
               const feelingActions = resolveActionsForFeeling(feeling.id, feelingActionLinks, allActions);

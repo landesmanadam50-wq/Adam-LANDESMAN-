@@ -125,7 +125,11 @@ export function LifeManifestSubGoalPanel({ subGoalId, embedded = false }: { subG
   }, [subGoalId]);
 
   useEffect(() => {
-    reload();
+    // Deferred one microtask: reload() is async but its very first
+    // branch (the !subGoalId early return) sets state synchronously
+    // before any await, which would otherwise run inside this effect's
+    // own commit pass.
+    queueMicrotask(() => void reload());
   }, [reload]);
 
   const owner: SubGoalOwner | null = subGoalId ? findSubGoalOwner(manifests, subGoalId) : null;

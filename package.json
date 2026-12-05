@@ -44,7 +44,7 @@
     "web": "expo start --web",
     "test": "node --experimental-transform-types --test arc/*.test.ts program/*.test.ts live/*.test.ts live/components/*.test.ts data/*.test.ts build/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint",
+    "lint": "expo lint app arc live data build program stats",
     "deploy:preview": "eas update --branch preview"
   },
   "overrides": {

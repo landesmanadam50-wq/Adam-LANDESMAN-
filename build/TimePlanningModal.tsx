@@ -76,28 +76,36 @@ export default function TimePlanningModal({
 
   useEffect(() => {
     if (!visible) {
-      setActiveTab("todo");
-      setNewTodoTitle("");
-      setEditingTodoId(null);
-      setRowDrafts({});
-      setShowBankPicker(false);
+      // Deferred one microtask so these resets never run synchronously
+      // inside this effect's own commit pass.
+      queueMicrotask(() => {
+        setActiveTab("todo");
+        setNewTodoTitle("");
+        setEditingTodoId(null);
+        setRowDrafts({});
+        setShowBankPicker(false);
+      });
     } else {
       loadTodoBankItems().then(setBankItems);
     }
   }, [visible]);
 
   useEffect(() => {
-    setRowDrafts((prev) => {
-      const next = { ...prev };
-      for (const entry of scheduled) {
-        if (!(entry.task.id in next)) {
-          next[entry.task.id] = {
-            scheduledTime: entry.effectiveStartTime ?? "",
-            durationMinutes: entry.expectedDurationMinutes !== null ? String(entry.expectedDurationMinutes) : "",
-          };
+    // Deferred one microtask so this never runs synchronously inside
+    // this effect's own commit pass.
+    queueMicrotask(() => {
+      setRowDrafts((prev) => {
+        const next = { ...prev };
+        for (const entry of scheduled) {
+          if (!(entry.task.id in next)) {
+            next[entry.task.id] = {
+              scheduledTime: entry.effectiveStartTime ?? "",
+              durationMinutes: entry.expectedDurationMinutes !== null ? String(entry.expectedDurationMinutes) : "",
+            };
+          }
         }
-      }
-      return next;
+        return next;
+      });
     });
   }, [scheduled]);
 

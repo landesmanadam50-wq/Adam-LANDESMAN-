@@ -97,7 +97,11 @@ export default function PostTaskRewardScreen({
   const [smileStatus, setSmileStatus] = useState<SmileStatus>("idle");
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const processedRef = useRef(false);
-  const pulse = useRef(new Animated.Value(1)).current;
+  // react-hooks/refs fix: useState's lazy initializer gives the exact
+  // same stable, mount-once Animated.Value instance useRef(...).current
+  // did, without the lint rule treating every later read of `pulse` as
+  // "accessing a ref during render."
+  const [pulse] = useState(() => new Animated.Value(1));
 
   useFocusEffect(
     useCallback(() => {
@@ -133,7 +137,9 @@ export default function PostTaskRewardScreen({
   useEffect(() => {
     if (smileStatus !== "running") return;
     if (remainingSeconds <= 0) {
-      setSmileStatus("done");
+      // Deferred one microtask so it never runs synchronously inside
+      // this effect's own commit pass.
+      queueMicrotask(() => setSmileStatus("done"));
       return;
     }
     const timer = setTimeout(() => setRemainingSeconds((seconds) => Math.max(0, seconds - 1)), 1000);

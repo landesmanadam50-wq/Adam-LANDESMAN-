@@ -243,7 +243,7 @@ export default function PresenceArcEditorScreen() {
                 <TextInput style={styles.textInput} value={miniDraft.regulationAnchor} onChangeText={(value) => setMiniDraft({ ...miniDraft, regulationAnchor: value })} textAlign="right" multiline placeholder="לדוגמה: הרגש את כפות הרגליים על הקרקע" />
                 <Text style={styles.question}>רמז נוכחות קצר (ליתר גיבוי כשאין צבע אנרגיה)</Text>
                 <TextInput style={styles.textInput} value={miniDraft.encodingAction} onChangeText={(value) => setMiniDraft({ ...miniDraft, encodingAction: value })} textAlign="right" multiline />
-                <Text style={styles.question}>רמז נוכחות משני (רשות, ל"גם וגם")</Text>
+                <Text style={styles.question}>רמז נוכחות משני (רשות, ל&quot;גם וגם&quot;)</Text>
                 <TextInput style={styles.textInput} value={miniSecondaryEncodingAction} onChangeText={setMiniSecondaryEncodingAction} textAlign="right" multiline />
                 <Text style={styles.question}>חזרה לפעולה המיועדת</Text>
                 <TextInput style={styles.textInput} value={miniDraft.beneficialAction} onChangeText={(value) => setMiniDraft({ ...miniDraft, beneficialAction: value })} textAlign="right" multiline />

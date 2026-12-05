@@ -185,6 +185,69 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
   const [overlayActive, setOverlayActive] = useState(false);
   const [togglingOverlay, setTogglingOverlay] = useState(false);
 
+  /**
+   * ARCHI -- Two Additions to the Existing Floating Cube task,
+   * addition 1: pushes whichever payload is ACTUALLY correct right
+   * now straight to the native overlay -- the active task's own
+   * payload (reusing the exact same reconstruction
+   * live/ActiveTaskScreen.tsx's own reload() already does: the
+   * persisted TaskTimerRun, its task, its TaskStageProgress scoped to
+   * that exact task, and the real next-scheduled-task) when one is
+   * genuinely running or paused (same staleness check reload()'s own
+   * idle-panel sync above already uses), otherwise the idle panel --
+   * never a second "what to show" decision. Used only by the
+   * activation button below: the regular on-focus `reload()` keeps
+   * deliberately only ever syncing the IDLE state (see that effect's
+   * own doc), since the ACTIVE case is normally live/ActiveTaskScreen.tsx's
+   * own job to keep current; this one-off, explicitly user-initiated
+   * resync is what makes toggling the button here take effect
+   * immediately even if a task happens to be running while the
+   * trainee is looking at this exact screen.
+   *
+   * Hoisted above `reload` itself (was declared much further down
+   * before) -- `reload` calls it, and this function has no dependency
+   * on anything declared between the two, so reordering is purely
+   * cosmetic/lint-satisfying, never a behavior change.
+   */
+  async function resyncFloatingOverlayToCurrentState() {
+    const activeRun = await loadTaskTimerRun();
+    if (activeRun && !isTaskTimerRunStale(activeRun, new Date())) {
+      const [task, stageProgress, nextScheduled] = await Promise.all([
+        getTask(activeRun.taskId),
+        loadTaskStageProgress(),
+        resolveNextScheduledTaskDisplay(activeRun.taskId, new Date(), activeRun),
+      ]);
+      if (task) {
+        const relevantStageProgress = stageProgress && stageProgress.taskId === activeRun.taskId ? stageProgress : null;
+        await showFloatingTimerOverlay(
+          activeRun,
+          task,
+          relevantStageProgress,
+          nextScheduled
+            ? {
+                title: nextScheduled.task.title,
+                effectiveStartTime: nextScheduled.effectiveStartTime,
+                durationMinutes: nextScheduled.task.expectedDurationMinutes,
+                isOverdue: nextScheduled.isOverdue,
+              }
+            : null
+        );
+        return;
+      }
+    }
+    const nextScheduled = await resolveNextScheduledTaskDisplay(null, new Date());
+    await showIdleFloatingOverlayPanel(
+      nextScheduled
+        ? {
+            title: nextScheduled.task.title,
+            effectiveStartTime: nextScheduled.effectiveStartTime,
+            durationMinutes: nextScheduled.task.expectedDurationMinutes,
+            isOverdue: nextScheduled.isOverdue,
+          }
+        : null
+    );
+  }
+
   const reload = useCallback(async () => {
     const [tasks, overrides, completions, weekdaySettings, dateModeOverrides, groupsForDate, showInsightButton, overlayPreferences] =
       await Promise.all([
@@ -491,64 +554,6 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
     } else {
       router.push({ pathname: "/tasks/[id]/edit", params: { id: entry.task.id } });
     }
-  }
-
-  /**
-   * ARCHI -- Two Additions to the Existing Floating Cube task,
-   * addition 1: pushes whichever payload is ACTUALLY correct right
-   * now straight to the native overlay -- the active task's own
-   * payload (reusing the exact same reconstruction
-   * live/ActiveTaskScreen.tsx's own reload() already does: the
-   * persisted TaskTimerRun, its task, its TaskStageProgress scoped to
-   * that exact task, and the real next-scheduled-task) when one is
-   * genuinely running or paused (same staleness check reload()'s own
-   * idle-panel sync above already uses), otherwise the idle panel --
-   * never a second "what to show" decision. Used only by the
-   * activation button below: the regular on-focus `reload()` keeps
-   * deliberately only ever syncing the IDLE state (see that effect's
-   * own doc), since the ACTIVE case is normally live/ActiveTaskScreen.tsx's
-   * own job to keep current; this one-off, explicitly user-initiated
-   * resync is what makes toggling the button here take effect
-   * immediately even if a task happens to be running while the
-   * trainee is looking at this exact screen.
-   */
-  async function resyncFloatingOverlayToCurrentState() {
-    const activeRun = await loadTaskTimerRun();
-    if (activeRun && !isTaskTimerRunStale(activeRun, new Date())) {
-      const [task, stageProgress, nextScheduled] = await Promise.all([
-        getTask(activeRun.taskId),
-        loadTaskStageProgress(),
-        resolveNextScheduledTaskDisplay(activeRun.taskId, new Date(), activeRun),
-      ]);
-      if (task) {
-        const relevantStageProgress = stageProgress && stageProgress.taskId === activeRun.taskId ? stageProgress : null;
-        await showFloatingTimerOverlay(
-          activeRun,
-          task,
-          relevantStageProgress,
-          nextScheduled
-            ? {
-                title: nextScheduled.task.title,
-                effectiveStartTime: nextScheduled.effectiveStartTime,
-                durationMinutes: nextScheduled.task.expectedDurationMinutes,
-                isOverdue: nextScheduled.isOverdue,
-              }
-            : null
-        );
-        return;
-      }
-    }
-    const nextScheduled = await resolveNextScheduledTaskDisplay(null, new Date());
-    await showIdleFloatingOverlayPanel(
-      nextScheduled
-        ? {
-            title: nextScheduled.task.title,
-            effectiveStartTime: nextScheduled.effectiveStartTime,
-            durationMinutes: nextScheduled.task.expectedDurationMinutes,
-            isOverdue: nextScheduled.isOverdue,
-          }
-        : null
-    );
   }
 
   /**
@@ -1007,6 +1012,12 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
         )}
 
         {scheduled.length === 0 && todoEntries.length === 0 && <Text style={styles.hint}>אין משימות מתוזמנות לתאריך הזה.</Text>}
+        {/* react-hooks/refs: rowLayoutsRef is only ever written inside each
+            row's own onLayout callback below (never read/written
+            synchronously during this render pass) -- a ref, not state, is
+            deliberate here so a row's layout changing never triggers a
+            re-render of this whole list. */}
+        {/* eslint-disable-next-line react-hooks/refs */}
         {wovenDaySections.map((item) => {
           if (item.kind === "todo") {
             const todoEntry = item.entry;

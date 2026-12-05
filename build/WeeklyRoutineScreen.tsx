@@ -282,6 +282,12 @@ export default function WeeklyRoutineScreen() {
           </Pressable>
         </View>
 
+        {/* react-hooks/refs: rowLayoutsRef is only ever written inside each
+            row's own onLayout callback below (never read/written
+            synchronously during this render pass) -- a ref, not state, is
+            deliberate here so a row's layout changing never triggers a
+            re-render of this whole list. */}
+        {/* eslint-disable-next-line react-hooks/refs */}
         {WEEKDAY_LABELS_HE.map((label, dayIndex) => {
           const dayTasks = byDay[dayIndex];
           const woven = wovenByDay[dayIndex];

@@ -302,7 +302,7 @@ export default function ThoughtArcEditorScreen() {
                 <TextInput style={styles.textInput} value={miniDraft.regulationAnchor} onChangeText={(value) => setMiniDraft({ ...miniDraft, regulationAnchor: value })} textAlign="right" multiline />
                 <Text style={styles.question}>פעולת קידוד קצרה (ראשית)</Text>
                 <TextInput style={styles.textInput} value={miniDraft.encodingAction} onChangeText={(value) => setMiniDraft({ ...miniDraft, encodingAction: value })} textAlign="right" multiline />
-                <Text style={styles.question}>פעולת קידוד משנית (רשות, ל"גם וגם")</Text>
+                <Text style={styles.question}>פעולת קידוד משנית (רשות, ל&quot;גם וגם&quot;)</Text>
                 <TextInput style={styles.textInput} value={miniSecondaryEncodingAction} onChangeText={setMiniSecondaryEncodingAction} textAlign="right" multiline />
                 <Text style={styles.question}>פעולה קצרה</Text>
                 <TextInput style={styles.textInput} value={miniDraft.beneficialAction} onChangeText={(value) => setMiniDraft({ ...miniDraft, beneficialAction: value })} textAlign="right" multiline />

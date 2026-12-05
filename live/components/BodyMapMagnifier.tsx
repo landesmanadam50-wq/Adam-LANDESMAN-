@@ -104,7 +104,14 @@ export default function BodyMapMagnifier(props: BodySilhouetteMapProps) {
   const shouldClaimDrag = (_evt: GestureResponderEvent, gestureState: PanResponderGestureState) =>
     Math.abs(gestureState.dx) > DRAG_CLAIM_THRESHOLD || Math.abs(gestureState.dy) > DRAG_CLAIM_THRESHOLD;
 
-  const panResponder = useRef(
+  // react-hooks/refs: the lint rule can't tell that gestureStartCenterRef/
+  // renderedLensSizeRef are only ever read INSIDE the gesture callbacks
+  // below (onPanResponderGrant/onPanResponderMove), never synchronously
+  // during this lazy initializer's own execution -- deliberately refs,
+  // not state, so a drag gesture never triggers a re-render on every
+  // move (the whole point of PanResponder's own ref-based convention).
+  // eslint-disable-next-line react-hooks/refs
+  const [panResponder] = useState(() =>
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: shouldClaimDrag,
@@ -117,7 +124,7 @@ export default function BodyMapMagnifier(props: BodySilhouetteMapProps) {
         setCenter(resolvePannedMagnifierCenter(gestureStartCenterRef.current, gestureState.dx, gestureState.dy, zoom, width, height));
       },
     })
-  ).current;
+  );
 
   if (!active) {
     return (

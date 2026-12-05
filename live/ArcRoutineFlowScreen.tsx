@@ -94,6 +94,11 @@ function generateNowIso(): string {
   return new Date().toISOString();
 }
 
+/** Module-scope (not component-scope) so the impure Date.now() read happens outside render analysis -- used only inside startArcRoutineRest, an event handler, never during render. */
+function currentTimeMs(): number {
+  return Date.now();
+}
+
 export default function ArcRoutineFlowScreen({
   taskIds,
   nextTaskId = null,
@@ -161,7 +166,10 @@ export default function ArcRoutineFlowScreen({
       }
       return;
     }
-    setBodyScanElapsedSeconds(0);
+    // Deferred one microtask so it never runs synchronously inside this
+    // effect's own commit pass -- the interval setup/cleanup right
+    // below stays fully synchronous, unaffected.
+    queueMicrotask(() => setBodyScanElapsedSeconds(0));
     bodyScanIntervalRef.current = setInterval(() => setBodyScanElapsedSeconds((prev) => prev + 1), 1000);
     return () => {
       if (bodyScanIntervalRef.current) clearInterval(bodyScanIntervalRef.current);
@@ -196,10 +204,10 @@ export default function ArcRoutineFlowScreen({
     setRestStarting(true);
     const nowIso = generateNowIso();
     const run = createTaskTimerRun(forTaskId, generateTaskTimerRunId(), restMinutes, nowIso, "rest");
-    const status = getTaskTimerStatus(run, Date.now());
+    const status = getTaskTimerStatus(run, currentTimeMs());
     const forTask = resolveTaskById(forTaskId);
     const notificationId =
-      status.remainingSeconds > 0 && forTask ? await armTaskTimerEndAlarm(forTaskId, forTask.title, new Date(Date.now() + status.remainingSeconds * 1000), "זמן המנוחה הסתיים") : null;
+      status.remainingSeconds > 0 && forTask ? await armTaskTimerEndAlarm(forTaskId, forTask.title, new Date(currentTimeMs() + status.remainingSeconds * 1000), "זמן המנוחה הסתיים") : null;
     await saveTaskTimerRun({ ...run, notificationId });
     if (session) updateSession((current) => completeArcRoutineSession(current, generateNowIso()));
     router.replace({ pathname: "/tasks/[id]", params: { id: forTaskId } });

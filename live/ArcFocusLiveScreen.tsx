@@ -81,7 +81,11 @@ export default function ArcFocusLiveScreen({ taskId, arcFocusPracticeId }: { tas
   /** ARC Enjoy task, section 1/7: loaded once on mount -- feeds the "I liked this exercise" toggle on the completed-status summary screen. */
   const [exerciseLikePrefs, setExerciseLikePrefs] = useState<ArcEnjoyPreference[]>([]);
   const recordSavingRef = useRef(false);
-  const rotation = useRef(new Animated.Value(0)).current;
+  // react-hooks/refs fix: useState's lazy initializer gives the exact
+  // same stable, mount-once Animated.Value instance useRef(...).current
+  // did, without the lint rule treating every later read of `rotation`
+  // as "accessing a ref during render."
+  const [rotation] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     let cancelled = false;
