@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { advanceActNowSession, answerCompetingUrgeCheck, createActNowSession } from "../arc/actNowFlow.ts";
 
 /**
  * live/actNowFlowScreen.test.ts
@@ -208,7 +209,9 @@ test("every ArcBodyMantraCircle call (the circle-driven steps, encoding, and the
   let arousalModeOccurrences = 0;
   for (const source of sources) {
     occurrences += source.split("<ArcBodyMantraCircle").length - 1;
+    // Need ARC Competing-Urge Opening Sequence task: renderCompetingUrgeStep is a nested function closure (like renderGoalFeeling/renderChooseBodyLanguage before it), so it reads the outer `session` with the same "!" convention those already use, not the bang-less form the top-level arc_manifest_pages block uses.
     arousalModeOccurrences += source.split("arousalMode={resolveBodyLanguageArousalMode(session.selectedBodyLanguageOptionIds)}").length - 1;
+    arousalModeOccurrences += source.split("arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}").length - 1;
   }
   assert.ok(occurrences >= 3, "expected at least the circle-step, encoding, and ARC Manifest pages' ArcBodyMantraCircle calls");
   assert.equal(arousalModeOccurrences, occurrences, "every ArcBodyMantraCircle call must pass arousalMode");
@@ -589,4 +592,55 @@ test("toggleExerciseSessionLike only ever calls toggleLike/saveArcEnjoyPreferenc
   const fnBody = screen.slice(fnIndex, fnIndex + 400);
   assert.ok(fnBody.includes('toggleLike(exerciseLikePrefs, "exercise_session", id, nextLiked, new Date().toISOString())'));
   assert.ok(fnBody.includes("await saveArcEnjoyPreferences(updated)"));
+});
+
+// --- Need ARC Competing-Urge Opening Sequence task ---
+
+test("renderCompetingUrgeCheck exists, is wired to session.currentStep === \"competing_urge_check\" in the main render chain, and its two buttons call answerCompetingUrgeCheck with true/false", () => {
+  assert.ok(screen.includes("function renderCompetingUrgeCheck()"));
+  assert.ok(screen.includes('{session.currentStep === "competing_urge_check" && renderCompetingUrgeCheck()}'));
+  const fnIndex = screen.indexOf("function renderCompetingUrgeCheck()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderCompetingUrgeStep()", fnIndex));
+  assert.ok(fnBody.includes("answerCompetingUrgeCheck(current, true)"));
+  assert.ok(fnBody.includes("answerCompetingUrgeCheck(current, false)"));
+});
+
+test("renderCompetingUrgeStep exists, is wired to all 3 new steps in the main render chain, renders ArcBodyMantraCircle with the step's own instruction text (never session.resolvedFeelingMantra), and never touches ActNowCircleStepRenderer", () => {
+  assert.ok(screen.includes("function renderCompetingUrgeStep()"));
+  assert.ok(
+    screen.includes(
+      '{["competing_urge_stop", "competing_urge_awareness", "competing_urge_outside_view"].includes(session.currentStep) && renderCompetingUrgeStep()}'
+    )
+  );
+  const fnIndex = screen.indexOf("function renderCompetingUrgeStep()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("function handleEncodingAdvance()", fnIndex));
+  assert.ok(fnBody.includes("<ArcBodyMantraCircle"));
+  assert.ok(fnBody.includes("mantra={copy.instruction}"));
+  assert.ok(!fnBody.includes("session.resolvedFeelingMantra"), "the 3 new steps render before goal_feeling resolves a feeling mantra, so they must never read it");
+  assert.ok(!circleStepRenderer.includes("competing_urge"), "the shared ActNowCircleStepRenderer must stay fully untouched by this task");
+  assert.ok(!dwellStepRenderer.includes("competing_urge"));
+});
+
+test("the opening gate's 'yes' path walks all 3 new steps in order before reaching goal_feeling; the 'no' path reaches goal_feeling in one transition", () => {
+  const fresh = createActNowSession("task-1", "2026-12-05T08:00:00.000Z");
+  assert.equal(fresh.currentStep, "competing_urge_check");
+
+  let yesPath = answerCompetingUrgeCheck(fresh, true);
+  assert.equal(yesPath.currentStep, "competing_urge_stop");
+  yesPath = advanceActNowSession(yesPath);
+  assert.equal(yesPath.currentStep, "competing_urge_awareness");
+  yesPath = advanceActNowSession(yesPath);
+  assert.equal(yesPath.currentStep, "competing_urge_outside_view");
+  yesPath = advanceActNowSession(yesPath);
+  assert.equal(yesPath.currentStep, "goal_feeling");
+
+  const noPath = answerCompetingUrgeCheck(fresh, false);
+  assert.equal(noPath.currentStep, "goal_feeling");
+});
+
+test("the gate is reached from a genuinely fresh session (createActNowSession's own generic ACT_NOW_STEP_ORDER[0] read) with zero changes needed to the mount effect's 3 existing branches, and taskId threads through unchanged", () => {
+  const session = createActNowSession("task-1", "2026-12-05T08:00:00.000Z");
+  assert.equal(session.taskId, "task-1");
+  const answered = answerCompetingUrgeCheck(session, true);
+  assert.equal(answered.taskId, "task-1", "the task link must survive the opening gate untouched");
 });

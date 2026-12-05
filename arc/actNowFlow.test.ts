@@ -6,6 +6,7 @@ import {
   ARC_BEHAVIOUR_MANDATORY_STEPS,
   ARC_BEHAVIOUR_OPTIONAL_STEPS,
   advanceActNowSession,
+  answerCompetingUrgeCheck,
   completeActNowSession,
   createActNowSession,
   resolveArcBehaviourFirstStep,
@@ -28,10 +29,14 @@ import type { ActNowStepId } from "./actNowFlow.ts";
 
 const NOW = "2026-11-10T08:00:00.000Z";
 
-test("ACT_NOW_STEP_ORDER has exactly the 11 steps the spec describes, in order, with no duplicates", () => {
-  assert.equal(ACT_NOW_STEP_ORDER.length, 11);
-  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 11);
+test("ACT_NOW_STEP_ORDER has exactly the 15 steps (the original 11 plus the 4 competing-urge-opening steps prepended), in order, with no duplicates", () => {
+  assert.equal(ACT_NOW_STEP_ORDER.length, 15);
+  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 15);
   assert.deepEqual(ACT_NOW_STEP_ORDER, [
+    "competing_urge_check",
+    "competing_urge_stop",
+    "competing_urge_awareness",
+    "competing_urge_outside_view",
     "goal_feeling",
     "goal_first_action",
     "goal_desired_success",
@@ -53,10 +58,10 @@ test("resolveNextStep walks the full linear order with no branching, and returns
   assert.equal(resolveNextStep("encoding"), null);
 });
 
-test("createActNowSession starts at the first step, with every field at its empty default", () => {
+test("createActNowSession starts at the first step (the competing-urge check), with every field at its empty default", () => {
   const session = createActNowSession("task-1", NOW);
   assert.equal(session.taskId, "task-1");
-  assert.equal(session.currentStep, "goal_feeling");
+  assert.equal(session.currentStep, "competing_urge_check");
   assert.equal(session.selectedFeeling, null);
   assert.equal(session.resolvedFeelingMantra, "");
   assert.equal(session.contractionRegions.length, 0);
@@ -77,6 +82,39 @@ test("advanceActNowSession moves through every step in order and stops advancing
   }
   const stillEncoding = advanceActNowSession(session);
   assert.equal(stillEncoding.currentStep, "encoding");
+});
+
+// --- Need ARC Competing-Urge Opening Sequence task ---
+
+test("answerCompetingUrgeCheck(true) advances ordinarily, landing on the first of the 3 new steps", () => {
+  const session = createActNowSession("task-1", NOW);
+  assert.equal(session.currentStep, "competing_urge_check");
+  const answered = answerCompetingUrgeCheck(session, true);
+  assert.equal(answered.currentStep, "competing_urge_stop");
+});
+
+test("answerCompetingUrgeCheck(false) jumps straight to goal_feeling, skipping all 3 new steps", () => {
+  const session = createActNowSession("task-1", NOW);
+  const answered = answerCompetingUrgeCheck(session, false);
+  assert.equal(answered.currentStep, "goal_feeling");
+});
+
+test("the 'yes' path walks all 3 new steps in order before reaching goal_feeling", () => {
+  let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), true);
+  assert.equal(session.currentStep, "competing_urge_stop");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "competing_urge_awareness");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "competing_urge_outside_view");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "goal_feeling");
+});
+
+test("resolveArcBehaviourIncludedSteps/resolveArcBehaviourFirstStep never produce any of the 4 new competing-urge step ids (ARC Behaviour's own builder/playback is structurally unaffected)", () => {
+  const competingUrgeIds: readonly ActNowStepId[] = ["competing_urge_check", "competing_urge_stop", "competing_urge_awareness", "competing_urge_outside_view"];
+  const included = resolveArcBehaviourIncludedSteps([...ARC_BEHAVIOUR_OPTIONAL_STEPS, ...competingUrgeIds]);
+  for (const id of competingUrgeIds) assert.ok(!included.has(id), `resolveArcBehaviourIncludedSteps must never include ${id}`);
+  for (const id of competingUrgeIds) assert.notEqual(resolveArcBehaviourFirstStep(included), id);
 });
 
 // --- ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 2: skip-aware advancing ---

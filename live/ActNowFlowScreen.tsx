@@ -5,6 +5,7 @@ import { router } from "expo-router";
 
 import {
   advanceActNowSession,
+  answerCompetingUrgeCheck,
   completeActNowSession,
   createActNowSession,
   resolveBodyLanguageArousalMode,
@@ -1019,6 +1020,66 @@ export default function ActNowFlowScreen({
    * now a named function passed down as that component's own
    * onEncodingAdvance prop).
    */
+  /**
+   * Need ARC Competing-Urge Opening Sequence task: the opening yes/no
+   * gate -- "כן" advances ordinarily (lands on the first of the 3 new
+   * steps); "לא" skips straight to goal_feeling. A plain prompt+2-button
+   * screen, same visual convention as the arc_manifest_choice phase
+   * above, rendered inline in the main flow's own render chain (via
+   * session.currentStep, not a separate ScreenPhase) since it's reached
+   * for every fresh session, not a one-off side branch.
+   */
+  function renderCompetingUrgeCheck() {
+    return (
+      <View style={styles.stepBlock}>
+        <Text style={styles.prompt}>{copy.question}</Text>
+        <View style={styles.row}>
+          <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => answerCompetingUrgeCheck(current, true))}>
+            <Text style={styles.primaryButtonText}>כן</Text>
+          </Pressable>
+          <Pressable style={styles.secondaryButton} onPress={() => updateSession((current) => answerCompetingUrgeCheck(current, false))}>
+            <Text style={styles.secondaryButtonText}>לא</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  /**
+   * Need ARC Competing-Urge Opening Sequence task: the 3 new steps
+   * ("עצירה"/"מודעות לרצון"/"התבוננות מהצד באמצעות דמיון") -- a NEW
+   * sibling render function rather than an extension of the shared
+   * ActNowCircleStepRenderer, since that component's generic branch
+   * passes mantra={session.resolvedFeelingMantra}, which is still blank
+   * at this point in the flow (resolved only at goal_feeling, below
+   * these new steps). This function instead passes the step's own exact
+   * instruction text as the mantra prop directly, reusing
+   * ArcBodyMantraCircle unmodified -- same center point, same
+   * animations, same presenceColor as every other step.
+   */
+  function renderCompetingUrgeStep() {
+    const stageByStep = {
+      competing_urge_stop: "urge_acceptance",
+      competing_urge_awareness: "thought_acceptance",
+      competing_urge_outside_view: "acceptance_part_two",
+    } as const;
+    const stage = stageByStep[session!.currentStep as keyof typeof stageByStep];
+    return (
+      <View style={styles.circleWrap}>
+        <ArcBodyMantraCircle
+          stage={stage}
+          mantra={copy.instruction}
+          presenceColor="#00B0FF"
+          contractionRegions={[]}
+          closureRegions={[]}
+          openingRegions={session!.openingRegions}
+          arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}
+          onAdvance={() => updateSession((current) => advanceActNowSession(current))}
+        />
+      </View>
+    );
+  }
+
   function handleEncodingAdvance() {
     if (encodingPhase === "spreading") {
       setEncodingPhase("imagery");
@@ -1033,6 +1094,8 @@ export default function ActNowFlowScreen({
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <Text style={styles.title}>Need ARC</Text>
+        {session.currentStep === "competing_urge_check" && renderCompetingUrgeCheck()}
+        {["competing_urge_stop", "competing_urge_awareness", "competing_urge_outside_view"].includes(session.currentStep) && renderCompetingUrgeStep()}
         {session.currentStep === "goal_feeling" && renderGoalFeeling()}
         {session.currentStep === "goal_first_action" && renderGoalFirstAction()}
         {session.currentStep === "goal_desired_success" && renderGoalDesiredSuccess()}

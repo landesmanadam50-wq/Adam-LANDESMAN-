@@ -41,6 +41,10 @@ import { resolveBodyMovementSetForRegion, resolveMovementEligibleRegionKeys } fr
 import { resolveSupportiveFeelingMantra } from "./supportiveFeelingCatalog.ts";
 
 export type ActNowStepId =
+  | "competing_urge_check"
+  | "competing_urge_stop"
+  | "competing_urge_awareness"
+  | "competing_urge_outside_view"
   | "goal_feeling"
   | "goal_first_action"
   | "goal_desired_success"
@@ -55,6 +59,10 @@ export type ActNowStepId =
 
 /** The flow's one, fixed, linear order -- the whole point of this engine vs. the old branching one. Exported so a test can assert nothing silently reorders it. */
 export const ACT_NOW_STEP_ORDER: readonly ActNowStepId[] = [
+  "competing_urge_check",
+  "competing_urge_stop",
+  "competing_urge_awareness",
+  "competing_urge_outside_view",
   "goal_feeling",
   "goal_first_action",
   "goal_desired_success",
@@ -154,6 +162,18 @@ export function advanceActNowSession(session: ActNowSessionState, includedSteps?
   const next = resolveNextStep(session.currentStep, includedSteps);
   if (!next) return session;
   return { ...session, currentStep: next };
+}
+
+/**
+ * Need ARC Competing-Urge Opening Sequence task: answers the opening
+ * yes/no gate. `true` advances ordinarily (lands on
+ * "competing_urge_stop", the first of the 3 new steps); `false` jumps
+ * straight to "goal_feeling", skipping all 3 -- a deliberate one-off
+ * skip, not a generalized filter, so resolveNextStep/advanceActNowSession
+ * themselves stay untouched.
+ */
+export function answerCompetingUrgeCheck(session: ActNowSessionState, hasCompetingUrge: boolean): ActNowSessionState {
+  return hasCompetingUrge ? advanceActNowSession(session) : { ...session, currentStep: "goal_feeling" };
 }
 
 /**

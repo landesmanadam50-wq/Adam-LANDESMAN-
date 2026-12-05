@@ -17,6 +17,10 @@ import { ARC_BEHAVIOUR_OPTIONAL_STEPS } from "../../arc/actNowFlow.ts";
  * urge-coping logic is added anywhere by this picker.
  */
 export const ARC_BEHAVIOUR_OPTIONAL_STEP_LABELS: Record<ActNowStepId, string> = {
+  competing_urge_check: "",
+  competing_urge_stop: "",
+  competing_urge_awareness: "",
+  competing_urge_outside_view: "",
   goal_feeling: "",
   goal_first_action: "",
   goal_desired_success: "",
