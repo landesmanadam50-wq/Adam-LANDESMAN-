@@ -80,6 +80,7 @@ import {
   loadArcEnjoyPreferences,
   saveArcEnjoyPreferences,
   loadDailyScheduleModeOverrides,
+  loadArcBehaviourSession,
   loadPurposeManifests,
   loadSavedArcExercises,
   saveSavedArcExercises,
@@ -193,6 +194,25 @@ async function resolveOtherNonOverdueTaskOptions(excludeTaskId: string | null): 
   if (excludeTaskId) excludedIds.add(excludeTaskId);
 
   return scheduled.filter((entry) => !excludedIds.has(entry.task.id)).map((entry) => ({ id: entry.task.id, title: entry.task.title }));
+}
+
+/**
+ * Bug fix: an arc_behaviour-sourced exercise's own componentStepIds can
+ * ALSO be `null` -- not just a manually-built one's real (possibly
+ * empty) array -- when it was captured from ARC Behaviour's "Need ARC"
+ * quick hand-off (finishFlowAndStartTimer's own returnTo === "arc_behaviour"
+ * branch), which runs the exact same full, unrestricted 11-step sequence
+ * as any ordinary need_arc-sourced exercise. Restricting/skipping steps
+ * for THAT record (as if it were a manually-built, narrower one) would
+ * silently skip past goal_feeling/goal_first_action/goal_desired_success
+ * even though they were genuinely answered when it was first created --
+ * so `null` is treated as "no restriction" here regardless of source,
+ * matching the type's own "null = all steps" doc comment on
+ * SavedArcExercise.componentStepIds.
+ */
+function resolvePrefillIncludedSteps(exercise: SavedArcExercise): ReadonlySet<ActNowStepId> | null {
+  if (exercise.source !== "arc_behaviour" || exercise.componentStepIds === null) return null;
+  return resolveArcBehaviourIncludedSteps(exercise.componentStepIds);
 }
 
 /**
@@ -326,7 +346,7 @@ export default function ActNowFlowScreen({
           const fresh = createActNowSession(taskId, new Date().toISOString());
           setSession(applySavedArcExerciseToSession(fresh, preferred));
           setPrefillSource(preferred);
-          setPrefillIncludedSteps(preferred.source === "arc_behaviour" ? resolveArcBehaviourIncludedSteps(preferred.componentStepIds ?? []) : null);
+          setPrefillIncludedSteps(resolvePrefillIncludedSteps(preferred));
           setPhase("flow");
           return;
         }
@@ -467,7 +487,7 @@ export default function ActNowFlowScreen({
     const preferred = resolvePreferredSavedArcExercise(forTask);
     if (preferred) {
       setPrefillSource(preferred);
-      setPrefillIncludedSteps(preferred.source === "arc_behaviour" ? resolveArcBehaviourIncludedSteps(preferred.componentStepIds ?? []) : null);
+      setPrefillIncludedSteps(resolvePrefillIncludedSteps(preferred));
       updateSession((current) => ({
         ...applySavedArcExerciseToSession(current, preferred),
         selectedFeeling: current.selectedFeeling,
@@ -516,6 +536,41 @@ export default function ActNowFlowScreen({
       // always task-scoped (never standalone), so no sentinel fallback
       // is needed here.
       await saveSupportiveExperienceContext(retagSupportiveExperienceContextOrigin(capturedContext, { kind: "arc_behaviour", taskId }, nowIso));
+
+      // Bug fix: the "Need ARC" quick hand-off button on ARC Behaviour's
+      // own "choice" phase only ever captured the lightweight
+      // SupportiveExperienceContext above (feeling + body-language
+      // only) -- the trainee's actual filled-in action/mantra/body-scan
+      // content from THIS completed Need ARC run was discarded,
+      // leaving nothing for ArcBehaviourLiveScreen's own saved-exercise
+      // store (and therefore nothing for this task's Need ARC entry to
+      // ever auto-offer later). This is the quick-hand-off counterpart
+      // to ArcBehaviourLiveScreen.tsx's own finishBuilderAndStartImagery
+      // (the "תרגיל מותאם אישית" manual-builder path) -- same capture,
+      // same store, reusing/updating the ONE record this hand-off
+      // itself produces for this task (identified by componentStepIds
+      // === null, distinct from any manually-built record, which
+      // always carries a real, even if empty, array) rather than
+      // accumulating a near-duplicate every time "Need ARC" is tapped
+      // again from ARC Behaviour.
+      const behaviourSession = await loadArcBehaviourSession();
+      if (behaviourSession && behaviourSession.taskId === taskId) {
+        const allExercises = await loadSavedArcExercises();
+        const existingHandoffExercise = savedArcExercisesForTask(allExercises, taskId).find(
+          (exercise) => exercise.source === "arc_behaviour" && exercise.componentStepIds === null
+        );
+        const capturedExercise = createSavedArcExerciseFromSession(completed, existingHandoffExercise?.id ?? generateSavedArcExerciseId(), "arc_behaviour", nowIso, {
+          taskId,
+          triggerText: behaviourSession.triggerText,
+          reactionText: behaviourSession.reactionText,
+          componentStepIds: null,
+        });
+        const finalExercise = existingHandoffExercise
+          ? { ...capturedExercise, liked: existingHandoffExercise.liked, usageCount: existingHandoffExercise.usageCount + 1, createdAt: existingHandoffExercise.createdAt }
+          : capturedExercise;
+        await saveSavedArcExercises(upsertSavedArcExerciseInList(allExercises, finalExercise));
+      }
+
       router.replace({ pathname: "/tasks/[id]/arc-behaviour", params: { id: taskId } });
       return;
     }

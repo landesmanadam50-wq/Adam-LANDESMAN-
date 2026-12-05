@@ -67,15 +67,40 @@ test("on mount, a task with a preferred saved Need-ARC exercise is FULLY pre-fil
   assert.ok(mountEffectBody.includes("setSession(applySavedArcExerciseToSession(fresh, preferred));"));
   assert.ok(mountEffectBody.includes("setPrefillSource(preferred);"));
   assert.ok(
-    mountEffectBody.includes(
-      'setPrefillIncludedSteps(preferred.source === "arc_behaviour" ? resolveArcBehaviourIncludedSteps(preferred.componentStepIds ?? []) : null);'
-    ),
+    mountEffectBody.includes("setPrefillIncludedSteps(resolvePrefillIncludedSteps(preferred));"),
     "an arc_behaviour-sourced winner must have its own includedSteps captured for the competing-urge gate's later use"
   );
   assert.ok(mountEffectBody.includes('setPhase("flow");'));
   // Never the legacy ActNowSnapshot lookup for this purpose.
   assert.ok(!mountEffectBody.includes("loadActNowSnapshots"));
   assert.ok(!mountEffectBody.includes("findActNowSnapshotById"));
+});
+
+test("resolvePrefillIncludedSteps treats componentStepIds === null as unrestricted even for an arc_behaviour-sourced exercise (the ARC Behaviour 'Need ARC' quick hand-off's own record), while still restricting a manually-built one (a real, even if empty, array)", () => {
+  const fnIndex = screen.indexOf("function resolvePrefillIncludedSteps(");
+  assert.ok(fnIndex !== -1, "the shared helper must exist");
+  const fnBody = screen.slice(fnIndex, fnIndex + 300);
+  assert.ok(fnBody.includes('if (exercise.source !== "arc_behaviour" || exercise.componentStepIds === null) return null;'));
+  assert.ok(fnBody.includes("return resolveArcBehaviourIncludedSteps(exercise.componentStepIds);"));
+});
+
+test("the 'Need ARC' quick hand-off from ARC Behaviour captures/updates a reusable SavedArcExercise too, not just the lightweight SupportiveExperienceContext -- same store ArcBehaviourLiveScreen's own manual builder uses, so this task's Need ARC entry can auto-offer it later", () => {
+  const branchIndex = screen.indexOf('if (returnTo === "arc_behaviour" && taskId) {');
+  assert.ok(branchIndex !== -1);
+  const branchBody = screen.slice(branchIndex, screen.indexOf('router.replace({ pathname: "/tasks/[id]/arc-behaviour"', branchIndex));
+  assert.ok(branchBody.includes("const behaviourSession = await loadArcBehaviourSession();"));
+  assert.ok(branchBody.includes("if (behaviourSession && behaviourSession.taskId === taskId) {"));
+  assert.ok(branchBody.includes("const allExercises = await loadSavedArcExercises();"));
+  assert.ok(
+    branchBody.includes('(exercise) => exercise.source === "arc_behaviour" && exercise.componentStepIds === null'),
+    "must find/reuse the ONE existing hand-off record for this task, never accumulate a near-duplicate on every reuse"
+  );
+  assert.ok(branchBody.includes('createSavedArcExerciseFromSession(completed, existingHandoffExercise?.id ?? generateSavedArcExerciseId(), "arc_behaviour", nowIso, {'));
+  assert.ok(branchBody.includes("triggerText: behaviourSession.triggerText,"));
+  assert.ok(branchBody.includes("reactionText: behaviourSession.reactionText,"));
+  assert.ok(branchBody.includes("componentStepIds: null,"), "must be null -- this ran the full, unrestricted sequence, not a manually-built subset");
+  assert.ok(branchBody.includes("usageCount: existingHandoffExercise.usageCount + 1"));
+  assert.ok(branchBody.includes("await saveSavedArcExercises(upsertSavedArcExerciseInList(allExercises, finalExercise));"));
 });
 
 test("the 11-step flow is driven purely by session.currentStep, never a second, independently-tracked step counter", () => {
@@ -302,11 +327,10 @@ test("the short-action timer is preceded by a universal duration stepper (the 's
 
 test("ARC Manifest is an optional step inserted strictly between encoding and the short-action duration stepper -- never shown for the ARC Focus/ARC Behaviour hand-off paths (returnTo), since those never reach a short action at all; skipped entirely when the trainee has zero eligible PurposeManifest", () => {
   const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
-  // Window widened (3000 -> 3300): ARC Enjoy task, section 5's own
-  // setManifestBehaviorPrefs(await loadArcEnjoyPreferences()) call +
-  // comment, inserted right before setEligibleManifests/setPhase,
-  // pushed the anchor further from fnIndex.
-  const fnBody = screen.slice(fnIndex, fnIndex + 3300);
+  // Window widened (3300 -> 5400): the "Need ARC" quick hand-off's own
+  // SavedArcExercise capture, added to the arc_behaviour branch, pushed
+  // the anchor further from fnIndex.
+  const fnBody = screen.slice(fnIndex, fnIndex + 5400);
   const returnToFocusIndex = fnBody.indexOf('returnTo === "arc_focus"');
   const returnToBehaviourIndex = fnBody.indexOf('returnTo === "arc_behaviour"');
   const manifestCheckIndex = fnBody.indexOf("resolveEligiblePurposeManifests(manifests)");
@@ -436,11 +460,7 @@ test("handlePickTask is the ONE shared handler for both task-pick chips -- sets 
   assert.ok(!fnBody.includes("savedArcExercisesForTask(allExercises, pickedTaskId).filter((exercise) => exercise.source === \"need_arc\")"), "the need_arc-only filter must be gone from handlePickTask too");
   assert.ok(fnBody.includes("resolvePreferredSavedArcExercise(forTask)"));
   assert.ok(fnBody.includes("setPrefillSource(preferred)"));
-  assert.ok(
-    fnBody.includes(
-      'setPrefillIncludedSteps(preferred.source === "arc_behaviour" ? resolveArcBehaviourIncludedSteps(preferred.componentStepIds ?? []) : null);'
-    )
-  );
+  assert.ok(fnBody.includes("setPrefillIncludedSteps(resolvePrefillIncludedSteps(preferred));"));
   assert.ok(fnBody.includes("selectedFeeling: current.selectedFeeling"), "the feeling already chosen at goal_feeling must survive a later task switch");
   assert.ok(fnBody.includes("customFeelingText: current.customFeelingText"));
   assert.ok(fnBody.includes("resolvedFeelingMantra: current.resolvedFeelingMantra"));
@@ -488,7 +508,10 @@ test("finishFlowAndStartTimer's returnTo === 'arc_behaviour' branch (Stage 6) re
   const fnBody = screen.slice(fnIndex, screen.indexOf("async function finishSmallActionTimerEarly()"));
   const branchIndex = fnBody.indexOf('returnTo === "arc_behaviour" && taskId');
   assert.ok(branchIndex !== -1);
-  const branchBody = fnBody.slice(branchIndex, branchIndex + 700);
+  // Window widened (700 -> 2900): the "Need ARC" quick hand-off's own
+  // SavedArcExercise capture, added right after the re-tag, pushed the
+  // pathname/return anchors further from branchIndex.
+  const branchBody = fnBody.slice(branchIndex, branchIndex + 2900);
   assert.ok(branchBody.includes("retagSupportiveExperienceContextOrigin(capturedContext"));
   assert.ok(branchBody.includes('kind: "arc_behaviour", taskId'));
   assert.ok(branchBody.includes("await saveSupportiveExperienceContext("));
