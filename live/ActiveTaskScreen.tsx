@@ -1104,6 +1104,42 @@ export default function ActiveTaskScreen({
     }
   }, [task, timerRun, restRun, autoStart, openPostpone, needArc, completeStage, nextTask, addInsight, addQuestion, addPositiveEvent, resumeEnjoyStage, taskId]);
 
+  /**
+   * ARC Routine task, Stage 4: loads fresh exactly when the completion
+   * block is about to show its own "just finished a routine of 3"
+   * gate -- built from resolveArcRoutineTaskLiveContext's own single
+   * reuse of the real, already-resolved Flexible Daily Schedule
+   * (never a second independent "what's scheduled today"
+   * calculation). Left at null (no gate rendered) for every other
+   * render of this screen.
+   *
+   * Stability task: moved here, ABOVE the `if (!task) return` below --
+   * it used to sit much further down (after that early return), which
+   * is a genuine Rules-of-Hooks violation: on the render where `task`
+   * is still null (the initial mount, before the async load resolves),
+   * the component returns before ever reaching that useEffect call, so
+   * React records fewer hooks for that render than for the very next
+   * one (once `task` loads and the early return is no longer taken) --
+   * "Rendered more hooks than during the previous render," reliably
+   * reproducible on a cold app start when the async task load is slow
+   * enough for the null-task render to actually paint first. Every
+   * hook must be called unconditionally on every render; the existing
+   * `if (!task) return;` INSIDE the callback (not around the hook call
+   * itself) is the correct, already-used-elsewhere-in-this-file pattern
+   * for a hook that's a no-op until some data arrives.
+   */
+  useEffect(() => {
+    if (!task) return;
+    if (!(task.status === "completed" || taskCompleting)) return;
+    let cancelled = false;
+    void resolveArcRoutineTaskLiveContext(task.id, new Date()).then((context) => {
+      if (!cancelled) setArcRoutineContext(context);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [task, taskCompleting]);
+
   if (!task) {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -2025,27 +2061,6 @@ export default function ActiveTaskScreen({
     // not a trainee pressing "next task," so those stay unchanged.
     router.push({ pathname: "/next-task-picker", params: { excludeTaskId: task.id } });
   }
-
-  /**
-   * ARC Routine task, Stage 4: loads fresh exactly when the completion
-   * block is about to show its own "just finished a routine of 3"
-   * gate -- built from resolveArcRoutineTaskLiveContext's own single
-   * reuse of the real, already-resolved Flexible Daily Schedule
-   * (never a second independent "what's scheduled today"
-   * calculation). Left at null (no gate rendered) for every other
-   * render of this screen.
-   */
-  useEffect(() => {
-    if (!task) return;
-    if (!(task.status === "completed" || taskCompleting)) return;
-    let cancelled = false;
-    void resolveArcRoutineTaskLiveContext(task.id, new Date()).then((context) => {
-      if (!cancelled) setArcRoutineContext(context);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [task, taskCompleting]);
 
   /** "ARC Routine -- הכנה ל-3 המשימות הבאות": scopes the exercise to whatever resolveArcRoutineTaskLiveContext already resolved as the next routine's own 1-3 tasks. */
   function navigateToNextArcRoutine() {
