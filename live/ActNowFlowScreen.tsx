@@ -8,6 +8,7 @@ import {
   answerCompetingUrgeCheck,
   completeActNowSession,
   createActNowSession,
+  resolveArcBehaviourIncludedSteps,
   resolveBodyLanguageArousalMode,
   resolveEligibleBodyLanguageOptions,
   toggleBodyLanguageOption,
@@ -18,7 +19,7 @@ import {
   setHeardSoundText,
   toggleContractionRegion,
 } from "../arc/actNowFlow.ts";
-import type { ActNowSessionState, BodyLanguageOptionId } from "../arc/actNowFlow.ts";
+import type { ActNowSessionState, ActNowStepId, BodyLanguageOptionId } from "../arc/actNowFlow.ts";
 import { ACT_NOW_STEP_COPY } from "../arc/actNowCopy.ts";
 import { SUPPORTIVE_FEELINGS } from "../arc/supportiveFeelingCatalog.ts";
 // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
@@ -230,6 +231,17 @@ export default function ActNowFlowScreen({
    * null for a genuinely fresh session with no matching saved exercise.
    */
   const [prefillSource, setPrefillSource] = useState<SavedArcExercise | null>(null);
+  /**
+   * Set only when prefillSource is an arc_behaviour-sourced exercise --
+   * resolveArcBehaviourIncludedSteps(prefillSource.componentStepIds),
+   * threaded into answerCompetingUrgeCheck so the step landed on right
+   * after the (always-asked-first) competing-urge gate correctly skips
+   * goal_feeling/goal_first_action/goal_desired_success for an exercise
+   * that bypasses them, exactly like ARC Behaviour's own playback does.
+   * null for a need_arc-sourced prefill or no prefill at all -- the
+   * ordinary, unrestricted step order.
+   */
+  const [prefillIncludedSteps, setPrefillIncludedSteps] = useState<ReadonlySet<ActNowStepId> | null>(null);
   const [encodingPhase, setEncodingPhase] = useState<EncodingPhase>("spreading");
   const [timerRun, setTimerRun] = useState<ActNowSmallActionTimerRun | null>(null);
   const [dwellTimerRun, setDwellTimerRun] = useState<ActNowDwellTimerRun | null>(null);
@@ -292,21 +304,29 @@ export default function ActNowFlowScreen({
       }
       if (taskId) {
         // ARC Behaviour / Need ARC Shared Exercise Templates task,
-        // Stage 6: a full pre-fill (every field, not just 3) from
-        // whichever saved exercise this task's own history prefers --
-        // never a "confirm first" interstitial, since the trainee just
-        // walks the pre-filled sequence directly (section 2's own "no
-        // component re-selection needed"). Need-ARC-sourced exercises
-        // only (an arc_behaviour-sourced one belongs to a DIFFERENT
-        // flow's own playback, a later stage's concern).
+        // Stage 6, widened per a later request: a full pre-fill (every
+        // field, not just 3) from whichever saved exercise this task's
+        // own history prefers -- never a "confirm first" interstitial,
+        // since the trainee just walks the pre-filled sequence directly
+        // (section 2's own "no component re-selection needed"). Both
+        // sources considered now (not just need_arc) -- an
+        // arc_behaviour-sourced exercise saved for this task is just as
+        // reusable here as one saved from Need ARC itself. When the
+        // winner is arc_behaviour-sourced, its own componentStepIds
+        // (which steps it never shows) are captured too, so the
+        // competing-urge gate (which still always fires first,
+        // currentStep stays at createActNowSession's own
+        // ACT_NOW_STEP_ORDER[0] below) correctly lands on that
+        // exercise's own first real step afterward, not goal_feeling.
         const allExercises = await loadSavedArcExercises();
-        const forTask = savedArcExercisesForTask(allExercises, taskId).filter((exercise) => exercise.source === "need_arc");
+        const forTask = savedArcExercisesForTask(allExercises, taskId);
         const preferred = resolvePreferredSavedArcExercise(forTask);
         if (!cancelled && preferred) {
           void clearSupportiveExperienceContext();
           const fresh = createActNowSession(taskId, new Date().toISOString());
           setSession(applySavedArcExerciseToSession(fresh, preferred));
           setPrefillSource(preferred);
+          setPrefillIncludedSteps(preferred.source === "arc_behaviour" ? resolveArcBehaviourIncludedSteps(preferred.componentStepIds ?? []) : null);
           setPhase("flow");
           return;
         }
@@ -435,11 +455,19 @@ export default function ActNowFlowScreen({
    */
   async function handlePickTask(pickedTaskId: string, pickedTaskTitle: string) {
     updateSession((current) => setFirstActionFromLinkedTask(current, pickedTaskId, pickedTaskTitle));
+    // Both sources considered (not just need_arc) -- same reasoning as
+    // the mount effect's own widened lookup above. Never affects step
+    // order here: this re-pick only ever happens at goal_first_action,
+    // already past the competing-urge gate, so prefillIncludedSteps is
+    // only kept in sync for hygiene (startSmallActionTimer's own
+    // edited-vs-unedited comparison reads prefillSource directly,
+    // preserving whichever source it actually is).
     const allExercises = await loadSavedArcExercises();
-    const forTask = savedArcExercisesForTask(allExercises, pickedTaskId).filter((exercise) => exercise.source === "need_arc");
+    const forTask = savedArcExercisesForTask(allExercises, pickedTaskId);
     const preferred = resolvePreferredSavedArcExercise(forTask);
     if (preferred) {
       setPrefillSource(preferred);
+      setPrefillIncludedSteps(preferred.source === "arc_behaviour" ? resolveArcBehaviourIncludedSteps(preferred.componentStepIds ?? []) : null);
       updateSession((current) => ({
         ...applySavedArcExerciseToSession(current, preferred),
         selectedFeeling: current.selectedFeeling,
@@ -451,6 +479,7 @@ export default function ActNowFlowScreen({
       }));
     } else {
       setPrefillSource(null);
+      setPrefillIncludedSteps(null);
     }
   }
 
@@ -592,8 +621,20 @@ export default function ActNowFlowScreen({
       // Edited, but still reusing the exercise it was pre-filled from --
       // an in-place edit of that same template (same id), never a fresh
       // duplicate. Its own liked/usageCount/createdAt survive the edit;
-      // only the actual content fields + updatedAt refresh.
-      const refreshed = createSavedArcExerciseFromSession(session, prefillSource.id, "need_arc", nowIso, { taskId });
+      // only the actual content fields + updatedAt refresh. Preserves
+      // the exercise's own original source/triggerText/reactionText/
+      // componentStepIds -- now that prefillSource can be
+      // arc_behaviour-sourced too (the mount effect/handlePickTask no
+      // longer filter to need_arc only), hardcoding "need_arc" here
+      // would have silently reclassified it and wiped its trigger/
+      // reaction/step-subset, breaking ARC Behaviour's own later
+      // re-practice of that same record.
+      const refreshed = createSavedArcExerciseFromSession(session, prefillSource.id, prefillSource.source, nowIso, {
+        taskId,
+        triggerText: prefillSource.triggerText,
+        reactionText: prefillSource.reactionText,
+        componentStepIds: prefillSource.componentStepIds,
+      });
       updated = { ...refreshed, liked: prefillSource.liked, usageCount: prefillSource.usageCount, createdAt: prefillSource.createdAt };
     } else {
       updated = createSavedArcExerciseFromSession(session, generateSavedArcExerciseId(), "need_arc", nowIso, { taskId });
@@ -730,6 +771,7 @@ export default function ActNowFlowScreen({
     setEncodingPhase("spreading");
     resetPerPracticeState();
     setPrefillSource(null);
+    setPrefillIncludedSteps(null);
     setSession(createActNowSession(taskId, new Date().toISOString()));
     setPhase("flow");
   }
@@ -1037,7 +1079,7 @@ export default function ActNowFlowScreen({
           <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => answerCompetingUrgeCheck(current, true))}>
             <Text style={styles.primaryButtonText}>כן</Text>
           </Pressable>
-          <Pressable style={styles.secondaryButton} onPress={() => updateSession((current) => answerCompetingUrgeCheck(current, false))}>
+          <Pressable style={styles.secondaryButton} onPress={() => updateSession((current) => answerCompetingUrgeCheck(current, false, prefillIncludedSteps ?? undefined))}>
             <Text style={styles.secondaryButtonText}>לא</Text>
           </Pressable>
         </View>
@@ -1074,7 +1116,21 @@ export default function ActNowFlowScreen({
           closureRegions={[]}
           openingRegions={session!.openingRegions}
           arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}
-          onAdvance={() => updateSession((current) => advanceActNowSession(current))}
+          // Walking between the 3 new steps themselves (stop -> awareness ->
+          // outside_view) must NEVER filter by prefillIncludedSteps --
+          // none of the 3 are ever members of an arc_behaviour exercise's
+          // own includedSteps set, so filtering here would skip straight
+          // past them instead of walking through. Only the one transition
+          // OUT of the last step (outside_view -> whatever real step
+          // comes next) should respect it, landing on that exercise's own
+          // first real step instead of goal_feeling.
+          onAdvance={() =>
+            updateSession((current) =>
+              current.currentStep === "competing_urge_outside_view"
+                ? advanceActNowSession(current, prefillIncludedSteps ?? undefined)
+                : advanceActNowSession(current)
+            )
+          }
         />
       </View>
     );

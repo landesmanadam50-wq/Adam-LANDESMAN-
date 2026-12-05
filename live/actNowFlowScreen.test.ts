@@ -56,12 +56,22 @@ test("on mount, a task with a preferred saved Need-ARC exercise is FULLY pre-fil
   assert.ok(!screen.includes("task?.savedActNowExerciseId"));
 
   const mountEffectIndex = screen.indexOf("useEffect(() => {\n    let cancelled = false;\n    (async () => {");
-  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 2200);
+  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 2600);
   assert.ok(mountEffectBody.includes("const allExercises = await loadSavedArcExercises();"));
-  assert.ok(mountEffectBody.includes('savedArcExercisesForTask(allExercises, taskId).filter((exercise) => exercise.source === "need_arc")'));
+  // Widened per a later request: both sources considered now (not just
+  // need_arc), so an arc_behaviour-sourced exercise saved for this task
+  // is just as reusable here as one saved from Need ARC itself.
+  assert.ok(mountEffectBody.includes("const forTask = savedArcExercisesForTask(allExercises, taskId);"));
+  assert.ok(!mountEffectBody.includes('savedArcExercisesForTask(allExercises, taskId).filter((exercise) => exercise.source === "need_arc")'), "the need_arc-only filter must be gone from the mount effect");
   assert.ok(mountEffectBody.includes("const preferred = resolvePreferredSavedArcExercise(forTask);"));
   assert.ok(mountEffectBody.includes("setSession(applySavedArcExerciseToSession(fresh, preferred));"));
   assert.ok(mountEffectBody.includes("setPrefillSource(preferred);"));
+  assert.ok(
+    mountEffectBody.includes(
+      'setPrefillIncludedSteps(preferred.source === "arc_behaviour" ? resolveArcBehaviourIncludedSteps(preferred.componentStepIds ?? []) : null);'
+    ),
+    "an arc_behaviour-sourced winner must have its own includedSteps captured for the competing-urge gate's later use"
+  );
   assert.ok(mountEffectBody.includes('setPhase("flow");'));
   // Never the legacy ActNowSnapshot lookup for this purpose.
   assert.ok(!mountEffectBody.includes("loadActNowSnapshots"));
@@ -152,7 +162,7 @@ test("finishFlowAndStartTimer completes the session and, once neither ARC Focus/
   assert.ok(!fnBody.includes("SMALL_ACTION_DURATION_MINUTES"), "the old hardcoded duration constant must be gone");
 
   const tailIndex = screen.indexOf("async function startSmallActionTimer(durationMinutes: number)");
-  const tailBody = screen.slice(tailIndex, tailIndex + 3300);
+  const tailBody = screen.slice(tailIndex, tailIndex + 3600);
   // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
   // the legacy ActNowSnapshot/Task.savedActNowExerciseId read-write is
   // gone, replaced by the shared, multi-entry SavedArcExercise store.
@@ -165,6 +175,22 @@ test("finishFlowAndStartTimer completes the session and, once neither ARC Focus/
   assert.ok(tailBody.includes("createActNowSmallActionTimerRun(taskId, durationMinutes, nowIso, session.firstActionText)"));
   assert.ok(tailBody.includes("saveActNowSmallActionTimerRun(run)"));
   assert.ok(!tailBody.includes("TaskTimerRun"), "must never touch the main task timer");
+});
+
+test("bug fix: editing an exercise mid-session preserves its ORIGINAL source/triggerText/reactionText/componentStepIds when refreshing it -- now that prefillSource can be arc_behaviour-sourced too (not just need_arc), hardcoding \"need_arc\" here would have silently reclassified an edited ARC-Behaviour-saved exercise and wiped its trigger/reaction/step-subset, breaking ARC Behaviour's own later re-practice of that same record", () => {
+  const tailIndex = screen.indexOf("async function startSmallActionTimer(durationMinutes: number)");
+  const tailBody = screen.slice(tailIndex, tailIndex + 3600);
+  assert.ok(
+    tailBody.includes("createSavedArcExerciseFromSession(session, prefillSource.id, prefillSource.source, nowIso, {"),
+    "must reuse prefillSource's own source, never hardcode \"need_arc\""
+  );
+  assert.ok(tailBody.includes("triggerText: prefillSource.triggerText,"));
+  assert.ok(tailBody.includes("reactionText: prefillSource.reactionText,"));
+  assert.ok(tailBody.includes("componentStepIds: prefillSource.componentStepIds,"));
+  // The genuinely-fresh-session branch (no prefillSource at all) is
+  // unaffected -- a brand-new exercise built from Need ARC's own flow
+  // directly is still "need_arc"-sourced.
+  assert.ok(tailBody.includes('createSavedArcExerciseFromSession(session, generateSavedArcExerciseId(), "need_arc", nowIso, { taskId });'));
 });
 
 test("once the small-action timer finishes, the trainee can return to the task (or back, if standalone) or relaunch the flow -- never a dead end", () => {
@@ -228,11 +254,13 @@ test("finishing the flow also captures and saves the one shared SupportiveExperi
 
 test("the small-action timer run is created with the session's own firstActionText, carried on the run itself (never only in React state, so it survives a cold resume)", () => {
   const fnIndex = screen.indexOf("async function startSmallActionTimer(durationMinutes: number)");
-  // Window widened (1200 -> 3300): ARC Behaviour / Need ARC Shared
-  // Exercise Templates task, Stage 6's own comparableFields/unedited/
-  // SavedArcExercise upsert logic, inserted before this call, pushed
-  // the anchor further from fnIndex.
-  const fnBody = screen.slice(fnIndex, fnIndex + 3300);
+  // Window widened (1200 -> 3300 -> 3500): ARC Behaviour / Need ARC
+  // Shared Exercise Templates task, Stage 6's own comparableFields/
+  // unedited/SavedArcExercise upsert logic, inserted before this call,
+  // pushed the anchor further from fnIndex -- widened again after a
+  // later request's own source-preserving refresh fix added more text
+  // before it.
+  const fnBody = screen.slice(fnIndex, fnIndex + 3500);
   assert.ok(fnBody.includes("createActNowSmallActionTimerRun(taskId, durationMinutes, nowIso, session.firstActionText)"));
 });
 
@@ -399,14 +427,26 @@ test("handlePickTask is the ONE shared handler for both task-pick chips -- sets 
   assert.ok(fnIndex !== -1);
   const fnBody = screen.slice(fnIndex, screen.indexOf("async function finishFlowAndStartTimer()"));
   assert.ok(fnBody.includes("setFirstActionFromLinkedTask(current, pickedTaskId, pickedTaskTitle)"));
-  assert.ok(fnBody.includes("savedArcExercisesForTask(allExercises, pickedTaskId).filter((exercise) => exercise.source === \"need_arc\")"));
+  // Widened per a later request: both sources considered now (not just
+  // need_arc) -- safe here because firstActionText is explicitly
+  // preserved (never overwritten) just below, so an arc_behaviour-
+  // sourced winner's own firstActionText (the trigger/reaction text,
+  // irrelevant to a freshly-picked task's own name) is never applied.
+  assert.ok(fnBody.includes("const forTask = savedArcExercisesForTask(allExercises, pickedTaskId);"));
+  assert.ok(!fnBody.includes("savedArcExercisesForTask(allExercises, pickedTaskId).filter((exercise) => exercise.source === \"need_arc\")"), "the need_arc-only filter must be gone from handlePickTask too");
   assert.ok(fnBody.includes("resolvePreferredSavedArcExercise(forTask)"));
   assert.ok(fnBody.includes("setPrefillSource(preferred)"));
+  assert.ok(
+    fnBody.includes(
+      'setPrefillIncludedSteps(preferred.source === "arc_behaviour" ? resolveArcBehaviourIncludedSteps(preferred.componentStepIds ?? []) : null);'
+    )
+  );
   assert.ok(fnBody.includes("selectedFeeling: current.selectedFeeling"), "the feeling already chosen at goal_feeling must survive a later task switch");
   assert.ok(fnBody.includes("customFeelingText: current.customFeelingText"));
   assert.ok(fnBody.includes("resolvedFeelingMantra: current.resolvedFeelingMantra"));
   assert.ok(fnBody.includes("firstActionText: current.firstActionText"), "the exercise's own firstActionText (from whichever task it was captured for) must never overwrite the just-picked task's own name");
   assert.ok(fnBody.includes("setPrefillSource(null)"), "when no preferred exercise exists for the newly-picked task, prefillSource must be cleared, not left stale from a previous task");
+  assert.ok(fnBody.includes("setPrefillIncludedSteps(null)"), "must also clear prefillIncludedSteps when no preferred exercise exists");
 });
 
 test("resolveOtherNonOverdueTaskOptions reuses the exact same daily-plan resolution as resolveAndOpenNextTask -- never a second, parallel 'what's scheduled today' engine", () => {
@@ -602,7 +642,10 @@ test("renderCompetingUrgeCheck exists, is wired to session.currentStep === \"com
   const fnIndex = screen.indexOf("function renderCompetingUrgeCheck()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("function renderCompetingUrgeStep()", fnIndex));
   assert.ok(fnBody.includes("answerCompetingUrgeCheck(current, true)"));
-  assert.ok(fnBody.includes("answerCompetingUrgeCheck(current, false)"));
+  // "לא" threads prefillIncludedSteps through (a later request: an
+  // arc_behaviour-sourced prefill's own first real step, not a
+  // hardcoded "goal_feeling", when the gate is skipped).
+  assert.ok(fnBody.includes("answerCompetingUrgeCheck(current, false, prefillIncludedSteps ?? undefined)"));
 });
 
 test("renderCompetingUrgeStep exists, is wired to all 3 new steps in the main render chain, renders ArcBodyMantraCircle with the step's own instruction text (never session.resolvedFeelingMantra), and never touches ActNowCircleStepRenderer", () => {

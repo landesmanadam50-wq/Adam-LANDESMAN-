@@ -110,6 +110,41 @@ test("the 'yes' path walks all 3 new steps in order before reaching goal_feeling
   assert.equal(session.currentStep, "goal_feeling");
 });
 
+// --- ARC Behaviour / Need ARC Shared Exercise Templates integration: Need ARC auto-offering an arc_behaviour-sourced saved exercise ---
+
+test("answerCompetingUrgeCheck(false, includedSteps) lands on that exercise's own first real step (resolveArcBehaviourFirstStep), not the hardcoded 'goal_feeling' -- for a session pre-filled from an arc_behaviour-sourced SavedArcExercise", () => {
+  const includedSteps = resolveArcBehaviourIncludedSteps(["cut_thought"]);
+  const session = createActNowSession("task-1", NOW);
+  const answered = answerCompetingUrgeCheck(session, false, includedSteps);
+  assert.equal(answered.currentStep, "cut_thought", "the earliest included optional step, per resolveArcBehaviourFirstStep's own convention");
+});
+
+test("answerCompetingUrgeCheck(false, includedSteps) with no optional steps included lands on the earliest mandatory step, 'choose_body_language'", () => {
+  const includedSteps = resolveArcBehaviourIncludedSteps([]);
+  const session = createActNowSession("task-1", NOW);
+  const answered = answerCompetingUrgeCheck(session, false, includedSteps);
+  assert.equal(answered.currentStep, "choose_body_language");
+});
+
+test("answerCompetingUrgeCheck(true, includedSteps) still lands on 'competing_urge_stop' -- includedSteps must NEVER affect this specific transition (none of the 3 new steps are ever members of an arc_behaviour exercise's own includedSteps set, so filtering here would wrongly skip past all 3 instead of walking through them)", () => {
+  const includedSteps = resolveArcBehaviourIncludedSteps([]);
+  const session = createActNowSession("task-1", NOW);
+  const answered = answerCompetingUrgeCheck(session, true, includedSteps);
+  assert.equal(answered.currentStep, "competing_urge_stop");
+});
+
+test("end-to-end: the 'yes' path for a session pre-filled from an arc_behaviour-sourced exercise walks all 3 new steps in order UNRESTRICTED, then lands on that exercise's own first real step (not goal_feeling) only on the FINAL transition out of 'competing_urge_outside_view' -- mirrors exactly how live/ActNowFlowScreen.tsx's own renderCompetingUrgeStep threads includedSteps through only that one transition", () => {
+  const includedSteps = resolveArcBehaviourIncludedSteps(["sound_awareness"]);
+  let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), true, includedSteps);
+  assert.equal(session.currentStep, "competing_urge_stop");
+  session = advanceActNowSession(session); // no includedSteps -- the 3-step walk is always unrestricted
+  assert.equal(session.currentStep, "competing_urge_awareness");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "competing_urge_outside_view");
+  session = advanceActNowSession(session, includedSteps); // only the transition OUT of the last new step respects includedSteps
+  assert.equal(session.currentStep, "sound_awareness", "the exercise's own earliest included optional step, skipping goal_feeling/goal_first_action/goal_desired_success/cut_thought entirely");
+});
+
 test("resolveArcBehaviourIncludedSteps/resolveArcBehaviourFirstStep never produce any of the 4 new competing-urge step ids (ARC Behaviour's own builder/playback is structurally unaffected)", () => {
   const competingUrgeIds: readonly ActNowStepId[] = ["competing_urge_check", "competing_urge_stop", "competing_urge_awareness", "competing_urge_outside_view"];
   const included = resolveArcBehaviourIncludedSteps([...ARC_BEHAVIOUR_OPTIONAL_STEPS, ...competingUrgeIds]);

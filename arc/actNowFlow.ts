@@ -167,13 +167,27 @@ export function advanceActNowSession(session: ActNowSessionState, includedSteps?
 /**
  * Need ARC Competing-Urge Opening Sequence task: answers the opening
  * yes/no gate. `true` advances ordinarily (lands on
- * "competing_urge_stop", the first of the 3 new steps); `false` jumps
- * straight to "goal_feeling", skipping all 3 -- a deliberate one-off
- * skip, not a generalized filter, so resolveNextStep/advanceActNowSession
- * themselves stay untouched.
+ * "competing_urge_stop", the first of the 3 new steps) -- NEVER passing
+ * `includedSteps` here even when set, since none of the 3 new steps are
+ * ever members of an arc_behaviour exercise's own includedSteps set,
+ * and filtering by it here would skip straight past all 3 instead of
+ * walking through them. `false` jumps straight to the flow's own first
+ * real step -- "goal_feeling" when `includedSteps` is omitted (every
+ * existing, need_arc-sourced call site), or
+ * resolveArcBehaviourFirstStep(includedSteps) when the session was
+ * pre-filled from an arc_behaviour-sourced SavedArcExercise (ARC
+ * Behaviour / Need ARC Shared Exercise Templates task), whose own
+ * goal_feeling/goal_first_action/goal_desired_success steps are always
+ * bypassed. `includedSteps` only ever matters again once the trainee
+ * walks OUT of the 3rd new step ("competing_urge_outside_view") --
+ * live/ActNowFlowScreen.tsx's own renderCompetingUrgeStep threads it
+ * through that one specific transition itself, not through this
+ * function. A deliberate one-off skip, not a generalized filter, so
+ * resolveNextStep/advanceActNowSession themselves stay untouched.
  */
-export function answerCompetingUrgeCheck(session: ActNowSessionState, hasCompetingUrge: boolean): ActNowSessionState {
-  return hasCompetingUrge ? advanceActNowSession(session) : { ...session, currentStep: "goal_feeling" };
+export function answerCompetingUrgeCheck(session: ActNowSessionState, hasCompetingUrge: boolean, includedSteps?: ReadonlySet<ActNowStepId>): ActNowSessionState {
+  if (hasCompetingUrge) return advanceActNowSession(session);
+  return { ...session, currentStep: includedSteps ? resolveArcBehaviourFirstStep(includedSteps) : "goal_feeling" };
 }
 
 /**
