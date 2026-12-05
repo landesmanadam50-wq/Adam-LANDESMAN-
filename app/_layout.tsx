@@ -1,6 +1,7 @@
 import { useEffect } from "react";
-import { AppState } from "react-native";
+import { AppState, Pressable, ScrollView, Text, View, StyleSheet } from "react-native";
 import { Stack, router } from "expo-router";
+import type { ErrorBoundaryProps } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as Notifications from "expo-notifications";
@@ -415,3 +416,48 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+/**
+ * Stability task: expo-router auto-wraps the WHOLE app in a `Try`
+ * boundary whenever its root layout exports a component named
+ * `ErrorBoundary` (see node_modules/expo-router/build/views/Try.d.ts) --
+ * before this, an uncaught render-time exception anywhere in the app
+ * unmounted the entire tree with no fallback, leaving a blank white
+ * screen with no indication of what went wrong (the native floating-
+ * timer-overlay service is a separate process, so it keeps showing
+ * correctly even while the JS screen underneath is blank -- exactly the
+ * confusing "overlay fine, screen blank" symptom this is meant to
+ * surface). This shows the actual error and a retry button instead,
+ * so a crash is diagnosable rather than silently blank. There is no
+ * crash-reporting backend in this app, so this is purely an on-device
+ * fallback -- it never sends anything anywhere.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <SafeAreaProvider>
+      <View style={errorBoundaryStyles.container}>
+        <Text style={errorBoundaryStyles.title}>משהו השתבש</Text>
+        <Text style={errorBoundaryStyles.hint}>אפשר לנסות שוב, או לצאת ולהיכנס מחדש לאפליקציה.</Text>
+        <ScrollView style={errorBoundaryStyles.errorBox} contentContainerStyle={errorBoundaryStyles.errorBoxContent}>
+          <Text style={errorBoundaryStyles.errorText}>{error.message}</Text>
+          {!!error.stack && <Text style={errorBoundaryStyles.stackText}>{error.stack}</Text>}
+        </ScrollView>
+        <Pressable style={errorBoundaryStyles.retryButton} onPress={() => void retry()}>
+          <Text style={errorBoundaryStyles.retryButtonText}>נסה שוב</Text>
+        </Pressable>
+      </View>
+    </SafeAreaProvider>
+  );
+}
+
+const errorBoundaryStyles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#fff", padding: 20, paddingTop: 60, alignItems: "center" },
+  title: { fontSize: 20, fontWeight: "700", color: "#222", marginBottom: 8, textAlign: "center" },
+  hint: { fontSize: 14, color: "#666", textAlign: "center", marginBottom: 16 },
+  errorBox: { width: "100%", flex: 1, borderWidth: 1, borderColor: "#eee", borderRadius: 10, backgroundColor: "#fafafa" },
+  errorBoxContent: { padding: 14 },
+  errorText: { fontSize: 14, fontWeight: "700", color: "#B00020", textAlign: "left" },
+  stackText: { fontSize: 11, color: "#666", textAlign: "left", marginTop: 10 },
+  retryButton: { backgroundColor: "#00B0FF", borderRadius: 14, paddingVertical: 14, paddingHorizontal: 32, alignItems: "center", marginTop: 16 },
+  retryButtonText: { color: "#fff", fontWeight: "700", fontSize: 15 },
+});
