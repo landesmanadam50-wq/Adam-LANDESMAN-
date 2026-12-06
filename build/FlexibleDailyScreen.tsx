@@ -9,6 +9,8 @@ import { applyScheduleMode, reorderDailyPlanEntry, resolveAutoScheduleWriteBacks
 import type { ScheduledPlanEntry } from "../arc/dailyPlan.ts";
 import { resolveTodoList, resolveWovenDaySections, TODO_PIN_START_OF_DAY } from "../arc/todoList.ts";
 import type { TodoPlanEntry } from "../arc/todoList.ts";
+import type { ArcStrategy, ArcStrategyStage } from "../arc/arcStrategy.ts";
+import { resolveArcStrategyTodosForDateRange, type ArcStrategyTodoItem } from "../arc/arcStrategyTodo.ts";
 import { buildTaskOccurrenceOverride, findTaskOccurrenceOverride, markTaskOccurrenceRemoved } from "../arc/taskOccurrenceOverride.ts";
 import { resetDayOccurrenceOverrides } from "../arc/weeklyRoutine.ts";
 import { resolveEffectiveScheduleMode, WEEKLY_SPACED_GAP_PRESETS } from "../arc/weeklyScheduleMode.ts";
@@ -16,6 +18,9 @@ import type { WeeklyScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import { isTaskTimerRunStale } from "../arc/taskTimer.ts";
 import {
   getTask,
+  loadArcStrategies,
+  loadArcStrategyStages,
+  loadArcStrategyTodoItems,
   loadDailyScheduleModeOverrides,
   loadFloatingTimerOverlayPreferences,
   loadShowHomeInsightButtonSetting,
@@ -139,6 +144,17 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
   const [todoEntries, setTodoEntries] = useState<TodoPlanEntry[]>([]);
   const [timePlanningModalVisible, setTimePlanningModalVisible] = useState(false);
 
+  // ARC Strategy task, Stage 11: the lightweight "what would help"
+  // candidates for THIS one date, resolved purely by reading already-
+  // persisted ArcStrategy/ArcStrategyStage/ArcStrategyTodoItem
+  // collections -- same reload-on-focus convention as every other
+  // collection on this screen, never a second, independently-cached
+  // list, and never auto-added to today without an explicit "הוסף
+  // להיום" tap below.
+  const [arcStrategies, setArcStrategies] = useState<ArcStrategy[]>([]);
+  const [arcStrategyStages, setArcStrategyStages] = useState<ArcStrategyStage[]>([]);
+  const [arcStrategyTodoItems, setArcStrategyTodoItems] = useState<ArcStrategyTodoItem[]>([]);
+
   /**
    * "גרירה חופשית של השורה במסך" (free dragging): a To-Do row's drag
    * handle (never a fixed/scheduled row -- those keep their own time-
@@ -249,20 +265,37 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
   }
 
   const reload = useCallback(async () => {
-    const [tasks, overrides, completions, weekdaySettings, dateModeOverrides, groupsForDate, showInsightButton, overlayPreferences] =
-      await Promise.all([
-        loadTasks(),
-        loadTaskOccurrenceOverrides(),
-        loadTaskOccurrenceCompletions(),
-        loadWeeklyScheduleModeSettings(),
-        loadDailyScheduleModeOverrides(),
-        loadContinuousRoutineGroupsForDate(dateLocal),
-        loadShowHomeInsightButtonSetting(),
-        loadFloatingTimerOverlayPreferences(),
-      ]);
+    const [
+      tasks,
+      overrides,
+      completions,
+      weekdaySettings,
+      dateModeOverrides,
+      groupsForDate,
+      showInsightButton,
+      overlayPreferences,
+      arcStrategyList,
+      arcStrategyStageList,
+      arcStrategyTodoItemList,
+    ] = await Promise.all([
+      loadTasks(),
+      loadTaskOccurrenceOverrides(),
+      loadTaskOccurrenceCompletions(),
+      loadWeeklyScheduleModeSettings(),
+      loadDailyScheduleModeOverrides(),
+      loadContinuousRoutineGroupsForDate(dateLocal),
+      loadShowHomeInsightButtonSetting(),
+      loadFloatingTimerOverlayPreferences(),
+      loadArcStrategies(),
+      loadArcStrategyStages(),
+      loadArcStrategyTodoItems(),
+    ]);
     setShowHomeInsightButton(showInsightButton);
     setOverlayActive(overlayPreferences.enabled);
     setContinuousGroups(groupsForDate);
+    setArcStrategies(arcStrategyList);
+    setArcStrategyStages(arcStrategyStageList);
+    setArcStrategyTodoItems(arcStrategyTodoItemList);
     const existingTimePlanningTask = tasks.find((task) => task.id === TIME_PLANNING_TASK_ID) ?? null;
     setTimePlanningTask(existingTimePlanningTask);
     if (!timePlanningDraftInitialized.current && existingTimePlanningTask) {
@@ -772,6 +805,36 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
   // of truth, never recomputed inside the render loop below.
   const wovenDaySections = resolveWovenDaySections(scheduled, todoEntries);
   const scheduledIndexById = new Map(scheduled.map((entry, index) => [entry.task.id, index]));
+  // ARC Strategy task, Stage 11: relevant = any not-yet-completed todo
+  // item whose own stage covers THIS exact date -- single-day range
+  // (dateLocal to dateLocal), never the whole week.
+  const dailyArcStrategyTodos = resolveArcStrategyTodosForDateRange(arcStrategyTodoItems, arcStrategyStages, dateLocal, dateLocal);
+
+  // ARC Strategy task, Stage 11: a daily add is always a single
+  // instance for THIS exact date -- isTodoItem=1 + scheduledDate=
+  // dateLocal + lockRecurrenceToOnce, regardless of the strategy
+  // todo's own `kind` (a recurring strategy todo can still be added to
+  // just today without becoming a recurring Task; see arc/arcStrategy.ts's
+  // own "kind governs completion semantics only" note). Zero changes to
+  // arc/todoList.ts's own ranking/weaving -- this only ever deep-links
+  // into the exact same task editor every other To-Do add already uses.
+  function handleScheduleArcStrategyTodoToday(item: ArcStrategyTodoItem) {
+    router.push({
+      pathname: "/tasks/new/edit",
+      params: {
+        title: item.name,
+        scheduledDate: dateLocal,
+        isTodoItem: "1",
+        ...(item.description ? { description: item.description } : {}),
+        ...(item.estimatedDurationMinutes !== null ? { expectedDurationMinutes: String(item.estimatedDurationMinutes) } : {}),
+        todoUrgency: String(item.urgency),
+        todoImportance: String(item.importance),
+        arcStrategyTodoItemId: item.id,
+        ...(item.linkedTaskIdentityId ? { forcedTaskIdentityId: item.linkedTaskIdentityId } : {}),
+        lockRecurrenceToOnce: "1",
+      },
+    });
+  }
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -995,6 +1058,38 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
           </Pressable>
         </View>
 
+        {/* ARC Strategy task, Stage 11: renders NOTHING at all (no
+            header, no empty-state card) when no stage covers this
+            exact date -- a user with zero ARC Strategy data sees no
+            visual change whatsoever. Linking to a strategy never
+            auto-adds anything to today's own To-Do list; the trainee
+            decides what to add and when via the explicit "הוסף להיום"
+            tap below. */}
+        {dailyArcStrategyTodos.length > 0 && (
+          <View style={styles.arcStrategySection}>
+            <Text style={styles.arcStrategySectionTitle}>משימות אסטרטגיות להיום</Text>
+            {dailyArcStrategyTodos.map((item) => {
+              const stage = arcStrategyStages.find((candidate) => candidate.id === item.stageId);
+              const strategy = arcStrategies.find((candidate) => candidate.id === item.strategyId);
+              return (
+                <View key={item.id} style={styles.arcStrategyTodoRow}>
+                  {!!stage && <View style={[styles.arcStrategyColorDot, { backgroundColor: stage.color }]} />}
+                  <View style={styles.arcStrategyTodoInfo}>
+                    <Text style={styles.arcStrategyTodoName}>{item.name}</Text>
+                    <Text style={styles.arcStrategyTodoMeta}>
+                      {strategy?.name ?? ""} {stage ? `· ${stage.name}` : ""} · {item.kind === "recurring" ? "קבועה" : "חד-פעמית"}
+                      {item.estimatedDurationMinutes !== null ? ` · ${item.estimatedDurationMinutes} דק'` : ""} · דחיפות {item.urgency} · חשיבות {item.importance}
+                    </Text>
+                  </View>
+                  <Pressable style={styles.arcStrategyScheduleButton} onPress={() => handleScheduleArcStrategyTodoToday(item)}>
+                    <Text style={styles.arcStrategyScheduleButtonText}>הוסף להיום</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+        )}
+
         {/* Unified ARC & Productivity Update task, requirement 9. */}
         {!selectingContinuousGroup ? (
           <Pressable style={styles.continuousGroupToggle} onPress={startSelectingContinuousGroup}>
@@ -1216,6 +1311,15 @@ const styles = StyleSheet.create({
   actionRow: { flexDirection: "row-reverse", gap: 8, marginVertical: 8 },
   actionButton: { flex: 1, backgroundColor: "#0a7ea4", borderRadius: 10, paddingVertical: 10, alignItems: "center" },
   actionButtonText: { color: "#fff", fontWeight: "600" },
+  arcStrategySection: { borderWidth: 1, borderColor: "#ddd", borderRadius: 10, padding: 12, marginBottom: 12 },
+  arcStrategySectionTitle: { fontSize: 15, fontWeight: "700", textAlign: "right", marginBottom: 8 },
+  arcStrategyTodoRow: { flexDirection: "row-reverse", alignItems: "center", gap: 8, borderBottomWidth: 1, borderBottomColor: "#f0f0f0", paddingVertical: 8 },
+  arcStrategyColorDot: { width: 12, height: 12, borderRadius: 6 },
+  arcStrategyTodoInfo: { flex: 1 },
+  arcStrategyTodoName: { fontSize: 14, fontWeight: "600", textAlign: "right" },
+  arcStrategyTodoMeta: { fontSize: 12, color: "#666", textAlign: "right", marginTop: 2 },
+  arcStrategyScheduleButton: { backgroundColor: "#0a7ea4", borderRadius: 6, paddingVertical: 6, paddingHorizontal: 10 },
+  arcStrategyScheduleButtonText: { color: "#fff", fontSize: 12, fontWeight: "600" },
   entryCard: { backgroundColor: "#F5FAFD", borderRadius: 10, padding: 12, marginTop: 10 },
   entryCardCompleted: { opacity: 0.55 },
   entryMain: {},
