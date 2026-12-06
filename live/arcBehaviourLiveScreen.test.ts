@@ -6,11 +6,19 @@ import { fileURLToPath } from "node:url";
 /**
  * live/arcBehaviourLiveScreen.test.ts
  *
- * Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 6: source-
- * text regression guard for live/ArcBehaviourLiveScreen.tsx -- the new
- * interactive exercise built on Task.actionTriggerText/
+ * Need ARC: Adaptive Habit Preparation & Task Support task, Stage 4:
+ * source-text regression guard for live/ArcBehaviourLiveScreen.tsx --
+ * the interactive exercise built on Task.actionTriggerText/
  * actionReactionText, same convention as every other RN-component test
  * in this repo (no React Native component test renderer exists here).
+ *
+ * The former 3rd "תרגיל מותאם אישית" (custom exercise) choice, its
+ * manual step-picker builder, and the standalone (task-less) entry
+ * point are all retired -- the adaptive algorithm has no "pre-choose
+ * which optional steps" concept any more, and the one surviving
+ * task-less entry point is the Home screen's own "feeling" button,
+ * which already goes straight to /act-now. This screen is now always
+ * task-linked (`taskId: string`, never null).
  */
 function readSource(relativePath: string): string {
   const path = fileURLToPath(new URL(`../${relativePath}`, import.meta.url));
@@ -28,79 +36,63 @@ test("the route is registered and forwards taskId straight through", () => {
   assert.ok(route.includes("taskId={id}"));
 });
 
-// --- ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 8: standalone ---
-
-test("the standalone route (/arc-behaviour) is registered and passes taskId={null}, never a real taskId", () => {
+test("the standalone route (/arc-behaviour) is registered and redirects straight to /act-now -- the task-less entry point is retired, the Home screen's own 'feeling' button already reaches the same destination", () => {
   assert.ok(layout.includes('name="arc-behaviour"'));
-  assert.ok(standaloneRoute.includes("ArcBehaviourLiveScreen"));
-  assert.ok(standaloneRoute.includes("taskId={null}"));
-  assert.ok(standaloneRoute.includes("standaloneBehaviourId={behaviourId"));
+  assert.ok(standaloneRoute.includes('router.replace("/act-now")'));
+  assert.ok(!standaloneRoute.includes("ArcBehaviourLiveScreen"), "the standalone route must never render the task-linked screen directly");
 });
 
-test("ArcBehaviourLiveScreen's own prop type accepts taskId: string | null, deriving isStandalone from it rather than a separate boolean prop", () => {
-  assert.ok(screen.includes("taskId: string | null; standaloneBehaviourId?: string | null"));
-  assert.ok(screen.includes("const isStandalone = taskId === null;"));
+test("ArcBehaviourLiveScreen's own prop type accepts exactly { taskId: string } -- never a nullable taskId or a standaloneBehaviourId, since this screen is always task-linked now", () => {
+  assert.ok(screen.includes("export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string })"));
+  assert.ok(!screen.includes("isStandalone"), "the standalone branch is fully retired, not merely unreachable");
+  assert.ok(!screen.includes("standaloneBehaviourId"));
 });
 
-test("standalone mode's own mount-effect branch never calls getTask, loads only savedArcExercisesStandalone, and goes straight to exercise_list (existing exercises) or the builder (none yet) -- never define_trigger or choice, which only apply when a real Task exists", () => {
-  const effectIndex = screen.indexOf("if (isStandalone) {", screen.indexOf("useEffect(() => {\n    let cancelled = false;"));
-  assert.ok(effectIndex !== -1);
-  const effectBody = screen.slice(effectIndex, effectIndex + 900);
-  assert.ok(effectBody.includes("savedArcExercisesStandalone(all)"));
-  assert.ok(effectBody.includes('setPhase("exercise_list")'));
-  assert.ok(effectBody.includes("openBuilderForNew()"));
-  assert.ok(!effectBody.includes("getTask(taskId)"), "standalone mode must never read a Task record");
-});
-
-test("the 3 task-linked-only navigation/selection functions (chooseGreatPath, chooseNeedArc, chooseCustomExercise) each guard on isStandalone first, since none of them makes sense without a real task", () => {
-  for (const fnName of ["function chooseGreatPath()", "function chooseNeedArc()"]) {
-    const fnIndex = screen.indexOf(fnName);
-    const fnBody = screen.slice(fnIndex, fnIndex + 150);
-    assert.ok(fnBody.includes("if (isStandalone) return;"), `${fnName} must guard on isStandalone`);
+test("the former manual exercise builder and its component picker are fully retired: no exercise_list/builder_setup/steps phase, no chooseCustomExercise/openBuilderForNew/openBuilderForEdit/submitBuilderSetup/finishBuilderAndStartImagery/practiceExercise functions", () => {
+  for (const removed of [
+    '"exercise_list"',
+    '"builder_setup"',
+    '"steps"',
+    "chooseCustomExercise",
+    "openBuilderForNew",
+    "openBuilderForEdit",
+    "submitBuilderSetup",
+    "finishBuilderAndStartImagery",
+    "practiceExercise",
+    "builderSelectedStepIds",
+    "builderMantraText",
+    "editingExerciseId",
+    "ArcBehaviourComponentPicker",
+  ]) {
+    assert.ok(!screen.includes(removed), `${removed} must be fully removed`);
   }
-  const chooseCustomIndex = screen.indexOf("async function chooseCustomExercise()");
-  const chooseCustomBody = screen.slice(chooseCustomIndex, chooseCustomIndex + 150);
-  assert.ok(chooseCustomBody.includes("if (isStandalone) return;"));
 });
 
-test("submitBuilderSetup creates a brand-new ArcBehaviourSession from standaloneTriggerDraftText/standaloneReactionDraftText when standalone (never requiring an already-set `session`, unlike task-linked mode), and silently refuses to proceed when either draft is blank", () => {
-  const fnIndex = screen.indexOf("function submitBuilderSetup()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 900);
-  assert.ok(fnBody.includes("if (isStandalone) {"));
-  assert.ok(fnBody.includes("standaloneTriggerDraftText.trim()"));
-  assert.ok(fnBody.includes("standaloneReactionDraftText.trim()"));
-  assert.ok(fnBody.includes("if (!trimmedTrigger || !trimmedReaction) return;"));
-  assert.ok(fnBody.includes("createArcBehaviourSession(sessionTaskId, trimmedTrigger, trimmedReaction, nowIso)"));
-  assert.ok(fnBody.includes("if (!session) return;"), "task-linked mode must still refuse without an existing session");
+test("the choice phase shows the trigger prominently, then the shared Need ARC / מעולה 😊 choice component -- exactly 2 buttons, no 3rd option", () => {
+  const phaseIndex = screen.indexOf('if (phase === "choice")');
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 500);
+  assert.ok(phaseBody.includes("{session.triggerText}"));
+  assert.ok(phaseBody.includes("<NeedArcOrGreatPathChoice onChooseNeedArc={chooseNeedArc} onChooseGreatPath={() => void chooseGreatPath()} />"));
 });
 
-test("finishBuilderAndStartImagery persists a genuinely null taskId (never the STANDALONE_ARC_TASK_ID sentinel) onto the SavedArcExercise when standalone -- the sentinel is only for ArcBehaviourSession/ArcBehaviourImageryTimerRun's own non-nullable taskId field", () => {
-  const fnIndex = screen.indexOf("async function finishBuilderAndStartImagery()");
+test("'Need ARC' routes to /act-now with returnTo 'arc_behaviour' and this exact taskId", () => {
+  const fnIndex = screen.indexOf("function chooseNeedArc()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 200);
+  assert.ok(fnBody.includes('pathname: "/act-now"'));
+  assert.ok(fnBody.includes('taskId, returnTo: "arc_behaviour"'));
+});
+
+test("'מעולה' routes to /great-path-choice with origin 'arc_behaviour' and this exact taskId, and -- Need ARC: Adaptive Habit Preparation & Task Support task -- clears any scheduled pre-task Need ARC practice for this task first", () => {
+  const fnIndex = screen.indexOf("async function chooseGreatPath()");
   const fnBody = screen.slice(fnIndex, fnIndex + 600);
-  assert.ok(fnBody.includes("taskId: isStandalone ? null : taskId,"));
+  assert.ok(fnBody.includes("needArcPreTaskMinutesBefore: null"));
+  assert.ok(fnBody.includes("await recomputeNeedArcPreTaskAlert(new Date())"));
+  assert.ok(fnBody.includes("await clearNeedArcPreTaskAlert()"));
+  assert.ok(fnBody.includes('pathname: "/great-path-choice"'));
+  assert.ok(fnBody.includes('origin: "arc_behaviour", taskId'));
 });
 
-test("finishImageryStep returns to the standalone hub (/arc-behaviour) instead of /tasks/[id] when standalone", () => {
-  const fnIndex = screen.indexOf("async function finishImageryStep()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 1100);
-  assert.ok(fnBody.includes('if (isStandalone) {\n      router.replace("/arc-behaviour");\n      return;\n    }'));
-  assert.ok(fnBody.includes('router.replace({ pathname: "/tasks/[id]", params: { id: taskId } });'));
-});
-
-// --- ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 9: per-exercise like toggle ---
-
-test("exercise_list renders a per-exercise like toggle wired to setSavedArcExerciseLiked (arc/savedArcExercise.ts) -- independent of the generic 'exercise_session'/'arc_behaviour' like toggle on the imagery phase", () => {
-  const listIndex = screen.indexOf('if (phase === "exercise_list")');
-  const listBody = screen.slice(listIndex, listIndex + 1200);
-  assert.ok(listBody.includes("toggleExerciseLiked(exercise)"));
-  assert.ok(listBody.includes('{exercise.liked ? "♥" : "♡"}'));
-  const toggleFnIndex = screen.indexOf("async function toggleExerciseLiked(exercise: SavedArcExercise)");
-  const toggleFnBody = screen.slice(toggleFnIndex, toggleFnIndex + 400);
-  assert.ok(toggleFnBody.includes("setSavedArcExerciseLiked(exercise, !exercise.liked, new Date().toISOString())"));
-  assert.ok(!toggleFnBody.includes("arcEnjoyPreferences"), "must never route through the generic category-based like mechanism");
-});
-
-test("a task missing actionTriggerText/actionReactionText renders a real inline 'define_trigger' form (ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 7: replaces the old dead-end 'missing_fields' message), never crashing", () => {
+test("a task missing actionTriggerText/actionReactionText renders a real inline 'define_trigger' form, never crashing", () => {
   assert.ok(screen.includes('setPhase("define_trigger")'));
   assert.ok(screen.includes("!loadedTask.actionTriggerText || !loadedTask.actionReactionText"));
   // The form's own submit writes back to the SAME 3 Task fields the
@@ -114,33 +106,7 @@ test("a task missing actionTriggerText/actionReactionText renders a real inline 
   assert.ok(submitFnBody.includes("await upsertTask(updatedTask)"));
 });
 
-test("the choice phase shows the trigger prominently, then the shared Need ARC / מעולה 😊 choice component", () => {
-  const phaseIndex = screen.indexOf('if (phase === "choice")');
-  const phaseBody = screen.slice(phaseIndex, phaseIndex + 500);
-  assert.ok(phaseBody.includes("{session.triggerText}"));
-  assert.ok(phaseBody.includes("<NeedArcOrGreatPathChoice onChooseNeedArc={chooseNeedArc} onChooseGreatPath={chooseGreatPath} />"));
-});
-
-test("'מעולה' routes to /great-path-choice with origin 'arc_behaviour' and this exact taskId", () => {
-  const fnIndex = screen.indexOf("function chooseGreatPath()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 200);
-  assert.ok(fnBody.includes('pathname: "/great-path-choice"'));
-  assert.ok(fnBody.includes('origin: "arc_behaviour", taskId'));
-});
-
-test("'Need ARC' routes to /act-now with returnTo 'arc_behaviour' and this exact taskId", () => {
-  const fnIndex = screen.indexOf("function chooseNeedArc()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 200);
-  assert.ok(fnBody.includes('pathname: "/act-now"'));
-  assert.ok(fnBody.includes('taskId, returnTo: "arc_behaviour"'));
-});
-
 test("once a matching SupportiveExperienceContext exists (origin.kind 'arc_behaviour' + matching taskId), the screen renders the imagery step instead of the choice buttons", () => {
-  // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 7:
-  // this check now lives inside the shared proceedWithTriggerSet()
-  // function (factored out of the mount effect's own inline IIFE so
-  // the new "define_trigger" form's submit handler can reuse it too),
-  // rather than directly inside the mount effect's own useEffect body.
   const fnIndex = screen.indexOf("async function proceedWithTriggerSet(currentTask: Task)");
   const fnBody = screen.slice(fnIndex, fnIndex + 1400);
   assert.ok(fnBody.includes('context.origin.kind === "arc_behaviour" && context.origin.taskId === taskId'));
@@ -164,17 +130,36 @@ test("the imagery step's duration picker/pause/resume/finish controls follow the
   assert.ok(screen.includes("finishImageryStep"));
 });
 
-test("finishing the imagery step clears the ARC Behaviour session, the shared supportive context, and the timer run together, then returns to the task -- never leaking stale data into a later, unrelated exercise", () => {
+test("finishing the imagery step clears the ARC Behaviour session, the shared supportive context, and the timer run together -- never leaking stale data into a later, unrelated exercise", () => {
   const fnIndex = screen.indexOf("async function finishImageryStep()");
-  // Window widened (700 -> 1200): ARC Behaviour / Need ARC Shared
-  // Exercise Templates task, Stage 7's own practicedExerciseId ->
-  // incrementSavedArcExerciseUsage block was inserted before these
-  // existing, still-unconditional cleanup calls.
-  const fnBody = screen.slice(fnIndex, fnIndex + 1200);
+  const fnEnd = screen.indexOf("\n  /** `schedule_prompt`'s own", fnIndex);
+  const fnBody = screen.slice(fnIndex, fnEnd);
   assert.ok(fnBody.includes("await clearArcBehaviourImageryTimerRun()"));
   assert.ok(fnBody.includes("await clearArcBehaviourSession()"));
   assert.ok(fnBody.includes("await clearSupportiveExperienceContext()"));
-  assert.ok(fnBody.includes('pathname: "/tasks/[id]"'));
+});
+
+test("Need ARC: Adaptive Habit Preparation & Task Support task: finishing the imagery step offers the 'minutes before the task' schedule prompt ONLY when the just-finished choice was 'Need ARC' (a reusable arc_behaviour-sourced SavedArcExercise now exists for this task) -- 'מעולה' never produces one, so it skips straight back to the task", () => {
+  const fnIndex = screen.indexOf("async function finishImageryStep()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 900);
+  assert.ok(fnBody.includes('savedArcExercisesForTask(allExercises, taskId).some((exercise) => exercise.source === "arc_behaviour")'));
+  assert.ok(fnBody.includes('setPhase("schedule_prompt")'));
+  assert.ok(fnBody.includes("navigateAwayFromArcBehaviour()"));
+});
+
+test("the schedule_prompt phase asks every time 'Need ARC' is completed (not just the first time) how many minutes before the task to practice -- pre-filled from the task's own current needArcPreTaskMinutesBefore when already set, offering an edit affordance rather than re-asking blind, and 'שמור והמשך' persists it via upsertTask then recomputes the alert", () => {
+  const phaseIndex = screen.indexOf('if (phase === "schedule_prompt")');
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 1600);
+  assert.ok(phaseBody.includes("needArcPreTaskMinutesBefore"));
+  assert.ok(phaseBody.includes("void saveScheduleAndFinish()"));
+  assert.ok(phaseBody.includes("navigateAwayFromArcBehaviour"));
+
+  const saveFnIndex = screen.indexOf("async function saveScheduleAndFinish()");
+  const saveFnBody = screen.slice(saveFnIndex, saveFnIndex + 400);
+  assert.ok(saveFnBody.includes("needArcPreTaskMinutesBefore: scheduleMinutes"));
+  assert.ok(saveFnBody.includes("await upsertTask(updatedTask)"));
+  assert.ok(saveFnBody.includes("await recomputeNeedArcPreTaskAlert(new Date())"));
+  assert.ok(saveFnBody.includes("navigateAwayFromArcBehaviour()"));
 });
 
 test("both paths (Need ARC hand-off and the great-path picker) converge onto the SAME imagery render -- no separate rendering branch per path", () => {
@@ -185,11 +170,7 @@ test("both paths (Need ARC hand-off and the great-path picker) converge onto the
 // --- ARC Enjoy task, section 1/7: the generic "I liked this exercise" toggle ---
 
 test("the imagery phase has an always-visible, inline like toggle (category exercise_session, fixed id arc_behaviour) -- this flow has NO stable finish screen, so the toggle sits on the only real screen state rather than a lingering summary screen", () => {
-  // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 7:
-  // widened from an exact-string import match once sortByPreferenceBoost
-  // (the new "steps" phase's own choose_body_language sort) was added
-  // to this same import statement.
-  assert.ok(screen.includes("import { isLiked, sortByPreferenceBoost, toggleLike } from \"../arc/arcEnjoyPreferences.ts\";"));
+  assert.ok(screen.includes('import { isLiked, toggleLike } from "../arc/arcEnjoyPreferences.ts";'));
   const imageryIndex = screen.indexOf('// phase === "imagery"');
   const imageryBody = screen.slice(imageryIndex);
   assert.ok(imageryBody.includes("toggleArcBehaviourExerciseLike()"));

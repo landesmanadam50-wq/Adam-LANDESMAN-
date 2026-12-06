@@ -35,5 +35,5 @@ test("ArcFocusCheckInScreen.tsx uses the shared component rather than its own in
 
 test("ArcBehaviourLiveScreen.tsx uses the SAME shared component, never a duplicated markup", () => {
   assert.ok(arcBehaviourLive.includes('import NeedArcOrGreatPathChoice from "./components/NeedArcOrGreatPathChoice.tsx"'));
-  assert.ok(arcBehaviourLive.includes("<NeedArcOrGreatPathChoice onChooseNeedArc={chooseNeedArc} onChooseGreatPath={chooseGreatPath} />"));
+  assert.ok(arcBehaviourLive.includes("<NeedArcOrGreatPathChoice onChooseNeedArc={chooseNeedArc} onChooseGreatPath={() => void chooseGreatPath()} />"));
 });

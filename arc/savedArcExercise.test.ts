@@ -72,15 +72,15 @@ test("createSavedArcExerciseFromSession for an arc_behaviour-sourced record carr
   assert.deepEqual(exercise.componentStepIds, ["widen_field", "sound_awareness"]);
 });
 
-test("applySavedArcExerciseToSession is the exact inverse of createSavedArcExerciseFromSession for every ActNowSessionState field it covers, leaving currentStep/timestamps untouched", () => {
+test("applySavedArcExerciseToSession reapplies only the FIXED settings (feeling/body-language) -- never firstActionText/desiredSuccessText any more (Need ARC: Adaptive Habit Preparation & Task Support task: the action is always auto-derived fresh from the task's own current title instead), and leaves currentStep/timestamps untouched", () => {
   const original = seededSession("task-A");
   const exercise = createSavedArcExerciseFromSession(original, "ex1", "need_arc", "2026-11-10T08:00:00.000Z");
   const fresh = createActNowSession("task-A", "2026-11-12T08:00:00.000Z");
   const applied = applySavedArcExerciseToSession(fresh, exercise);
   assert.equal(applied.selectedFeeling, original.selectedFeeling);
   assert.equal(applied.resolvedFeelingMantra, original.resolvedFeelingMantra);
-  assert.equal(applied.firstActionText, original.firstActionText);
-  assert.equal(applied.desiredSuccessText, original.desiredSuccessText);
+  assert.equal(applied.firstActionText, fresh.firstActionText, "must stay whatever the fresh session already had, never overwritten from the exercise");
+  assert.equal(applied.desiredSuccessText, fresh.desiredSuccessText);
   assert.deepEqual(applied.contractionRegions, original.contractionRegions);
   assert.deepEqual(applied.openingRegions, original.openingRegions);
   assert.deepEqual(applied.selectedBodyLanguageOptionIds, original.selectedBodyLanguageOptionIds);

@@ -42,7 +42,16 @@ export interface SavedArcExercise {
   triggerText: string | null;
   /** Set only when source === "arc_behaviour" -- the desired reaction/behavior following triggerText. null for a need_arc-sourced record. */
   reactionText: string | null;
-  /** null = "all steps" (always true for a need_arc-sourced record, which never excludes any of Need ARC's own 11 steps). An explicit subset of ARC Behaviour's own 4 togglable steps (cut_thought/widen_field/sound_awareness/dwell_in_sensation) for an arc_behaviour-sourced record built via the manual component picker. */
+  /**
+   * @deprecated Need ARC: Adaptive Habit Preparation & Task Support task:
+   * the manual component picker this field fed is retired -- the
+   * adaptive algorithm has no "pre-choose which optional steps"
+   * concept any more, so this is never read for step-filtering
+   * anywhere. Kept only so a record saved before this change keeps
+   * loading/normalizing without crashing; never written with a real
+   * value going forward (always null for a record saved by the
+   * current code).
+   */
   componentStepIds: ActNowStepId[] | null;
   liked: boolean;
   usageCount: number;
@@ -96,18 +105,23 @@ export function createSavedArcExerciseFromSession(
 /**
  * The inverse of createSavedArcExerciseFromSession -- applied when a
  * matching exercise auto-appears for whichever task Need ARC is running
- * against, or when ARC Behaviour re-opens one of its own saved
- * exercises to edit/re-practice it. Mirrors
- * arc/actNowSaving.ts's own applyActNowSnapshotToSession exactly for
- * every field ActNowSessionState actually has room for.
+ * against. Mirrors arc/actNowSaving.ts's own applyActNowSnapshotToSession,
+ * but only for the FIXED settings the Need ARC: Adaptive Habit
+ * Preparation & Task Support task's own design keeps reusable across
+ * occurrences -- feeling + body-language. It deliberately does NOT
+ * reapply firstActionText/desiredSuccessText any more: the action is
+ * now always auto-derived fresh from the task's own current title
+ * (live/ActNowFlowScreen.tsx's mount effect), never from whatever text
+ * happened to be saved earlier, so a later task-title edit is always
+ * reflected. It also never touches the adaptive fields
+ * (presenceRating/unpleasantFeelingChoice/unpleasantFeelingName/
+ * acceptanceChoice) -- those have no counterpart on SavedArcExercise at
+ * all, by design (section 8's own "never persist adaptive answers as
+ * fixed choices" rule): every session decides them fresh.
  *
  * Deliberately does NOT thread triggerText/reactionText through onto
- * the session: ActNowSessionState has no field to receive them (its own
- * "action" concept is firstActionText alone), and adding one is out of
- * this stage's scope. A later stage's ARC-Behaviour builder screen reads
- * exercise.triggerText/reactionText directly off the SavedArcExercise
- * record itself (to seed its own trigger/reaction display or an inline
- * edit form), never through this function.
+ * the session either: ActNowSessionState has no field to receive them
+ * (its own "action" concept is firstActionText alone).
  */
 export function applySavedArcExerciseToSession(session: ActNowSessionState, exercise: SavedArcExercise): ActNowSessionState {
   return {
@@ -115,8 +129,6 @@ export function applySavedArcExerciseToSession(session: ActNowSessionState, exer
     selectedFeeling: exercise.selectedFeeling,
     customFeelingText: exercise.customFeelingText,
     resolvedFeelingMantra: exercise.resolvedFeelingMantra,
-    firstActionText: exercise.firstActionText,
-    desiredSuccessText: exercise.desiredSuccessText,
     contractionRegions: exercise.contractionRegions,
     openingRegions: exercise.openingRegions,
     selectedBodyLanguageOptionIds: exercise.selectedBodyLanguageOptionIds,

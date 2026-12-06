@@ -44,19 +44,18 @@ test("every one of the 4 entry screens imports clearSupportiveExperienceContext 
   }
 });
 
-test("live/ActNowFlowScreen.tsx clears the context on every fresh ActNowSessionState creation path (the mount effect's own saved-exercise pre-fill branch, its genuinely-fresh fallback branch, and restartFlow) -- never inside finishFlowAndStartTimer's own capture/retag logic, which must stay the sole WRITE path", () => {
-  // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
-  // the old confirm-first interstitial (resumeFromSnapshot/
-  // editFromSnapshot/startFreshIgnoringSnapshot, 3 of the original 5
-  // clear-call sites) is gone -- a saved exercise is now applied
-  // directly in the mount effect itself (1 clear call there), leaving
-  // 3 total: that pre-fill branch, the mount effect's own
-  // genuinely-fresh fallback branch, and restartFlow.
+test("live/ActNowFlowScreen.tsx clears the context on every fresh ActNowSessionState creation path (the mount effect's own single unconditional clear call, covering both its saved-exercise pre-fill branch and its genuinely-fresh fallback branch, plus restartFlow) -- never inside finishFlow's own capture/retag logic, which must stay the sole WRITE path", () => {
+  // Need ARC: Adaptive Habit Preparation & Task Support task: the mount
+  // effect's own clear call now runs ONCE, unconditionally, before it
+  // even checks for a preferred saved exercise -- so it already covers
+  // both the eventual pre-fill branch and the fresh-fallback branch
+  // with a single call, rather than one per branch. Together with
+  // restartFlow's own call, that's 2 total (not 3).
   const clearCount = (actNowFlowScreen.match(/void clearSupportiveExperienceContext\(\)/g) ?? []).length;
-  assert.equal(clearCount, 3, "expected one clear call per remaining fresh-session-creation site (the mount effect's pre-fill branch, its fresh fallback branch, restartFlow)");
+  assert.equal(clearCount, 2, "expected the mount effect's one unconditional clear call (shared by both its pre-fill and fresh-fallback branches) plus restartFlow's own call");
 
-  const finishFnIndex = actNowFlowScreen.indexOf("async function finishFlowAndStartTimer()");
-  const finishFnEnd = actNowFlowScreen.indexOf("\n  async function finishSmallActionTimerEarly", finishFnIndex);
+  const finishFnIndex = actNowFlowScreen.indexOf("async function finishFlow(");
+  const finishFnEnd = actNowFlowScreen.indexOf("\n  async function proceedPastArcManifest", finishFnIndex);
   const finishFnBody = actNowFlowScreen.slice(finishFnIndex, finishFnEnd);
   assert.ok(!finishFnBody.includes("clearSupportiveExperienceContext"), "completion must never clear the context it just wrote -- only create/write it");
   assert.ok(finishFnBody.includes("captureSupportiveExperienceContextFromActNowSession("), "completion must write via the shared producer function");
