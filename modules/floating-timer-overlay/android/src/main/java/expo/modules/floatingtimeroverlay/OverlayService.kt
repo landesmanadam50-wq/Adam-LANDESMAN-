@@ -140,6 +140,13 @@ class OverlayService : Service() {
     // since the JS side always sends a concrete false when there's no
     // next task, never omits this extra.
     const val EXTRA_NEXT_SCHEDULED_TASK_IS_OVERDUE = "nextScheduledTaskIsOverdue"
+    // Need ARC: Adaptive Habit Preparation & Task Support task: IDLE-state
+    // only (always absent/empty on an active-task payload) -- a scheduled
+    // pre-task Need ARC practice that's now due. Read back via
+    // getStringExtra (never hasExtra), since the JS side always sends a
+    // concrete empty string when nothing is due, never omits these.
+    const val EXTRA_NEED_ARC_ALERT_TASK_ID = "needArcAlertTaskId"
+    const val EXTRA_NEED_ARC_ALERT_TASK_TITLE = "needArcAlertTaskTitle"
 
     private const val NOTIFICATION_CHANNEL_ID = "archi-task-timer-ongoing"
     private const val NOTIFICATION_ID = 7421
@@ -221,6 +228,14 @@ class OverlayService : Service() {
     // blue ARC_FEEL_BACKGROUND used, renamed to reflect its new purpose.
     private const val ACT_NOW_BACKGROUND = "#FF1565C0"
     private const val ACT_NOW_OPEN_DEBOUNCE_MS = 1500L
+    // Need ARC: Adaptive Habit Preparation & Task Support task: a new,
+    // dedicated idle-state-only row -- solid amber/orange, distinct from
+    // every other row's own color, so a due pre-task alert is never
+    // confused with the always-visible ARC Urge/Need ARC pills beside
+    // it. Same source-level debounce discipline as every other tappable
+    // region above.
+    private const val NEED_ARC_ALERT_BACKGROUND = "#FFFF8F00"
+    private const val NEED_ARC_ALERT_TAP_DEBOUNCE_MS = 1500L
     // Section 7's own "רקע ירוק מלא ואחיד" requirement: the ONE shared
     // solid (fully opaque, never translucent like every other row's own
     // #CC... background) green hex for all four quick-action buttons --
@@ -301,6 +316,13 @@ class OverlayService : Service() {
   // Feel/ARC Act pills and the "ARC" submenu toggle that used to reveal
   // them -- a single button no longer earns that toggle's complexity.
   private var actNowButtonView: TextView? = null
+  // Need ARC: Adaptive Habit Preparation & Task Support task: a new,
+  // dedicated idle-state-only row -- GONE while inactive, same "visible
+  // in both collapsed and expanded modes" treatment as secondaryTextView/
+  // tertiaryTextView below, since a due pre-task alert must stay
+  // reachable regardless of which mode the trainee last left the panel
+  // in.
+  private var needArcAlertView: TextView? = null
   private var expandedContentView: View? = null
   private var collapseButtonView: TextView? = null
   private var overlayParams: WindowManager.LayoutParams? = null
@@ -315,6 +337,7 @@ class OverlayService : Service() {
   private var lastAddTaskTapAtMs: Long = 0L
   private var lastUrgeArcTapAtMs: Long = 0L
   private var lastActNowTapAtMs: Long = 0L
+  private var lastNeedArcAlertTapAtMs: Long = 0L
 
   private var taskId: String = ""
   private var title: String = ""
@@ -330,6 +353,10 @@ class OverlayService : Service() {
   private var nextScheduledTaskTime: String? = null
   private var nextScheduledTaskDurationMinutes: Int? = null
   private var nextScheduledTaskIsOverdue: Boolean = false
+  // Need ARC: Adaptive Habit Preparation & Task Support task: IDLE-state
+  // only -- empty together means nothing is due.
+  private var needArcAlertTaskId: String = ""
+  private var needArcAlertTaskTitle: String = ""
   // ARCHI -- Collapsible and Expandable Modes task: loaded once in
   // onCreate (below), BEFORE ensureOverlayAdded ever runs for this
   // service instance -- never re-read from prefs on every
@@ -392,6 +419,8 @@ class OverlayService : Service() {
       null
     }
     nextScheduledTaskIsOverdue = intent.getBooleanExtra(EXTRA_NEXT_SCHEDULED_TASK_IS_OVERDUE, false)
+    needArcAlertTaskId = intent.getStringExtra(EXTRA_NEED_ARC_ALERT_TASK_ID) ?: ""
+    needArcAlertTaskTitle = intent.getStringExtra(EXTRA_NEED_ARC_ALERT_TASK_TITLE) ?: ""
     anchorEpochMs = System.currentTimeMillis()
 
     startForeground(NOTIFICATION_ID, buildNotification(formatRemaining(currentRemainingSeconds())))
@@ -633,7 +662,45 @@ class OverlayService : Service() {
     val now = System.currentTimeMillis()
     if (now - lastActNowTapAtMs < ACT_NOW_OPEN_DEBOUNCE_MS) return
     lastActNowTapAtMs = now
-    val uri = if (taskId.isEmpty()) "archi://act-now" else "archi://act-now?taskId=$taskId"
+    // Need ARC: Adaptive Habit Preparation & Task Support task: idle
+    // (no active task) with a due pre-task alert still has a task to
+    // open -- the alert's own taskId, same as if that task were active.
+    // Never both at once in practice (an active task's own Need ARC
+    // button already takes the ACTIVE-task branch below), but preferring
+    // the real active taskId when one exists is still the correct,
+    // unambiguous choice either way.
+    val effectiveTaskId = if (taskId.isNotEmpty()) taskId else needArcAlertTaskId
+    val uri = if (effectiveTaskId.isEmpty()) "archi://act-now" else "archi://act-now?taskId=$effectiveTaskId"
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
+      setPackage(packageName)
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+      startActivity(intent)
+    } catch (_: Exception) {
+      // No matching activity -- nothing more this side can do.
+    }
+  }
+
+  /**
+   * Need ARC: Adaptive Habit Preparation & Task Support task: tapping
+   * the dedicated alert row -- same destination openActNow() already
+   * reaches for the idle-alert case (effectiveTaskId above), plus the
+   * `needArcAlertClear=1` marker app/act-now.tsx reads to clear the
+   * persisted alert state and cancel the backup notification before
+   * rendering, so the alert never reappears for this task occurrence
+   * once entered. A separate function (never folded into openActNow)
+   * since only THIS row's own tap means "the alert was acted on" --
+   * the plain actNowButtonView tap above still opens the same task
+   * without ever clearing anything, since the user may not have
+   * noticed the alert specifically.
+   */
+  private fun openNeedArcAlert() {
+    if (needArcAlertTaskId.isEmpty()) return
+    val now = System.currentTimeMillis()
+    if (now - lastNeedArcAlertTapAtMs < NEED_ARC_ALERT_TAP_DEBOUNCE_MS) return
+    lastNeedArcAlertTapAtMs = now
+    val uri = "archi://act-now?taskId=$needArcAlertTaskId&needArcAlertClear=1"
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
       setPackage(packageName)
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -700,6 +767,22 @@ class OverlayService : Service() {
     // Overlay task: "😄 ישר למשימה" is removed, so there is no longer a
     // sibling visibility toggle to mirror here.
     currentTaskRowView?.visibility = if (isIdle) View.GONE else View.VISIBLE
+    // Need ARC: Adaptive Habit Preparation & Task Support task: outside
+    // an active task, the "Need ARC" pill is no longer permanently
+    // visible -- it appears only when a scheduled pre-task practice is
+    // actually due, via needArcAlertTaskId. During an active task it
+    // keeps auto-appearing exactly as before (never reselected, never
+    // touched by this new condition).
+    val hasNeedArcAlert = needArcAlertTaskId.isNotEmpty()
+    actNowButtonView?.visibility = if (!isIdle || hasNeedArcAlert) View.VISIBLE else View.GONE
+    needArcAlertView?.let { view ->
+      if (isIdle && hasNeedArcAlert) {
+        view.text = "$needArcAlertTaskTitle · הגיע הזמן לתרגל Need ARC"
+        view.visibility = View.VISIBLE
+      } else {
+        view.visibility = View.GONE
+      }
+    }
     nextTaskInfoView?.text = nextScheduledTaskSummaryLine()
     nextTaskActionView?.let { view ->
       view.visibility = if (nextScheduledTaskTitle != null) View.VISIBLE else View.GONE
@@ -1184,15 +1267,21 @@ class OverlayService : Service() {
         setPadding(14, 8, 14, 8)
         setBackgroundColor(Color.parseColor(URGE_ARC_BACKGROUND))
       }
-      // ARC Unified Simplification task, Stage 4: ONE new always-visible
-      // pillRow pill, "Need ARC" (Act Now), replacing the removed ARC
-      // Feel/ARC Act pills (their tracks were deleted in Stage 2) and the
-      // "ARC" submenu toggle that used to reveal them alongside ARC
-      // Urge -- a single button no longer earns that toggle's
-      // complexity, so urgeArcButtonTextView and this one both sit
-      // directly in pillRow now, always visible, never behind a toggle.
+      // ARC Unified Simplification task, Stage 4: ONE new pillRow pill,
+      // "Need ARC" (Act Now), replacing the removed ARC Feel/ARC Act
+      // pills (their tracks were deleted in Stage 2) and the "ARC"
+      // submenu toggle that used to reveal them alongside ARC Urge -- a
+      // single button no longer earns that toggle's complexity, so
+      // urgeArcButtonTextView and this one both sit directly in pillRow.
       // Opens the new unified arc/actNowFlow.ts flow (app/act-now.tsx)
       // via openActNow() below.
+      //
+      // Need ARC: Adaptive Habit Preparation & Task Support task: no
+      // longer PERMANENTLY visible -- renderNow() now gates this one's
+      // own visibility (VISIBLE only while a task is active, or while a
+      // scheduled pre-task alert is due; GONE otherwise), unlike
+      // urgeArcButtonTextView right above it, which stays permanently
+      // visible, completely untouched by this change.
       val actNowButtonTextView = TextView(this).apply {
         text = "Need ARC"
         setTextColor(Color.WHITE)
@@ -1233,11 +1322,25 @@ class OverlayService : Service() {
         visibility = View.GONE
       }
 
+      // Need ARC: Adaptive Habit Preparation & Task Support task: a new,
+      // dedicated row -- GONE by default, shown only in the idle-alert
+      // case (set by renderNow() below), carrying the task name + "time
+      // to practice" copy. Never overloads the pre-existing next-task
+      // line, so that line's own behavior stays completely unaffected.
+      val needArcAlertTextView = TextView(this).apply {
+        setTextColor(Color.WHITE)
+        textSize = 12f
+        setPadding(14, 8, 14, 8)
+        setBackgroundColor(Color.parseColor(NEED_ARC_ALERT_BACKGROUND))
+        visibility = View.GONE
+      }
+
       val container = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         addView(pillRow)
         addView(secondaryView)
         addView(tertiaryView)
+        addView(needArcAlertTextView)
         addView(expandedContent)
       }
       // Exactly one of the two is ever visible -- set BEFORE the
@@ -1299,6 +1402,7 @@ class OverlayService : Service() {
         secondaryView,
         urgeArcButtonTextView,
         actNowButtonTextView,
+        needArcAlertTextView,
         params
       )
 
@@ -1317,6 +1421,7 @@ class OverlayService : Service() {
       pillView = pillTextView
       urgeArcButtonView = urgeArcButtonTextView
       actNowButtonView = actNowButtonTextView
+      needArcAlertView = needArcAlertTextView
       expandedContentView = expandedContent
       collapseButtonView = collapseButtonTextView
       secondaryTextView = secondaryView
@@ -1353,6 +1458,7 @@ class OverlayService : Service() {
       pillView = null
       urgeArcButtonView = null
       actNowButtonView = null
+      needArcAlertView = null
       expandedContentView = null
       collapseButtonView = null
       overlayParams = null
@@ -1421,6 +1527,7 @@ class OverlayService : Service() {
     secondaryView: View,
     urgeArcButtonView: View,
     actNowButtonView: View,
+    needArcAlertView: View,
     params: WindowManager.LayoutParams
   ) {
     var initialX = 0
@@ -1439,6 +1546,7 @@ class OverlayService : Service() {
     var downOnSecondary = false
     var downOnUrgeArc = false
     var downOnActNow = false
+    var downOnNeedArcAlert = false
 
     view.setOnTouchListener { _, event ->
       val wm = windowManager ?: return@setOnTouchListener false
@@ -1460,6 +1568,7 @@ class OverlayService : Service() {
           downOnSecondary = isPointInsideView(view, secondaryView, event.x, event.y)
           downOnUrgeArc = isPointInsideView(view, urgeArcButtonView, event.x, event.y)
           downOnActNow = isPointInsideView(view, actNowButtonView, event.x, event.y)
+          downOnNeedArcAlert = isPointInsideView(view, needArcAlertView, event.x, event.y)
           true
         }
         MotionEvent.ACTION_MOVE -> {
@@ -1505,6 +1614,12 @@ class OverlayService : Service() {
             // submenu to close anymore (the "ARC" toggle it replaced is
             // gone).
             openActNow()
+          } else if (downOnNeedArcAlert) {
+            // Need ARC: Adaptive Habit Preparation & Task Support task:
+            // same precedent as downOnActNow right above -- this row is
+            // also visible while collapsed, so its own tap must be
+            // checked before the collapsed->expand rule.
+            openNeedArcAlert()
           } else if (collapsed) {
             // ARCHI -- Collapsible and Expandable Modes task: "Tapping
             // the pill expands the floating cube" -- while collapsed,
@@ -1871,6 +1986,7 @@ class OverlayService : Service() {
     pillView = null
     urgeArcButtonView = null
     actNowButtonView = null
+    needArcAlertView = null
     expandedContentView = null
     collapseButtonView = null
     secondaryTextView = null

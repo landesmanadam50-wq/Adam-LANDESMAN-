@@ -200,3 +200,22 @@ test("nextScheduledTaskIsOverdue defaults to false with no next task, false when
   assert.equal(resolveIdleFloatingOverlayPayload(true).nextScheduledTaskIsOverdue, false);
   assert.equal(resolveIdleFloatingOverlayPayload(true, { title: "להתאמן", effectiveStartTime: "16:30", isOverdue: true }).nextScheduledTaskIsOverdue, true);
 });
+
+// --- Need ARC: Adaptive Habit Preparation & Task Support task ---
+
+test("needArcAlertTaskId/needArcAlertTaskTitle are always null on the ACTIVE-task payload (resolveFloatingTimerOverlayPayload) -- during an active task the Need ARC button already auto-appears via taskId itself, never via this alert row", () => {
+  const run = createTaskTimerRun(task.id, "run1", 25, NOW_ISO);
+  const payload = resolveFloatingTimerOverlayPayload(run, task, true, null, NOW_MS);
+  assert.equal(payload.needArcAlertTaskId, null);
+  assert.equal(payload.needArcAlertTaskTitle, null);
+});
+
+test("resolveIdleFloatingOverlayPayload: needArcAlertTaskId/needArcAlertTaskTitle are both null with no alert passed, and passed through verbatim when one is", () => {
+  const withoutAlert = resolveIdleFloatingOverlayPayload(true);
+  assert.equal(withoutAlert.needArcAlertTaskId, null);
+  assert.equal(withoutAlert.needArcAlertTaskTitle, null);
+
+  const withAlert = resolveIdleFloatingOverlayPayload(true, null, { taskId: "t1", taskTitle: "לכתוב דוח" });
+  assert.equal(withAlert.needArcAlertTaskId, "t1");
+  assert.equal(withAlert.needArcAlertTaskTitle, "לכתוב דוח");
+});

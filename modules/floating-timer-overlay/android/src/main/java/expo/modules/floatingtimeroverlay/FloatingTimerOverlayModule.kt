@@ -86,6 +86,16 @@ class FloatingTimerOverlayPayload : Record {
   // there is no next task at all -- never a third "unknown" state here.
   @Field
   val nextScheduledTaskIsOverdue: Boolean = false
+
+  // Need ARC: Adaptive Habit Preparation & Task Support task: IDLE-state
+  // only (both always null on the active-task payload) -- a scheduled
+  // pre-task Need ARC practice that's now due. Both null together means
+  // nothing is due.
+  @Field
+  val needArcAlertTaskId: String? = null
+
+  @Field
+  val needArcAlertTaskTitle: String? = null
 }
 
 class FloatingTimerOverlayModule : Module() {
@@ -241,6 +251,8 @@ class FloatingTimerOverlayModule : Module() {
       // rather than leaving a stale duration from a previous call.
       payload.nextScheduledTaskDurationMinutes?.let { putExtra(OverlayService.EXTRA_NEXT_SCHEDULED_TASK_DURATION_MINUTES, it) }
       putExtra(OverlayService.EXTRA_NEXT_SCHEDULED_TASK_IS_OVERDUE, payload.nextScheduledTaskIsOverdue)
+      putExtra(OverlayService.EXTRA_NEED_ARC_ALERT_TASK_ID, payload.needArcAlertTaskId ?: "")
+      putExtra(OverlayService.EXTRA_NEED_ARC_ALERT_TASK_TITLE, payload.needArcAlertTaskTitle ?: "")
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       context.startForegroundService(intent)

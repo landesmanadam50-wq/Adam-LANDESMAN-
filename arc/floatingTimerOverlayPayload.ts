@@ -80,6 +80,18 @@ export interface FloatingTimerOverlayPayload {
   nextScheduledTaskDurationMinutes: number | null;
   /** ARCHI -- Home-Screen Widget Sync task, section 4: true only when the next scheduled task's own effectiveStartTime has already passed -- "never display a past task as upcoming without indicating it is overdue." False (never invented true) when there is no next task at all. */
   nextScheduledTaskIsOverdue: boolean;
+  /**
+   * Need ARC: Adaptive Habit Preparation & Task Support task: a
+   * scheduled pre-task Need ARC practice that's now due -- IDLE-state
+   * only (always null on the active-task payload below, since during
+   * an active task the Need ARC button already auto-appears via
+   * `taskId` itself, never via this alert row). Both null together
+   * when nothing is due; the caller (data/floatingTimerOverlay.ts)
+   * resolves this from the persisted NeedArcPreTaskAlertState, never
+   * computed here (this module stays pure/IO-free).
+   */
+  needArcAlertTaskId: string | null;
+  needArcAlertTaskTitle: string | null;
 }
 
 export function resolveFloatingTimerOverlayPayload(
@@ -109,7 +121,15 @@ export function resolveFloatingTimerOverlayPayload(
     nextScheduledTaskTime: nextScheduledTask ? nextScheduledTask.effectiveStartTime : null,
     nextScheduledTaskDurationMinutes: nextScheduledTask?.durationMinutes ?? null,
     nextScheduledTaskIsOverdue: nextScheduledTask?.isOverdue ?? false,
+    needArcAlertTaskId: null,
+    needArcAlertTaskTitle: null,
   };
+}
+
+/** Need ARC: Adaptive Habit Preparation & Task Support task: the idle payload's own pre-task alert row -- resolved by the caller (data/floatingTimerOverlay.ts) from the persisted NeedArcPreTaskAlertState plus a fresh Task lookup, so a deleted/retitled task is never shown stale. */
+export interface NeedArcAlertForOverlay {
+  taskId: string;
+  taskTitle: string;
 }
 
 /**
@@ -123,7 +143,11 @@ export function resolveFloatingTimerOverlayPayload(
  * "what's next" is identical in both states, differing only in which
  * row (mood-row's 3rd smile vs. the current-task row) is shown.
  */
-export function resolveIdleFloatingOverlayPayload(overlayEnabled: boolean, nextScheduledTask: NextScheduledTaskForOverlay | null = null): FloatingTimerOverlayPayload {
+export function resolveIdleFloatingOverlayPayload(
+  overlayEnabled: boolean,
+  nextScheduledTask: NextScheduledTaskForOverlay | null = null,
+  needArcAlert: NeedArcAlertForOverlay | null = null
+): FloatingTimerOverlayPayload {
   return {
     taskId: "",
     title: "",
@@ -138,5 +162,7 @@ export function resolveIdleFloatingOverlayPayload(overlayEnabled: boolean, nextS
     nextScheduledTaskTime: nextScheduledTask ? nextScheduledTask.effectiveStartTime : null,
     nextScheduledTaskDurationMinutes: nextScheduledTask?.durationMinutes ?? null,
     nextScheduledTaskIsOverdue: nextScheduledTask?.isOverdue ?? false,
+    needArcAlertTaskId: needArcAlert?.taskId ?? null,
+    needArcAlertTaskTitle: needArcAlert?.taskTitle ?? null,
   };
 }

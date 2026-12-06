@@ -30,10 +30,11 @@ import { requireNativeModule } from "expo-modules-core";
 
 import type { Task } from "../arc/tasks.ts";
 import { resolveFloatingTimerOverlayPayload, resolveIdleFloatingOverlayPayload } from "../arc/floatingTimerOverlayPayload.ts";
-import type { FloatingTimerOverlayPayload, NextScheduledTaskForOverlay } from "../arc/floatingTimerOverlayPayload.ts";
+import type { FloatingTimerOverlayPayload, NeedArcAlertForOverlay, NextScheduledTaskForOverlay } from "../arc/floatingTimerOverlayPayload.ts";
 import type { TaskTimerRun } from "../arc/taskTimer.ts";
 import type { TaskStageProgress } from "../arc/taskStageProgress.ts";
-import { loadFloatingTimerOverlayPreferences } from "./storage.ts";
+import { getTask, loadFloatingTimerOverlayPreferences, loadNeedArcPreTaskAlertState } from "./storage.ts";
+import { clearNeedArcPreTaskAlert } from "./needArcPreTaskNotification.ts";
 import { updateHomeScreenWidget } from "./emotionalCheckInWidget.ts";
 
 interface FloatingTimerOverlayNativeModule {
@@ -193,12 +194,34 @@ export async function showIdleFloatingOverlayPanel(nextScheduledTask: NextSchedu
   if (!native) return;
   try {
     const preferences = await loadFloatingTimerOverlayPreferences();
-    const payload = resolveIdleFloatingOverlayPayload(preferences.enabled, nextScheduledTask);
+    const needArcAlert = await resolveNeedArcAlertForOverlay();
+    const payload = resolveIdleFloatingOverlayPayload(preferences.enabled, nextScheduledTask, needArcAlert);
     native.show(payload);
     await updateHomeScreenWidget(payload);
   } catch {
     // Best-effort -- the in-app Home screen is still completely correct regardless.
   }
+}
+
+/**
+ * Need ARC: Adaptive Habit Preparation & Task Support task: resolves
+ * the idle payload's own pre-task alert row fresh, from the persisted
+ * NeedArcPreTaskAlertState plus a fresh Task lookup -- never trusts the
+ * stored title (there is none; only taskId is persisted), so a later
+ * task-title edit is always reflected. A task that's gone (deleted
+ * since the alert armed) has its own stale state cleared here rather
+ * than surfaced -- "never a stale alert for a task no longer
+ * scheduled."
+ */
+async function resolveNeedArcAlertForOverlay(): Promise<NeedArcAlertForOverlay | null> {
+  const state = await loadNeedArcPreTaskAlertState();
+  if (!state) return null;
+  const task = await getTask(state.taskId);
+  if (!task) {
+    await clearNeedArcPreTaskAlert();
+    return null;
+  }
+  return { taskId: task.id, taskTitle: task.title };
 }
 
 // ---------------------------------------------------------------------------

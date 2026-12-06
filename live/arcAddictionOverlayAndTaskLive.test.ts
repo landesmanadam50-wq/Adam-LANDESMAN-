@@ -73,8 +73,11 @@ test("native: the second line is visible in collapsed and expanded modes and ope
   // tertiaryView sits between secondaryView and expandedContent -- its
   // own independent third line (Need ARC's own short-action timer, or
   // ARC Behaviour's own imagery timer), same "visible in both collapsed
-  // and expanded modes" treatment as secondaryView.
-  assert.match(service, /addView\(pillRow\)\n\s+addView\(secondaryView\)\n\s+addView\(tertiaryView\)\n\s+addView\(expandedContent\)/);
+  // and expanded modes" treatment as secondaryView. Need ARC: Adaptive
+  // Habit Preparation & Task Support task: a 4th such row,
+  // needArcAlertTextView, sits between tertiaryView and expandedContent
+  // -- same treatment, own dedicated idle-state-only alert.
+  assert.match(service, /addView\(pillRow\)\n\s+addView\(secondaryView\)\n\s+addView\(tertiaryView\)\n\s+addView\(needArcAlertTextView\)\n\s+addView\(expandedContent\)/);
   assert.ok(!service.includes("arcSubMenuRow"));
   assert.match(service, /archi:\/\/arc-addiction\/session/);
   const up = service.slice(service.indexOf("MotionEvent.ACTION_UP ->"));

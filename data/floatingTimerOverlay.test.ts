@@ -834,5 +834,83 @@ test("openActNow() deep-links into app/act-now.tsx (archi://act-now), carrying t
   const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("if (now - lastActNowTapAtMs < ACT_NOW_OPEN_DEBOUNCE_MS) return"));
   assert.ok(fnBody.includes("lastActNowTapAtMs = now"));
-  assert.ok(fnBody.includes('val uri = if (taskId.isEmpty()) "archi://act-now" else "archi://act-now?taskId=$taskId"'));
+  // Need ARC: Adaptive Habit Preparation & Task Support task: idle (no
+  // active task) falls back to needArcAlertTaskId -- the one case that
+  // can genuinely have a task to open while taskId itself is empty.
+  assert.ok(fnBody.includes("val effectiveTaskId = if (taskId.isNotEmpty()) taskId else needArcAlertTaskId"));
+  assert.ok(fnBody.includes('val uri = if (effectiveTaskId.isEmpty()) "archi://act-now" else "archi://act-now?taskId=$effectiveTaskId"'));
+});
+
+test("openNeedArcAlert() deep-links into app/act-now.tsx with the alert's own taskId plus needArcAlertClear=1 -- the one marker app/act-now.tsx reads to clear the persisted alert state before rendering, so entering through this specific row (never the plain actNowButtonView tap) is what retires the alert", () => {
+  const fnIndex = serviceKt.indexOf("private fun openNeedArcAlert()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("if (needArcAlertTaskId.isEmpty()) return"));
+  assert.ok(fnBody.includes("if (now - lastNeedArcAlertTapAtMs < NEED_ARC_ALERT_TAP_DEBOUNCE_MS) return"));
+  assert.ok(fnBody.includes('val uri = "archi://act-now?taskId=$needArcAlertTaskId&needArcAlertClear=1"'));
+});
+
+// --- Need ARC: Adaptive Habit Preparation & Task Support task, Stage 6 ---
+
+test("FloatingTimerOverlayPayload carries the two new nullable needArcAlert fields, forwarded as extras (defaulting to empty string, never a Kotlin null bundle value) by startOverlayService", () => {
+  assert.ok(moduleKt.includes("val needArcAlertTaskId: String? = null"));
+  assert.ok(moduleKt.includes("val needArcAlertTaskTitle: String? = null"));
+  const fnIndex = moduleKt.indexOf("private fun startOverlayService");
+  const fnBody = moduleKt.slice(fnIndex, moduleKt.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes('putExtra(OverlayService.EXTRA_NEED_ARC_ALERT_TASK_ID, payload.needArcAlertTaskId ?: "")'));
+  assert.ok(fnBody.includes('putExtra(OverlayService.EXTRA_NEED_ARC_ALERT_TASK_TITLE, payload.needArcAlertTaskTitle ?: "")'));
+});
+
+test("onStartCommand reads the two new extras back into their own instance fields via getStringExtra, defaulting to empty string", () => {
+  const fnIndex = serviceKt.indexOf("override fun onStartCommand");
+  const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("anchorEpochMs = System.currentTimeMillis()", fnIndex));
+  assert.ok(fnBody.includes('needArcAlertTaskId = intent.getStringExtra(EXTRA_NEED_ARC_ALERT_TASK_ID) ?: ""'));
+  assert.ok(fnBody.includes('needArcAlertTaskTitle = intent.getStringExtra(EXTRA_NEED_ARC_ALERT_TASK_TITLE) ?: ""'));
+});
+
+test("renderNow() gates actNowButtonView's own visibility: VISIBLE while a task is active OR a pre-task alert is due, GONE otherwise -- urgeArcButtonView is never touched by this condition, staying permanently visible", () => {
+  const fnIndex = serviceKt.indexOf("private fun renderNow()");
+  const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("val hasNeedArcAlert = needArcAlertTaskId.isNotEmpty()"));
+  assert.ok(fnBody.includes("actNowButtonView?.visibility = if (!isIdle || hasNeedArcAlert) View.VISIBLE else View.GONE"));
+  assert.ok(!fnBody.includes("urgeArcButtonView?.visibility"), "ARC Urge's own visibility must stay completely untouched by this task");
+});
+
+test("renderNow() shows the dedicated needArcAlertView row (task title + 'הגיע הזמן לתרגל Need ARC') only while idle with a due alert -- GONE otherwise, never overloading the pre-existing next-task line", () => {
+  const fnIndex = serviceKt.indexOf("private fun renderNow()");
+  const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
+  const blockIndex = fnBody.indexOf("needArcAlertView?.let");
+  assert.ok(blockIndex !== -1);
+  const blockBody = fnBody.slice(blockIndex, blockIndex + 300);
+  assert.ok(blockBody.includes("if (isIdle && hasNeedArcAlert) {"));
+  assert.ok(blockBody.includes("הגיע הזמן לתרגל Need ARC"));
+  assert.ok(blockBody.includes("view.visibility = View.VISIBLE"));
+  assert.ok(blockBody.includes("view.visibility = View.GONE"));
+});
+
+test("the new needArcAlertTextView is created GONE by default, added as its own sibling row (never overloading secondaryView/tertiaryView), and threaded through attachDragAndTapHandling/ensureOverlayAdded/removeOverlayIfAdded/the permission-denied cleanup, same as every other optional row", () => {
+  const addedIndex = serviceKt.indexOf("val needArcAlertTextView = TextView(this).apply {");
+  assert.ok(addedIndex !== -1);
+  const addedBody = serviceKt.slice(addedIndex, addedIndex + 300);
+  assert.ok(addedBody.includes("visibility = View.GONE"));
+  assert.ok(serviceKt.includes("addView(needArcAlertTextView)"));
+  assert.ok(serviceKt.includes("needArcAlertTextView,\n        params"), "must be threaded through attachDragAndTapHandling's own call site");
+  assert.ok(serviceKt.includes("needArcAlertView = needArcAlertTextView"));
+  const nullOccurrences = [...serviceKt.matchAll(/needArcAlertView = null/g)];
+  assert.equal(nullOccurrences.length, 2, "must be nulled out in both the permission-denied-fallback cleanup and removeOverlayIfAdded, same as every other view field");
+});
+
+test("downOnNeedArcAlert is hit-tested at ACTION_DOWN against needArcAlertView, and its own ACTION_UP branch (checked at the same early tier as downOnActNow, before the collapsed->expand fallback) calls openNeedArcAlert()", () => {
+  const fnIndex = serviceKt.indexOf("private fun attachDragAndTapHandling(");
+  const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }\n", fnIndex));
+  assert.ok(fnBody.includes("downOnNeedArcAlert = isPointInsideView(view, needArcAlertView, event.x, event.y)"));
+  const upIndex = fnBody.indexOf("MotionEvent.ACTION_UP -> {");
+  const upBody = fnBody.slice(upIndex, fnBody.indexOf("MotionEvent.ACTION_CANCEL", upIndex));
+  const branchIndex = upBody.indexOf("} else if (downOnNeedArcAlert) {");
+  assert.ok(branchIndex !== -1);
+  const nextBranchIndex = upBody.indexOf("} else if (", branchIndex + 10);
+  const branchBody = upBody.slice(branchIndex, nextBranchIndex);
+  assert.ok(branchBody.includes("openNeedArcAlert()"));
+  const collapsedIndex = upBody.indexOf("} else if (collapsed) {");
+  assert.ok(branchIndex < collapsedIndex, "must be checked before the collapsed->expand fallback, same tier as downOnActNow");
 });
