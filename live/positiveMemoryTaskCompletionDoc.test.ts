@@ -82,8 +82,9 @@ test("the old draft-on-exit escape hatch (createPositiveMemoryDraft/upsertPositi
 
 test("getTask is still loaded on every focus, via the same useFocusEffect", () => {
   const effectIndex = screen.indexOf("useFocusEffect(\n    useCallback(() => {");
-  const effectBody = screen.slice(effectIndex, effectIndex + 200);
-  assert.ok(effectBody.includes("getTask(taskId).then(setTask);"));
+  const effectBody = screen.slice(effectIndex, effectIndex + 700);
+  assert.ok(effectBody.includes("getTask(taskId).then((loadedTask) => {"));
+  assert.ok(effectBody.includes("setTask(loadedTask);"));
 });
 
 test("the existing finish()/goToPostTaskReward()/favoritePartText question and their own saveNewTaskReflection call are completely untouched", () => {
@@ -121,7 +122,7 @@ test("handleSaveNewEnjoyableAction calls saveNewEnjoyableAction, appends the res
   const fnIndex = screen.indexOf("async function handleSaveNewEnjoyableAction() {");
   assert.ok(fnIndex !== -1);
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
-  assert.ok(fnBody.includes("const created = await saveNewEnjoyableAction(taskId, newActionText, newActionMinutes);"));
+  assert.ok(fnBody.includes("const created = await saveNewEnjoyableAction(task?.taskIdentityId ?? taskId, newActionText, newActionMinutes);"));
   assert.ok(fnBody.includes("if (!created) return;"));
   assert.ok(fnBody.includes("setEnjoyableActions((prev) => [...prev, created]);"));
   assert.ok(fnBody.includes('setNewActionText("");'));
@@ -168,9 +169,14 @@ test("the top-level task-like toggle goes through the shared arc/arcEnjoyPrefere
 
 test("every per-task side-table (enjoyable actions + preferences) is loaded in the SAME useFocusEffect as getTask, never a second effect", () => {
   const effectIndex = screen.indexOf("useFocusEffect(\n    useCallback(() => {");
-  const effectBody = screen.slice(effectIndex, effectIndex + 400);
-  assert.ok(effectBody.includes("getTask(taskId).then(setTask);"));
-  assert.ok(effectBody.includes("listEnjoyableActionsForTask(taskId).then(setEnjoyableActions);"));
+  const effectBody = screen.slice(effectIndex, effectIndex + 800);
+  assert.ok(effectBody.includes("getTask(taskId).then((loadedTask) => {"));
+  assert.ok(effectBody.includes("setTask(loadedTask);"));
+  // Persistent Task Identity task: the enjoyable-actions list is keyed
+  // by the task's own resolved taskIdentityId (never the raw taskId
+  // prop), resolved from the SAME getTask lookup this effect already
+  // does -- never a second, independent task fetch.
+  assert.ok(effectBody.includes("listEnjoyableActionsForTask(loadedTask?.taskIdentityId ?? taskId).then(setEnjoyableActions);"));
   assert.ok(effectBody.includes("loadArcEnjoyPreferences().then(setArcEnjoyPrefs);"));
 });
 

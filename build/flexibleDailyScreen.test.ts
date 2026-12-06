@@ -205,13 +205,14 @@ test("the day-reset button is rendered right beside 'לשבוע הקבוע', wir
   assert.ok(screen.includes("אפס ליום לפי השבועי"));
 });
 
-test("removing a weekly-origin entry writes a per-date override (markTaskOccurrenceRemoved) and never touches the Task record; removing a one-off entry deletes the Task itself", () => {
+test("removing a weekly-origin entry writes a per-date override (markTaskOccurrenceRemoved) and never touches the Task record; removing a one-off entry ARCHIVES the Task, never a hard delete -- Persistent Task Identity task: a real delete orphaned every taskId-keyed side table with no cascade", () => {
   const fnIndex = screen.indexOf("async function handleRemoveForToday(");
-  const fnBody = screen.slice(fnIndex, fnIndex + 500);
+  const fnBody = screen.slice(fnIndex, fnIndex + 1100);
   assert.ok(fnBody.includes('if (entry.origin === "weekly") {'));
   assert.ok(fnBody.includes("markTaskOccurrenceRemoved(entry.task, entry.occurrenceDateLocal, overrides, new Date().toISOString())"));
   assert.ok(fnBody.includes("upsertTaskOccurrenceOverrideEntry("));
-  assert.ok(fnBody.includes("await deleteTask(entry.task.id);"));
+  assert.ok(fnBody.includes("await upsertTask(archiveTask(entry.task, new Date().toISOString()));"));
+  assert.ok(!fnBody.includes("deleteTask("), "a one-off removal must never hard-delete the Task record");
 });
 
 test("removal always asks for confirmation first, and tells the trainee a weekly-origin removal is scoped to today only", () => {

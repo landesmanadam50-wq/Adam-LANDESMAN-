@@ -3,7 +3,7 @@ import { Alert, Animated, AppState, PanResponder, Platform, Pressable, ScrollVie
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 
-import { createEmptyTask, ensureTimePlanningTaskInList, generateTaskId, TIME_PLANNING_TASK_ID } from "../arc/tasks.ts";
+import { archiveTask, createEmptyTask, ensureTimePlanningTaskInList, generateTaskId, TIME_PLANNING_TASK_ID } from "../arc/tasks.ts";
 import type { Task } from "../arc/tasks.ts";
 import { applyScheduleMode, reorderDailyPlanEntry, resolveAutoScheduleWriteBacks, resolveDailyPlan } from "../arc/dailyPlan.ts";
 import type { ScheduledPlanEntry } from "../arc/dailyPlan.ts";
@@ -15,7 +15,6 @@ import { resolveEffectiveScheduleMode, WEEKLY_SPACED_GAP_PRESETS } from "../arc/
 import type { WeeklyScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import { isTaskTimerRunStale } from "../arc/taskTimer.ts";
 import {
-  deleteTask,
   getTask,
   loadDailyScheduleModeOverrides,
   loadFloatingTimerOverlayPreferences,
@@ -369,14 +368,21 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
       const overrides = await loadTaskOccurrenceOverrides();
       await upsertTaskOccurrenceOverrideEntry(markTaskOccurrenceRemoved(entry.task, entry.occurrenceDateLocal, overrides, new Date().toISOString()));
     } else {
-      await deleteTask(entry.task.id);
+      // Persistent Task Identity task: archive, never hard-delete -- a
+      // real delete orphaned every taskId-keyed side table (SavedArcExercise,
+      // TaskEnjoyableAction, the per-identity like system, ARC Play's own
+      // game) with no cascade at all. Archiving keeps the record (and
+      // therefore its whole learned history) reachable again later via
+      // arc/taskIdentityLibrary.ts's own task library.
+      await upsertTask(archiveTask(entry.task, new Date().toISOString()));
     }
     await reconcileTaskAlarms();
     reload();
   }
 
   function confirmRemove(entry: ScheduledPlanEntry) {
-    const message = entry.origin === "weekly" ? "המשימה תוסר מהיום הזה בלבד -- השבוע הקבוע לא ישתנה." : "המשימה תימחק.";
+    const message =
+      entry.origin === "weekly" ? "המשימה תוסר מהיום הזה בלבד -- השבוע הקבוע לא ישתנה." : "המשימה תוסר מהיום -- אפשר להוסיף אותה בחזרה מהספרייה בהמשך.";
     Alert.alert("הסרה מהיום", message, [
       { text: "ביטול", style: "cancel" },
       { text: "הסר", style: "destructive", onPress: () => handleRemoveForToday(entry) },

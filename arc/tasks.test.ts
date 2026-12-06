@@ -417,6 +417,27 @@ test("normalizeTask preserves an already-set needArcPreTaskMinutesBefore", () =>
   assert.equal(normalizeTask(task).needArcPreTaskMinutesBefore, 5);
 });
 
+// Persistent Task Identity task: taskIdentityId defaults to the row's
+// own id -- every pre-existing, single-row task is its own identity,
+// with zero behavior change for the common case.
+
+test("createEmptyTask defaults taskIdentityId to its own id", () => {
+  const task = createEmptyTask("t1", "כותרת", "פעולה", "2026-01-01T00:00:00.000Z");
+  assert.equal(task.taskIdentityId, "t1");
+});
+
+test("normalizeTask backfills taskIdentityId to the row's own id for a record saved before this field existed", () => {
+  const legacy = { ...createEmptyTask("t1", "כותרת", "פעולה", "2026-01-01T00:00:00.000Z") } as Task;
+  delete (legacy as Partial<Task>).taskIdentityId;
+  const normalized = normalizeTask(legacy);
+  assert.equal(normalized.taskIdentityId, "t1");
+});
+
+test("normalizeTask preserves an already-set taskIdentityId that differs from the row's own id -- a NEW occurrence picked from the task library shares the identity of the task it was picked from, never its own fresh id", () => {
+  const task = { ...createEmptyTask("t2", "כותרת", "פעולה", "2026-01-01T00:00:00.000Z"), taskIdentityId: "t1" };
+  assert.equal(normalizeTask(task).taskIdentityId, "t1");
+});
+
 // Manifest Goals & Automatic Task Scheduling task: purposeManifestId/
 // purposeManifestGoalId/purposeManifestTaskOrder are purely additive --
 // never required, never auto-set, and completely unrelated to the

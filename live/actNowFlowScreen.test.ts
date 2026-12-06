@@ -68,7 +68,10 @@ test("on mount, a task with a preferred saved exercise (either source) is pre-fi
   // Both sources considered (not just need_arc) -- an arc_behaviour-
   // sourced exercise saved for this task is just as reusable here as
   // one saved from Need ARC itself.
-  assert.ok(mountEffectBody.includes("const forTask = savedArcExercisesForTask(allExercises, taskId);"));
+  // Persistent Task Identity task: the lookup is keyed by the task's own
+  // resolved taskIdentityId, never the raw taskId prop directly, so it's
+  // shared across every occurrence of the same real-world task.
+  assert.ok(mountEffectBody.includes("const forTask = savedArcExercisesForTask(allExercises, resolvedTaskIdentityId);"));
   assert.ok(!mountEffectBody.includes('savedArcExercisesForTask(allExercises, taskId).filter((exercise) => exercise.source === "need_arc")'), "the need_arc-only filter must be gone from the mount effect");
   assert.ok(mountEffectBody.includes("const preferred = resolvePreferredSavedArcExercise(forTask);"));
   assert.ok(mountEffectBody.includes("setSession(applySavedArcExerciseToSession(fresh, preferred));"));
@@ -222,7 +225,7 @@ test("bug fix: editing an exercise mid-session preserves its ORIGINAL source/tri
   // The genuinely-fresh-session branch (no prefillSource at all) is
   // unaffected -- a brand-new exercise built from Need ARC's own flow
   // directly is still "need_arc"-sourced.
-  assert.ok(tailBody.includes('createSavedArcExerciseFromSession(session, generateSavedArcExerciseId(), "need_arc", nowIso, { taskId });'));
+  assert.ok(tailBody.includes('createSavedArcExerciseFromSession(session, generateSavedArcExerciseId(), "need_arc", nowIso, { taskId: taskIdentityId ?? taskId });'));
 });
 
 test("once the small-action timer finishes, the trainee can return to the task (or back, if standalone) or relaunch the flow -- never a dead end", () => {

@@ -287,7 +287,7 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     await clearSupportiveExperienceContext();
 
     const allExercises = await loadSavedArcExercises();
-    const hasHandoffExercise = savedArcExercisesForTask(allExercises, taskId).some((exercise) => exercise.source === "arc_behaviour");
+    const hasHandoffExercise = savedArcExercisesForTask(allExercises, task?.taskIdentityId ?? taskId).some((exercise) => exercise.source === "arc_behaviour");
     if (hasHandoffExercise) {
       setScheduleMinutes(task?.needArcPreTaskMinutesBefore ?? DEFAULT_SCHEDULE_MINUTES);
       setPhase("schedule_prompt");

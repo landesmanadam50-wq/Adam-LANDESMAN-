@@ -96,6 +96,22 @@ export type TaskRecurrence = { kind: "once" } | { kind: "recurring"; daysOfWeek:
 
 export interface Task {
   id: string;
+  /**
+   * Persistent Task Identity task: the stable identity this task row
+   * BELONGS to -- defaults to this row's own `id` (every pre-existing,
+   * single-row task is its own identity, exactly as before this field
+   * existed). A NEW occurrence of an already-used task, picked from
+   * `arc/taskIdentityLibrary.ts`'s own library view rather than typed
+   * fresh, gets a brand-new `id` (its own independent schedule/timer/
+   * status -- what actually lets the SAME task appear more than once on
+   * the same day, which a single row's own `scheduledDate`/`scheduledTime`
+   * could never express) but COPIES `taskIdentityId` from the task it
+   * was picked from. Every taskId-keyed side table that should be
+   * shared/learned across every occurrence of the same real-world task
+   * (SavedArcExercise, TaskEnjoyableAction, the per-identity like system,
+   * ARC Play's own game) is keyed by THIS field, never by `id` directly.
+   */
+  taskIdentityId: string;
   title: string;
   description: string | null;
   /** Final Morning Flow Requirements Audit task: free-text, optional -- where the task happens, so the Daily Visualization exercise's own per-task visualization can use it alongside the saved time and first action. Never required, never inferred. */
@@ -474,6 +490,7 @@ const CURRENT_TASK_SCHEMA_VERSION = 1;
 export function createEmptyTask(id: string, title: string, firstAction: string, now: string): Task {
   return {
     id,
+    taskIdentityId: id,
     title,
     description: null,
     location: null,
@@ -549,6 +566,7 @@ export function createEmptyTask(id: string, title: string, firstAction: string, 
 export function normalizeTask(task: Task): Task {
   return {
     ...task,
+    taskIdentityId: task.taskIdentityId ?? task.id,
     description: task.description ?? null,
     location: task.location ?? null,
     transitionMantraTemplate: task.transitionMantraTemplate ?? null,

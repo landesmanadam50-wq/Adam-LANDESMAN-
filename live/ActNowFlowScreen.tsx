@@ -179,6 +179,19 @@ export default function ActNowFlowScreen({
   const [phase, setPhase] = useState<ScreenPhase>("loading");
   const [session, setSession] = useState<ActNowSessionState | null>(null);
   /**
+   * Persistent Task Identity task: the resolved `taskIdentityId` of
+   * `taskId`'s own Task row -- set once in the mount effect below
+   * (which already loads the task), and used everywhere this screen
+   * reads/writes a taskId-scoped record (SavedArcExercise, the
+   * per-task like system) instead of the raw `taskId` prop directly,
+   * so every occurrence of the SAME real-world task shares one
+   * learned history. Falls back to the raw `taskId` prop itself
+   * whenever the task failed to load (defensive only -- `taskIdentityId`
+   * always defaults to a task's own `id`, so this is never actually a
+   * different value for a legacy, single-row task).
+   */
+  const [taskIdentityId, setTaskIdentityId] = useState<string | null>(taskId);
+  /**
    * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
    * which SavedArcExercise (if any) the CURRENT session was seeded
    * from -- either at mount (a task with a preferred saved exercise)
@@ -267,11 +280,16 @@ export default function ActNowFlowScreen({
       // a blank firstActionText).
       const task = taskId ? await getTask(taskId) : null;
       if (cancelled) return;
+      // Persistent Task Identity task: resolved once here (the mount
+      // effect already loads the task) and reused everywhere below,
+      // rather than re-resolving per call site.
+      const resolvedTaskIdentityId = task?.taskIdentityId ?? taskId;
+      setTaskIdentityId(resolvedTaskIdentityId);
       const actionText = enjoyActionText ?? task?.title ?? "";
       let fresh = createActNowSession(taskId, new Date().toISOString());
       if (actionText) fresh = setFirstActionText(fresh, actionText);
 
-      if (taskId) {
+      if (resolvedTaskIdentityId) {
         // Both sources considered (not just need_arc) -- an
         // arc_behaviour-sourced exercise saved for this task is just as
         // reusable here as one saved from Need ARC itself (confirmed
@@ -282,7 +300,7 @@ export default function ActNowFlowScreen({
         // and are decided fresh this session, per this task's own
         // "separate settings from live emotional state" principle.
         const allExercises = await loadSavedArcExercises();
-        const forTask = savedArcExercisesForTask(allExercises, taskId);
+        const forTask = savedArcExercisesForTask(allExercises, resolvedTaskIdentityId);
         const preferred = resolvePreferredSavedArcExercise(forTask);
         if (!cancelled && preferred) {
           setSession(applySavedArcExerciseToSession(fresh, preferred));
@@ -440,11 +458,11 @@ export default function ActNowFlowScreen({
       const behaviourSession = await loadArcBehaviourSession();
       if (behaviourSession && behaviourSession.taskId === taskId) {
         const allExercises = await loadSavedArcExercises();
-        const existingHandoffExercise = savedArcExercisesForTask(allExercises, taskId).find(
+        const existingHandoffExercise = savedArcExercisesForTask(allExercises, taskIdentityId ?? taskId).find(
           (exercise) => exercise.source === "arc_behaviour" && exercise.componentStepIds === null
         );
         const capturedExercise = createSavedArcExerciseFromSession(completed, existingHandoffExercise?.id ?? generateSavedArcExerciseId(), "arc_behaviour", nowIso, {
-          taskId,
+          taskId: taskIdentityId ?? taskId,
           triggerText: behaviourSession.triggerText,
           reactionText: behaviourSession.reactionText,
           componentStepIds: null,
@@ -573,14 +591,14 @@ export default function ActNowFlowScreen({
       // reaction/step-subset, breaking ARC Behaviour's own later
       // re-practice of that same record.
       const refreshed = createSavedArcExerciseFromSession(session, prefillSource.id, prefillSource.source, nowIso, {
-        taskId,
+        taskId: taskIdentityId ?? taskId,
         triggerText: prefillSource.triggerText,
         reactionText: prefillSource.reactionText,
         componentStepIds: prefillSource.componentStepIds,
       });
       updated = { ...refreshed, liked: prefillSource.liked, usageCount: prefillSource.usageCount, createdAt: prefillSource.createdAt };
     } else {
-      updated = createSavedArcExerciseFromSession(session, generateSavedArcExerciseId(), "need_arc", nowIso, { taskId });
+      updated = createSavedArcExerciseFromSession(session, generateSavedArcExerciseId(), "need_arc", nowIso, { taskId: taskIdentityId ?? taskId });
     }
     await saveSavedArcExercises(upsertSavedArcExerciseInList(allExercises, updated));
 

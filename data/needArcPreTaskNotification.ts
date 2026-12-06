@@ -67,7 +67,7 @@ async function cancelArmedNeedArcPreTaskAlarm(): Promise<void> {
 /** A task qualifies only once BOTH the lead time is set AND it has a linked, reusable Need ARC exercise -- a lead time alone has nothing to practice yet. */
 async function taskQualifiesForNeedArcPreTaskAlert(entry: ScheduledPlanEntry, allExercises: Awaited<ReturnType<typeof loadSavedArcExercises>>): Promise<boolean> {
   if (entry.task.needArcPreTaskMinutesBefore === null) return false;
-  return savedArcExercisesForTask(allExercises, entry.task.id).some((exercise) => exercise.source === "arc_behaviour");
+  return savedArcExercisesForTask(allExercises, entry.task.taskIdentityId).some((exercise) => exercise.source === "arc_behaviour");
 }
 
 /**
@@ -126,7 +126,7 @@ export async function displayNeedArcPreTaskAlertForTask(taskId: string, now: Dat
   const task = await getTask(taskId);
   if (!task || task.needArcPreTaskMinutesBefore === null) return;
   const allExercises = await loadSavedArcExercises();
-  const hasExercise = savedArcExercisesForTask(allExercises, taskId).some((exercise) => exercise.source === "arc_behaviour");
+  const hasExercise = savedArcExercisesForTask(allExercises, task.taskIdentityId).some((exercise) => exercise.source === "arc_behaviour");
   if (!hasExercise) return;
 
   await saveNeedArcPreTaskAlertState({ taskId, armedAt: now.toISOString() });

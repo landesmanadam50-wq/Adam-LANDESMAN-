@@ -29,7 +29,7 @@ test("the chooser gate is only ever considered for a task with NO editor-configu
   const gateIndex = fnBody.indexOf("if (!hasConfiguredActionStages(task.actionStages)) {");
   assert.ok(gateIndex !== -1);
   const gateBody = fnBody.slice(gateIndex, fnBody.indexOf("await performStart();", gateIndex));
-  assert.ok(gateBody.includes("const saved = await listEnjoyableActionsForTask(task.id);"));
+  assert.ok(gateBody.includes("const saved = await listEnjoyableActionsForTask(task.taskIdentityId);"));
   assert.ok(gateBody.includes("if (saved.length > 0) {"));
 });
 
@@ -61,7 +61,7 @@ test("handleSkipEnjoyChoice starts the task with chosenEnjoyableAction explicitl
 test("defining a brand-new enjoyable action from the chooser saves it via the SAME saveNewEnjoyableAction data-layer function the reflect screen uses, then immediately starts with it -- never a second/parallel save mechanism", () => {
   const fnIndex = screen.indexOf("async function handleDefineNewEnjoyableActionAndStart()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
-  assert.ok(fnBody.includes("const created = await saveNewEnjoyableAction(task.id, trimmed, newEnjoyActionMinutes);"));
+  assert.ok(fnBody.includes("const created = await saveNewEnjoyableAction(task.taskIdentityId, trimmed, newEnjoyActionMinutes);"));
   assert.ok(fnBody.includes("await handleStartWithEnjoyableAction(created);"));
 });
 

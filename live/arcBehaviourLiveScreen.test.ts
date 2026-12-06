@@ -141,8 +141,8 @@ test("finishing the imagery step clears the ARC Behaviour session, the shared su
 
 test("Need ARC: Adaptive Habit Preparation & Task Support task: finishing the imagery step offers the 'minutes before the task' schedule prompt ONLY when the just-finished choice was 'Need ARC' (a reusable arc_behaviour-sourced SavedArcExercise now exists for this task) -- 'מעולה' never produces one, so it skips straight back to the task", () => {
   const fnIndex = screen.indexOf("async function finishImageryStep()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 900);
-  assert.ok(fnBody.includes('savedArcExercisesForTask(allExercises, taskId).some((exercise) => exercise.source === "arc_behaviour")'));
+  const fnBody = screen.slice(fnIndex, fnIndex + 950);
+  assert.ok(fnBody.includes('savedArcExercisesForTask(allExercises, task?.taskIdentityId ?? taskId).some((exercise) => exercise.source === "arc_behaviour")'));
   assert.ok(fnBody.includes('setPhase("schedule_prompt")'));
   assert.ok(fnBody.includes("navigateAwayFromArcBehaviour()"));
 });

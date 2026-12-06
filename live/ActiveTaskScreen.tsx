@@ -1233,7 +1233,7 @@ export default function ActiveTaskScreen({
     // saved for it. A task with none at all starts exactly as it always
     // has, with no gate ever shown.
     if (!hasConfiguredActionStages(task.actionStages)) {
-      const saved = await listEnjoyableActionsForTask(task.id);
+      const saved = await listEnjoyableActionsForTask(task.taskIdentityId);
       if (saved.length > 0) {
         setEnjoyChoicesForTask(saved);
         setShowEnjoyChooserGate(true);
@@ -1265,7 +1265,7 @@ export default function ActiveTaskScreen({
     if (!trimmed) return;
     setSavingNewEnjoyAction(true);
     try {
-      const created = await saveNewEnjoyableAction(task.id, trimmed, newEnjoyActionMinutes);
+      const created = await saveNewEnjoyableAction(task.taskIdentityId, trimmed, newEnjoyActionMinutes);
       if (!created) return;
       setNewEnjoyActionText("");
       setNewEnjoyActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);

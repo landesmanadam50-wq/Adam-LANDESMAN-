@@ -176,15 +176,23 @@ export default function SessionReflectionScreen({
 
   useFocusEffect(
     useCallback(() => {
-      getTask(taskId).then(setTask);
-      listEnjoyableActionsForTask(taskId).then(setEnjoyableActions);
+      // Persistent Task Identity task: every enjoyable action is keyed
+      // by the task's own taskIdentityId, not this screen's raw taskId
+      // prop, so it's shared across every occurrence of the same
+      // real-world task -- resolved here (never from `task` state,
+      // whose own setter may not have landed yet by the time this
+      // runs) before loading the list.
+      getTask(taskId).then((loadedTask) => {
+        setTask(loadedTask);
+        listEnjoyableActionsForTask(loadedTask?.taskIdentityId ?? taskId).then(setEnjoyableActions);
+      });
       loadArcEnjoyPreferences().then(setArcEnjoyPrefs);
     }, [taskId])
   );
 
   /** Saves a brand-new enjoyable action and appends it to the already-loaded list -- no full screen reload needed. A blank text is a no-op (saveNewEnjoyableAction's own convention). */
   async function handleSaveNewEnjoyableAction() {
-    const created = await saveNewEnjoyableAction(taskId, newActionText, newActionMinutes);
+    const created = await saveNewEnjoyableAction(task?.taskIdentityId ?? taskId, newActionText, newActionMinutes);
     if (!created) return;
     setEnjoyableActions((prev) => [...prev, created]);
     setNewActionText("");

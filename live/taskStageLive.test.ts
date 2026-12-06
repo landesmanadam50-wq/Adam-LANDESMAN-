@@ -59,7 +59,7 @@ test("the enjoy-chooser gate in handleStart() only ever appears for a task with 
   const fnIndex = screen.indexOf("async function handleStart()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("if (!hasConfiguredActionStages(task.actionStages)) {"));
-  assert.ok(fnBody.includes("const saved = await listEnjoyableActionsForTask(task.id);"));
+  assert.ok(fnBody.includes("const saved = await listEnjoyableActionsForTask(task.taskIdentityId);"));
   assert.ok(fnBody.includes("if (saved.length > 0) {"));
   assert.ok(fnBody.includes("setShowEnjoyChooserGate(true);"));
   // The fallthrough "await performStart();" at the very end of handleStart
