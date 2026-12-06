@@ -21,6 +21,8 @@ function readSource(relativePath: string): string {
 
 const screen = readSource("live/ActNowFlowScreen.tsx");
 const circleStepRenderer = readSource("live/components/ActNowCircleStepRenderer.tsx");
+const route = readSource("app/arc-feel.tsx");
+const layout = readSource("app/_layout.tsx");
 
 test("ActNowFlowScreen accepts an optional mode prop defaulting to \"task\" -- every existing caller (which never passes it) is completely unaffected", () => {
   const sigIndex = screen.indexOf("export default function ActNowFlowScreen({");
@@ -130,4 +132,14 @@ test("resolveComparableExerciseFields is a single shared helper (module-level, o
   const occurrences = [...screen.matchAll(/resolveComparableExerciseFields\(/g)];
   // 1 definition + 2 call-sites (each passed twice, session and prefillSource) in startSmallActionTimer, + 2 call-sites in finishArcFeelFlow = 1 + 2 + 2 = 5.
   assert.equal(occurrences.length, 5, "exactly one definition and two call sites (each comparing session vs. prefillSource)");
+});
+
+test("the /arc-feel route is registered and the thin route wrapper never reads or passes taskId/returnTo/arcFocusPracticeId/enjoyActionText -- ARC Feel is never tied to any task", () => {
+  assert.match(layout, /<Stack\.Screen name="arc-feel"/);
+  assert.match(route, /import ActNowFlowScreen from "\.\.\/live\/ActNowFlowScreen\.tsx";/);
+  assert.ok(route.includes('<ActNowFlowScreen mode="feel" />'));
+  assert.ok(!route.includes("useLocalSearchParams"), "arc-feel takes no params at all -- unlike act-now, it never reads from the URL");
+  for (const taskFlavoredParam of ["taskId", "returnTo", "arcFocusPracticeId", "enjoyActionText", "needArcAlertClear"]) {
+    assert.ok(!route.includes(taskFlavoredParam), `app/arc-feel.tsx must never reference ${taskFlavoredParam} -- it has no task to scope to`);
+  }
 });

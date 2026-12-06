@@ -334,6 +334,8 @@ export default function RootLayout() {
             action timer; omitted entirely for a standalone launch
             (e.g. from the floating overlay with no active task). */}
         <Stack.Screen name="act-now" options={{ title: "Need ARC" }} />
+        {/* ARC Feel task, Stage 3: the param-less emotional-support sibling of act-now -- same ActNowFlowScreen, mode = "feel", never scoped to a task. */}
+        <Stack.Screen name="arc-feel" options={{ title: "ARC Feel" }} />
         {/* ARC Routine task, Stage 3: the exercise itself -- scoped to the next 1-3 tasks (comma-joined `taskIds` param); `nextTaskId` optionally tells the rest step which task the rest timer belongs to. */}
         <Stack.Screen name="arc-routine" options={{ title: "ARC Routine" }} />
         {/* ARC Routine task, Stage 5: the dedicated management screen -- view/edit the next routine's own expectations and durations, start proactively during free time. Additive -- never replaces the post-3rd-task button in Task LIVE. */}
