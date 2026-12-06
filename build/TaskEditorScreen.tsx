@@ -22,6 +22,7 @@ import type { TaskIdentityLibraryEntry } from "../arc/taskIdentityLibrary.ts";
 import {
   getTask,
   loadArcBuilds,
+  loadArcStrategyTodoItems,
   loadFeelingActionLinks,
   loadInternalActions,
   loadStateProfiles,
@@ -34,6 +35,7 @@ import {
   resolveOrMigrateTaskArcBehaviourSettings,
   unlinkInternalActionFromFeeling,
   unlinkSupportiveFeelingFromTask,
+  upsertArcStrategyTodoItem,
   upsertInternalActionEntry,
   upsertSupportiveFeelingEntry,
   upsertTask,
@@ -97,6 +99,13 @@ export default function TaskEditorScreen({
   initialArcGymGoalId = null,
   initialIsTodoItem = false,
   initialTodoPinnedAfterTaskId = null,
+  initialArcStrategyTodoItemId = null,
+  initialDescription = null,
+  initialExpectedDurationMinutes = null,
+  initialTodoUrgency = null,
+  initialTodoImportance = null,
+  forcedTaskIdentityId = null,
+  lockRecurrenceToOnce = false,
 }: {
   id: string;
   occurrenceDate?: string | null;
@@ -110,11 +119,46 @@ export default function TaskEditorScreen({
   initialIsTodoItem?: boolean;
   /** Same task/screen as above: prefills a brand-new To-Do's own todoPinnedAfterTaskId, so it weaves straight into the exact gap the trainee opened the planning screen for -- carried through from `base` exactly like initialArcGymGoalId above (buildTaskFromDraft never overrides this field). Ignored once `id` isn't "new". */
   initialTodoPinnedAfterTaskId?: string | null;
+  /** ARC Strategy task, Stage 10: links a brand-new task back to the ArcStrategyTodoItem it was scheduled from -- same "base-level field, spread into a fresh base, buildTaskFromDraft never overrides it" shape as initialArcGymGoalId/initialTodoPinnedAfterTaskId above. Ignored once `id` isn't "new". */
+  initialArcStrategyTodoItemId?: string | null;
+  /** ARC Strategy task, Stage 10: prefills a brand-new task's own description/duration/urgency/importance from the strategic todo item it was scheduled from -- draft-level prefills, same never-auto-saves rule as initialTitle above. The trainee can still edit every one of these before saving. */
+  initialDescription?: string | null;
+  initialExpectedDurationMinutes?: number | null;
+  initialTodoUrgency?: number | null;
+  initialTodoImportance?: number | null;
+  /**
+   * ARC Strategy task, Stage 10: when set (the linked ArcStrategyTodoItem
+   * was already scheduled once before, so it already has its own
+   * linkedTaskIdentityId), locks `taskOrigin` to "existing" and the
+   * new/existing chip row is never shown at all -- the mechanical
+   * guarantee, not just a convention, that re-scheduling the same
+   * strategic todo can never mint a second taskIdentityId for the same
+   * real-world action.
+   */
+  forcedTaskIdentityId?: string | null;
+  /**
+   * ARC Strategy task, Stage 10: when set (the linked ArcStrategyTodoItem's
+   * own `kind === "one_time"`), hides the recurring-days toggle entirely
+   * -- the mechanical enforcement that a one-time strategic todo can
+   * never accidentally become a recurring task.
+   */
+  lockRecurrenceToOnce?: boolean;
 }) {
   const isNew = id === "new";
   const [existingTask, setExistingTask] = useState<Task | null>(null);
   const [draft, setDraft] = useState<TaskDraft>(() =>
-    isNew ? { ...createEmptyTaskDraft(), ...(initialScheduledDate ? { scheduledDate: initialScheduledDate } : {}), ...(initialTitle ? { title: initialTitle } : {}), ...(initialIsTodoItem ? { isTodoItem: true, scheduledTime: "" } : {}) } : createEmptyTaskDraft()
+    isNew
+      ? {
+          ...createEmptyTaskDraft(),
+          ...(initialScheduledDate ? { scheduledDate: initialScheduledDate } : {}),
+          ...(initialTitle ? { title: initialTitle } : {}),
+          ...(initialIsTodoItem ? { isTodoItem: true, scheduledTime: "" } : {}),
+          ...(initialDescription ? { description: initialDescription } : {}),
+          ...(initialExpectedDurationMinutes !== null ? { expectedDurationMinutes: String(initialExpectedDurationMinutes) } : {}),
+          ...(initialTodoUrgency !== null ? { todoUrgency: String(initialTodoUrgency) } : {}),
+          ...(initialTodoImportance !== null ? { todoImportance: String(initialTodoImportance) } : {}),
+        }
+      : createEmptyTaskDraft()
   );
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [arcBuilds, setArcBuilds] = useState<ArcBuild[]>([]);
@@ -136,8 +180,8 @@ export default function TaskEditorScreen({
    * TaskEnjoyableAction, etc., all re-keyed to taskIdentityId in Stage 1)
    * back to the picked identity's prior occurrences.
    */
-  const [taskOrigin, setTaskOrigin] = useState<"new" | "existing">("new");
-  const [pickedTaskIdentityId, setPickedTaskIdentityId] = useState<string | null>(null);
+  const [taskOrigin, setTaskOrigin] = useState<"new" | "existing">(forcedTaskIdentityId ? "existing" : "new");
+  const [pickedTaskIdentityId, setPickedTaskIdentityId] = useState<string | null>(forcedTaskIdentityId);
   const [showTaskLibraryPicker, setShowTaskLibraryPicker] = useState(false);
   const [taskLibraryEntries, setTaskLibraryEntries] = useState<TaskIdentityLibraryEntry[]>([]);
   const [taskLibraryQuery, setTaskLibraryQuery] = useState("");
@@ -346,6 +390,7 @@ export default function TaskEditorScreen({
     const base = existingTask ?? {
       ...{ ...emptyTaskBase(generateTaskId(), new Date().toISOString()), arcGymGoalId: initialArcGymGoalId },
       ...(initialTodoPinnedAfterTaskId ? { todoPinnedAfterTaskId: initialTodoPinnedAfterTaskId } : {}),
+      ...(initialArcStrategyTodoItemId ? { arcStrategyTodoItemId: initialArcStrategyTodoItemId } : {}),
       // TaskIdentity Stage 2: a picked library entry's taskIdentityId
       // links this brand-new row's own learned history (SavedArcExercise,
       // TaskEnjoyableAction, per-identity likes, ARC Play progress, ...)
@@ -383,6 +428,18 @@ export default function TaskEditorScreen({
     // to a different concern and must never be touched here.
     const withStartNotification = saved.status === "planned" ? await scheduleTaskAlarm(saved, new Date()) : saved;
     await upsertTask(withStartNotification);
+    // ARC Strategy task, Stage 10: the FIRST time a strategic todo item
+    // is scheduled (forcedTaskIdentityId is null, meaning the item had
+    // no linkedTaskIdentityId yet), cache the real taskIdentityId this
+    // save just established back onto the item -- every LATER scheduling
+    // of the same item instead arrives with forcedTaskIdentityId already
+    // set (Stage 10's own task-editor wiring), so this write only ever
+    // happens once per item, never overwritten after.
+    if (isNew && initialArcStrategyTodoItemId && !forcedTaskIdentityId) {
+      const todoItems = await loadArcStrategyTodoItems();
+      const linkedItem = todoItems.find((item) => item.id === initialArcStrategyTodoItemId);
+      if (linkedItem) await upsertArcStrategyTodoItem({ ...linkedItem, linkedTaskIdentityId: saved.taskIdentityId, updatedAt: new Date().toISOString() });
+    }
     // ARC alarm task, section 1.א/7: this save may have just changed
     // the very schedule a "before_task" ARC alarm linked to THIS task
     // depends on (scheduledTime/scheduledDate/recurrence/
@@ -488,7 +545,7 @@ export default function TaskEditorScreen({
           </Text>
         ))}
 
-        {isNew && (
+        {isNew && !forcedTaskIdentityId && (
           <Field label="מקור המשימה">
             <View style={styles.chipRow}>
               <Pressable
@@ -519,6 +576,12 @@ export default function TaskEditorScreen({
               </View>
             )}
           </Field>
+        )}
+        {/* ARC Strategy task, Stage 10: forcedTaskIdentityId means this strategic todo was already scheduled before -- the identity is reused silently, never re-offered as a choice (the mechanical guarantee against minting a second taskIdentityId for the same real-world action). */}
+        {isNew && forcedTaskIdentityId && (
+          <View style={styles.taskLibraryPickedRow}>
+            <Text style={styles.hint}>המשימה מבוססת על משימה אסטרטגית שתוזמנה בעבר -- ARC Behaviour, ARC Enjoy ו-ARC Play שלה יישמרו.</Text>
+          </View>
         )}
 
         <Field label="כותרת">
@@ -926,20 +989,23 @@ export default function TaskEditorScreen({
 
         {/* ARCHI -- Weekly-Template To-Do Tasks task: a To-Do item may now be recurring too (arc/taskDraft.ts's own buildTaskFromDraft no longer forces it one-off) -- this block renders for every task, To-Do or fixed alike, so a recurring To-Do can live in the weekly template. Only scheduledTime (above) stays exclusively for fixed tasks. */}
         <Field label="חזרתיות">
-          <View style={styles.chipRow}>
-            <Pressable
-              style={[styles.chip, draft.recurrenceKind === "once" && styles.chipSelected]}
-              onPress={() => setDraft({ ...draft, recurrenceKind: "once" })}
-            >
-              <Text style={styles.chipText}>חד-פעמית</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.chip, draft.recurrenceKind === "recurring" && styles.chipSelected]}
-              onPress={() => setDraft({ ...draft, recurrenceKind: "recurring" })}
-            >
-              <Text style={styles.chipText}>חזרתית</Text>
-            </Pressable>
-          </View>
+          {/* ARC Strategy task, Stage 10: lockRecurrenceToOnce hides the toggle entirely -- a one-time strategic todo must never accidentally become a recurring task. draft.recurrenceKind was already "once" from createEmptyTaskDraft and is never changed here, so this is a mechanical enforcement, not just an omitted affordance. */}
+          {!lockRecurrenceToOnce && (
+            <View style={styles.chipRow}>
+              <Pressable
+                style={[styles.chip, draft.recurrenceKind === "once" && styles.chipSelected]}
+                onPress={() => setDraft({ ...draft, recurrenceKind: "once" })}
+              >
+                <Text style={styles.chipText}>חד-פעמית</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.chip, draft.recurrenceKind === "recurring" && styles.chipSelected]}
+                onPress={() => setDraft({ ...draft, recurrenceKind: "recurring" })}
+              >
+                <Text style={styles.chipText}>חזרתית</Text>
+              </Pressable>
+            </View>
+          )}
           {draft.recurrenceKind === "recurring" && (
             <View style={styles.chipRow}>
               {RECURRENCE_DAY_LABELS.map((label, dayOfWeek) => (

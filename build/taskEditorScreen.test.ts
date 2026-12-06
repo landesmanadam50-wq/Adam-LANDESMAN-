@@ -80,11 +80,11 @@ test("TaskEditorScreen offers linked ArcBuild as a deterministic pick from the t
 
 // --- TaskIdentity Stage 2: "משימה חדשה" / "משימה קיימת" library picker ---
 
-test("the task-origin toggle only renders for a brand-new task, never while editing an existing one", () => {
+test("the task-origin toggle only renders for a brand-new task, never while editing an existing one, and never when ARC Strategy Stage 10's own forcedTaskIdentityId is set (the identity is reused silently instead)", () => {
   const fieldIndex = editorScreen.indexOf('<Field label="מקור המשימה">');
   assert.ok(fieldIndex >= 0);
-  const gateIndex = editorScreen.lastIndexOf("{isNew && (", fieldIndex);
-  assert.ok(gateIndex >= 0 && fieldIndex - gateIndex < 40, "the toggle must be the first thing inside its own {isNew && (...)} wrapper");
+  const gateIndex = editorScreen.lastIndexOf("{isNew && !forcedTaskIdentityId && (", fieldIndex);
+  assert.ok(gateIndex >= 0 && fieldIndex - gateIndex < 60, "the toggle must be the first thing inside its own {isNew && !forcedTaskIdentityId && (...)} wrapper");
 });
 
 test("picking 'משימה קיימת' opens the library picker, loaded via resolveTaskIdentityLibrary(loadTasks()) -- never a second, parallel task store", () => {

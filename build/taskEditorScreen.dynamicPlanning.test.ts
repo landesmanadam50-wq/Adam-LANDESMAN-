@@ -33,7 +33,8 @@ test("initialTodoPinnedAfterTaskId carries through from `base` exactly like init
 });
 
 test("both new props are threaded through the /tasks/[id]/edit route from plain string search params (isTodoItem === '1'), the same convention every other initial* param here already follows", () => {
-  assert.ok(editRoute.includes("isTodoItem, todoPinnedAfterTaskId"));
+  assert.ok(editRoute.includes("isTodoItem,"));
+  assert.ok(editRoute.includes("todoPinnedAfterTaskId,"));
   assert.ok(editRoute.includes("initialIsTodoItem={isTodoItem === \"1\"}"));
   assert.ok(editRoute.includes("initialTodoPinnedAfterTaskId={todoPinnedAfterTaskId ?? null}"));
 });

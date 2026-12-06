@@ -5,6 +5,8 @@ import { router, useFocusEffect } from "expo-router";
 
 import type { Task } from "../arc/tasks.ts";
 import { TODO_PIN_START_OF_DAY } from "../arc/todoList.ts";
+import type { ArcStrategy, ArcStrategyStage } from "../arc/arcStrategy.ts";
+import { resolveArcStrategyTodosForDateRange, type ArcStrategyTodoItem } from "../arc/arcStrategyTodo.ts";
 import {
   listWeekOneTimeEvents,
   reorderWeeklyTask,
@@ -27,6 +29,9 @@ import {
 import type { WeeklyScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import {
   deleteTask,
+  loadArcStrategies,
+  loadArcStrategyStages,
+  loadArcStrategyTodoItems,
   loadDailyScheduleModeOverrides,
   loadTaskOccurrenceCompletions,
   loadTaskOccurrenceOverrides,
@@ -79,11 +84,26 @@ export default function WeeklyRoutineScreen() {
   const [draggingTodoKey, setDraggingTodoKey] = useState<string | null>(null);
   const dragTranslateY = useRef(new Animated.Value(0)).current;
 
+  // ARC Strategy task, Stage 10: the lightweight "what would help"
+  // candidates for the currently-VIEWED week, resolved purely by
+  // reading already-persisted ArcStrategy/ArcStrategyStage/
+  // ArcStrategyTodoItem collections -- never a second, independently-
+  // fetched/cached list, and never auto-added to this week without an
+  // explicit "שיבוץ" tap below.
+  const [arcStrategies, setArcStrategies] = useState<ArcStrategy[]>([]);
+  const [arcStrategyStages, setArcStrategyStages] = useState<ArcStrategyStage[]>([]);
+  const [arcStrategyTodoItems, setArcStrategyTodoItems] = useState<ArcStrategyTodoItem[]>([]);
+
   const reload = useCallback(() => {
-    Promise.all([loadTasks(), loadWeeklyScheduleModeSettings()]).then(([loaded, settings]) => {
-      setTasks(loaded.filter((task) => task.status !== "archived"));
-      setWeekdaySettings(settings);
-    });
+    Promise.all([loadTasks(), loadWeeklyScheduleModeSettings(), loadArcStrategies(), loadArcStrategyStages(), loadArcStrategyTodoItems()]).then(
+      ([loaded, settings, strategies, stages, todoItems]) => {
+        setTasks(loaded.filter((task) => task.status !== "archived"));
+        setWeekdaySettings(settings);
+        setArcStrategies(strategies);
+        setArcStrategyStages(stages);
+        setArcStrategyTodoItems(todoItems);
+      },
+    );
   }, []);
 
   useFocusEffect(reload);
@@ -102,6 +122,27 @@ export default function WeeklyRoutineScreen() {
   const wovenByDay = resolveWeeklyRoutineWovenByDay(tasks);
   const weekDates = resolveWeekDates(weekStartLocal);
   const weekOneTimeEvents = listWeekOneTimeEvents(tasks, weekStartLocal);
+  // ARC Strategy task, Stage 10: relevant = any not-yet-completed todo
+  // item whose own stage overlaps THIS displayed week at all -- a
+  // stage spanning multiple weeks keeps surfacing its own todos for
+  // every week it touches, never just the one it started in.
+  const weeklyArcStrategyTodos = resolveArcStrategyTodosForDateRange(arcStrategyTodoItems, arcStrategyStages, weekDates[0], weekDates[6]);
+
+  function handleScheduleArcStrategyTodo(item: ArcStrategyTodoItem) {
+    router.push({
+      pathname: "/tasks/new/edit",
+      params: {
+        title: item.name,
+        ...(item.description ? { description: item.description } : {}),
+        ...(item.estimatedDurationMinutes !== null ? { expectedDurationMinutes: String(item.estimatedDurationMinutes) } : {}),
+        todoUrgency: String(item.urgency),
+        todoImportance: String(item.importance),
+        arcStrategyTodoItemId: item.id,
+        ...(item.linkedTaskIdentityId ? { forcedTaskIdentityId: item.linkedTaskIdentityId } : {}),
+        ...(item.kind === "one_time" ? { lockRecurrenceToOnce: "1" } : {}),
+      },
+    });
+  }
 
   async function handleReorder(dayTasks: Task[], taskId: string, direction: "up" | "down") {
     const updated = reorderWeeklyTask(dayTasks, taskId, direction);
@@ -282,6 +323,37 @@ export default function WeeklyRoutineScreen() {
           </Pressable>
         </View>
 
+        {/* ARC Strategy task, Stage 10: renders NOTHING at all (no
+            header, no empty-state card) when no stage overlaps this
+            week -- a user with zero ARC Strategy data sees no visual
+            change whatsoever. Linking to a strategy never auto-adds
+            anything here; the trainee decides what to schedule and
+            when via the explicit "שיבוץ" tap below. */}
+        {weeklyArcStrategyTodos.length > 0 && (
+          <View style={styles.arcStrategySection}>
+            <Text style={styles.arcStrategySectionTitle}>משימות אסטרטגיות השבוע</Text>
+            {weeklyArcStrategyTodos.map((item) => {
+              const stage = arcStrategyStages.find((candidate) => candidate.id === item.stageId);
+              const strategy = arcStrategies.find((candidate) => candidate.id === item.strategyId);
+              return (
+                <View key={item.id} style={styles.arcStrategyTodoRow}>
+                  {!!stage && <View style={[styles.arcStrategyColorDot, { backgroundColor: stage.color }]} />}
+                  <View style={styles.arcStrategyTodoInfo}>
+                    <Text style={styles.arcStrategyTodoName}>{item.name}</Text>
+                    <Text style={styles.arcStrategyTodoMeta}>
+                      {strategy?.name ?? ""} {stage ? `· ${stage.name}` : ""} · {item.kind === "recurring" ? "קבועה" : "חד-פעמית"}
+                      {item.estimatedDurationMinutes !== null ? ` · ${item.estimatedDurationMinutes} דק'` : ""} · דחיפות {item.urgency} · חשיבות {item.importance}
+                    </Text>
+                  </View>
+                  <Pressable style={styles.arcStrategyScheduleButton} onPress={() => handleScheduleArcStrategyTodo(item)}>
+                    <Text style={styles.arcStrategyScheduleButtonText}>שיבוץ</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+        )}
+
         {/* react-hooks/refs: rowLayoutsRef is only ever written inside each
             row's own onLayout callback below (never read/written
             synchronously during this render pass) -- a ref, not state, is
@@ -425,6 +497,15 @@ const styles = StyleSheet.create({
   weekNavButtonText: { color: "#0a7ea4", fontSize: 14, fontWeight: "600" },
   weekRangeText: { fontSize: 14, color: "#333", fontWeight: "600" },
   resetRow: { flexDirection: "row-reverse", gap: 8, marginVertical: 8 },
+  arcStrategySection: { borderWidth: 1, borderColor: "#ddd", borderRadius: 10, padding: 12, marginBottom: 12 },
+  arcStrategySectionTitle: { fontSize: 15, fontWeight: "700", textAlign: "right", marginBottom: 8 },
+  arcStrategyTodoRow: { flexDirection: "row-reverse", alignItems: "center", gap: 8, borderBottomWidth: 1, borderBottomColor: "#f0f0f0", paddingVertical: 8 },
+  arcStrategyColorDot: { width: 12, height: 12, borderRadius: 6 },
+  arcStrategyTodoInfo: { flex: 1 },
+  arcStrategyTodoName: { fontSize: 14, fontWeight: "600", textAlign: "right" },
+  arcStrategyTodoMeta: { fontSize: 12, color: "#666", textAlign: "right", marginTop: 2 },
+  arcStrategyScheduleButton: { backgroundColor: "#0a7ea4", borderRadius: 6, paddingVertical: 6, paddingHorizontal: 10 },
+  arcStrategyScheduleButtonText: { color: "#fff", fontSize: 12, fontWeight: "600" },
   secondaryButton: { flex: 1, borderWidth: 1, borderColor: "#0a7ea4", borderRadius: 10, paddingVertical: 10, alignItems: "center" },
   secondaryButtonText: { color: "#0a7ea4", fontWeight: "600", fontSize: 13 },
   daySection: { marginTop: 16, borderTopWidth: 1, borderTopColor: "#eee", paddingTop: 12 },
