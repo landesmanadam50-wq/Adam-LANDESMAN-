@@ -340,6 +340,8 @@ export default function RootLayout() {
         <Stack.Screen name="arc-routine" options={{ title: "ARC Routine" }} />
         {/* ARC Routine task, Stage 5: the dedicated management screen -- view/edit the next routine's own expectations and durations, start proactively during free time. Additive -- never replaces the post-3rd-task button in Task LIVE. */}
         <Stack.Screen name="arc-routine-setup" options={{ title: "ARC Routine -- תכנון" }} />
+        {/* ARC Strategy task, Stage 4: the main entry point -- create/list/edit multiple strategies in parallel, each with a stage-progress summary. */}
+        <Stack.Screen name="arc-strategy/index" options={{ title: "ARC Strategy" }} />
         {/* "Need ARC" / ARC Focus / ARC Behaviour Expansion task, section 1: the next-task picker -- an optional excludeTaskId query param (live/ActiveTaskScreen.tsx's own handleNextTask) excludes the task the trainee is currently on from its own candidate list. */}
         <Stack.Screen name="next-task-picker" options={{ title: "המשימה הבאה" }} />
         {/* "Need ARC" / ARC Focus / ARC Behaviour Expansion task, Stage 5: the "מעולה 😊" great-path feeling+body-language picker, shared between ARC Focus's own check-in and (Stage 6) ARC Behaviour. */}
