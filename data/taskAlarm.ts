@@ -267,13 +267,6 @@ export function registerTaskAlarmForegroundService(): void {
         const taskId = typeof notification.data?.taskId === "string" ? notification.data.taskId : null;
         const isTestAlarm = notification.data?.kind === "taskAlarmTest";
         const isTimerEndAlarm = notification.data?.kind === "taskTimerEnd";
-        // ARCHI -- Unified ARC Simplification, Stage 4: the new blocking
-        // "לפעול עכשיו" alert's own short (5s), own-turn-off ring --
-        // excluded from isTaskStartAlarm below for the exact same reason
-        // isTimerEndAlarm is: it carries a taskId (for routing only),
-        // but is never a task-START alarm and must never trigger
-        // turnOffTaskAlarm's own task-notification-field bookkeeping.
-        const isActNowBlockAlarm = notification.data?.kind === "actNowBlock";
         const isArcAlarm = notification.data?.kind === "arcAlarm";
         const plannedArcId = typeof notification.data?.plannedArcId === "string" ? notification.data.plannedArcId : null;
         // Nine Functional Improvements task, Improvement 9.
@@ -294,7 +287,7 @@ export function registerTaskAlarmForegroundService(): void {
         // singleton id), so the ORIGINAL isTaskStartAlarm-only gate
         // silently let both ring straight through an active session.
         // Both are now suppressible on the exact same busy check.
-        const isTaskStartAlarm = taskId !== null && !isTimerEndAlarm && !isActNowBlockAlarm;
+        const isTaskStartAlarm = taskId !== null && !isTimerEndAlarm;
         const isSuppressibleAlarm = isTaskStartAlarm || isArcAlarm || isMorningAlarm;
 
         // ARCHI -- Complete the Non-Interrupting Notification System
@@ -450,31 +443,7 @@ export function registerTaskAlarmForegroundService(): void {
           if (isTestAlarm) recordTestAlarmFired(new Date().toISOString());
           else if (isArcAlarm) {
             if (plannedArcId) recordRealArcAlarmFiredIfTracked(plannedArcId, new Date().toISOString());
-          } else if (taskId && !isTimerEndAlarm && !isActNowBlockAlarm) recordRealTaskAlarmFiredIfTracked(taskId, new Date().toISOString());
-
-          // ARCHI -- Unified ARC Simplification, Stage 4: the blocking
-          // "לפעול עכשיו" alert's own short, fixed ring -- 5 seconds,
-          // never the generic TASK_ALARM_RING_TIMEOUT_MS below, and
-          // deliberately NEVER cancels the notification itself when the
-          // ring ends (unlike isTimerEndAlarm right below) -- the alert
-          // stays posted (ongoing: true, autoCancel: false) until the
-          // trainee actually resolves it via the full-screen screen's
-          // own "Need ARC"/emergency-exit buttons, which call
-          // data/actNowBlockingAlert.ts's own clearActNowBlockingAlert.
-          if (isActNowBlockAlarm) {
-            // 5 seconds -- the same literal data/actNowBlockingAlert.ts's
-            // own exported ACT_NOW_BLOCK_RING_TIMEOUT_MS constant holds
-            // (duplicated as a literal here, not imported, to avoid a
-            // static import cycle between this file and that one --
-            // same reason data/taskNotStartedNotification.ts's own
-            // finishOrGiveUpTask uses a dynamic `await import("./taskAlarm.ts")`
-            // for its own back-reference into this file).
-            setTimeout(() => {
-              stopRinging();
-              stop();
-            }, 5 * 1000);
-            return;
-          }
+          } else if (taskId && !isTimerEndAlarm) recordRealTaskAlarmFiredIfTracked(taskId, new Date().toISOString());
 
           // Floating task timer task, requirement 4: the work-timer's own
           // end-of-timer ring is a SEPARATE, much shorter cap than the
@@ -1725,19 +1694,6 @@ export async function handleTaskAlarmEvent(event: Event): Promise<void> {
   // onBackgroundEvent/onForegroundEvent registration.
   if (data.kind === "taskMemoryReminder") {
     await handleTaskMemoryReminderNotificationEvent(event);
-    return;
-  }
-
-  // ARCHI -- Unified ARC Simplification, Stage 4: the blocking "לפעול
-  // עכשיו" alert's own press/fullScreenAction -- opens the full-screen
-  // screen for this exact task, routed through the shared
-  // handleActNowBlockingAlertEvent (data/actNowBlockingAlert.ts),
-  // dynamically imported to avoid a static import cycle (that module
-  // itself imports buildAlarmAndroidConfig/endForegroundServiceForId
-  // from this file).
-  if (data.kind === "actNowBlock") {
-    const { handleActNowBlockingAlertEvent } = await import("./actNowBlockingAlert.ts");
-    await handleActNowBlockingAlertEvent(event);
     return;
   }
 

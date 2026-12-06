@@ -334,8 +334,6 @@ export default function RootLayout() {
             action timer; omitted entirely for a standalone launch
             (e.g. from the floating overlay with no active task). */}
         <Stack.Screen name="act-now" options={{ title: "Need ARC" }} />
-        {/* ARCHI -- Unified ARC Simplification, Stage 4: the blocking "לפעול עכשיו" alert's own full-screen UI (data/actNowBlockingAlert.ts's own fullScreenAction target) -- headerShown: false, same convention as tasks/[id]/alarm above, since this screen renders its own emergency-exit affordance instead of relying on the native header's back button (which its own BackHandler override would otherwise fight). */}
-        <Stack.Screen name="act-now-block" options={{ title: "לפעול עכשיו", headerShown: false }} />
         {/* ARC Routine task, Stage 3: the exercise itself -- scoped to the next 1-3 tasks (comma-joined `taskIds` param); `nextTaskId` optionally tells the rest step which task the rest timer belongs to. */}
         <Stack.Screen name="arc-routine" options={{ title: "ARC Routine" }} />
         {/* ARC Routine task, Stage 5: the dedicated management screen -- view/edit the next routine's own expectations and durations, start proactively during free time. Additive -- never replaces the post-3rd-task button in Task LIVE. */}

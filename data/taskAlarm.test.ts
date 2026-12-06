@@ -343,8 +343,8 @@ test("the foreground-service handler records firedAt for a REAL task's alarm too
   const fnBody = module_.slice(fnIndex, fnIndex + 11700);
   // ARC alarm task: this line also gained "&& !isArcAlarm" -- an ARC-alarm firing must never be mistaken for a real TASK alarm's own diagnostics.
   // ARC alarm diagnostics task: isArcAlarm now has its own earlier branch entirely, so this one no longer needs its own "&& !isArcAlarm" guard.
-  // Unified ARC Simplification, Stage 4: this line also gained "&& !isActNowBlockAlarm" -- the new blocking alert's own alarm kind must never be mistaken for a real TASK alarm's own diagnostics either.
-  assert.ok(fnBody.includes("else if (taskId && !isTimerEndAlarm && !isActNowBlockAlarm) recordRealTaskAlarmFiredIfTracked(taskId, new Date().toISOString());"));
+  // Need ARC: Adaptive Habit Preparation task, Stage 1: the blocking "actNowBlock" alarm kind (and its own "&& !isActNowBlockAlarm" guard here) was removed entirely along with the forced-activation mechanism.
+  assert.ok(fnBody.includes("else if (taskId && !isTimerEndAlarm) recordRealTaskAlarmFiredIfTracked(taskId, new Date().toISOString());"));
   assert.ok(fnBody.includes("if (plannedArcId) recordRealArcAlarmFiredIfTracked(plannedArcId, new Date().toISOString());"));
   const trackedFnIndex = module_.indexOf("async function recordRealTaskAlarmFiredIfTracked");
   const trackedFnBody = module_.slice(trackedFnIndex, trackedFnIndex + 250);
@@ -538,7 +538,7 @@ test("requirement 3 (delivery boundary), extended by the Regression Audit to cov
   // all inserted earlier in the function, pushed proceed()/the
   // isSuppressibleAlarm guard further from fnIndex than before.
   const fnBody = module_.slice(fnIndex, fnIndex + 17400);
-  assert.ok(fnBody.includes("const isTaskStartAlarm = taskId !== null && !isTimerEndAlarm && !isActNowBlockAlarm;"));
+  assert.ok(fnBody.includes("const isTaskStartAlarm = taskId !== null && !isTimerEndAlarm;"));
   assert.ok(fnBody.includes("const isSuppressibleAlarm = isTaskStartAlarm || isArcAlarm || isMorningAlarm;"), "a Planned ARC alarm and the morning alarm must be suppressible on the exact same busy check as a task-start alarm -- neither carries a taskId of its own, so they must never be silently excluded from isSuppressibleAlarm");
   const guardIndex = fnBody.indexOf("if (isSuppressibleAlarm) {");
   assert.ok(guardIndex !== -1);
