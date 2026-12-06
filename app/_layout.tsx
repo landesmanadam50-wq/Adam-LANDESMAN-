@@ -345,6 +345,8 @@ export default function RootLayout() {
         <Stack.Screen name="tasks/[id]/arc-focus" options={{ title: "ARC Focus" }} />
         {/* "Need ARC" / ARC Focus / ARC Behaviour Expansion task, Stage 6: the new interactive exercise for a task with actionTriggerText/actionReactionText set. */}
         <Stack.Screen name="tasks/[id]/arc-behaviour" options={{ title: "ARC Behaviour" }} />
+        {/* ARCPlay Stage 6: the dedicated game screen, same route convention as ARC Behaviour above. */}
+        <Stack.Screen name="tasks/[id]/arc-play" options={{ title: "ARC Play" }} />
         {/* ARC Learning + ARC Creativity + Integrated Spaced Repetition
             task, section 9: review tasks reached via performStart's own
             "arcLearningReview"/"arcCreativityReview" early branches --

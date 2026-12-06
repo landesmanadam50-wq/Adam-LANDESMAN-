@@ -155,6 +155,12 @@ import type { TaskEnjoyableAction } from "../arc/taskEnjoyableAction.ts";
 import { listEnjoyableActionsForTask, recordEnjoyableActionUsage, saveNewEnjoyableAction } from "../data/taskEnjoyableAction.ts";
 import { loadPurposeManifests } from "../data/storage.ts";
 import { loadArcBookChapters } from "../data/storage.ts";
+// ARCPlay Stage 6: this task identity's own game, if one exists --
+// feeds the new "🎮 ARC Play" entry point button below, the exact
+// same convention as the pre-existing "🎯 תרגול ARC Behaviour" button.
+import { loadArcPlayGames } from "../data/storage.ts";
+import { resolveArcPlayGameForTaskIdentity } from "../arc/arcPlayGame.ts";
+import type { ArcPlayGame } from "../arc/arcPlayGame.ts";
 import type { PurposeManifest } from "../arc/purposeManifest.ts";
 import { resolveTaskPurposeContext } from "../arc/taskPurposeContext.ts";
 import TaskPurposeCard from "./components/TaskPurposeCard.tsx";
@@ -332,6 +338,8 @@ export default function ActiveTaskScreen({
    */
   const [showEnjoyChooserGate, setShowEnjoyChooserGate] = useState(false);
   const [enjoyChoicesForTask, setEnjoyChoicesForTask] = useState<TaskEnjoyableAction[]>([]);
+  /** ARCPlay Stage 6: this task identity's own game, if one exists -- null for every task with no game yet (the overwhelmingly common case), gating the new "🎮 ARC Play" entry point button. */
+  const [arcPlayGame, setArcPlayGame] = useState<ArcPlayGame | null>(null);
   const [chosenEnjoyableAction, setChosenEnjoyableAction] = useState<TaskEnjoyableAction | null>(null);
   const [newEnjoyActionText, setNewEnjoyActionText] = useState("");
   const [newEnjoyActionMinutes, setNewEnjoyActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
@@ -479,9 +487,11 @@ export default function ActiveTaskScreen({
       loadArcInsights(),
       loadPurposeManifests(),
       loadTaskSplitProgress(),
-    ]).then(([loadedTask, loadedRun, explanationSeen, loadedStageProgress, overrides, pendingInsightTaskId, allInsights, manifests, loadedSplitProgress]) => {
+      loadArcPlayGames(),
+    ]).then(([loadedTask, loadedRun, explanationSeen, loadedStageProgress, overrides, pendingInsightTaskId, allInsights, manifests, loadedSplitProgress, arcPlayGames]) => {
       setLinkedInsights(allInsights.filter((insight) => insight.taskId === taskId));
       setPurposeManifests(manifests);
+      setArcPlayGame(resolveArcPlayGameForTaskIdentity(arcPlayGames, loadedTask?.taskIdentityId ?? taskId));
       // Reflection-before-completion fix: `showIdentityInsightPrompt` is
       // re-derived HERE, from the persisted pending marker, every time
       // this screen loads or regains focus -- never left as a bare
@@ -2661,6 +2671,13 @@ export default function ActiveTaskScreen({
               <Text style={styles.secondaryButtonText}>🎯 תרגול ARC Behaviour</Text>
             </Pressable>
 
+            {/* ARCPlay Stage 6: same convention as the ARC Behaviour button above -- only once this task identity actually has a game. */}
+            {arcPlayGame && (
+              <Pressable style={styles.secondaryButton} onPress={() => router.push({ pathname: "/tasks/[id]/arc-play", params: { id: task.id } })}>
+                <Text style={styles.secondaryButtonText}>🎮 ARC Play</Text>
+              </Pressable>
+            )}
+
             {/* Task Shortening/Rescheduling UI, section 5: a nonintrusive,
                 contextual section -- never an automatic replacement of
                 the current task, never a forced postponement/shortening/
@@ -2826,6 +2843,12 @@ export default function ActiveTaskScreen({
             <Pressable style={styles.secondaryButton} onPress={() => router.push({ pathname: "/tasks/[id]/arc-behaviour", params: { id: task.id } })}>
               <Text style={styles.secondaryButtonText}>🎯 תרגול ARC Behaviour</Text>
             </Pressable>
+            {/* ARCPlay Stage 6: same convention as the ARC Behaviour button above -- only once this task identity actually has a game. */}
+            {arcPlayGame && (
+              <Pressable style={styles.secondaryButton} onPress={() => router.push({ pathname: "/tasks/[id]/arc-play", params: { id: task.id } })}>
+                <Text style={styles.secondaryButtonText}>🎮 ARC Play</Text>
+              </Pressable>
+            )}
             {/* ARC-system upgrade task, Part 2: an OPTIONAL window, never a
                 required gate -- "התחלה" above always remains available
                 without ever going through this. */}
