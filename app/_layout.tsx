@@ -344,6 +344,8 @@ export default function RootLayout() {
         <Stack.Screen name="arc-strategy/index" options={{ title: "ARC Strategy" }} />
         {/* ARC Strategy task, Stage 5: strategy meta fields + stage add/reorder/delete/color management -- id === "new" to create, same sentinel convention as /tasks/[id]/edit. */}
         <Stack.Screen name="arc-strategy/[id]/edit" options={{ title: "עריכת אסטרטגיה" }} />
+        {/* ARC Strategy task, Stage 8: ONE shared monthly calendar across every strategy, optional ?strategyId=/?date= to pre-filter/pre-focus (used by Stage 9's "jump to calendar" action). */}
+        <Stack.Screen name="arc-strategy/calendar" options={{ title: "לוח חודשי -- ARC Strategy" }} />
         {/* "Need ARC" / ARC Focus / ARC Behaviour Expansion task, section 1: the next-task picker -- an optional excludeTaskId query param (live/ActiveTaskScreen.tsx's own handleNextTask) excludes the task the trainee is currently on from its own candidate list. */}
         <Stack.Screen name="next-task-picker" options={{ title: "המשימה הבאה" }} />
         {/* "Need ARC" / ARC Focus / ARC Behaviour Expansion task, Stage 5: the "מעולה 😊" great-path feeling+body-language picker, shared between ARC Focus's own check-in and (Stage 6) ARC Behaviour. */}
