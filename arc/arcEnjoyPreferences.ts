@@ -44,7 +44,26 @@ export type ArcEnjoyPreferenceCategory =
    * that run's SavedArcExercise to "preferred" (live/ActNowFlowScreen.tsx's
    * own startSmallActionTimer).
    */
-  | "task_exercise_session";
+  | "task_exercise_session"
+  /**
+   * ARC Feel task: the SAME accumulating-weight/per-identity pattern as
+   * the task_* categories above, but scoped PER FEELING/SENSATION
+   * (arc/arcFeel.ts's own resolveArcFeelKey) instead of per task
+   * identity, since ARC Feel is never linked to a task at all. Every
+   * consumer goes through arc/feelingComponentPreferences.ts's own
+   * composite-id wrapper functions -- a deliberately SEPARATE module
+   * from arc/taskComponentPreferences.ts (whose own exports/docs are
+   * explicitly task-identity-flavored throughout), even though both
+   * wrappers delegate to the exact same generic functions below. Never
+   * collides with the task_* or plain global categories despite
+   * sharing this one flat list, for the same "every consumer passes an
+   * explicit, already-scoped id" reason those never collide with each
+   * other.
+   */
+  | "feel_body_language"
+  | "feel_positive_feeling"
+  /** The per-feeling whole-exercise like -- reaching exactly 2 likes for a feeling key promotes that run's SavedArcExercise (source "arc_feel") to "preferred", mirroring task_exercise_session's own 2nd-like rule exactly. */
+  | "feel_exercise_session";
 
 export interface ArcEnjoyPreference {
   category: ArcEnjoyPreferenceCategory;

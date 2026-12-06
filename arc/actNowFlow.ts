@@ -95,6 +95,18 @@ export type AcceptanceChoice = "ready_for_action" | "strengthen_positive";
 export interface ActNowSessionState {
   id: string;
   taskId: string | null;
+  /**
+   * ARC Feel task: "task" (the default) is Need ARC's own existing
+   * purpose -- task preparation/persistence, ending in the ARC Manifest
+   * / short-action-timer / "return to task" tail. "feel" is ARC Feel's
+   * own purpose -- emotional support with no task, no scheduling, and
+   * no requirement to act afterward; the screen layer (never this
+   * engine) is what actually excludes that tail for this mode. Never
+   * persisted to storage (the session itself is plain in-memory screen
+   * state, never written to data/storage.ts), so no backfill is ever
+   * needed for a value created before this field existed.
+   */
+  mode: "task" | "feel";
   currentStep: ActNowStepId;
   /** Set at `presence_rating` (0-10). null until answered; decides whether the presence steps (cut_thought/widen_field/sound_awareness) are walked (<=5) or skipped (6-10). Never persisted onto a SavedArcExercise -- fresh every session. */
   presenceRating: number | null;
@@ -127,10 +139,11 @@ export function generateActNowSessionId(): string {
   return randomSuffix("act-now-session");
 }
 
-export function createActNowSession(taskId: string | null, now: string): ActNowSessionState {
+export function createActNowSession(taskId: string | null, now: string, mode: "task" | "feel" = "task"): ActNowSessionState {
   return {
     id: generateActNowSessionId(),
     taskId,
+    mode,
     currentStep: ACT_NOW_STEP_ORDER[0],
     presenceRating: null,
     unpleasantFeelingChoice: null,
@@ -494,6 +507,22 @@ export function resolveEncodingImageryMantra(firstActionText: string, desiredSuc
   const base = `אתה מדמיין את עצמך ${action}`;
   const success = desiredSuccessText?.trim();
   return success ? `${base}, ומגשים את ${success}` : base;
+}
+
+/**
+ * ARC Feel task: the encoding step's own "imagery" phase content for a
+ * task-less (mode === "feel") session -- never an action, since ARC
+ * Feel has none. Connects the chosen positive feeling to the body
+ * sensation/body language/mantra already built up over the rest of
+ * the exercise, imagining and experiencing the feeling itself fully,
+ * rather than imagining performing a task. Mirrors
+ * resolveEncodingImageryMantra's own "never invent text for an empty
+ * label" discipline.
+ */
+export function resolveEncodingFeelingImageryMantra(feelingLabel: string): string {
+  const feeling = feelingLabel.trim();
+  if (!feeling) return "";
+  return `אתה מדמיין ומרגיש את ה${feeling} ממלא את כל הגוף שלך, ביחד עם תנוחת הגוף והמנטרה התומכת`;
 }
 
 export function completeActNowSession(session: ActNowSessionState, now: string): ActNowSessionState {

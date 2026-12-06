@@ -12,6 +12,7 @@ import {
   resolveBodyLanguageArousalMode,
   resolveBodyLanguageOptionRegionKeys,
   resolveEligibleBodyLanguageOptions,
+  resolveEncodingFeelingImageryMantra,
   resolveEncodingImageryMantra,
   resolveNextStepForSession,
   setDesiredSuccessText,
@@ -74,6 +75,16 @@ test("createActNowSession starts at the first step (the competing-urge check), w
 test("createActNowSession accepts a null taskId (the standalone Home-screen entry point)", () => {
   const session = createActNowSession(null, NOW);
   assert.equal(session.taskId, null);
+});
+
+test("ARC Feel task: createActNowSession defaults mode to \"task\" -- every existing call site (which never passes a 3rd argument) is completely unaffected by this field's addition", () => {
+  const session = createActNowSession("task-1", NOW);
+  assert.equal(session.mode, "task");
+});
+
+test("ARC Feel task: createActNowSession accepts an explicit mode argument", () => {
+  const session = createActNowSession(null, NOW, "feel");
+  assert.equal(session.mode, "feel");
 });
 
 test("answerCompetingUrgeCheck(true) lands on competing_urge_stop; answerCompetingUrgeCheck(false) jumps straight to presence_rating", () => {
@@ -449,6 +460,17 @@ test("resolveEncodingImageryMantra builds imagery from the action text, folding 
 test("resolveEncodingImageryMantra returns an empty string, never invented text, when firstActionText is empty", () => {
   assert.equal(resolveEncodingImageryMantra("", "הצלחה"), "");
   assert.equal(resolveEncodingImageryMantra("   ", null), "");
+});
+
+test("ARC Feel task: resolveEncodingFeelingImageryMantra builds imagery from the chosen positive feeling, never an action -- distinct text from resolveEncodingImageryMantra's own action-focused framing", () => {
+  const mantra = resolveEncodingFeelingImageryMantra("רוגע");
+  assert.ok(mantra.includes("רוגע"));
+  assert.ok(!mantra.includes("אתה מדמיין את עצמך"), "must never use the action-imagining phrasing -- ARC Feel has no action to imagine");
+});
+
+test("ARC Feel task: resolveEncodingFeelingImageryMantra returns an empty string, never invented text, when the feeling label is empty", () => {
+  assert.equal(resolveEncodingFeelingImageryMantra(""), "");
+  assert.equal(resolveEncodingFeelingImageryMantra("   "), "");
 });
 
 test("completeActNowSession sets completedAt once and is idempotent", () => {

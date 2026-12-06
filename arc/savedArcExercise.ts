@@ -23,13 +23,29 @@ import type { ActNowSessionState, ActNowStepId, BodyLanguageOptionId } from "./a
 import type { BodyScanContractionSelection, BodyScanOpeningSelection } from "./bodyScanSelection.ts";
 import type { ActNowSnapshot } from "./actNowSaving.ts";
 
-export type SavedArcExerciseSource = "need_arc" | "arc_behaviour";
+export type SavedArcExerciseSource = "need_arc" | "arc_behaviour" | "arc_feel";
 
 export interface SavedArcExercise {
   id: string;
   source: SavedArcExerciseSource;
-  /** null ONLY for a standalone (task-less) arc_behaviour record (a later stage's concern) -- a need_arc-sourced record is always task-linked, since Need ARC itself is always invoked with a task context. */
+  /**
+   * null for a standalone (task-less) arc_behaviour record, for every
+   * arc_feel-sourced record (which is scoped by `feelingKey` instead,
+   * never by a task), and for a need_arc-sourced record created from a
+   * task-less Need ARC session (standalone entry points, e.g. Home's
+   * own "feeling" cube, already run Need ARC with no task today).
+   */
   taskId: string | null;
+  /**
+   * ARC Feel task: set ONLY for an arc_feel-sourced record -- the
+   * feeling/sensation key (arc/arcFeel.ts's own resolveArcFeelKey) this
+   * exercise's likes/history/preferred-status are scoped to. A
+   * deliberately SEPARATE field from `taskId` (never an overload of
+   * it) so `taskId` stays self-documenting as "a real task" everywhere
+   * else in this codebase. null for every need_arc/arc_behaviour
+   * record.
+   */
+  feelingKey: string | null;
   selectedFeeling: string | null;
   customFeelingText: string | null;
   resolvedFeelingMantra: string;
@@ -78,12 +94,13 @@ export function createSavedArcExerciseFromSession(
   id: string,
   source: SavedArcExerciseSource,
   now: string,
-  extra?: { taskId?: string | null; triggerText?: string | null; reactionText?: string | null; componentStepIds?: ActNowStepId[] | null }
+  extra?: { taskId?: string | null; feelingKey?: string | null; triggerText?: string | null; reactionText?: string | null; componentStepIds?: ActNowStepId[] | null }
 ): SavedArcExercise {
   return {
     id,
     source,
     taskId: extra?.taskId !== undefined ? extra.taskId : session.taskId,
+    feelingKey: extra?.feelingKey ?? null,
     selectedFeeling: session.selectedFeeling,
     customFeelingText: session.customFeelingText,
     resolvedFeelingMantra: session.resolvedFeelingMantra,
@@ -140,6 +157,7 @@ export function normalizeSavedArcExercise(raw: SavedArcExercise): SavedArcExerci
   return {
     ...raw,
     taskId: raw.taskId ?? null,
+    feelingKey: raw.feelingKey ?? null,
     selectedFeeling: raw.selectedFeeling ?? null,
     customFeelingText: raw.customFeelingText ?? null,
     resolvedFeelingMantra: raw.resolvedFeelingMantra ?? "",
@@ -158,6 +176,11 @@ export function normalizeSavedArcExercise(raw: SavedArcExercise): SavedArcExerci
 
 export function savedArcExercisesForTask(exercises: SavedArcExercise[], taskId: string): SavedArcExercise[] {
   return exercises.filter((exercise) => exercise.taskId === taskId);
+}
+
+/** ARC Feel task: the exact mirror of savedArcExercisesForTask above, scoped by feelingKey instead -- every arc_feel-sourced record carries one, every need_arc/arc_behaviour record never does, so this can never pick up a task-scoped record by accident. */
+export function savedArcExercisesForFeeling(exercises: SavedArcExercise[], feelingKey: string): SavedArcExercise[] {
+  return exercises.filter((exercise) => exercise.feelingKey === feelingKey);
 }
 
 /** Standalone (task-less) ARC Behaviour exercises only -- a need_arc-sourced record is never standalone, since Need ARC itself is always invoked with a task context. */
@@ -220,6 +243,7 @@ export function fromLegacyActNowSnapshot(snapshot: ActNowSnapshot, now: string):
     id: snapshot.id,
     source: "need_arc",
     taskId: snapshot.taskId,
+    feelingKey: null,
     selectedFeeling: snapshot.selectedFeeling,
     customFeelingText: snapshot.customFeelingText,
     resolvedFeelingMantra: snapshot.resolvedFeelingMantra,

@@ -12,6 +12,7 @@ import {
   normalizeSavedArcExercise,
   removeSavedArcExerciseFromList,
   resolvePreferredSavedArcExercise,
+  savedArcExercisesForFeeling,
   savedArcExercisesForTask,
   savedArcExercisesStandalone,
   setSavedArcExerciseLiked,
@@ -55,6 +56,18 @@ test("createSavedArcExerciseFromSession captures every session field for a need_
   assert.equal(exercise.usageCount, 0);
   assert.equal(exercise.createdAt, "2026-11-10T08:00:00.000Z");
   assert.equal(exercise.updatedAt, "2026-11-10T08:00:00.000Z");
+  assert.equal(exercise.feelingKey, null, "a need_arc-sourced record never carries a feelingKey");
+});
+
+// ARC Feel task: the exact mirror of the arc_behaviour test above, for an arc_feel-sourced record -- taskId stays null (ARC Feel is never linked to a task), feelingKey is carried through extra instead.
+test("createSavedArcExerciseFromSession for an arc_feel-sourced record carries feelingKey through extra, taskId staying null", () => {
+  const session = seededSession(null);
+  const exercise = createSavedArcExerciseFromSession(session, "ex3", "arc_feel", "2026-11-10T08:00:00.000Z", { feelingKey: "תסכול" });
+  assert.equal(exercise.source, "arc_feel");
+  assert.equal(exercise.taskId, null);
+  assert.equal(exercise.feelingKey, "תסכול");
+  assert.equal(exercise.triggerText, null);
+  assert.equal(exercise.reactionText, null);
 });
 
 test("createSavedArcExerciseFromSession for an arc_behaviour-sourced record carries triggerText/reactionText/componentStepIds through extra, and extra.taskId overrides the session's own", () => {
@@ -113,6 +126,7 @@ test("normalizeSavedArcExercise backfills every newer field on a record saved be
   assert.equal(normalized.componentStepIds, null);
   assert.equal(normalized.liked, false);
   assert.equal(normalized.usageCount, 0);
+  assert.equal(normalized.feelingKey, null, "ARC Feel task: backfills to null for a record saved before this field existed");
 });
 
 // --- Filtering ---
@@ -126,6 +140,20 @@ test("savedArcExercisesForTask never mixes exercises between different tasks", (
   ];
   assert.deepEqual(savedArcExercisesForTask(all, "task-A").map((e) => e.id), ["ex1", "ex3"]);
   assert.deepEqual(savedArcExercisesForTask(all, "task-B").map((e) => e.id), ["ex2"]);
+});
+
+// ARC Feel task: the exact mirror of the task-scoped test above, for feelingKey.
+test("savedArcExercisesForFeeling never mixes exercises between different feelings, and never picks up a task-scoped (feelingKey: null) record", () => {
+  const session = seededSession(null);
+  const all: SavedArcExercise[] = [
+    createSavedArcExerciseFromSession(session, "ex1", "arc_feel", "2026-11-10T08:00:00.000Z", { feelingKey: "תסכול" }),
+    createSavedArcExerciseFromSession(session, "ex2", "arc_feel", "2026-11-10T09:00:00.000Z", { feelingKey: "עצב" }),
+    createSavedArcExerciseFromSession(session, "ex3", "arc_feel", "2026-11-10T10:00:00.000Z", { feelingKey: "תסכול" }),
+    createSavedArcExerciseFromSession(session, "ex4", "need_arc", "2026-11-10T11:00:00.000Z", { taskId: "task-A" }),
+  ];
+  assert.deepEqual(savedArcExercisesForFeeling(all, "תסכול").map((e) => e.id), ["ex1", "ex3"]);
+  assert.deepEqual(savedArcExercisesForFeeling(all, "עצב").map((e) => e.id), ["ex2"]);
+  assert.deepEqual(savedArcExercisesForFeeling(all, "task-A"), [], "a task-scoped record's feelingKey is null, never the task id -- can never be accidentally picked up here");
 });
 
 test("savedArcExercisesStandalone returns only taskId:null, source:arc_behaviour records -- a need_arc-sourced taskId:null record (which should never genuinely occur) is excluded, never crashes", () => {
