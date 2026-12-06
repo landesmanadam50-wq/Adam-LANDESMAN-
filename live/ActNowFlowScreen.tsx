@@ -56,6 +56,7 @@ import {
 } from "../arc/supportiveExperienceContext.ts";
 import { STANDALONE_ARC_TASK_ID } from "../arc/newArcLiveTypes.ts";
 import { syncFloatingSupportiveActionTimer, syncFloatingTertiaryTimer } from "../data/floatingTimerOverlay.ts";
+import { armFeelSupportiveActionCompleteNotification, cancelFeelSupportiveActionCompleteNotification } from "../data/feelSupportiveActionCompleteNotification.ts";
 import {
   createFeelSupportiveAction,
   feelSupportiveActionsForFeeling,
@@ -1006,6 +1007,7 @@ export default function ActNowFlowScreen({
       endsAtMs: new Date(run.startedAt).getTime() + run.durationMinutes * 60000,
       paused: false,
     });
+    void armFeelSupportiveActionCompleteNotification(run);
   }
 
   /** "סיים ללא פעולה תומכת" -- skips straight to feedback; supportiveActionPerformed stays false, so the feedback screen's own 4th like row never appears for this practice. */
@@ -1020,6 +1022,7 @@ export default function ActNowFlowScreen({
     void saveFeelSupportiveActionTimerRun(paused);
     const status = getFeelSupportiveActionTimerStatus(paused, Date.now());
     void syncFloatingSupportiveActionTimer({ label: paused.actionText, endsAtMs: Date.now() + status.remainingSeconds * 1000, paused: true });
+    void cancelFeelSupportiveActionCompleteNotification();
   }
 
   function resumeFeelSupportiveAction() {
@@ -1029,6 +1032,7 @@ export default function ActNowFlowScreen({
     void saveFeelSupportiveActionTimerRun(resumed);
     const status = getFeelSupportiveActionTimerStatus(resumed, Date.now());
     void syncFloatingSupportiveActionTimer({ label: resumed.actionText, endsAtMs: Date.now() + status.remainingSeconds * 1000, paused: false });
+    void armFeelSupportiveActionCompleteNotification(resumed);
   }
 
   async function finishFeelSupportiveActionEarly() {
@@ -1037,10 +1041,12 @@ export default function ActNowFlowScreen({
     setSupportiveActionTimerRun(finished);
     await clearFeelSupportiveActionTimerRun();
     void syncFloatingSupportiveActionTimer(null);
+    void cancelFeelSupportiveActionCompleteNotification();
   }
 
   async function continueFromSupportiveActionTimerToFeedback() {
     void syncFloatingSupportiveActionTimer(null);
+    void cancelFeelSupportiveActionCompleteNotification();
     // Reloads this feeling's own supportive actions fresh -- covers the
     // real-app-kill resume path, where feelSupportiveActions was never
     // populated (supportive_action_choice's own loading effect is

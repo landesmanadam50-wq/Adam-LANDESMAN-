@@ -118,6 +118,7 @@ import { handleDynamicPlanningAlarmFired, handleDynamicPlanningNotificationEvent
 import { handleProactiveSupportNotificationEvent } from "./proactiveSupportNotification.ts";
 import { handleTaskMemoryReminderAlarmFired, handleTaskMemoryReminderNotificationEvent } from "./taskActionReminderNotification.ts";
 import { handleNeedArcPreTaskAlarmFired, handleNeedArcPreTaskAlertEvent } from "./needArcPreTaskNotification.ts";
+import { handleFeelSupportiveActionCompleteEvent } from "./feelSupportiveActionCompleteNotification.ts";
 import { handleMorningAlarmAction, turnOffMorningAlarm } from "./morningAlarm.ts";
 import { resolveLatestReflectionForTask, resolveTaskAlarmNotificationContent } from "../arc/taskReflection.ts";
 
@@ -1720,6 +1721,16 @@ export async function handleTaskAlarmEvent(event: Event): Promise<void> {
   // (data/needArcPreTaskNotification.ts).
   if (data.kind === "needArcPreTaskAlert") {
     await handleNeedArcPreTaskAlertEvent(event);
+    return;
+  }
+
+  // Automatic Preference Learning task: ARC Feel's own supportive-
+  // action completion alert -- a bare tap just opens ARC Feel, routed
+  // through the shared handleFeelSupportiveActionCompleteEvent
+  // (data/feelSupportiveActionCompleteNotification.ts), never a second
+  // onBackgroundEvent/onForegroundEvent registration.
+  if (data.kind === "feelSupportiveActionComplete") {
+    await handleFeelSupportiveActionCompleteEvent(event);
     return;
   }
 
