@@ -1,36 +1,35 @@
 /**
  * arc/actNowFlow.ts
  *
- * ARCHI -- Unified ARC Simplification (Stage 2): the new "Need ARC"
- * (Act Now) flow's own session state + step sequencing -- a single,
- * small, purely LINEAR 11-step engine (the plan's own "biggest
- * complexity reduction vs. the old engine": no branching, no
- * arousal-mode, no per-track variation) replacing ARC Emotion/
- * Motivation/Feel/Act/Success/Behaviour/Memory/Perspective and the old
- * multi-branch NewArcLiveScreen engine.
+ * Need ARC: Adaptive Habit Preparation & Task Support task: Need ARC's
+ * session engine, now a genuine branching state machine rather than a
+ * fixed linear walk. A presence rating (0-10) and a real-time
+ * unpleasant-feeling check decide the actual path through the exercise
+ * -- the SAME algorithm for both of Need ARC's two purposes (planned
+ * pre-task preparation, and optional in-task support). See the step
+ * graph in resolveNextStepForSession below for the full picture; every
+ * one of the 5 worked examples in the project's own spec is reproduced
+ * exactly by that one function.
  *
- * Deliberately reuses, rather than reimplements:
- *  - arc/bodyScanSelection.ts's own contraction/opening toggle
- *    functions for step 4 ("שהייה בתחושה") and the body-language
- *    opening regions steps 6-8 produce ("קבלה"/"ויסות"/"קידוד").
- *  - arc/bodyRegionMovements.ts's own 10-movement-set registry, to
- *    filter step 5's ("דמיון ובחירת שפת הגוף") fixed body-language
- *    options down to ones that don't involve an already-contracted
- *    region.
- *  - arc/supportiveFeelingCatalog.ts for the goal-setting intro's own
- *    mantra resolution.
+ * `goal_first_action`/`goal_desired_success` (the old "type in a first
+ * action" steps) are gone -- Need ARC is now always task-scoped, so the
+ * action is auto-derived from the linked task's own title by the
+ * screen layer (live/ActNowFlowScreen.tsx), never typed in here.
+ * `firstActionText`/`desiredSuccessText` stay on this session (and on
+ * arc/savedArcExercise.ts's SavedArcExercise) for backward-compat
+ * reads/writes from the legacy arc/actNowSaving.ts snapshot path, but
+ * nothing in the new flow ever shows a step to set them manually.
  *
- * Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 1: step 5
- * is now MULTI-select (arc/bodyLanguageSecondPersonCopy.ts and
- * arc/supportiveExperienceContext.ts, both built this same stage,
- * depend on `selectedBodyLanguageOptionIds` being a real array here,
- * never a single reverse-derived id).
+ * ARC Behaviour's own manual "pick which optional steps to include"
+ * builder is retired along with this change -- the adaptive algorithm
+ * has no such concept any more (every session decides its own steps in
+ * real time), so `ARC_BEHAVIOUR_MANDATORY_STEPS`/`ARC_BEHAVIOUR_OPTIONAL_STEPS`/
+ * `resolveArcBehaviourIncludedSteps`/`resolveArcBehaviourFirstStep` and
+ * `resolveNextStep`/`advanceActNowSession`'s own `includedSteps`
+ * parameter are all gone.
  *
- * No React, no AsyncStorage -- pure functions only, same split as
- * every other arc/*.ts engine module. Wiring this into a real screen
- * (live/ActNowFlowScreen.tsx) and persisting a session's own saved
- * snapshot through actual AsyncStorage keys is Stage 3's job, not
- * this one -- nothing here is imported by any screen/route yet.
+ * No React, no AsyncStorage -- pure functions only, same split as every
+ * other arc/*.ts engine module.
  */
 
 import type { BodyScanRegion } from "./bodyScanRegions.ts";
@@ -45,63 +44,76 @@ export type ActNowStepId =
   | "competing_urge_stop"
   | "competing_urge_awareness"
   | "competing_urge_outside_view"
-  | "goal_feeling"
-  | "goal_first_action"
-  | "goal_desired_success"
+  | "presence_rating"
   | "cut_thought"
   | "widen_field"
   | "sound_awareness"
+  | "unpleasant_feeling_check"
+  | "unpleasant_feeling_name"
   | "dwell_in_sensation"
   | "choose_body_language"
   | "acceptance"
+  | "acceptance_choice"
+  | "goal_feeling"
   | "regulation"
   | "encoding";
 
-/** The flow's one, fixed, linear order -- the whole point of this engine vs. the old branching one. Exported so a test can assert nothing silently reorders it. */
+/**
+ * The step ids' own fixed display/lookup order -- used wherever a step
+ * needs comparing/looking up by position (e.g. a circle-stage growth
+ * index table), but NO LONGER walked by a plain indexOf+1 to decide
+ * "what's next" -- that's resolveNextStepForSession's job now, since
+ * the real path branches on the trainee's own answers (presence
+ * rating, unpleasant-feeling check, acceptance choice).
+ */
 export const ACT_NOW_STEP_ORDER: readonly ActNowStepId[] = [
   "competing_urge_check",
   "competing_urge_stop",
   "competing_urge_awareness",
   "competing_urge_outside_view",
-  "goal_feeling",
-  "goal_first_action",
-  "goal_desired_success",
+  "presence_rating",
   "cut_thought",
   "widen_field",
   "sound_awareness",
+  "unpleasant_feeling_check",
+  "unpleasant_feeling_name",
   "dwell_in_sensation",
   "choose_body_language",
   "acceptance",
+  "acceptance_choice",
+  "goal_feeling",
   "regulation",
   "encoding",
 ];
+
+/** The 3-way answer at `unpleasant_feeling_check`. */
+export type UnpleasantFeelingChoice = "has_feeling" | "strengthen_positive" | "ready_for_action";
+
+/** The 2-way answer at `acceptance_choice`. */
+export type AcceptanceChoice = "ready_for_action" | "strengthen_positive";
 
 export interface ActNowSessionState {
   id: string;
   taskId: string | null;
   currentStep: ActNowStepId;
+  /** Set at `presence_rating` (0-10). null until answered; decides whether the presence steps (cut_thought/widen_field/sound_awareness) are walked (<=5) or skipped (6-10). Never persisted onto a SavedArcExercise -- fresh every session. */
+  presenceRating: number | null;
+  /** Set at `unpleasant_feeling_check`. Never persisted onto a SavedArcExercise -- fresh every session. */
+  unpleasantFeelingChoice: UnpleasantFeelingChoice | null;
+  /** Set at `unpleasant_feeling_name`, always optional -- a catalog label, a trainee-added custom label, or null (either "לא יודע" or skipped). Never persisted onto a SavedArcExercise. */
+  unpleasantFeelingName: string | null;
+  /** Set at `acceptance_choice`. Never persisted onto a SavedArcExercise -- fresh every session. */
+  acceptanceChoice: AcceptanceChoice | null;
   selectedFeeling: string | null;
   customFeelingText: string | null;
   resolvedFeelingMantra: string;
   firstActionText: string;
-  /**
-   * Need ARC / ARC Focus / ARC Behaviour Expansion task, section 2: set
-   * only when firstActionText was picked from a real existing task
-   * (the current task, or another non-overdue one) rather than typed
-   * freely -- pure metadata, never read by resolveEncodingImageryMantra
-   * or any downstream display, which always read firstActionText
-   * itself. Cleared the moment firstActionText is edited away from
-   * linkedTaskTitle's own exact value (see setFirstActionText below),
-   * so a stale link never survives a manual edit.
-   */
-  linkedTaskId: string | null;
-  /** The linked task's own title AT PICK TIME -- frozen here so a later edit to that task's real title never retroactively changes what this session shows, and so setFirstActionText can tell "still exactly the linked text" apart from "diverged." */
-  linkedTaskTitle: string | null;
+  /** No longer settable by any step in this flow (see this file's own header doc) -- kept only so arc/actNowSaving.ts's legacy snapshot path and arc/savedArcExercise.ts's backward-compat reads keep compiling/working. Always null for a session created by this flow going forward. */
   desiredSuccessText: string | null;
   heardSoundText: string | null;
   contractionRegions: BodyScanContractionSelection[];
   openingRegions: BodyScanOpeningSelection[];
-  /** Explicit "which chip(s) are checked" state -- replaces the old reverse-derivation from openingRegions now that step 5 is multi-select (two different option combinations could otherwise produce the same opening-region set). */
+  /** Explicit "which chip(s) are checked" state -- a plain array since `choose_body_language` is multi-select. */
   selectedBodyLanguageOptionIds: BodyLanguageOptionId[];
   startedAt: string;
   completedAt: string | null;
@@ -120,12 +132,14 @@ export function createActNowSession(taskId: string | null, now: string): ActNowS
     id: generateActNowSessionId(),
     taskId,
     currentStep: ACT_NOW_STEP_ORDER[0],
+    presenceRating: null,
+    unpleasantFeelingChoice: null,
+    unpleasantFeelingName: null,
+    acceptanceChoice: null,
     selectedFeeling: null,
     customFeelingText: null,
     resolvedFeelingMantra: "",
     firstActionText: "",
-    linkedTaskId: null,
-    linkedTaskTitle: null,
     desiredSuccessText: null,
     heardSoundText: null,
     contractionRegions: [],
@@ -137,103 +151,126 @@ export function createActNowSession(taskId: string | null, now: string): ActNowS
 }
 
 /**
- * Pure linear order -- null once past the final ("encoding") step, never
- * wraps or loops. ARC Behaviour / Need ARC Shared Exercise Templates
- * task, Stage 2: the optional `includedSteps` lets an ARC-Behaviour-
- * sourced playback (see ARC_BEHAVIOUR_MANDATORY_STEPS/
- * ARC_BEHAVIOUR_OPTIONAL_STEPS below) skip whichever of its own 4
- * optional steps the trainee didn't include when building that
- * exercise -- omitted (every existing call site), this reproduces
- * today's exact plain indexOf+1 walk, byte-for-byte.
+ * The one place that decides "what's next" -- a true branching state
+ * machine, not a linear walk. Reproduces every one of the project's 5
+ * worked examples exactly (verified by hand-tracing each during
+ * planning):
+ *
+ *   competing_urge_check -> (answerCompetingUrgeCheck sets currentStep
+ *     directly; this function's own case for it below is a defensive
+ *     fallback only, never actually reached via advanceActNowSession)
+ *   competing_urge_stop -> competing_urge_awareness -> competing_urge_outside_view -> presence_rating
+ *   presence_rating -> (<=5) cut_thought; (6-10 or unanswered) unpleasant_feeling_check
+ *   cut_thought -> widen_field -> sound_awareness -> unpleasant_feeling_check
+ *   unpleasant_feeling_check -> ("has_feeling") unpleasant_feeling_name;
+ *     ("strengthen_positive") goal_feeling; ("ready_for_action") null --
+ *     the screen calls finishFlow directly instead of advancing here,
+ *     exactly like encoding's own 2-phase advance bypasses the generic
+ *     onAdvance.
+ *   unpleasant_feeling_name -> dwell_in_sensation -> choose_body_language
+ *   choose_body_language -> ("has_feeling" path) acceptance; (else, i.e.
+ *     reached from goal_feeling's own "not chosen yet" branch) regulation
+ *   acceptance -> acceptance_choice
+ *   acceptance_choice -> ("strengthen_positive") goal_feeling;
+ *     ("ready_for_action") null -- same "screen calls finishFlow
+ *     directly" convention as above
+ *   goal_feeling -> (body language already chosen) regulation; (not yet) choose_body_language
+ *   regulation -> encoding
+ *   encoding -> null (the existing ARC-Manifest-eligibility tail takes over)
  */
-export function resolveNextStep(current: ActNowStepId, includedSteps?: ReadonlySet<ActNowStepId>): ActNowStepId | null {
-  let index = ACT_NOW_STEP_ORDER.indexOf(current);
-  if (index === -1) return null;
-  while (true) {
-    index += 1;
-    if (index >= ACT_NOW_STEP_ORDER.length) return null;
-    const candidate = ACT_NOW_STEP_ORDER[index];
-    if (!includedSteps || includedSteps.has(candidate)) return candidate;
+export function resolveNextStepForSession(session: ActNowSessionState): ActNowStepId | null {
+  switch (session.currentStep) {
+    case "competing_urge_check":
+      return "presence_rating";
+    case "competing_urge_stop":
+      return "competing_urge_awareness";
+    case "competing_urge_awareness":
+      return "competing_urge_outside_view";
+    case "competing_urge_outside_view":
+      return "presence_rating";
+    case "presence_rating":
+      return session.presenceRating !== null && session.presenceRating <= 5 ? "cut_thought" : "unpleasant_feeling_check";
+    case "cut_thought":
+      return "widen_field";
+    case "widen_field":
+      return "sound_awareness";
+    case "sound_awareness":
+      return "unpleasant_feeling_check";
+    case "unpleasant_feeling_check":
+      if (session.unpleasantFeelingChoice === "has_feeling") return "unpleasant_feeling_name";
+      if (session.unpleasantFeelingChoice === "strengthen_positive") return "goal_feeling";
+      return null;
+    case "unpleasant_feeling_name":
+      return "dwell_in_sensation";
+    case "dwell_in_sensation":
+      return "choose_body_language";
+    case "choose_body_language":
+      return session.unpleasantFeelingChoice === "has_feeling" ? "acceptance" : "regulation";
+    case "acceptance":
+      return "acceptance_choice";
+    case "acceptance_choice":
+      return session.acceptanceChoice === "strengthen_positive" ? "goal_feeling" : null;
+    case "goal_feeling":
+      return session.selectedBodyLanguageOptionIds.length > 0 ? "regulation" : "choose_body_language";
+    case "regulation":
+      return "encoding";
+    case "encoding":
+      return null;
   }
 }
 
-/** Advances the session to resolveNextStep's result, or leaves it unchanged if already at the last step (caller's job to call completeActNowSession instead at that point). `includedSteps` threads straight through to resolveNextStep -- see its own doc. */
-export function advanceActNowSession(session: ActNowSessionState, includedSteps?: ReadonlySet<ActNowStepId>): ActNowSessionState {
-  const next = resolveNextStep(session.currentStep, includedSteps);
+/** Advances the session to resolveNextStepForSession's result, or leaves it unchanged if there's nothing more to advance to (either genuinely at the last step, or a "ready for action" early exit -- the caller's own screen decides which, via session.currentStep/its own choice fields, and calls finishFlow accordingly). */
+export function advanceActNowSession(session: ActNowSessionState): ActNowSessionState {
+  const next = resolveNextStepForSession(session);
   if (!next) return session;
   return { ...session, currentStep: next };
 }
 
 /**
- * Need ARC Competing-Urge Opening Sequence task: answers the opening
- * yes/no gate. `true` advances ordinarily (lands on
- * "competing_urge_stop", the first of the 3 new steps) -- NEVER passing
- * `includedSteps` here even when set, since none of the 3 new steps are
- * ever members of an arc_behaviour exercise's own includedSteps set,
- * and filtering by it here would skip straight past all 3 instead of
- * walking through them. `false` jumps straight to the flow's own first
- * real step -- "goal_feeling" when `includedSteps` is omitted (every
- * existing, need_arc-sourced call site), or
- * resolveArcBehaviourFirstStep(includedSteps) when the session was
- * pre-filled from an arc_behaviour-sourced SavedArcExercise (ARC
- * Behaviour / Need ARC Shared Exercise Templates task), whose own
- * goal_feeling/goal_first_action/goal_desired_success steps are always
- * bypassed. `includedSteps` only ever matters again once the trainee
- * walks OUT of the 3rd new step ("competing_urge_outside_view") --
- * live/ActNowFlowScreen.tsx's own renderCompetingUrgeStep threads it
- * through that one specific transition itself, not through this
- * function. A deliberate one-off skip, not a generalized filter, so
- * resolveNextStep/advanceActNowSession themselves stay untouched.
+ * The opening yes/no gate. `true` lands on "competing_urge_stop", the
+ * first of the 3 competing-urge steps; `false` jumps straight to
+ * "presence_rating" -- the flow's own real first adaptive question.
  */
-export function answerCompetingUrgeCheck(session: ActNowSessionState, hasCompetingUrge: boolean, includedSteps?: ReadonlySet<ActNowStepId>): ActNowSessionState {
-  if (hasCompetingUrge) return advanceActNowSession(session);
-  return { ...session, currentStep: includedSteps ? resolveArcBehaviourFirstStep(includedSteps) : "goal_feeling" };
+export function answerCompetingUrgeCheck(session: ActNowSessionState, hasCompetingUrge: boolean): ActNowSessionState {
+  return { ...session, currentStep: hasCompetingUrge ? "competing_urge_stop" : "presence_rating" };
+}
+
+/** Sets the 0-10 presence rating (nullable -- re-tapping the selected value clears it, same convention as live/components/ArcAddictionRatingRow.tsx's own `allowClear`). Never advances by itself -- the screen's own separate "continue" button calls advanceActNowSession once a rating is set. */
+export function setPresenceRating(session: ActNowSessionState, presenceRating: number | null): ActNowSessionState {
+  return { ...session, presenceRating };
 }
 
 /**
- * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 2: the
- * 4 steps a hand-assembled ARC Behaviour exercise can never exclude
- * (goal_feeling/goal_first_action/goal_desired_success are bypassed
- * entirely for ARC-Behaviour-sourced playback -- set directly from the
- * trigger/reaction/mantra fields rather than rendered at all, so they
- * never appear in either list below).
+ * The 3-way answer at `unpleasant_feeling_check`. Sets the choice and,
+ * for the two continuing answers, advances immediately (a single tap
+ * is the whole decision, same convention as answerCompetingUrgeCheck).
+ * "ready_for_action" only sets the field -- the screen calls
+ * finishFlow({ skipManifest: true }) directly afterward instead of
+ * advancing through this function, since there is nowhere further in
+ * the step graph to land.
  */
-export const ARC_BEHAVIOUR_MANDATORY_STEPS: readonly ActNowStepId[] = ["choose_body_language", "acceptance", "regulation", "encoding"];
+export function answerUnpleasantFeelingCheck(session: ActNowSessionState, choice: UnpleasantFeelingChoice): ActNowSessionState {
+  const withChoice: ActNowSessionState = { ...session, unpleasantFeelingChoice: choice };
+  return choice === "ready_for_action" ? withChoice : advanceActNowSession(withChoice);
+}
 
-/** The 4 steps ARC Behaviour's own manual component picker lets the trainee individually include/exclude when hand-assembling an exercise. */
-export const ARC_BEHAVIOUR_OPTIONAL_STEPS: readonly ActNowStepId[] = ["cut_thought", "widen_field", "sound_awareness", "dwell_in_sensation"];
-
-/**
- * The full included-steps set for a given ARC-Behaviour componentStepIds
- * subset -- the 4 mandatory steps are ALWAYS present regardless of
- * componentStepIds' own contents, unioned with whichever of the 4
- * optional steps were actually chosen. Anything in componentStepIds
- * that isn't one of ARC_BEHAVIOUR_OPTIONAL_STEPS's own 4 values (a
- * mandatory step id, a bypassed goal-setting step id, or garbage data)
- * is silently ignored, never included twice/incorrectly.
- */
-export function resolveArcBehaviourIncludedSteps(componentStepIds: readonly ActNowStepId[]): Set<ActNowStepId> {
-  return new Set([...ARC_BEHAVIOUR_MANDATORY_STEPS, ...componentStepIds.filter((id) => ARC_BEHAVIOUR_OPTIONAL_STEPS.includes(id))]);
+/** Optional naming at `unpleasant_feeling_name` -- a catalog label, a trainee-added custom label, or null ("לא יודע"/skipped). Trims, empty -> null. Never advances by itself -- the screen's own "continue" button (always enabled, since naming is optional) calls advanceActNowSession. */
+export function setUnpleasantFeelingName(session: ActNowSessionState, unpleasantFeelingName: string | null): ActNowSessionState {
+  return { ...session, unpleasantFeelingName: unpleasantFeelingName?.trim() || null };
 }
 
 /**
- * The first step an ARC-Behaviour playback should actually land on --
- * the earliest step (in ACT_NOW_STEP_ORDER's own order) present in
- * includedSteps. Since goal_feeling/goal_first_action/goal_desired_success
- * are never in includedSteps (resolveArcBehaviourIncludedSteps never
- * adds them), this always resolves to the earliest INCLUDED optional
- * step, or "choose_body_language" (the earliest mandatory step) if no
- * optional ones were chosen. Falls back to the same "choose_body_language"
- * mandatory step (same defensive-fallback style as
- * arc/arcManifestStep.ts's own selectManifestForArcManifest -- never
- * crash on an unexpected shape) in the genuinely-unreachable case of an
- * includedSteps set missing even the mandatory steps.
+ * The 2-way answer at `acceptance_choice`. Same "set + advance, except
+ * for the early exit" convention as answerUnpleasantFeelingCheck above
+ * -- "ready_for_action" only sets the field, and the screen calls
+ * finishFlow({ skipManifest: true }) directly.
  */
-export function resolveArcBehaviourFirstStep(includedSteps: ReadonlySet<ActNowStepId>): ActNowStepId {
-  return ACT_NOW_STEP_ORDER.find((step) => includedSteps.has(step)) ?? "choose_body_language";
+export function answerAcceptanceChoice(session: ActNowSessionState, choice: AcceptanceChoice): ActNowSessionState {
+  const withChoice: ActNowSessionState = { ...session, acceptanceChoice: choice };
+  return choice === "ready_for_action" ? withChoice : advanceActNowSession(withChoice);
 }
 
-/** Step 1 ("איזה רגש אתה רוצה לחזק כדי לפעול?"): resolves and freezes the mantra at selection time, exactly once -- never re-resolved later even if the catalog changes mid-session. */
+/** Step "בחר רגש שתרצה לחזק": resolves and freezes the mantra at selection time, exactly once -- never re-resolved later even if the catalog changes mid-session. */
 export function setFeelingSelection(session: ActNowSessionState, selectedFeeling: string | null, customFeelingText: string | null): ActNowSessionState {
   return {
     ...session,
@@ -243,20 +280,9 @@ export function setFeelingSelection(session: ActNowSessionState, selectedFeeling
   };
 }
 
-/** Free-text entry (or a manual edit of a previously-linked task's title) -- clears the link the moment the text no longer matches linkedTaskTitle exactly, so a stale link id never outlives a real edit. */
+/** Sets the action text shown throughout the flow (mantras, imagery) -- in the new flow this is set exactly once, automatically, from the linked task's own title (live/ActNowFlowScreen.tsx's mount effect), never typed in by the trainee. Kept as a plain setter (rather than folded into createActNowSession) so it stays a pure, synchronous function while the task lookup that feeds it stays in the screen layer. */
 export function setFirstActionText(session: ActNowSessionState, firstActionText: string): ActNowSessionState {
-  const stillLinked = session.linkedTaskId !== null && firstActionText === session.linkedTaskTitle;
-  return {
-    ...session,
-    firstActionText,
-    linkedTaskId: stillLinked ? session.linkedTaskId : null,
-    linkedTaskTitle: stillLinked ? session.linkedTaskTitle : null,
-  };
-}
-
-/** Picking an existing task (the current one, or another non-overdue one) as the first action -- firstActionText becomes that task's own title verbatim, and the link is recorded so the UI can show it as a real task rather than free text. */
-export function setFirstActionFromLinkedTask(session: ActNowSessionState, taskId: string, taskTitle: string): ActNowSessionState {
-  return { ...session, firstActionText: taskTitle, linkedTaskId: taskId, linkedTaskTitle: taskTitle };
+  return { ...session, firstActionText };
 }
 
 export function setDesiredSuccessText(session: ActNowSessionState, desiredSuccessText: string | null): ActNowSessionState {
@@ -267,7 +293,7 @@ export function setHeardSoundText(session: ActNowSessionState, heardSoundText: s
   return { ...session, heardSoundText: heardSoundText?.trim() || null };
 }
 
-/** Step 4's ("שהייה בתחושה") own contraction marking -- a thin wrapper over arc/bodyScanSelection.ts's existing toggle, never a second, parallel contraction-array implementation. */
+/** Step "שהייה בתחושה"'s own contraction marking -- a thin wrapper over arc/bodyScanSelection.ts's existing toggle, never a second, parallel contraction-array implementation. */
 export function toggleContractionRegion(session: ActNowSessionState, region: BodyScanRegion, side: BodyScanSide): ActNowSessionState {
   return { ...session, contractionRegions: toggleBodyScanContraction(session.contractionRegions, region, side) };
 }
@@ -285,7 +311,7 @@ export function setOpeningRegion(session: ActNowSessionState, region: BodyScanRe
   return { ...session, openingRegions: setBodyScanOpeningRole(session.openingRegions, region, side, role) };
 }
 
-// --- Step 5 ("דמיון ובחירת שפת הגוף"): the body-language options ---
+// --- Step "דמיון ובחירת שפת הגוף": the body-language options ---
 
 export type BodyLanguageOptionId =
   | "open_hands"
@@ -318,18 +344,18 @@ export interface BodyLanguageOption {
 /**
  * The flow's own fixed body-language options. The first 6 are the
  * original set, each mapped to one of arc/bodyRegionMovements.ts's 10
- * movement sets; the rest were added by the Need ARC / ARC Focus / ARC
- * Behaviour Expansion task: open_feet/open_legs/straighten_neck/
- * leg_stability reuse existing-but-previously-unexposed movement sets
- * (feetOpen/legsOpen/headNeck/legsStraighten -- pure data additions,
- * no new region/animation work); relax_chest/relax_abdomen reuse
- * chestExpand under the calming instruction framing; relax_jaw/
- * relax_face_muscles reach scanJaw/forehead/cheeks directly (none of
- * the three has a movement-set membership at all -- they render as
- * color-only highlights, the same fallback behavior every other
- * movement-ineligible region already has); light_smile has no region
- * mapping whatsoever -- it contributes only to the chosen-options list
- * and the mantra/instruction text (arc/bodyLanguageSecondPersonCopy.ts).
+ * movement sets; the rest were added by an earlier expansion:
+ * open_feet/open_legs/straighten_neck/leg_stability reuse
+ * existing-but-previously-unexposed movement sets (feetOpen/legsOpen/
+ * headNeck/legsStraighten -- pure data additions, no new region/
+ * animation work); relax_chest/relax_abdomen reuse chestExpand under
+ * the calming instruction framing; relax_jaw/relax_face_muscles reach
+ * scanJaw/forehead/cheeks directly (none of the three has a
+ * movement-set membership at all -- they render as color-only
+ * highlights, the same fallback behavior every other movement-
+ * ineligible region already has); light_smile has no region mapping
+ * whatsoever -- it contributes only to the chosen-options list and the
+ * mantra/instruction text (arc/bodyLanguageSecondPersonCopy.ts).
  */
 export const ACT_NOW_BODY_LANGUAGE_OPTIONS: readonly BodyLanguageOption[] = [
   { id: "open_hands", label: "פתיחת כפות הידיים", movementSet: "palmsOpen" },
@@ -378,12 +404,15 @@ export function resolveBodyLanguageOptionRegionKeys(optionId: BodyLanguageOption
 
 /**
  * "Filtered to exclude any option involving an already-marked-
- * contracted region" (the plan's own step-5 requirement): an option is
- * offered only when NONE of its movement set's region/side keys is
- * currently marked contracted -- partial overlap (e.g. only the left
- * shoulder contracted) still excludes the whole option, since "relax
- * shoulders" wouldn't make sense while one shoulder is still held as
- * contracted.
+ * contracted region": an option is offered only when NONE of its
+ * movement set's region/side keys is currently marked contracted --
+ * partial overlap (e.g. only the left shoulder contracted) still
+ * excludes the whole option, since "relax shoulders" wouldn't make
+ * sense while one shoulder is still held as contracted. A session that
+ * never reached `dwell_in_sensation` (the only step that marks
+ * contraction regions) simply has an empty contractionRegions, so
+ * every option is eligible -- the right behavior when body language is
+ * reached straight from the "strengthen positive feeling" branch.
  */
 export function resolveEligibleBodyLanguageOptions(contractionRegions: readonly BodyScanContractionSelection[]): BodyLanguageOption[] {
   return ACT_NOW_BODY_LANGUAGE_OPTIONS.filter((option) => {
@@ -414,12 +443,10 @@ export function resolveOpeningRegionsForBodyLanguageOptions(optionIds: readonly 
 }
 
 /**
- * Need ARC / ARC Focus / ARC Behaviour Expansion task, section 4:
- * "allow selecting multiple body-language components in parallel."
- * Toggles optionId in/out of the session's selection and re-derives
- * openingRegions from the FULL resulting selection (never an
- * accumulate-without-dedup union) via resolveOpeningRegionsForBodyLanguageOptions
- * above.
+ * Multi-select toggle: toggles optionId in/out of the session's
+ * selection and re-derives openingRegions from the FULL resulting
+ * selection (never an accumulate-without-dedup union) via
+ * resolveOpeningRegionsForBodyLanguageOptions above.
  *
  * A selection must stay purely one arousal framing or the other --
  * ArcBodyMantraCircle's own `arousalMode` prop is a single session-wide
@@ -455,12 +482,11 @@ export function resolveBodyLanguageArousalMode(optionIds: readonly BodyLanguageO
 }
 
 /**
- * Step 8's ("קידוד") own closing imagery mantra, built from the
- * goal-setting intro's own free-text answers -- "אתה מדמיין את עצמך
- * <פעולה ראשונה>", folding in the desired success when the trainee set
- * one (section (c), explicitly optional). Never invents text when
- * firstActionText is empty -- callers only reach this once that field
- * is required/validated earlier in the flow.
+ * The closing imagery mantra, built from the action text -- "אתה מדמיין
+ * את עצמך <פעולה>", folding in a desired success when one happens to be
+ * set (always null for a session created by the current flow -- kept
+ * only for a legacy ActNowSnapshot-derived SavedArcExercise that still
+ * carries one). Never invents text when firstActionText is empty.
  */
 export function resolveEncodingImageryMantra(firstActionText: string, desiredSuccessText: string | null): string {
   const action = firstActionText.trim();

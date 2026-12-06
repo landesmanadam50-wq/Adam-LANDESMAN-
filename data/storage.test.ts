@@ -67,3 +67,20 @@ test("the existing ActNowSnapshot store's own functions (loadActNowSnapshots/ups
   assert.match(storageModule, /export async function upsertActNowSnapshotEntry\(snapshot: ActNowSnapshot\): Promise<void>/);
   assert.match(storageModule, /export async function deleteActNowSnapshotEntry\(id: string\): Promise<void>/);
 });
+
+// --- Need ARC: Adaptive Habit Preparation & Task Support task: the unpleasant_feeling_name step's own trainee-grown vocabulary ---
+
+test("custom unpleasant feelings have their own dedicated storage key, a plain load/save pair, and an append-and-dedupe helper", () => {
+  assert.match(storageModule, /const CUSTOM_UNPLEASANT_FEELINGS_KEY = "archi\.customUnpleasantFeelings\.v1";/);
+  assert.match(storageModule, /export async function loadCustomUnpleasantFeelings\(\): Promise<string\[\]>/);
+  assert.match(storageModule, /export async function saveCustomUnpleasantFeelings\(labels: string\[\]\): Promise<void>/);
+  assert.match(storageModule, /export async function addCustomUnpleasantFeeling\(label: string\): Promise<string\[\]>/);
+});
+
+test("addCustomUnpleasantFeeling trims, skips a blank label without writing, and dedupes case-insensitively against the existing list rather than always appending", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function addCustomUnpleasantFeeling(label: string): Promise<string[]> {", 600);
+  assert.ok(fnBody.includes("const trimmed = label.trim();"));
+  assert.ok(fnBody.includes("if (!trimmed) return loadCustomUnpleasantFeelings();"));
+  assert.ok(fnBody.includes('if (existing.some((entry) => entry.toLowerCase() === trimmed.toLowerCase())) return existing;'));
+  assert.ok(fnBody.includes("await saveCustomUnpleasantFeelings(updated);"));
+});

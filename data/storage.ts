@@ -4801,6 +4801,81 @@ export async function saveSavedArcExercises(exercises: SavedArcExercise[]): Prom
   await AsyncStorage.setItem(SAVED_ARC_EXERCISES_KEY, JSON.stringify(exercises));
 }
 
+// ---------------------------------------------------------------------------
+// Need ARC: Adaptive Habit Preparation & Task Support task: the
+// `unpleasant_feeling_name` step's own trainee-grown vocabulary -- a
+// flat, deduped list of custom labels typed in via the "add your own"
+// input, alongside arc/unpleasantFeelingCatalog.ts's fixed starter
+// list. Grows only (no per-entry edit/delete UI exists, matching the
+// spec's own "write and add" wording), so a plain append-and-dedupe is
+// the whole write path.
+// ---------------------------------------------------------------------------
+
+const CUSTOM_UNPLEASANT_FEELINGS_KEY = "archi.customUnpleasantFeelings.v1";
+
+export async function loadCustomUnpleasantFeelings(): Promise<string[]> {
+  const raw = await AsyncStorage.getItem(CUSTOM_UNPLEASANT_FEELINGS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as string[];
+    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === "string") : [];
+  } catch (error) {
+    console.warn("[storage] Stored custom unpleasant feelings are not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+export async function saveCustomUnpleasantFeelings(labels: string[]): Promise<void> {
+  await AsyncStorage.setItem(CUSTOM_UNPLEASANT_FEELINGS_KEY, JSON.stringify(labels));
+}
+
+/** Appends `label` if it's genuinely new (case-insensitive, trimmed compare), and returns the resulting list either way -- callers use the return value directly rather than reloading. */
+export async function addCustomUnpleasantFeeling(label: string): Promise<string[]> {
+  const trimmed = label.trim();
+  if (!trimmed) return loadCustomUnpleasantFeelings();
+  const existing = await loadCustomUnpleasantFeelings();
+  if (existing.some((entry) => entry.toLowerCase() === trimmed.toLowerCase())) return existing;
+  const updated = [...existing, trimmed];
+  await saveCustomUnpleasantFeelings(updated);
+  return updated;
+}
+
+// ---------------------------------------------------------------------------
+// Need ARC: Adaptive Habit Preparation & Task Support task: the scheduled
+// pre-task Need ARC practice's own persisted "owed" state -- single slot,
+// same convention as every other silent-arm-backed alert in this file.
+// Read by the floating overlay's idle payload (arc/floatingTimerOverlayPayload.ts)
+// to surface the alert row, and cleared by data/needArcPreTaskNotification.ts's
+// own clearNeedArcPreTaskAlert the moment the trainee enters the exercise.
+// ---------------------------------------------------------------------------
+
+const NEED_ARC_PRE_TASK_ALERT_KEY = "archi.needArcPreTaskAlert.v1";
+
+export interface NeedArcPreTaskAlertState {
+  taskId: string;
+  armedAt: string;
+}
+
+/** Single-slot read -- null means no pre-task Need ARC alert is currently owed. */
+export async function loadNeedArcPreTaskAlertState(): Promise<NeedArcPreTaskAlertState | null> {
+  const raw = await AsyncStorage.getItem(NEED_ARC_PRE_TASK_ALERT_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as NeedArcPreTaskAlertState;
+  } catch (error) {
+    console.warn("[storage] Stored NeedArcPreTaskAlertState is not valid JSON -- treating as nothing owed rather than crashing.", error);
+    return null;
+  }
+}
+
+export async function saveNeedArcPreTaskAlertState(state: NeedArcPreTaskAlertState): Promise<void> {
+  await AsyncStorage.setItem(NEED_ARC_PRE_TASK_ALERT_KEY, JSON.stringify(state));
+}
+
+export async function clearNeedArcPreTaskAlertState(): Promise<void> {
+  await AsyncStorage.removeItem(NEED_ARC_PRE_TASK_ALERT_KEY);
+}
+
 const SUPPORTIVE_EXPERIENCE_CONTEXT_KEY = "archi.supportiveExperienceContext.v1";
 
 /** Single resumable slot, same convention as loadArcFocusSession -- at most one shared feeling/body-language context is "in flight" across Need ARC/ARC Focus/ARC Behaviour at a time. */

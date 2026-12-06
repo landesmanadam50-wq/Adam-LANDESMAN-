@@ -5,23 +5,26 @@ import { router } from "expo-router";
 
 import {
   advanceActNowSession,
+  answerAcceptanceChoice,
   answerCompetingUrgeCheck,
+  answerUnpleasantFeelingCheck,
   completeActNowSession,
   createActNowSession,
-  resolveArcBehaviourIncludedSteps,
   resolveBodyLanguageArousalMode,
   resolveEligibleBodyLanguageOptions,
   toggleBodyLanguageOption,
-  setDesiredSuccessText,
   setFeelingSelection,
-  setFirstActionFromLinkedTask,
   setFirstActionText,
   setHeardSoundText,
+  setPresenceRating,
+  setUnpleasantFeelingName,
   toggleContractionRegion,
 } from "../arc/actNowFlow.ts";
-import type { ActNowSessionState, ActNowStepId, BodyLanguageOptionId } from "../arc/actNowFlow.ts";
+import type { ActNowSessionState, BodyLanguageOptionId } from "../arc/actNowFlow.ts";
 import { ACT_NOW_STEP_COPY } from "../arc/actNowCopy.ts";
 import { SUPPORTIVE_FEELINGS } from "../arc/supportiveFeelingCatalog.ts";
+import { UNPLEASANT_FEELINGS } from "../arc/unpleasantFeelingCatalog.ts";
+import ArcAddictionRatingRow from "./components/ArcAddictionRatingRow.tsx";
 // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
 // arc/actNowSaving.ts's own ActNowSnapshot mechanism (single-value-per-
 // task, never more than one) is superseded by arc/savedArcExercise.ts's
@@ -49,9 +52,6 @@ import {
 } from "../arc/supportiveExperienceContext.ts";
 import { STANDALONE_ARC_TASK_ID } from "../arc/newArcLiveTypes.ts";
 import { syncFloatingTertiaryTimer } from "../data/floatingTimerOverlay.ts";
-import { applyScheduleMode, resolveCurrentTaskState, resolveDailyPlan } from "../arc/dailyPlan.ts";
-import { resolveEffectiveScheduleMode } from "../arc/weeklyScheduleMode.ts";
-import { parseCalendarDate, todayLocalDateString } from "../program/dateUtils.ts";
 import {
   createArcManifestStepState,
   resolveEligibleBehaviors,
@@ -69,6 +69,7 @@ import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
 import { resolveBodyLanguageInstructionLines } from "../arc/bodyLanguageSecondPersonCopy.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
 import {
+  addCustomUnpleasantFeeling,
   getTask,
   loadActNowSmallActionTimerRun,
   saveActNowSmallActionTimerRun,
@@ -79,17 +80,13 @@ import {
   clearSupportiveExperienceContext,
   loadArcEnjoyPreferences,
   saveArcEnjoyPreferences,
-  loadDailyScheduleModeOverrides,
   loadArcBehaviourSession,
+  loadCustomUnpleasantFeelings,
   loadPurposeManifests,
   loadSavedArcExercises,
   saveSavedArcExercises,
-  loadTaskOccurrenceCompletions,
-  loadTaskOccurrenceOverrides,
   loadTaskStageProgress,
   loadTaskTimerRun,
-  loadTasks,
-  loadWeeklyScheduleModeSettings,
   saveSupportiveExperienceContext,
 } from "../data/storage.ts";
 import ArcBodyMantraCircle from "./components/ArcBodyMantraCircle.tsx";
@@ -156,72 +153,13 @@ type ScreenPhase =
   | "short_action_duration"
   | "small_action_timer";
 
-interface OtherTaskOption {
-  id: string;
-  title: string;
-}
-
-/**
- * Need ARC / ARC Focus / ARC Behaviour Expansion task, section 2: "other
- * tasks that aren't overdue" for the goal-first-action step's own task
- * picker -- today's scheduled plan, minus whatever resolveCurrentTaskState
- * already classifies as `current`/`overdue`, minus the task this screen
- * itself is already running for. Reuses the exact same resolution
- * data/emotionalCheckInRouting.ts's own resolveAndOpenNextTask performs
- * (resolveDailyPlan + applyScheduleMode + resolveCurrentTaskState),
- * never a second, parallel "what's scheduled today" engine.
- */
-async function resolveOtherNonOverdueTaskOptions(excludeTaskId: string | null): Promise<OtherTaskOption[]> {
-  const tasks = await loadTasks();
-  const [overrides, completions, weekdaySettings, dateModeOverrides] = await Promise.all([
-    loadTaskOccurrenceOverrides(),
-    loadTaskOccurrenceCompletions(),
-    loadWeeklyScheduleModeSettings(),
-    loadDailyScheduleModeOverrides(),
-  ]);
-  const dateLocal = todayLocalDateString(new Date());
-  const { year, month, day } = parseCalendarDate(dateLocal);
-  const dateObj = new Date(year, month - 1, day);
-  const weekday = dateObj.getDay();
-  const effectiveMode = resolveEffectiveScheduleMode(weekday, dateLocal, weekdaySettings, dateModeOverrides);
-  const plan = resolveDailyPlan(tasks, overrides, completions, dateLocal, dateObj);
-  const scheduled = applyScheduleMode(plan, effectiveMode);
-  const state = resolveCurrentTaskState(scheduled, new Date(), null, excludeTaskId);
-
-  const excludedIds = new Set<string>();
-  if (state.current) excludedIds.add(state.current.task.id);
-  for (const entry of state.overdue) excludedIds.add(entry.task.id);
-  if (excludeTaskId) excludedIds.add(excludeTaskId);
-
-  return scheduled.filter((entry) => !excludedIds.has(entry.task.id)).map((entry) => ({ id: entry.task.id, title: entry.task.title }));
-}
-
-/**
- * Bug fix: an arc_behaviour-sourced exercise's own componentStepIds can
- * ALSO be `null` -- not just a manually-built one's real (possibly
- * empty) array -- when it was captured from ARC Behaviour's "Need ARC"
- * quick hand-off (finishFlowAndStartTimer's own returnTo === "arc_behaviour"
- * branch), which runs the exact same full, unrestricted 11-step sequence
- * as any ordinary need_arc-sourced exercise. Restricting/skipping steps
- * for THAT record (as if it were a manually-built, narrower one) would
- * silently skip past goal_feeling/goal_first_action/goal_desired_success
- * even though they were genuinely answered when it was first created --
- * so `null` is treated as "no restriction" here regardless of source,
- * matching the type's own "null = all steps" doc comment on
- * SavedArcExercise.componentStepIds.
- */
-function resolvePrefillIncludedSteps(exercise: SavedArcExercise): ReadonlySet<ActNowStepId> | null {
-  if (exercise.source !== "arc_behaviour" || exercise.componentStepIds === null) return null;
-  return resolveArcBehaviourIncludedSteps(exercise.componentStepIds);
-}
-
 /**
  * Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 5: optional
  * `returnTo` lets ARC Focus's own check-in screen ("Need ARC" button)
  * hand the trainee back into ARC Focus once this flow completes, instead
  * of the ordinary small-action-timer phase -- the already-captured
  * SupportiveExperienceContext (re-tagged to the "arc_focus" origin right
- * before navigating, see finishFlowAndStartTimer below) is what carries
+ * before navigating, see finishFlow below) is what carries
  * the chosen feeling/body-language forward; this is a pure navigation
  * branch, no new session state. Absent (every other existing entry
  * point into this screen), behavior is completely unchanged.
@@ -251,29 +189,18 @@ export default function ActNowFlowScreen({
    * null for a genuinely fresh session with no matching saved exercise.
    */
   const [prefillSource, setPrefillSource] = useState<SavedArcExercise | null>(null);
-  /**
-   * Set only when prefillSource is an arc_behaviour-sourced exercise --
-   * resolveArcBehaviourIncludedSteps(prefillSource.componentStepIds),
-   * threaded into answerCompetingUrgeCheck so the step landed on right
-   * after the (always-asked-first) competing-urge gate correctly skips
-   * goal_feeling/goal_first_action/goal_desired_success for an exercise
-   * that bypasses them, exactly like ARC Behaviour's own playback does.
-   * null for a need_arc-sourced prefill or no prefill at all -- the
-   * ordinary, unrestricted step order.
-   */
-  const [prefillIncludedSteps, setPrefillIncludedSteps] = useState<ReadonlySet<ActNowStepId> | null>(null);
   const [encodingPhase, setEncodingPhase] = useState<EncodingPhase>("spreading");
   const [timerRun, setTimerRun] = useState<ActNowSmallActionTimerRun | null>(null);
   const [dwellTimerRun, setDwellTimerRun] = useState<ActNowDwellTimerRun | null>(null);
-  const [currentTaskOption, setCurrentTaskOption] = useState<OtherTaskOption | null>(null);
-  const [otherTaskOptions, setOtherTaskOptions] = useState<OtherTaskOption[]>([]);
-  const [showOtherTasksPicker, setShowOtherTasksPicker] = useState(false);
   const [eligibleManifests, setEligibleManifests] = useState<PurposeManifest[]>([]);
   const [manifestStepState, setManifestStepState] = useState<ArcManifestStepState | null>(null);
   /** ARC Enjoy task, section 5: loaded once alongside eligibleManifests -- feeds both the weighted behavior draw and the per-behavior like button's own current state. */
   const [manifestBehaviorPrefs, setManifestBehaviorPrefs] = useState<ArcEnjoyPreference[]>([]);
   /** ARC Enjoy task, section 1/6: loaded once the trainee reaches choose_body_language -- feeds the sort-with-boost wrap below (the per-chip like icon's own state/persistence is owned by ActNowBodyLanguagePicker itself). */
   const [bodyLanguagePrefs, setBodyLanguagePrefs] = useState<ArcEnjoyPreference[]>([]);
+  /** The trainee's own previously-added unpleasant-feeling labels (arc/unpleasantFeelingCatalog.ts's fixed starter list is static, never loaded) -- loaded once the trainee reaches unpleasant_feeling_name, same per-step-load convention as bodyLanguagePrefs above. */
+  const [customUnpleasantFeelings, setCustomUnpleasantFeelings] = useState<string[]>([]);
+  const [unpleasantFeelingDraftText, setUnpleasantFeelingDraftText] = useState("");
   /**
    * ARC Enjoy task, section 1/7: the generic, session-level "I liked
    * this exercise" signal -- category "exercise_session", a fixed
@@ -322,63 +249,57 @@ export default function ActNowFlowScreen({
         });
         return;
       }
+
+      // Need ARC: Adaptive Habit Preparation & Task Support task: a
+      // genuinely fresh flow start (no resumable short-action-timer run
+      // found above) clears any stale SupportiveExperienceContext left
+      // over from an unrelated, possibly-abandoned earlier run -- "never
+      // leak stale data from a previous exercise run."
+      void clearSupportiveExperienceContext();
+
+      // Need ARC is now always task-scoped action-wise: the action is
+      // auto-derived from the linked task's own title, never typed in.
+      // enjoyActionText (ARC Enjoy's own active "enjoy stage" action,
+      // when one is in flight) is more specific than the task's own
+      // title, so it wins when both are present; the standalone
+      // (task-less) Home-screen entry point simply has no action text
+      // at all (resolveEncodingImageryMantra already degrades to "" for
+      // a blank firstActionText).
+      const task = taskId ? await getTask(taskId) : null;
+      if (cancelled) return;
+      const actionText = enjoyActionText ?? task?.title ?? "";
+      let fresh = createActNowSession(taskId, new Date().toISOString());
+      if (actionText) fresh = setFirstActionText(fresh, actionText);
+
       if (taskId) {
-        // ARC Behaviour / Need ARC Shared Exercise Templates task,
-        // Stage 6, widened per a later request: a full pre-fill (every
-        // field, not just 3) from whichever saved exercise this task's
-        // own history prefers -- never a "confirm first" interstitial,
-        // since the trainee just walks the pre-filled sequence directly
-        // (section 2's own "no component re-selection needed"). Both
-        // sources considered now (not just need_arc) -- an
+        // Both sources considered (not just need_arc) -- an
         // arc_behaviour-sourced exercise saved for this task is just as
-        // reusable here as one saved from Need ARC itself. When the
-        // winner is arc_behaviour-sourced, its own componentStepIds
-        // (which steps it never shows) are captured too, so the
-        // competing-urge gate (which still always fires first,
-        // currentStep stays at createActNowSession's own
-        // ACT_NOW_STEP_ORDER[0] below) correctly lands on that
-        // exercise's own first real step afterward, not goal_feeling.
+        // reusable here as one saved from Need ARC itself (confirmed
+        // working end to end for the "Need ARC" quick hand-off in
+        // commit 7ab26f6/v105). The exercise's own fixed settings
+        // (feeling/body-language) pre-fill; the adaptive fields
+        // (presence/unpleasant-feeling/acceptance) always start blank
+        // and are decided fresh this session, per this task's own
+        // "separate settings from live emotional state" principle.
         const allExercises = await loadSavedArcExercises();
         const forTask = savedArcExercisesForTask(allExercises, taskId);
         const preferred = resolvePreferredSavedArcExercise(forTask);
         if (!cancelled && preferred) {
-          void clearSupportiveExperienceContext();
-          const fresh = createActNowSession(taskId, new Date().toISOString());
           setSession(applySavedArcExerciseToSession(fresh, preferred));
           setPrefillSource(preferred);
-          setPrefillIncludedSteps(resolvePrefillIncludedSteps(preferred));
           setPhase("flow");
           return;
         }
       }
       if (!cancelled) {
-        // Need ARC / ARC Focus / ARC Behaviour Expansion task, section 8:
-        // a genuinely fresh flow start (no resumable timer/saved exercise
-        // found above) clears any stale SupportiveExperienceContext left
-        // over from an unrelated, possibly-abandoned earlier run, before
-        // this run writes its own fresh one on completion -- "never leak
-        // stale data from a previous exercise run."
-        void clearSupportiveExperienceContext();
-        // ARC Enjoy task, section 5: pre-fills (never force-skips) the
-        // first-action text from the active enjoy stage's own chosen
-        // action, so the encoding step imagines performing THIS action
-        // -- still shown/editable at the goal_first_action step exactly
-        // like any other firstActionText, zero changes needed there.
-        // Only reached when no saved exercise applied above, so the
-        // saved exercise's own firstActionText always wins when both
-        // could apply.
-        setSession(
-          enjoyActionText
-            ? setFirstActionText(createActNowSession(taskId, new Date().toISOString()), enjoyActionText)
-            : createActNowSession(taskId, new Date().toISOString())
-        );
+        setSession(fresh);
         setPhase("flow");
       }
     })();
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per mount; taskId is a stable route param.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per mount; taskId/enjoyActionText are stable route params.
   }, []);
 
   useEffect(() => {
@@ -410,25 +331,19 @@ export default function ActNowFlowScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- taskId is a stable route param.
   }, [session?.currentStep]);
 
-  /** Loads this step's own task-linking candidates (the current task's title + today's other, non-overdue tasks) only once the trainee actually reaches this step -- never speculatively on mount. */
+  /** The trainee's own previously-added unpleasant-feeling labels -- loaded only once the trainee actually reaches this step, never speculatively on mount. */
   useEffect(() => {
-    if (!session || session.currentStep !== "goal_first_action") return;
+    if (!session || session.currentStep !== "unpleasant_feeling_name") return;
     let cancelled = false;
-    (async () => {
-      if (taskId) {
-        const task = await getTask(taskId);
-        if (!cancelled && task) setCurrentTaskOption({ id: task.id, title: task.title });
-      }
-      const others = await resolveOtherNonOverdueTaskOptions(taskId);
-      if (!cancelled) setOtherTaskOptions(others);
-    })();
+    void loadCustomUnpleasantFeelings().then((loaded) => {
+      if (!cancelled) setCustomUnpleasantFeelings(loaded);
+    });
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- taskId is a stable route param.
   }, [session?.currentStep]);
 
-  /** ARC Enjoy task, section 1/6: loaded only once the trainee actually reaches this step -- never speculatively on mount, same convention as goal_first_action's own effect above. Feeds renderChooseBodyLanguage's own sortByPreferenceBoost wrap. */
+  /** ARC Enjoy task, section 1/6: loaded only once the trainee actually reaches this step -- never speculatively on mount, same convention as unpleasant_feeling_name's own effect above. Feeds renderChooseBodyLanguage's own sortByPreferenceBoost wrap. */
   useEffect(() => {
     if (!session || session.currentStep !== "choose_body_language") return;
     let cancelled = false;
@@ -459,54 +374,23 @@ export default function ActNowFlowScreen({
   }
 
   /**
-   * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
-   * fires when the trainee picks a task at goal_first_action (either
-   * the "current task" chip or an "other task" chip) -- sets the
-   * ordinary linked-task fields exactly as before, then re-runs the
-   * SAME preferred-saved-exercise lookup for the NEWLY picked task and,
-   * if one applies, re-applies it to ONLY the step-3-through-11 fields
-   * (contractionRegions/openingRegions/selectedBodyLanguageOptionIds/
-   * desiredSuccessText) -- never the feeling already chosen at
-   * goal_feeling (selectedFeeling/customFeelingText/resolvedFeelingMantra),
-   * and never firstActionText/linkedTaskId/linkedTaskTitle, which
-   * setFirstActionFromLinkedTask above already set correctly for THIS
-   * task (the exercise's own firstActionText belongs to whichever task
-   * it was originally captured for, never this one).
+   * The one way out of the adaptive step graph -- called both at the
+   * natural end of `encoding` (skipManifest: false, so ARC Manifest is
+   * still offered when eligible) and from the two "ready for action"
+   * early exits (unpleasant_feeling_check's 3rd option,
+   * acceptance_choice's 1st option -- skipManifest: true, since
+   * ARC Manifest is only ever offered after encoding, which an early
+   * exit by definition never reaches). `sessionOverride` lets an early
+   * exit's own button handler pass the just-computed session directly
+   * (it already called setSession itself) rather than relying on the
+   * `session` state variable's own React-batched update to have landed
+   * by the time this runs.
    */
-  async function handlePickTask(pickedTaskId: string, pickedTaskTitle: string) {
-    updateSession((current) => setFirstActionFromLinkedTask(current, pickedTaskId, pickedTaskTitle));
-    // Both sources considered (not just need_arc) -- same reasoning as
-    // the mount effect's own widened lookup above. Never affects step
-    // order here: this re-pick only ever happens at goal_first_action,
-    // already past the competing-urge gate, so prefillIncludedSteps is
-    // only kept in sync for hygiene (startSmallActionTimer's own
-    // edited-vs-unedited comparison reads prefillSource directly,
-    // preserving whichever source it actually is).
-    const allExercises = await loadSavedArcExercises();
-    const forTask = savedArcExercisesForTask(allExercises, pickedTaskId);
-    const preferred = resolvePreferredSavedArcExercise(forTask);
-    if (preferred) {
-      setPrefillSource(preferred);
-      setPrefillIncludedSteps(resolvePrefillIncludedSteps(preferred));
-      updateSession((current) => ({
-        ...applySavedArcExerciseToSession(current, preferred),
-        selectedFeeling: current.selectedFeeling,
-        customFeelingText: current.customFeelingText,
-        resolvedFeelingMantra: current.resolvedFeelingMantra,
-        linkedTaskId: current.linkedTaskId,
-        linkedTaskTitle: current.linkedTaskTitle,
-        firstActionText: current.firstActionText,
-      }));
-    } else {
-      setPrefillSource(null);
-      setPrefillIncludedSteps(null);
-    }
-  }
-
-  async function finishFlowAndStartTimer() {
-    if (!session) return;
+  async function finishFlow({ skipManifest, sessionOverride }: { skipManifest: boolean; sessionOverride?: ActNowSessionState }) {
+    const current = sessionOverride ?? session;
+    if (!current) return;
     const nowIso = new Date().toISOString();
-    const completed = completeActNowSession(session, nowIso);
+    const completed = completeActNowSession(current, nowIso);
     setSession(completed);
 
     // Need ARC / ARC Focus / ARC Behaviour Expansion task, section 8:
@@ -582,7 +466,11 @@ export default function ActNowFlowScreen({
     // action at all. Both returnTo branches above already returned, so
     // this eligibility check only ever runs on the ordinary completion
     // path that's actually heading toward the short-action timer.
-    const manifests = await loadPurposeManifests();
+    // Need ARC: Adaptive Habit Preparation & Task Support task: never
+    // offered on a "ready for action" early exit either (skipManifest)
+    // -- Manifest is only ever a post-encoding precursor, which an
+    // early exit by definition never reaches.
+    const manifests = skipManifest ? [] : await loadPurposeManifests();
     const eligible = resolveEligiblePurposeManifests(manifests);
     if (eligible.length > 0) {
       // ARC Enjoy task, section 5: loaded once here, right alongside
@@ -602,7 +490,7 @@ export default function ActNowFlowScreen({
    * ARC Enjoy task, section 5: the ONE shared "proceed past ARC
    * Manifest" tail -- replaces the identical two-liner that used to sit
    * inline at all 3 of this screen's own "manifest is done/skipped" call
-   * sites (finishFlowAndStartTimer's own no-eligible-manifest
+   * sites (finishFlow's own no-eligible-manifest
    * fallthrough above, skipArcManifest, and advanceArcManifestPage's
    * terminal branch below). When this session was seeded from an
    * active ARC-Enjoy enjoy stage (overrideStages present, its own
@@ -636,7 +524,7 @@ export default function ActNowFlowScreen({
 
   /**
    * The actual "create and persist the short-action timer run" tail --
-   * factored out of finishFlowAndStartTimer so both the no-eligible-
+   * factored out of finishFlow so both the no-eligible-
    * manifest fallthrough and the new ARC Manifest choice/picker/pages
    * phases (which all eventually land on "short_action_duration") share
    * the exact same completion logic, parameterized by the trainee's own
@@ -820,14 +708,21 @@ export default function ActNowFlowScreen({
     await saveArcEnjoyPreferences(updated);
   }
 
-  function restartFlow() {
+  async function restartFlow() {
     void syncFloatingTertiaryTimer(null);
     void clearSupportiveExperienceContext();
     setEncodingPhase("spreading");
     resetPerPracticeState();
     setPrefillSource(null);
-    setPrefillIncludedSteps(null);
-    setSession(createActNowSession(taskId, new Date().toISOString()));
+    setUnpleasantFeelingDraftText("");
+    // Re-derives the action text from the task, same as the mount
+    // effect -- a restart (the small-action-timer's own finished
+    // "Need ARC" button) creates a brand-new session directly, so it
+    // never goes through the mount effect's own auto-derivation.
+    const task = taskId ? await getTask(taskId) : null;
+    let fresh = createActNowSession(taskId, new Date().toISOString());
+    if (task) fresh = setFirstActionText(fresh, task.title);
+    setSession(fresh);
     setPhase("flow");
   }
 
@@ -860,7 +755,7 @@ export default function ActNowFlowScreen({
               <Pressable style={styles.primaryButton} onPress={returnToTaskOrBack}>
                 <Text style={styles.primaryButtonText}>המשך למשימה</Text>
               </Pressable>
-              <Pressable style={styles.secondaryButton} onPress={restartFlow}>
+              <Pressable style={styles.secondaryButton} onPress={() => void restartFlow()}>
                 <Text style={styles.secondaryButtonText}>Need ARC</Text>
               </Pressable>
             </View>
@@ -1011,6 +906,12 @@ export default function ActNowFlowScreen({
           onChangeText={(text) => updateSession((current) => setFeelingSelection(current, null, text))}
           textAlign="right"
         />
+        {/* Need ARC: Adaptive Habit Preparation & Task Support task: body language was already chosen on the "unpleasant feeling" (dwelling) branch -- offer to edit it rather than asking a second time. Advancing from here afterward still lands on "regulation" as normal, since choose_body_language's own next-step logic already treats this as "not the has_feeling branch." */}
+        {session!.selectedBodyLanguageOptionIds.length > 0 && (
+          <Pressable style={styles.linkButton} onPress={() => updateSession((current) => ({ ...current, currentStep: "choose_body_language" }))}>
+            <Text style={styles.linkButtonText}>שפת גוף: עריכה</Text>
+          </Pressable>
+        )}
         <Pressable
           style={[styles.primaryButton, !session!.resolvedFeelingMantra && styles.primaryButtonDisabled]}
           disabled={!session!.resolvedFeelingMantra}
@@ -1022,66 +923,109 @@ export default function ActNowFlowScreen({
     );
   }
 
-  function renderGoalFirstAction() {
-    const value = session!.firstActionText;
+  function renderPresenceRating() {
     return (
       <View style={styles.stepBlock}>
         <Text style={styles.prompt}>{copy.question}</Text>
-        {currentTaskOption && (
-          <Pressable
-            style={[styles.chip, session!.linkedTaskId === currentTaskOption.id && styles.chipSelected]}
-            onPress={() => void handlePickTask(currentTaskOption.id, currentTaskOption.title)}
-          >
-            <Text style={[styles.chipText, session!.linkedTaskId === currentTaskOption.id && styles.chipTextSelected]}>{`המשימה הנוכחית: ${currentTaskOption.title}`}</Text>
-          </Pressable>
-        )}
-        {otherTaskOptions.length > 0 && (
-          <Pressable style={styles.linkButton} onPress={() => setShowOtherTasksPicker((shown) => !shown)}>
-            <Text style={styles.linkButtonText}>משימה אחרת</Text>
-          </Pressable>
-        )}
-        {showOtherTasksPicker && (
-          <View style={styles.chipRow}>
-            {otherTaskOptions.map((option) => {
-              const selected = session!.linkedTaskId === option.id;
-              return (
-                <Pressable
-                  key={option.id}
-                  style={[styles.chip, selected && styles.chipSelected]}
-                  onPress={() => {
-                    void handlePickTask(option.id, option.title);
-                    setShowOtherTasksPicker(false);
-                  }}
-                >
-                  <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{option.title}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-        <TextInput style={styles.textInput} placeholder="לדוגמה: לקום ולפתוח את הספר" value={value} onChangeText={(text) => updateSession((current) => setFirstActionText(current, text))} textAlign="right" />
-        <Pressable style={[styles.primaryButton, !value.trim() && styles.primaryButtonDisabled]} disabled={!value.trim()} onPress={() => updateSession((current) => advanceActNowSession(current))}>
+        <ArcAddictionRatingRow value={session!.presenceRating} onChange={(value) => updateSession((current) => setPresenceRating(current, value))} label="נוכחות" />
+        <Pressable
+          style={[styles.primaryButton, session!.presenceRating === null && styles.primaryButtonDisabled]}
+          disabled={session!.presenceRating === null}
+          onPress={() => updateSession((current) => advanceActNowSession(current))}
+        >
           <Text style={styles.primaryButtonText}>המשך</Text>
         </Pressable>
       </View>
     );
   }
 
-  function renderGoalDesiredSuccess() {
+  function renderUnpleasantFeelingCheck() {
+    return (
+      <View style={styles.stepBlock}>
+        <Text style={styles.prompt}>{copy.question}</Text>
+        <View style={styles.row}>
+          <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => answerUnpleasantFeelingCheck(current, "has_feeling"))}>
+            <Text style={styles.primaryButtonText}>יש רגש לא נעים</Text>
+          </Pressable>
+          <Pressable style={styles.secondaryButton} onPress={() => updateSession((current) => answerUnpleasantFeelingCheck(current, "strengthen_positive"))}>
+            <Text style={styles.secondaryButtonText}>אני רוצה לחזק רגש חיובי</Text>
+          </Pressable>
+          <Pressable
+            style={styles.secondaryButton}
+            onPress={() => {
+              const updated = answerUnpleasantFeelingCheck(session!, "ready_for_action");
+              setSession(updated);
+              void finishFlow({ skipManifest: true, sessionOverride: updated });
+            }}
+          >
+            <Text style={styles.secondaryButtonText}>אני מוכן לפעולה</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  /** Naming is always optional -- a fixed starter catalog + the trainee's own previously-added labels + "לא יודע" (explicitly moves on with no name) + a free-text "add your own" input that both selects AND persists the new label for future sessions. */
+  function renderUnpleasantFeelingName() {
+    const allLabels = [...UNPLEASANT_FEELINGS.map((entry) => entry.label), ...customUnpleasantFeelings];
     return (
       <View style={styles.stepBlock}>
         <Text style={styles.prompt}>{copy.question}</Text>
         <Text style={styles.hint}>{copy.instruction}</Text>
-        <TextInput
-          style={styles.textInput}
-          placeholder="לדוגמה: לסיים פרק אחד"
-          value={session!.desiredSuccessText ?? ""}
-          onChangeText={(text) => updateSession((current) => setDesiredSuccessText(current, text))}
-          textAlign="right"
-        />
+        <View style={styles.chipRow}>
+          {allLabels.map((label) => {
+            const selected = session!.unpleasantFeelingName === label;
+            return (
+              <Pressable key={label} style={[styles.chip, selected && styles.chipSelected]} onPress={() => updateSession((current) => setUnpleasantFeelingName(current, label))}>
+                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+              </Pressable>
+            );
+          })}
+          <Pressable style={[styles.chip, session!.unpleasantFeelingName === null && styles.chipSelected]} onPress={() => updateSession((current) => setUnpleasantFeelingName(current, null))}>
+            <Text style={[styles.chipText, session!.unpleasantFeelingName === null && styles.chipTextSelected]}>לא יודע</Text>
+          </Pressable>
+        </View>
+        <View style={styles.row}>
+          <TextInput style={styles.textInput} placeholder="רגש אחר..." value={unpleasantFeelingDraftText} onChangeText={setUnpleasantFeelingDraftText} textAlign="right" />
+          <Pressable
+            style={[styles.secondaryButton, !unpleasantFeelingDraftText.trim() && styles.primaryButtonDisabled]}
+            disabled={!unpleasantFeelingDraftText.trim()}
+            onPress={() => {
+              const label = unpleasantFeelingDraftText.trim();
+              void addCustomUnpleasantFeeling(label).then((updatedList) => setCustomUnpleasantFeelings(updatedList));
+              updateSession((current) => setUnpleasantFeelingName(current, label));
+              setUnpleasantFeelingDraftText("");
+            }}
+          >
+            <Text style={styles.secondaryButtonText}>הוסף</Text>
+          </Pressable>
+        </View>
         <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => advanceActNowSession(current))}>
           <Text style={styles.primaryButtonText}>המשך</Text>
         </Pressable>
+      </View>
+    );
+  }
+
+  function renderAcceptanceChoice() {
+    return (
+      <View style={styles.stepBlock}>
+        <Text style={styles.prompt}>{copy.question}</Text>
+        <View style={styles.row}>
+          <Pressable
+            style={styles.primaryButton}
+            onPress={() => {
+              const updated = answerAcceptanceChoice(session!, "ready_for_action");
+              setSession(updated);
+              void finishFlow({ skipManifest: true, sessionOverride: updated });
+            }}
+          >
+            <Text style={styles.primaryButtonText}>אני מוכן לפעולה</Text>
+          </Pressable>
+          <Pressable style={styles.secondaryButton} onPress={() => updateSession((current) => answerAcceptanceChoice(current, "strengthen_positive"))}>
+            <Text style={styles.secondaryButtonText}>אני רוצה לחזק רגש חיובי</Text>
+          </Pressable>
+        </View>
       </View>
     );
   }
@@ -1112,7 +1056,7 @@ export default function ActNowFlowScreen({
    * the encoding step's own 2-phase (spreading -> imagery -> finish)
    * advance -- stays here, never inside the extracted
    * ActNowCircleStepRenderer, since it needs this screen's own
-   * encodingTimeoutRef + finishFlowAndStartTimer (previously a local
+   * encodingTimeoutRef + finishFlow (previously a local
    * closure inside the old renderCircleStep's own encoding branch,
    * now a named function passed down as that component's own
    * onEncodingAdvance prop).
@@ -1134,7 +1078,7 @@ export default function ActNowFlowScreen({
           <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => answerCompetingUrgeCheck(current, true))}>
             <Text style={styles.primaryButtonText}>כן</Text>
           </Pressable>
-          <Pressable style={styles.secondaryButton} onPress={() => updateSession((current) => answerCompetingUrgeCheck(current, false, prefillIncludedSteps ?? undefined))}>
+          <Pressable style={styles.secondaryButton} onPress={() => updateSession((current) => answerCompetingUrgeCheck(current, false))}>
             <Text style={styles.secondaryButtonText}>לא</Text>
           </Pressable>
         </View>
@@ -1148,9 +1092,9 @@ export default function ActNowFlowScreen({
    * sibling render function rather than an extension of the shared
    * ActNowCircleStepRenderer, since that component's generic branch
    * passes mantra={session.resolvedFeelingMantra}, which is still blank
-   * at this point in the flow (resolved only at goal_feeling, below
-   * these new steps). This function instead passes the step's own exact
-   * instruction text as the mantra prop directly, reusing
+   * at this point in the flow (resolved only at goal_feeling, far below
+   * these opening steps). This function instead passes the step's own
+   * exact instruction text as the mantra prop directly, reusing
    * ArcBodyMantraCircle unmodified -- same center point, same
    * animations, same presenceColor as every other step.
    */
@@ -1171,21 +1115,7 @@ export default function ActNowFlowScreen({
           closureRegions={[]}
           openingRegions={session!.openingRegions}
           arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}
-          // Walking between the 3 new steps themselves (stop -> awareness ->
-          // outside_view) must NEVER filter by prefillIncludedSteps --
-          // none of the 3 are ever members of an arc_behaviour exercise's
-          // own includedSteps set, so filtering here would skip straight
-          // past them instead of walking through. Only the one transition
-          // OUT of the last step (outside_view -> whatever real step
-          // comes next) should respect it, landing on that exercise's own
-          // first real step instead of goal_feeling.
-          onAdvance={() =>
-            updateSession((current) =>
-              current.currentStep === "competing_urge_outside_view"
-                ? advanceActNowSession(current, prefillIncludedSteps ?? undefined)
-                : advanceActNowSession(current)
-            )
-          }
+          onAdvance={() => updateSession((current) => advanceActNowSession(current))}
         />
       </View>
     );
@@ -1194,11 +1124,11 @@ export default function ActNowFlowScreen({
   function handleEncodingAdvance() {
     if (encodingPhase === "spreading") {
       setEncodingPhase("imagery");
-      encodingTimeoutRef.current = setTimeout(() => void finishFlowAndStartTimer(), 2000);
+      encodingTimeoutRef.current = setTimeout(() => void finishFlow({ skipManifest: false }), 2000);
       return;
     }
     if (encodingTimeoutRef.current) clearTimeout(encodingTimeoutRef.current);
-    void finishFlowAndStartTimer();
+    void finishFlow({ skipManifest: false });
   }
 
   return (
@@ -1207,9 +1137,11 @@ export default function ActNowFlowScreen({
         <Text style={styles.title}>Need ARC</Text>
         {session.currentStep === "competing_urge_check" && renderCompetingUrgeCheck()}
         {["competing_urge_stop", "competing_urge_awareness", "competing_urge_outside_view"].includes(session.currentStep) && renderCompetingUrgeStep()}
+        {session.currentStep === "presence_rating" && renderPresenceRating()}
+        {session.currentStep === "unpleasant_feeling_check" && renderUnpleasantFeelingCheck()}
+        {session.currentStep === "unpleasant_feeling_name" && renderUnpleasantFeelingName()}
+        {session.currentStep === "acceptance_choice" && renderAcceptanceChoice()}
         {session.currentStep === "goal_feeling" && renderGoalFeeling()}
-        {session.currentStep === "goal_first_action" && renderGoalFirstAction()}
-        {session.currentStep === "goal_desired_success" && renderGoalDesiredSuccess()}
         {session.currentStep === "dwell_in_sensation" && (
           <ActNowDwellStepRenderer
             instruction={copy.instruction}

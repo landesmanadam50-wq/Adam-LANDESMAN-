@@ -3,103 +3,86 @@ import assert from "node:assert/strict";
 import {
   ACT_NOW_BODY_LANGUAGE_OPTIONS,
   ACT_NOW_STEP_ORDER,
-  ARC_BEHAVIOUR_MANDATORY_STEPS,
-  ARC_BEHAVIOUR_OPTIONAL_STEPS,
   advanceActNowSession,
+  answerAcceptanceChoice,
   answerCompetingUrgeCheck,
+  answerUnpleasantFeelingCheck,
   completeActNowSession,
   createActNowSession,
-  resolveArcBehaviourFirstStep,
-  resolveArcBehaviourIncludedSteps,
   resolveBodyLanguageArousalMode,
   resolveBodyLanguageOptionRegionKeys,
   resolveEligibleBodyLanguageOptions,
   resolveEncodingImageryMantra,
-  resolveNextStep,
-  toggleBodyLanguageOption,
+  resolveNextStepForSession,
   setDesiredSuccessText,
   setFeelingSelection,
-  setFirstActionFromLinkedTask,
   setFirstActionText,
   setHeardSoundText,
   setOpeningRegion,
+  setPresenceRating,
+  setUnpleasantFeelingName,
+  toggleBodyLanguageOption,
   toggleContractionRegion,
 } from "./actNowFlow.ts";
-import type { ActNowStepId } from "./actNowFlow.ts";
+import type { ActNowSessionState } from "./actNowFlow.ts";
 
 const NOW = "2026-11-10T08:00:00.000Z";
 
-test("ACT_NOW_STEP_ORDER has exactly the 15 steps (the original 11 plus the 4 competing-urge-opening steps prepended), in order, with no duplicates", () => {
-  assert.equal(ACT_NOW_STEP_ORDER.length, 15);
-  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 15);
+test("ACT_NOW_STEP_ORDER has exactly the 17 steps (goal_first_action/goal_desired_success removed, presence_rating/unpleasant_feeling_check/unpleasant_feeling_name/acceptance_choice added), in the display/lookup order, with no duplicates", () => {
+  assert.equal(ACT_NOW_STEP_ORDER.length, 17);
+  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 17);
   assert.deepEqual(ACT_NOW_STEP_ORDER, [
     "competing_urge_check",
     "competing_urge_stop",
     "competing_urge_awareness",
     "competing_urge_outside_view",
-    "goal_feeling",
-    "goal_first_action",
-    "goal_desired_success",
+    "presence_rating",
     "cut_thought",
     "widen_field",
     "sound_awareness",
+    "unpleasant_feeling_check",
+    "unpleasant_feeling_name",
     "dwell_in_sensation",
     "choose_body_language",
     "acceptance",
+    "acceptance_choice",
+    "goal_feeling",
     "regulation",
     "encoding",
   ]);
+  assert.ok(!ACT_NOW_STEP_ORDER.includes("goal_first_action" as never));
+  assert.ok(!ACT_NOW_STEP_ORDER.includes("goal_desired_success" as never));
 });
 
-test("resolveNextStep walks the full linear order with no branching, and returns null past the final step", () => {
-  for (let i = 0; i < ACT_NOW_STEP_ORDER.length - 1; i++) {
-    assert.equal(resolveNextStep(ACT_NOW_STEP_ORDER[i]), ACT_NOW_STEP_ORDER[i + 1]);
-  }
-  assert.equal(resolveNextStep("encoding"), null);
-});
-
-test("createActNowSession starts at the first step (the competing-urge check), with every field at its empty default", () => {
+test("createActNowSession starts at the first step (the competing-urge check), with every new adaptive field null and every other field at its empty default", () => {
   const session = createActNowSession("task-1", NOW);
   assert.equal(session.taskId, "task-1");
   assert.equal(session.currentStep, "competing_urge_check");
+  assert.equal(session.presenceRating, null);
+  assert.equal(session.unpleasantFeelingChoice, null);
+  assert.equal(session.unpleasantFeelingName, null);
+  assert.equal(session.acceptanceChoice, null);
   assert.equal(session.selectedFeeling, null);
   assert.equal(session.resolvedFeelingMantra, "");
+  assert.equal(session.firstActionText, "");
+  assert.equal(session.desiredSuccessText, null);
   assert.equal(session.contractionRegions.length, 0);
   assert.equal(session.openingRegions.length, 0);
   assert.equal(session.completedAt, null);
 });
 
-test("createActNowSession accepts a null taskId (the flow isn't always scoped to a task)", () => {
+test("createActNowSession accepts a null taskId (the standalone Home-screen entry point)", () => {
   const session = createActNowSession(null, NOW);
   assert.equal(session.taskId, null);
 });
 
-test("advanceActNowSession moves through every step in order and stops advancing once at 'encoding'", () => {
-  let session = createActNowSession("task-1", NOW);
-  for (let i = 1; i < ACT_NOW_STEP_ORDER.length; i++) {
-    session = advanceActNowSession(session);
-    assert.equal(session.currentStep, ACT_NOW_STEP_ORDER[i]);
-  }
-  const stillEncoding = advanceActNowSession(session);
-  assert.equal(stillEncoding.currentStep, "encoding");
-});
-
-// --- Need ARC Competing-Urge Opening Sequence task ---
-
-test("answerCompetingUrgeCheck(true) advances ordinarily, landing on the first of the 3 new steps", () => {
+test("answerCompetingUrgeCheck(true) lands on competing_urge_stop; answerCompetingUrgeCheck(false) jumps straight to presence_rating", () => {
   const session = createActNowSession("task-1", NOW);
-  assert.equal(session.currentStep, "competing_urge_check");
-  const answered = answerCompetingUrgeCheck(session, true);
-  assert.equal(answered.currentStep, "competing_urge_stop");
+  assert.equal(answerCompetingUrgeCheck(session, true).currentStep, "competing_urge_stop");
+  assert.equal(answerCompetingUrgeCheck(session, false).currentStep, "presence_rating");
 });
 
-test("answerCompetingUrgeCheck(false) jumps straight to goal_feeling, skipping all 3 new steps", () => {
-  const session = createActNowSession("task-1", NOW);
-  const answered = answerCompetingUrgeCheck(session, false);
-  assert.equal(answered.currentStep, "goal_feeling");
-});
-
-test("the 'yes' path walks all 3 new steps in order before reaching goal_feeling", () => {
+test("the 'yes' competing-urge path walks all 3 steps in order before reaching presence_rating", () => {
   let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), true);
   assert.equal(session.currentStep, "competing_urge_stop");
   session = advanceActNowSession(session);
@@ -107,109 +90,192 @@ test("the 'yes' path walks all 3 new steps in order before reaching goal_feeling
   session = advanceActNowSession(session);
   assert.equal(session.currentStep, "competing_urge_outside_view");
   session = advanceActNowSession(session);
-  assert.equal(session.currentStep, "goal_feeling");
+  assert.equal(session.currentStep, "presence_rating");
 });
 
-// --- ARC Behaviour / Need ARC Shared Exercise Templates integration: Need ARC auto-offering an arc_behaviour-sourced saved exercise ---
+// --- Need ARC: Adaptive Habit Preparation & Task Support task: the branching step graph ---
 
-test("answerCompetingUrgeCheck(false, includedSteps) lands on that exercise's own first real step (resolveArcBehaviourFirstStep), not the hardcoded 'goal_feeling' -- for a session pre-filled from an arc_behaviour-sourced SavedArcExercise", () => {
-  const includedSteps = resolveArcBehaviourIncludedSteps(["cut_thought"]);
-  const session = createActNowSession("task-1", NOW);
-  const answered = answerCompetingUrgeCheck(session, false, includedSteps);
-  assert.equal(answered.currentStep, "cut_thought", "the earliest included optional step, per resolveArcBehaviourFirstStep's own convention");
+function atStep(step: ActNowSessionState["currentStep"], overrides: Partial<ActNowSessionState> = {}): ActNowSessionState {
+  return { ...createActNowSession("task-1", NOW), currentStep: step, ...overrides };
+}
+
+test("presence_rating branches on the rating: <=5 goes to cut_thought, 6-10 (or unanswered) goes to unpleasant_feeling_check", () => {
+  assert.equal(resolveNextStepForSession(atStep("presence_rating", { presenceRating: 0 })), "cut_thought");
+  assert.equal(resolveNextStepForSession(atStep("presence_rating", { presenceRating: 5 })), "cut_thought");
+  assert.equal(resolveNextStepForSession(atStep("presence_rating", { presenceRating: 6 })), "unpleasant_feeling_check");
+  assert.equal(resolveNextStepForSession(atStep("presence_rating", { presenceRating: 10 })), "unpleasant_feeling_check");
+  assert.equal(resolveNextStepForSession(atStep("presence_rating", { presenceRating: null })), "unpleasant_feeling_check", "an unanswered rating must never be treated as low presence");
 });
 
-test("answerCompetingUrgeCheck(false, includedSteps) with no optional steps included lands on the earliest mandatory step, 'choose_body_language'", () => {
-  const includedSteps = resolveArcBehaviourIncludedSteps([]);
-  const session = createActNowSession("task-1", NOW);
-  const answered = answerCompetingUrgeCheck(session, false, includedSteps);
-  assert.equal(answered.currentStep, "choose_body_language");
+test("the presence steps (cut_thought/widen_field/sound_awareness) always walk in order and land on unpleasant_feeling_check", () => {
+  assert.equal(resolveNextStepForSession(atStep("cut_thought")), "widen_field");
+  assert.equal(resolveNextStepForSession(atStep("widen_field")), "sound_awareness");
+  assert.equal(resolveNextStepForSession(atStep("sound_awareness")), "unpleasant_feeling_check");
 });
 
-test("answerCompetingUrgeCheck(true, includedSteps) still lands on 'competing_urge_stop' -- includedSteps must NEVER affect this specific transition (none of the 3 new steps are ever members of an arc_behaviour exercise's own includedSteps set, so filtering here would wrongly skip past all 3 instead of walking through them)", () => {
-  const includedSteps = resolveArcBehaviourIncludedSteps([]);
-  const session = createActNowSession("task-1", NOW);
-  const answered = answerCompetingUrgeCheck(session, true, includedSteps);
-  assert.equal(answered.currentStep, "competing_urge_stop");
+test("unpleasant_feeling_check branches on the 3-way choice: has_feeling -> unpleasant_feeling_name, strengthen_positive -> goal_feeling, ready_for_action -> null (the screen's own early exit)", () => {
+  assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_check", { unpleasantFeelingChoice: "has_feeling" })), "unpleasant_feeling_name");
+  assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_check", { unpleasantFeelingChoice: "strengthen_positive" })), "goal_feeling");
+  assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_check", { unpleasantFeelingChoice: "ready_for_action" })), null);
 });
 
-test("end-to-end: the 'yes' path for a session pre-filled from an arc_behaviour-sourced exercise walks all 3 new steps in order UNRESTRICTED, then lands on that exercise's own first real step (not goal_feeling) only on the FINAL transition out of 'competing_urge_outside_view' -- mirrors exactly how live/ActNowFlowScreen.tsx's own renderCompetingUrgeStep threads includedSteps through only that one transition", () => {
-  const includedSteps = resolveArcBehaviourIncludedSteps(["sound_awareness"]);
-  let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), true, includedSteps);
-  assert.equal(session.currentStep, "competing_urge_stop");
-  session = advanceActNowSession(session); // no includedSteps -- the 3-step walk is always unrestricted
-  assert.equal(session.currentStep, "competing_urge_awareness");
+test("answerUnpleasantFeelingCheck sets the choice and advances for the two continuing answers, but only sets the field (never advances) for 'ready_for_action'", () => {
+  const session = atStep("unpleasant_feeling_check");
+  const hasFeeling = answerUnpleasantFeelingCheck(session, "has_feeling");
+  assert.equal(hasFeeling.unpleasantFeelingChoice, "has_feeling");
+  assert.equal(hasFeeling.currentStep, "unpleasant_feeling_name");
+
+  const strengthen = answerUnpleasantFeelingCheck(session, "strengthen_positive");
+  assert.equal(strengthen.currentStep, "goal_feeling");
+
+  const readyForAction = answerUnpleasantFeelingCheck(session, "ready_for_action");
+  assert.equal(readyForAction.unpleasantFeelingChoice, "ready_for_action");
+  assert.equal(readyForAction.currentStep, "unpleasant_feeling_check", "must not advance -- the screen calls finishFlow directly instead");
+});
+
+test("unpleasant_feeling_name is always optional and always proceeds to dwell_in_sensation", () => {
+  assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_name")), "dwell_in_sensation");
+  assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_name", { unpleasantFeelingName: "תסכול" })), "dwell_in_sensation");
+});
+
+test("setUnpleasantFeelingName trims, blank normalizes to null, and never advances by itself", () => {
+  let session = atStep("unpleasant_feeling_name");
+  session = setUnpleasantFeelingName(session, "  תסכול  ");
+  assert.equal(session.unpleasantFeelingName, "תסכול");
+  assert.equal(session.currentStep, "unpleasant_feeling_name");
+  session = setUnpleasantFeelingName(session, "   ");
+  assert.equal(session.unpleasantFeelingName, null);
+});
+
+test("dwell_in_sensation always proceeds to choose_body_language", () => {
+  assert.equal(resolveNextStepForSession(atStep("dwell_in_sensation")), "choose_body_language");
+});
+
+test("choose_body_language's next step depends on WHICH branch reached it: the has_feeling path continues to acceptance; the strengthen-positive path (reached from goal_feeling's own guard) continues straight to regulation", () => {
+  assert.equal(resolveNextStepForSession(atStep("choose_body_language", { unpleasantFeelingChoice: "has_feeling" })), "acceptance");
+  assert.equal(resolveNextStepForSession(atStep("choose_body_language", { unpleasantFeelingChoice: "strengthen_positive" })), "regulation");
+  assert.equal(resolveNextStepForSession(atStep("choose_body_language", { unpleasantFeelingChoice: null })), "regulation", "reached directly (e.g. from goal_feeling with no prior unpleasant-feeling branch) must also continue to regulation");
+});
+
+test("acceptance always proceeds to acceptance_choice", () => {
+  assert.equal(resolveNextStepForSession(atStep("acceptance")), "acceptance_choice");
+});
+
+test("acceptance_choice branches: strengthen_positive -> goal_feeling, ready_for_action (or unanswered) -> null", () => {
+  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: "strengthen_positive" })), "goal_feeling");
+  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: "ready_for_action" })), null);
+  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: null })), null);
+});
+
+test("answerAcceptanceChoice sets the choice and advances for 'strengthen_positive', but only sets the field (never advances) for 'ready_for_action'", () => {
+  const session = atStep("acceptance_choice");
+  const strengthen = answerAcceptanceChoice(session, "strengthen_positive");
+  assert.equal(strengthen.acceptanceChoice, "strengthen_positive");
+  assert.equal(strengthen.currentStep, "goal_feeling");
+
+  const readyForAction = answerAcceptanceChoice(session, "ready_for_action");
+  assert.equal(readyForAction.acceptanceChoice, "ready_for_action");
+  assert.equal(readyForAction.currentStep, "acceptance_choice", "must not advance -- the screen calls finishFlow directly instead");
+});
+
+test("goal_feeling's next step depends on whether body language was already chosen (via the dwelling branch): already chosen -> regulation (never re-ask); not yet chosen -> choose_body_language", () => {
+  assert.equal(resolveNextStepForSession(atStep("goal_feeling", { selectedBodyLanguageOptionIds: ["open_chest"] })), "regulation");
+  assert.equal(resolveNextStepForSession(atStep("goal_feeling", { selectedBodyLanguageOptionIds: [] })), "choose_body_language");
+});
+
+test("regulation always proceeds to encoding; encoding is the end of the adaptive graph (null -- the existing ARC-Manifest-eligibility tail takes over)", () => {
+  assert.equal(resolveNextStepForSession(atStep("regulation")), "encoding");
+  assert.equal(resolveNextStepForSession(atStep("encoding")), null);
+});
+
+test("advanceActNowSession leaves the session unchanged once resolveNextStepForSession returns null (either a genuine end, or a 'ready for action' early exit the screen is expected to handle itself)", () => {
+  const atEncoding = atStep("encoding");
+  assert.equal(advanceActNowSession(atEncoding).currentStep, "encoding");
+  const readyForAction = atStep("acceptance_choice", { acceptanceChoice: "ready_for_action" });
+  assert.equal(advanceActNowSession(readyForAction).currentStep, "acceptance_choice");
+});
+
+test("setPresenceRating sets the field (nullable, re-clearing included) and never advances by itself", () => {
+  let session = atStep("presence_rating");
+  session = setPresenceRating(session, 3);
+  assert.equal(session.presenceRating, 3);
+  assert.equal(session.currentStep, "presence_rating");
+  session = setPresenceRating(session, null);
+  assert.equal(session.presenceRating, null);
+});
+
+// --- The 5 worked examples from the project's own spec, traced end to end ---
+
+test("worked example א: low presence + unpleasant feeling -> competing urge -> presence rating -> presence steps -> unpleasant-feeling check -> name -> dwell -> body language -> acceptance -> choice between action and strengthening", () => {
+  let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), false);
+  assert.equal(session.currentStep, "presence_rating");
+  session = setPresenceRating(session, 2);
   session = advanceActNowSession(session);
-  assert.equal(session.currentStep, "competing_urge_outside_view");
-  session = advanceActNowSession(session, includedSteps); // only the transition OUT of the last new step respects includedSteps
-  assert.equal(session.currentStep, "sound_awareness", "the exercise's own earliest included optional step, skipping goal_feeling/goal_first_action/goal_desired_success/cut_thought entirely");
+  assert.equal(session.currentStep, "cut_thought");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "widen_field");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "sound_awareness");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "unpleasant_feeling_check");
+  session = answerUnpleasantFeelingCheck(session, "has_feeling");
+  assert.equal(session.currentStep, "unpleasant_feeling_name");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "dwell_in_sensation");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "choose_body_language");
+  session = toggleBodyLanguageOption(session, "open_chest");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "acceptance");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "acceptance_choice");
 });
 
-test("resolveArcBehaviourIncludedSteps/resolveArcBehaviourFirstStep never produce any of the 4 new competing-urge step ids (ARC Behaviour's own builder/playback is structurally unaffected)", () => {
-  const competingUrgeIds: readonly ActNowStepId[] = ["competing_urge_check", "competing_urge_stop", "competing_urge_awareness", "competing_urge_outside_view"];
-  const included = resolveArcBehaviourIncludedSteps([...ARC_BEHAVIOUR_OPTIONAL_STEPS, ...competingUrgeIds]);
-  for (const id of competingUrgeIds) assert.ok(!included.has(id), `resolveArcBehaviourIncludedSteps must never include ${id}`);
-  for (const id of competingUrgeIds) assert.notEqual(resolveArcBehaviourFirstStep(included), id);
+test("worked example ב: high presence + unpleasant feeling -> presence steps skipped entirely", () => {
+  let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), false);
+  session = setPresenceRating(session, 9);
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "unpleasant_feeling_check", "presence steps must be skipped when presence is high");
+  session = answerUnpleasantFeelingCheck(session, "has_feeling");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "dwell_in_sensation");
 });
 
-// --- ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 2: skip-aware advancing ---
-
-test("resolveNextStep with an includedSteps set skips every excluded step, and still returns null past the last included step", () => {
-  const included: ReadonlySet<ActNowStepId> = new Set(["goal_feeling", "choose_body_language", "encoding"]);
-  assert.equal(resolveNextStep("goal_feeling", included), "choose_body_language");
-  assert.equal(resolveNextStep("choose_body_language", included), "encoding");
-  assert.equal(resolveNextStep("encoding", included), null);
+test("worked example ג: low presence + no unpleasant feeling -> presence steps walked, then straight to action/strengthen choice", () => {
+  let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), false);
+  session = setPresenceRating(session, 4);
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "cut_thought");
+  session = advanceActNowSession(advanceActNowSession(advanceActNowSession(session)));
+  assert.equal(session.currentStep, "unpleasant_feeling_check");
+  const readyForAction = answerUnpleasantFeelingCheck(session, "ready_for_action");
+  assert.equal(readyForAction.currentStep, "unpleasant_feeling_check", "ready_for_action never advances via this function -- the screen finishes the flow directly");
+  const strengthen = answerUnpleasantFeelingCheck(session, "strengthen_positive");
+  assert.equal(strengthen.currentStep, "goal_feeling", "dwelling/body-language/acceptance must all be skipped on this branch");
 });
 
-test("resolveNextStep with no includedSteps argument reproduces the exact plain walk, unaffected by the new parameter's existence", () => {
-  for (let i = 0; i < ACT_NOW_STEP_ORDER.length - 1; i++) {
-    assert.equal(resolveNextStep(ACT_NOW_STEP_ORDER[i]), ACT_NOW_STEP_ORDER[i + 1]);
-  }
-  assert.equal(resolveNextStep("encoding"), null);
+test("worked example ד: high presence + no unpleasant feeling -> straight from the competing-urge gate to the action/strengthen choice", () => {
+  let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), false);
+  session = setPresenceRating(session, 10);
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "unpleasant_feeling_check", "every presence/dwelling/body-language/acceptance step is skipped");
 });
 
-test("advanceActNowSession with an includedSteps set skips straight to the next included step, and leaves the session unchanged once no included step remains", () => {
-  const included: ReadonlySet<ActNowStepId> = new Set(["dwell_in_sensation", "encoding"]);
-  let session = { ...createActNowSession("task-1", NOW), currentStep: "dwell_in_sensation" as ActNowStepId };
-  session = advanceActNowSession(session, included);
+test("worked example ה: strengthening a positive feeling without ever reaching acceptance -- body language is asked fresh (never pre-filled from a dwelling pass that never happened)", () => {
+  let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), false);
+  session = setPresenceRating(session, 10);
+  session = advanceActNowSession(session);
+  session = answerUnpleasantFeelingCheck(session, "strengthen_positive");
+  assert.equal(session.currentStep, "goal_feeling");
+  assert.equal(session.selectedBodyLanguageOptionIds.length, 0);
+  session = setFeelingSelection(session, "motivation", null);
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "choose_body_language", "body language must be asked -- it was never set on this branch");
+  session = toggleBodyLanguageOption(session, "open_hands");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "regulation");
+  session = advanceActNowSession(session);
   assert.equal(session.currentStep, "encoding");
-  const unchanged = advanceActNowSession(session, included);
-  assert.equal(unchanged.currentStep, "encoding");
-});
-
-test("ARC_BEHAVIOUR_MANDATORY_STEPS/ARC_BEHAVIOUR_OPTIONAL_STEPS are disjoint and never include any of the 3 bypassed goal-setting steps", () => {
-  assert.deepEqual(ARC_BEHAVIOUR_MANDATORY_STEPS, ["choose_body_language", "acceptance", "regulation", "encoding"]);
-  assert.deepEqual(ARC_BEHAVIOUR_OPTIONAL_STEPS, ["cut_thought", "widen_field", "sound_awareness", "dwell_in_sensation"]);
-  for (const step of ["goal_feeling", "goal_first_action", "goal_desired_success"] as const) {
-    assert.ok(!ARC_BEHAVIOUR_MANDATORY_STEPS.includes(step));
-    assert.ok(!ARC_BEHAVIOUR_OPTIONAL_STEPS.includes(step));
-  }
-  for (const step of ARC_BEHAVIOUR_MANDATORY_STEPS) assert.ok(!ARC_BEHAVIOUR_OPTIONAL_STEPS.includes(step));
-});
-
-test("resolveArcBehaviourIncludedSteps always includes all 4 mandatory steps regardless of input, and unions in only the valid optional ones", () => {
-  const withNone = resolveArcBehaviourIncludedSteps([]);
-  for (const step of ARC_BEHAVIOUR_MANDATORY_STEPS) assert.ok(withNone.has(step));
-  assert.equal(withNone.size, ARC_BEHAVIOUR_MANDATORY_STEPS.length);
-
-  const withSome = resolveArcBehaviourIncludedSteps(["cut_thought", "sound_awareness"]);
-  assert.ok(withSome.has("cut_thought"));
-  assert.ok(withSome.has("sound_awareness"));
-  assert.ok(!withSome.has("widen_field"));
-  assert.ok(!withSome.has("dwell_in_sensation"));
-  for (const step of ARC_BEHAVIOUR_MANDATORY_STEPS) assert.ok(withSome.has(step));
-
-  // Garbage/mandatory/bypassed step ids passed in componentStepIds are silently ignored, never double-counted or wrongly included.
-  const withGarbage = resolveArcBehaviourIncludedSteps(["goal_feeling", "encoding", "cut_thought"]);
-  assert.ok(withGarbage.has("cut_thought"));
-  assert.equal(withGarbage.size, ARC_BEHAVIOUR_MANDATORY_STEPS.length + 1);
-  assert.ok(!withGarbage.has("goal_feeling"));
-});
-
-test("resolveArcBehaviourFirstStep returns the earliest included optional step when at least one is included, else the earliest mandatory step", () => {
-  assert.equal(resolveArcBehaviourFirstStep(resolveArcBehaviourIncludedSteps([])), "choose_body_language");
-  assert.equal(resolveArcBehaviourFirstStep(resolveArcBehaviourIncludedSteps(["dwell_in_sensation"])), "dwell_in_sensation");
-  assert.equal(resolveArcBehaviourFirstStep(resolveArcBehaviourIncludedSteps(["sound_awareness", "cut_thought"])), "cut_thought");
 });
 
 test("setFeelingSelection freezes the resolved mantra from the catalog at selection time", () => {
@@ -233,7 +299,7 @@ test("setFirstActionText / setDesiredSuccessText / setHeardSoundText set only th
   assert.equal(session.heardSoundText, null, "blank text normalizes to null, same convention as desiredSuccessText");
 });
 
-test("setDesiredSuccessText(null) clears the field back to null (the question is explicitly optional)", () => {
+test("setDesiredSuccessText(null) clears the field back to null -- kept only for arc/actNowSaving.ts's legacy snapshot path and arc/savedArcExercise.ts's backward-compat reads; no step in this flow sets it any more", () => {
   let session = setDesiredSuccessText(createActNowSession(null, NOW), "הצלחה");
   session = setDesiredSuccessText(session, null);
   assert.equal(session.desiredSuccessText, null);
@@ -256,7 +322,7 @@ test("setOpeningRegion sets then clears one (region, side) slot's role", () => {
   assert.equal(session.openingRegions.length, 0);
 });
 
-test("ACT_NOW_BODY_LANGUAGE_OPTIONS has exactly the 15 options the Need ARC / ARC Focus / ARC Behaviour Expansion task describes", () => {
+test("ACT_NOW_BODY_LANGUAGE_OPTIONS has exactly the 15 options this expansion describes", () => {
   assert.equal(ACT_NOW_BODY_LANGUAGE_OPTIONS.length, 15);
   const ids = ACT_NOW_BODY_LANGUAGE_OPTIONS.map((option) => option.id).sort();
   assert.deepEqual(ids, [
@@ -342,7 +408,6 @@ test("toggleBodyLanguageOption toggling an already-selected option OFF removes i
 });
 
 test("toggleBodyLanguageOption deduplicates overlapping region/side keys between two selected options -- never writes the same (region, side) twice", () => {
-  // raise_head and straighten_neck both map to the same movement set (headNeck/scanNeck) -- selecting both must still produce exactly one entry for scanNeck, not two.
   let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "raise_head");
   session = toggleBodyLanguageOption(session, "straighten_neck");
   assert.deepEqual(session.selectedBodyLanguageOptionIds, ["raise_head", "straighten_neck"]);
@@ -351,11 +416,11 @@ test("toggleBodyLanguageOption deduplicates overlapping region/side keys between
 });
 
 test("toggleBodyLanguageOption refuses to mix the opening and calming arousal framings -- selecting a calming option clears every currently-selected opening option, and vice versa", () => {
-  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "open_chest"); // opening framing
-  session = toggleBodyLanguageOption(session, "relax_chest"); // calming framing
+  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "open_chest");
+  session = toggleBodyLanguageOption(session, "relax_chest");
   assert.deepEqual(session.selectedBodyLanguageOptionIds, ["relax_chest"], "selecting a calming option must drop the prior opening-framing selection");
 
-  session = toggleBodyLanguageOption(session, "open_hands"); // opening framing again
+  session = toggleBodyLanguageOption(session, "open_hands");
   assert.deepEqual(session.selectedBodyLanguageOptionIds, ["open_hands"], "selecting an opening option must drop the prior calming-framing selection");
 });
 
@@ -373,7 +438,7 @@ test("resolveBodyLanguageArousalMode reports 'calming' only when a calming-varia
   assert.equal(resolveBodyLanguageArousalMode(["relax_abdomen"]), "calming");
 });
 
-test("resolveEncodingImageryMantra builds imagery from the first-action text, folding in desired success when set", () => {
+test("resolveEncodingImageryMantra builds imagery from the action text, folding in a desired success when one happens to be set", () => {
   assert.equal(resolveEncodingImageryMantra("קם ופותח את ספר הלימוד", null), "אתה מדמיין את עצמך קם ופותח את ספר הלימוד");
   assert.equal(
     resolveEncodingImageryMantra("קם ופותח את ספר הלימוד", "לקרוא פרק שלם"),
@@ -392,40 +457,4 @@ test("completeActNowSession sets completedAt once and is idempotent", () => {
   assert.equal(completed.completedAt, "2026-11-10T08:30:00.000Z");
   const completedAgain = completeActNowSession(completed, "2026-11-10T09:00:00.000Z");
   assert.equal(completedAgain.completedAt, "2026-11-10T08:30:00.000Z", "already-completed completedAt must never be overwritten");
-});
-
-// --- Need ARC / ARC Focus / ARC Behaviour Expansion task, section 2: short-action task-linking ---
-
-test("a freshly-created session starts with no linked task", () => {
-  const session = createActNowSession(null, NOW);
-  assert.equal(session.linkedTaskId, null);
-  assert.equal(session.linkedTaskTitle, null);
-});
-
-test("setFirstActionFromLinkedTask sets firstActionText to the task's own title, and records the link", () => {
-  const session = setFirstActionFromLinkedTask(createActNowSession("task-1", NOW), "task-1", "לקרוא פרק בספר");
-  assert.equal(session.firstActionText, "לקרוא פרק בספר");
-  assert.equal(session.linkedTaskId, "task-1");
-  assert.equal(session.linkedTaskTitle, "לקרוא פרק בספר");
-});
-
-test("setFirstActionText clears the link once the text diverges from the linked task's own title", () => {
-  const linked = setFirstActionFromLinkedTask(createActNowSession("task-1", NOW), "task-1", "לקרוא פרק בספר");
-  const edited = setFirstActionText(linked, "לקרוא פרק בספר ולסכם אותו");
-  assert.equal(edited.firstActionText, "לקרוא פרק בספר ולסכם אותו");
-  assert.equal(edited.linkedTaskId, null, "a real edit away from the linked title must drop the link");
-  assert.equal(edited.linkedTaskTitle, null);
-});
-
-test("setFirstActionText preserves the link when re-set to the exact same linked title", () => {
-  const linked = setFirstActionFromLinkedTask(createActNowSession("task-1", NOW), "task-1", "לקרוא פרק בספר");
-  const reset = setFirstActionText(linked, "לקרוא פרק בספר");
-  assert.equal(reset.linkedTaskId, "task-1", "re-setting to the identical linked title must never drop the link");
-  assert.equal(reset.linkedTaskTitle, "לקרוא פרק בספר");
-});
-
-test("setFirstActionText on a session with no link never invents one", () => {
-  const session = setFirstActionText(createActNowSession(null, NOW), "פעולה חופשית");
-  assert.equal(session.linkedTaskId, null);
-  assert.equal(session.linkedTaskTitle, null);
 });

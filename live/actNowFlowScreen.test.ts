@@ -47,41 +47,36 @@ test("the /act-now route is registered and the thin route wrapper reads an optio
   assert.ok(route.includes("enjoyActionText={enjoyActionText ?? null}"));
 });
 
-test("on mount, a task with a preferred saved Need-ARC exercise is FULLY pre-filled (every field, not just 3) and walks the real flow directly -- no confirm-first interstitial, no second 'edit'/'start fresh' choice screen", () => {
+test("on mount, a task with a preferred saved exercise (either source) is pre-filled directly onto a fresh, action-auto-derived session via applySavedArcExerciseToSession, and walks the real flow directly -- no confirm-first interstitial, no second 'edit'/'start fresh' choice screen. Need ARC: Adaptive Habit Preparation & Task Support task: the manual builder's own 'pre-choose which optional steps' concept (resolvePrefillIncludedSteps/prefillIncludedSteps/ARC_BEHAVIOUR_MANDATORY_STEPS/ARC_BEHAVIOUR_OPTIONAL_STEPS/resolveArcBehaviourIncludedSteps) is fully retired -- every session now decides its own steps in real time", () => {
   assert.ok(!screen.includes("confirm_resume"), "the old confirm-first interstitial phase must be fully removed");
   assert.ok(!screen.includes("function resumeFromSnapshot()"));
   assert.ok(!screen.includes("function editFromSnapshot()"));
   assert.ok(!screen.includes("function startFreshIgnoringSnapshot()"));
   assert.ok(!screen.includes("savedSnapshot"));
   assert.ok(!screen.includes("task?.savedActNowExerciseId"));
+  for (const removed of ["resolvePrefillIncludedSteps", "prefillIncludedSteps", "ARC_BEHAVIOUR_MANDATORY_STEPS", "ARC_BEHAVIOUR_OPTIONAL_STEPS", "resolveArcBehaviourIncludedSteps"]) {
+    assert.ok(!screen.includes(removed), `${removed} must be fully removed -- the manual step-subset concept no longer exists`);
+  }
 
   const mountEffectIndex = screen.indexOf("useEffect(() => {\n    let cancelled = false;\n    (async () => {");
-  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 2600);
+  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 3200);
+  assert.ok(mountEffectBody.includes("const task = taskId ? await getTask(taskId) : null;"));
+  assert.ok(mountEffectBody.includes('const actionText = enjoyActionText ?? task?.title ?? "";'));
+  assert.ok(mountEffectBody.includes("let fresh = createActNowSession(taskId, new Date().toISOString());"));
+  assert.ok(mountEffectBody.includes("if (actionText) fresh = setFirstActionText(fresh, actionText);"));
   assert.ok(mountEffectBody.includes("const allExercises = await loadSavedArcExercises();"));
-  // Widened per a later request: both sources considered now (not just
-  // need_arc), so an arc_behaviour-sourced exercise saved for this task
-  // is just as reusable here as one saved from Need ARC itself.
+  // Both sources considered (not just need_arc) -- an arc_behaviour-
+  // sourced exercise saved for this task is just as reusable here as
+  // one saved from Need ARC itself.
   assert.ok(mountEffectBody.includes("const forTask = savedArcExercisesForTask(allExercises, taskId);"));
   assert.ok(!mountEffectBody.includes('savedArcExercisesForTask(allExercises, taskId).filter((exercise) => exercise.source === "need_arc")'), "the need_arc-only filter must be gone from the mount effect");
   assert.ok(mountEffectBody.includes("const preferred = resolvePreferredSavedArcExercise(forTask);"));
   assert.ok(mountEffectBody.includes("setSession(applySavedArcExerciseToSession(fresh, preferred));"));
   assert.ok(mountEffectBody.includes("setPrefillSource(preferred);"));
-  assert.ok(
-    mountEffectBody.includes("setPrefillIncludedSteps(resolvePrefillIncludedSteps(preferred));"),
-    "an arc_behaviour-sourced winner must have its own includedSteps captured for the competing-urge gate's later use"
-  );
   assert.ok(mountEffectBody.includes('setPhase("flow");'));
   // Never the legacy ActNowSnapshot lookup for this purpose.
   assert.ok(!mountEffectBody.includes("loadActNowSnapshots"));
   assert.ok(!mountEffectBody.includes("findActNowSnapshotById"));
-});
-
-test("resolvePrefillIncludedSteps treats componentStepIds === null as unrestricted even for an arc_behaviour-sourced exercise (the ARC Behaviour 'Need ARC' quick hand-off's own record), while still restricting a manually-built one (a real, even if empty, array)", () => {
-  const fnIndex = screen.indexOf("function resolvePrefillIncludedSteps(");
-  assert.ok(fnIndex !== -1, "the shared helper must exist");
-  const fnBody = screen.slice(fnIndex, fnIndex + 300);
-  assert.ok(fnBody.includes('if (exercise.source !== "arc_behaviour" || exercise.componentStepIds === null) return null;'));
-  assert.ok(fnBody.includes("return resolveArcBehaviourIncludedSteps(exercise.componentStepIds);"));
 });
 
 test("the 'Need ARC' quick hand-off from ARC Behaviour captures/updates a reusable SavedArcExercise too, not just the lightweight SupportiveExperienceContext -- same store ArcBehaviourLiveScreen's own manual builder uses, so this task's Need ARC entry can auto-offer it later", () => {
@@ -103,16 +98,20 @@ test("the 'Need ARC' quick hand-off from ARC Behaviour captures/updates a reusab
   assert.ok(branchBody.includes("await saveSavedArcExercises(upsertSavedArcExerciseInList(allExercises, finalExercise));"));
 });
 
-test("the 11-step flow is driven purely by session.currentStep, never a second, independently-tracked step counter", () => {
+test("the flow is driven purely by session.currentStep, never a second, independently-tracked step counter -- including the 4 new adaptive steps", () => {
   for (const step of [
+    'session.currentStep === "presence_rating"',
+    'session.currentStep === "unpleasant_feeling_check"',
+    'session.currentStep === "unpleasant_feeling_name"',
+    'session.currentStep === "acceptance_choice"',
     'session.currentStep === "goal_feeling"',
-    'session.currentStep === "goal_first_action"',
-    'session.currentStep === "goal_desired_success"',
     'session.currentStep === "dwell_in_sensation"',
     'session.currentStep === "choose_body_language"',
   ]) {
     assert.ok(screen.includes(step));
   }
+  assert.ok(!screen.includes('session.currentStep === "goal_first_action"'), "goal_first_action is fully retired");
+  assert.ok(!screen.includes('session.currentStep === "goal_desired_success"'), "goal_desired_success is fully retired");
 });
 
 test("dwell_in_sensation renders ONLY BodyMapMagnifier (contraction marking), never simultaneously with ArcBodyMantraCircle -- same touch-surface-safety convention as the old engine's own circle/non-circle step split", () => {
@@ -163,7 +162,7 @@ test("encoding is a two-sub-phase local flow (spreading -> imagery -> finish), n
   assert.ok(handlerIndex !== -1, "the parent screen must own the 2-phase advance handler, since it needs its own encodingTimeoutRef + finishFlowAndStartTimer");
   const handlerBody = screen.slice(handlerIndex, handlerIndex + 400);
   assert.ok(handlerBody.includes('setEncodingPhase("imagery")'));
-  assert.ok(handlerBody.includes("finishFlowAndStartTimer()"));
+  assert.ok(handlerBody.includes("finishFlow({ skipManifest: false })"));
 });
 
 test("widen_field/sound_awareness render a purely decorative, screen-level arrows layer (pointerEvents none) -- never a new prop added to the shared ArcBodyMantraCircle component", () => {
@@ -174,10 +173,18 @@ test("widen_field/sound_awareness render a purely decorative, screen-level arrow
   assert.ok(nearby.includes('pointerEvents="none"'));
 });
 
-test("finishFlowAndStartTimer completes the session and, once neither ARC Focus/Behaviour hand-off nor ARC Manifest applies, proceeds to the duration stepper -- the actual snapshot-capture/small-action-timer-creation tail lives in the separate startSmallActionTimer function, parameterized by the trainee's own chosen duration, never a hardcoded constant", () => {
-  const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
-  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n\n  /**\n   * ARC Enjoy task, section 5", fnIndex));
-  assert.ok(fnBody.includes("completeActNowSession(session, nowIso)"));
+test("finishFlow completes the session and, once neither ARC Focus/Behaviour hand-off nor ARC Manifest applies, proceeds to the duration stepper -- the actual snapshot-capture/small-action-timer-creation tail lives in the separate startSmallActionTimer function, parameterized by the trainee's own chosen duration, never a hardcoded constant", () => {
+  // Need ARC: Adaptive Habit Preparation & Task Support task:
+  // finishFlowAndStartTimer is renamed to finishFlow and now takes a
+  // { skipManifest, sessionOverride? } argument -- the two "ready for
+  // action" early exits (unpleasant_feeling_check/acceptance_choice)
+  // call it with skipManifest: true; encoding's own natural end calls
+  // it with skipManifest: false, matching this function's own former
+  // unconditional behavior.
+  const fnIndex = screen.indexOf("async function finishFlow(");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  async function proceedPastArcManifest", fnIndex));
+  assert.ok(fnBody.includes("const current = sessionOverride ?? session;"));
+  assert.ok(fnBody.includes("completeActNowSession(current, nowIso)"));
   // ARC Enjoy task, section 5: the no-eligible-manifest fallthrough now
   // calls the ONE shared proceedPastArcManifest() (which itself lands
   // on "short_action_duration" for every task with no active enjoy
@@ -269,7 +276,7 @@ test("every ArcBodyMantraCircle call (the circle-driven steps, encoding, and the
 });
 
 test("finishing the flow also captures and saves the one shared SupportiveExperienceContext (section 8's own 'one shared mechanism'), tagged with origin kind 'need_arc'", () => {
-  const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
+  const fnIndex = screen.indexOf("async function finishFlow(");
   const fnBody = screen.slice(fnIndex, fnIndex + 1800);
   assert.ok(fnBody.includes("captureSupportiveExperienceContextFromActNowSession(completed, { kind: \"need_arc\", taskId }"));
   assert.ok(fnBody.includes("saveSupportiveExperienceContext("));
@@ -326,11 +333,8 @@ test("the short-action timer is preceded by a universal duration stepper (the 's
 });
 
 test("ARC Manifest is an optional step inserted strictly between encoding and the short-action duration stepper -- never shown for the ARC Focus/ARC Behaviour hand-off paths (returnTo), since those never reach a short action at all; skipped entirely when the trainee has zero eligible PurposeManifest", () => {
-  const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
-  // Window widened (3300 -> 5400): the "Need ARC" quick hand-off's own
-  // SavedArcExercise capture, added to the arc_behaviour branch, pushed
-  // the anchor further from fnIndex.
-  const fnBody = screen.slice(fnIndex, fnIndex + 5400);
+  const fnIndex = screen.indexOf("async function finishFlow(");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  async function proceedPastArcManifest", fnIndex));
   const returnToFocusIndex = fnBody.indexOf('returnTo === "arc_focus"');
   const returnToBehaviourIndex = fnBody.indexOf('returnTo === "arc_behaviour"');
   const manifestCheckIndex = fnBody.indexOf("resolveEligiblePurposeManifests(manifests)");
@@ -429,52 +433,19 @@ test("advancing past the dwelling step (ordinary or skip) always clears any in-f
   assert.ok(fnBody.includes("advanceActNowSession(current)"));
 });
 
-test("the goal-first-action step offers the current task, other non-overdue tasks, and free text -- all three ways of choosing the first action", () => {
-  const fnIndex = screen.indexOf("function renderGoalFirstAction()");
-  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderGoalDesiredSuccess()"));
-  assert.ok(fnBody.includes("currentTaskOption"));
-  // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
-  // both task-pick chips now route through the one shared
-  // handlePickTask (which itself calls setFirstActionFromLinkedTask,
-  // then re-applies a preferred saved exercise for the newly-picked
-  // task if one exists) rather than calling setFirstActionFromLinkedTask
-  // directly inline.
-  assert.ok(fnBody.includes("void handlePickTask(currentTaskOption.id, currentTaskOption.title)"));
-  assert.ok(fnBody.includes("otherTaskOptions.map"));
-  assert.ok(fnBody.includes("משימה אחרת"));
-  assert.ok(fnBody.includes("void handlePickTask(option.id, option.title)"));
-  assert.ok(fnBody.includes("setFirstActionText(current, text)"), "the free-text path must still exist unchanged");
-});
-
-test("handlePickTask is the ONE shared handler for both task-pick chips -- sets the linked-task fields via the existing setFirstActionFromLinkedTask, then re-applies a preferred SAVED exercise for the newly-picked task to ONLY the step-3-through-11 fields, never the feeling already chosen at goal_feeling nor the just-set first-action/task-linking fields", () => {
-  const fnIndex = screen.indexOf("async function handlePickTask(");
-  assert.ok(fnIndex !== -1);
-  const fnBody = screen.slice(fnIndex, screen.indexOf("async function finishFlowAndStartTimer()"));
-  assert.ok(fnBody.includes("setFirstActionFromLinkedTask(current, pickedTaskId, pickedTaskTitle)"));
-  // Widened per a later request: both sources considered now (not just
-  // need_arc) -- safe here because firstActionText is explicitly
-  // preserved (never overwritten) just below, so an arc_behaviour-
-  // sourced winner's own firstActionText (the trigger/reaction text,
-  // irrelevant to a freshly-picked task's own name) is never applied.
-  assert.ok(fnBody.includes("const forTask = savedArcExercisesForTask(allExercises, pickedTaskId);"));
-  assert.ok(!fnBody.includes("savedArcExercisesForTask(allExercises, pickedTaskId).filter((exercise) => exercise.source === \"need_arc\")"), "the need_arc-only filter must be gone from handlePickTask too");
-  assert.ok(fnBody.includes("resolvePreferredSavedArcExercise(forTask)"));
-  assert.ok(fnBody.includes("setPrefillSource(preferred)"));
-  assert.ok(fnBody.includes("setPrefillIncludedSteps(resolvePrefillIncludedSteps(preferred));"));
-  assert.ok(fnBody.includes("selectedFeeling: current.selectedFeeling"), "the feeling already chosen at goal_feeling must survive a later task switch");
-  assert.ok(fnBody.includes("customFeelingText: current.customFeelingText"));
-  assert.ok(fnBody.includes("resolvedFeelingMantra: current.resolvedFeelingMantra"));
-  assert.ok(fnBody.includes("firstActionText: current.firstActionText"), "the exercise's own firstActionText (from whichever task it was captured for) must never overwrite the just-picked task's own name");
-  assert.ok(fnBody.includes("setPrefillSource(null)"), "when no preferred exercise exists for the newly-picked task, prefillSource must be cleared, not left stale from a previous task");
-  assert.ok(fnBody.includes("setPrefillIncludedSteps(null)"), "must also clear prefillIncludedSteps when no preferred exercise exists");
-});
-
-test("resolveOtherNonOverdueTaskOptions reuses the exact same daily-plan resolution as resolveAndOpenNextTask -- never a second, parallel 'what's scheduled today' engine", () => {
-  const fnIndex = screen.indexOf("async function resolveOtherNonOverdueTaskOptions(");
-  const fnBody = screen.slice(fnIndex, fnIndex + 1600);
-  assert.ok(fnBody.includes("resolveDailyPlan("));
-  assert.ok(fnBody.includes("applyScheduleMode("));
-  assert.ok(fnBody.includes("resolveCurrentTaskState("));
+test("Need ARC: Adaptive Habit Preparation & Task Support task: the task-picker (current task / other non-overdue tasks / free text) is fully retired -- the action is always auto-derived from the linked task's own title at mount, never re-chosen mid-flow. No renderGoalFirstAction/renderGoalDesiredSuccess/handlePickTask/resolveOtherNonOverdueTaskOptions, no currentTaskOption/otherTaskOptions/showOtherTasksPicker state", () => {
+  for (const removed of [
+    "function renderGoalFirstAction()",
+    "function renderGoalDesiredSuccess()",
+    "async function handlePickTask(",
+    "async function resolveOtherNonOverdueTaskOptions(",
+    "currentTaskOption",
+    "otherTaskOptions",
+    "showOtherTasksPicker",
+    "setFirstActionFromLinkedTask",
+  ]) {
+    assert.ok(!screen.includes(removed), `${removed} must be fully removed -- the task is never re-picked mid-flow any more`);
+  }
 });
 
 test("app/act-now.tsx threads returnTo/arcFocusPracticeId straight through to ActNowFlowScreen, defaulting both to null when absent", () => {
@@ -490,8 +461,8 @@ test("ActNowFlowScreen accepts returnTo/arcFocusPracticeId props, both optional 
   assert.ok(sigBody.includes("arcFocusPracticeId = null"));
 });
 
-test("finishFlowAndStartTimer's returnTo === 'arc_focus' branch re-tags the just-captured context to {kind: \"arc_focus\", practiceId, taskId} BEFORE navigating, then replaces straight into /tasks/[id]/arc-focus -- skipping the ordinary small-action-timer phase entirely", () => {
-  const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
+test("finishFlow's returnTo === 'arc_focus' branch re-tags the just-captured context to {kind: \"arc_focus\", practiceId, taskId} BEFORE navigating, then replaces straight into /tasks/[id]/arc-focus -- skipping the ordinary small-action-timer phase entirely", () => {
+  const fnIndex = screen.indexOf("async function finishFlow(");
   const fnBody = screen.slice(fnIndex, screen.indexOf("async function finishSmallActionTimerEarly()"));
   const branchIndex = fnBody.indexOf('returnTo === "arc_focus" && arcFocusPracticeId');
   assert.ok(branchIndex !== -1);
@@ -503,8 +474,8 @@ test("finishFlowAndStartTimer's returnTo === 'arc_focus' branch re-tags the just
   assert.ok(branchBody.includes("return;"), "must return before reaching the ordinary snapshot/small-action-timer logic below");
 });
 
-test("finishFlowAndStartTimer's returnTo === 'arc_behaviour' branch (Stage 6) re-tags the just-captured context to {kind: \"arc_behaviour\", taskId} BEFORE navigating, then replaces straight into /tasks/[id]/arc-behaviour -- skipping the ordinary small-action-timer phase, ARC Behaviour is always task-scoped so no standalone-sentinel fallback is needed", () => {
-  const fnIndex = screen.indexOf("async function finishFlowAndStartTimer()");
+test("finishFlow's returnTo === 'arc_behaviour' branch re-tags the just-captured context to {kind: \"arc_behaviour\", taskId} BEFORE navigating, then replaces straight into /tasks/[id]/arc-behaviour -- skipping the ordinary small-action-timer phase, ARC Behaviour is always task-scoped so no standalone-sentinel fallback is needed", () => {
+  const fnIndex = screen.indexOf("async function finishFlow(");
   const fnBody = screen.slice(fnIndex, screen.indexOf("async function finishSmallActionTimerEarly()"));
   const branchIndex = fnBody.indexOf('returnTo === "arc_behaviour" && taskId');
   assert.ok(branchIndex !== -1);
@@ -526,29 +497,24 @@ test("the /act-now route also reads an optional enjoyActionText param, passed st
   assert.ok(route.includes("enjoyActionText={enjoyActionText ?? null}"));
 });
 
-test("ActNowFlowScreen accepts enjoyActionText, defaulting to null, and seeds ONLY a genuinely fresh session's firstActionText from it via the existing setFirstActionText -- never the resumed-snapshot or already-running-small-action-timer branches above it in the same mount effect", () => {
+test("ActNowFlowScreen accepts enjoyActionText, defaulting to null, and seeds the mount effect's own auto-derived action text -- it wins over the linked task's own title when both are present (enjoyActionText ?? task?.title), applied via the existing setFirstActionText to the fresh session BEFORE the saved-exercise pre-fill lookup runs. Need ARC: Adaptive Habit Preparation & Task Support task: restartFlow never reads enjoyActionText -- a restart re-derives from the task's own title alone, same as the mount effect's own fallback when no enjoyActionText is in flight", () => {
   const sigIndex = screen.indexOf("export default function ActNowFlowScreen({");
   const sigBody = screen.slice(sigIndex, sigIndex + 700);
   assert.ok(sigBody.includes("enjoyActionText = null,"));
   assert.ok(sigBody.includes("enjoyActionText?: string | null;"));
 
-  const freshBranchIndex = screen.indexOf("setSession(\n          enjoyActionText");
-  assert.ok(freshBranchIndex !== -1, "the genuinely-fresh-session mount-effect branch must still exist in its own known shape");
-  const freshBranchBody = screen.slice(freshBranchIndex, freshBranchIndex + 300);
-  assert.ok(freshBranchBody.includes("? setFirstActionText(createActNowSession(taskId, new Date().toISOString()), enjoyActionText)"));
-  assert.ok(freshBranchBody.includes(": createActNowSession(taskId, new Date().toISOString())"));
-  // The anchor sits directly after the existing clearSupportiveExperienceContext() call, inside the SAME "genuinely fresh" mount-effect branch.
-  assert.ok(screen.slice(freshBranchIndex - 600, freshBranchIndex).includes("void clearSupportiveExperienceContext();"));
+  const mountEffectIndex = screen.indexOf("useEffect(() => {\n    let cancelled = false;\n    (async () => {");
+  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 3200);
+  assert.ok(mountEffectBody.includes('const actionText = enjoyActionText ?? task?.title ?? "";'));
+  assert.ok(mountEffectBody.includes("if (actionText) fresh = setFirstActionText(fresh, actionText);"));
+  // The anchor sits after the existing clearSupportiveExperienceContext() call, inside the mount effect's own fresh-start path.
+  assert.ok(mountEffectBody.includes("void clearSupportiveExperienceContext();"));
 
-  // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
-  // the saved-exercise pre-fill branches (the mount effect's own
-  // SavedArcExercise lookup, and handlePickTask's re-apply on a
-  // mid-flow task switch) and restartFlow must never read
-  // enjoyActionText at all -- confirms this prop is consumed exactly
-  // once, at the initial mount effect's own final fallback branch.
-  const pickTaskIndex = screen.indexOf("async function handlePickTask(");
-  const pickTaskBody = screen.slice(pickTaskIndex, screen.indexOf("async function finishFlowAndStartTimer()"));
-  assert.ok(!pickTaskBody.includes("enjoyActionText"));
+  // restartFlow re-derives from the task alone -- it never reads enjoyActionText (a restart happens well after the initial route params mattered).
+  const restartIndex = screen.indexOf("async function restartFlow()");
+  const restartBody = screen.slice(restartIndex, restartIndex + 800);
+  assert.ok(!restartBody.includes("enjoyActionText"));
+  assert.ok(restartBody.includes("if (task) fresh = setFirstActionText(fresh, task.title);"));
 });
 
 test("proceedPastArcManifest() is the ONE shared tail for all 3 'ARC Manifest is done/skipped' call sites (finishFlowAndStartTimer's own no-eligible-manifest fallthrough, skipArcManifest, advanceArcManifestPage's terminal branch) -- no duplicated inline setShortActionMinutes/setPhase(\"short_action_duration\") two-liner remains anywhere else in the file", () => {
@@ -635,7 +601,7 @@ test("Need ARC's small_action_timer finished block has a session-level like togg
   assert.ok(phaseBody.includes('toggleExerciseSessionLike("need_arc")'));
   assert.ok(phaseBody.includes('isLiked(exerciseLikePrefs, "exercise_session", "need_arc")'));
   assert.ok(phaseBody.includes("onPress={returnToTaskOrBack}"), "the existing 'המשך למשימה' button must be unchanged");
-  assert.ok(phaseBody.includes("onPress={restartFlow}"), "the existing 'Need ARC' restart button must be unchanged");
+  assert.ok(phaseBody.includes("onPress={() => void restartFlow()}"), "the existing 'Need ARC' restart button must be unchanged");
 });
 
 test("ARC Manifest's pages render THREE distinguishable buttons -- return-to-task (Stage 5), per-behavior like (Stage 5, category manifest_behavior), and this stage's own exercise-level like (category exercise_session, fixed id arc_manifest) -- each a separate, independent signal", () => {
@@ -665,10 +631,12 @@ test("renderCompetingUrgeCheck exists, is wired to session.currentStep === \"com
   const fnIndex = screen.indexOf("function renderCompetingUrgeCheck()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("function renderCompetingUrgeStep()", fnIndex));
   assert.ok(fnBody.includes("answerCompetingUrgeCheck(current, true)"));
-  // "לא" threads prefillIncludedSteps through (a later request: an
-  // arc_behaviour-sourced prefill's own first real step, not a
-  // hardcoded "goal_feeling", when the gate is skipped).
-  assert.ok(fnBody.includes("answerCompetingUrgeCheck(current, false, prefillIncludedSteps ?? undefined)"));
+  // Need ARC: Adaptive Habit Preparation & Task Support task:
+  // answerCompetingUrgeCheck's own includedSteps parameter is retired
+  // along with the manual step-subset concept -- "לא" is now a plain
+  // 2-arg call, landing on presence_rating (the flow's own real first
+  // adaptive question) rather than a hardcoded "goal_feeling".
+  assert.ok(fnBody.includes("answerCompetingUrgeCheck(current, false)"));
 });
 
 test("renderCompetingUrgeStep exists, is wired to all 3 new steps in the main render chain, renders ArcBodyMantraCircle with the step's own instruction text (never session.resolvedFeelingMantra), and never touches ActNowCircleStepRenderer", () => {
@@ -687,7 +655,7 @@ test("renderCompetingUrgeStep exists, is wired to all 3 new steps in the main re
   assert.ok(!dwellStepRenderer.includes("competing_urge"));
 });
 
-test("the opening gate's 'yes' path walks all 3 new steps in order before reaching goal_feeling; the 'no' path reaches goal_feeling in one transition", () => {
+test("the opening gate's 'yes' path walks all 3 new steps in order before reaching presence_rating (the flow's own real first adaptive question); the 'no' path reaches presence_rating directly, in one transition", () => {
   const fresh = createActNowSession("task-1", "2026-12-05T08:00:00.000Z");
   assert.equal(fresh.currentStep, "competing_urge_check");
 
@@ -698,10 +666,10 @@ test("the opening gate's 'yes' path walks all 3 new steps in order before reachi
   yesPath = advanceActNowSession(yesPath);
   assert.equal(yesPath.currentStep, "competing_urge_outside_view");
   yesPath = advanceActNowSession(yesPath);
-  assert.equal(yesPath.currentStep, "goal_feeling");
+  assert.equal(yesPath.currentStep, "presence_rating");
 
   const noPath = answerCompetingUrgeCheck(fresh, false);
-  assert.equal(noPath.currentStep, "goal_feeling");
+  assert.equal(noPath.currentStep, "presence_rating");
 });
 
 test("the gate is reached from a genuinely fresh session (createActNowSession's own generic ACT_NOW_STEP_ORDER[0] read) with zero changes needed to the mount effect's 3 existing branches, and taskId threads through unchanged", () => {
