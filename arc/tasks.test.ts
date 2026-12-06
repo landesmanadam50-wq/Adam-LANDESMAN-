@@ -438,6 +438,28 @@ test("normalizeTask preserves an already-set taskIdentityId that differs from th
   assert.equal(normalizeTask(task).taskIdentityId, "t1");
 });
 
+// ARCPlay Stage 8: plannedArcPlayMode is a per-INSTANCE field, decided
+// in advance from the task detail screen -- defaults to null ("ask at
+// start time," exactly as before this field existed).
+
+test("createEmptyTask defaults plannedArcPlayMode to null", () => {
+  const task = createEmptyTask("t1", "כותרת", "פעולה", "2026-01-01T00:00:00.000Z");
+  assert.equal(task.plannedArcPlayMode, null);
+});
+
+test("normalizeTask backfills plannedArcPlayMode to null for a record saved before this field existed", () => {
+  const legacy = { ...createEmptyTask("t1", "כותרת", "פעולה", "2026-01-01T00:00:00.000Z") } as Task;
+  delete (legacy as Partial<Task>).plannedArcPlayMode;
+  assert.equal(normalizeTask(legacy).plannedArcPlayMode, null);
+});
+
+test("normalizeTask preserves an already-set plannedArcPlayMode ('level' or 'full')", () => {
+  const levelTask = { ...createEmptyTask("t1", "כותרת", "פעולה", "2026-01-01T00:00:00.000Z"), plannedArcPlayMode: "level" as const };
+  assert.equal(normalizeTask(levelTask).plannedArcPlayMode, "level");
+  const fullTask = { ...createEmptyTask("t1", "כותרת", "פעולה", "2026-01-01T00:00:00.000Z"), plannedArcPlayMode: "full" as const };
+  assert.equal(normalizeTask(fullTask).plannedArcPlayMode, "full");
+});
+
 // Manifest Goals & Automatic Task Scheduling task: purposeManifestId/
 // purposeManifestGoalId/purposeManifestTaskOrder are purely additive --
 // never required, never auto-set, and completely unrelated to the

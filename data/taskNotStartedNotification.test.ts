@@ -298,7 +298,9 @@ test("checkpoint (Task LIVE wiring): performStart() retires this notification th
   const activeTaskScreen = readSource("live/ActiveTaskScreen.tsx");
   assert.match(activeTaskScreen, /import \{ recomputeTaskNotStartedNotification \} from "\.\.\/data\/taskNotStartedNotification\.ts";/);
   const performStartIndex = activeTaskScreen.indexOf("async function performStart()");
-  const performStartBody = activeTaskScreen.slice(performStartIndex, performStartIndex + 700);
+  // ARCPlay Stage 8: widened (700 -> 1200) for the new arcPlayLevelDecisionDone/
+  // feedback-state reset block added right at the top of performStart().
+  const performStartBody = activeTaskScreen.slice(performStartIndex, performStartIndex + 1200);
   assert.ok(performStartBody.includes("void recomputeTaskNotStartedNotification();"));
   const pairedOccurrences = activeTaskScreen.split("await recomputeTaskTransitionNotification(task.id);\n    await recomputeTaskNotStartedNotification();").length - 1;
   assert.equal(pairedOccurrences, 2, "both handleComplete()-area call sites must be paired");

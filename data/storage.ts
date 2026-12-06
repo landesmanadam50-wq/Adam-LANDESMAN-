@@ -141,7 +141,7 @@ import {
   upsertTaskArcBehaviourSettingsInList,
 } from "../arc/taskArcBehaviourSettings.ts";
 import type { TaskArcBehaviourSettings } from "../arc/taskArcBehaviourSettings.ts";
-import { normalizeArcPlayGame, upsertArcPlayGameInList } from "../arc/arcPlayGame.ts";
+import { normalizeArcPlayGame, normalizeArcPlayLevelCompletion, upsertArcPlayGameInList } from "../arc/arcPlayGame.ts";
 import type { ArcPlayGame, ArcPlayLevelCompletion } from "../arc/arcPlayGame.ts";
 import type { SupportiveExperienceContext } from "../arc/supportiveExperienceContext.ts";
 import type { ArcBehaviourSession } from "../arc/arcBehaviourSession.ts";
@@ -4901,7 +4901,7 @@ export async function loadArcPlayLevelCompletions(): Promise<ArcPlayLevelComplet
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as ArcPlayLevelCompletion[];
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.map(normalizeArcPlayLevelCompletion) : [];
   } catch (error) {
     console.warn("[storage] Stored ArcPlayLevelCompletions are not valid JSON -- returning an empty list rather than crashing.", error);
     return [];

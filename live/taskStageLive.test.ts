@@ -34,8 +34,10 @@ test("performStart starts the FIRST configured stage's own duration (never the w
   // as before this feature existed. ARCPlay Stage 7: effectiveStagesForStart
   // now reads from activeOverride (arcPlayOverride ?? enjoyOverride),
   // mutually exclusive by construction -- a task with neither chosen
-  // still resolves to task.actionStages exactly as before.
-  const fnBody = screen.slice(fnIndex, fnIndex + 12600);
+  // still resolves to task.actionStages exactly as before. ARCPlay
+  // Stage 8: widened again (12600 -> 13200) for the new
+  // arcPlayLevelDecisionDone/feedback-state reset block.
+  const fnBody = screen.slice(fnIndex, fnIndex + 13200);
   assert.ok(fnBody.includes("const effectiveStagesForStart = activeOverride ?? task.actionStages;"));
   assert.ok(fnBody.includes("const staged = hasConfiguredActionStages(effectiveStagesForStart);"));
   assert.ok(fnBody.includes("const firstStage = staged ? resolveFirstActionStage(effectiveStagesForStart!) : null;"));

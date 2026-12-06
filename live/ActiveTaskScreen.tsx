@@ -158,9 +158,19 @@ import { loadArcBookChapters } from "../data/storage.ts";
 // ARCPlay Stage 6: this task identity's own game, if one exists --
 // feeds the new "🎮 ARC Play" entry point button below, the exact
 // same convention as the pre-existing "🎯 תרגול ARC Behaviour" button.
-import { loadArcPlayGames } from "../data/storage.ts";
-import { buildArcPlayOverrideStages, resolveArcPlayGameForTaskIdentity } from "../arc/arcPlayGame.ts";
-import type { ArcPlayGame } from "../arc/arcPlayGame.ts";
+import { appendArcPlayLevelCompletionEntry, loadArcPlayGames, upsertArcPlayGameEntry } from "../data/storage.ts";
+import {
+  advanceGameLevel,
+  buildArcPlayOverrideStages,
+  createArcPlayLevelCompletion,
+  generateArcPlayLevelCompletionId,
+  isAtFinalLevel,
+  regressGameLevel,
+  resolveArcPlayGameForTaskIdentity,
+  resolveLevelBreakdown,
+  stayAtLevel,
+} from "../arc/arcPlayGame.ts";
+import type { ArcPlayGame, ArcPlayLevelCompletion } from "../arc/arcPlayGame.ts";
 import type { PurposeManifest } from "../arc/purposeManifest.ts";
 import { resolveTaskPurposeContext } from "../arc/taskPurposeContext.ts";
 import TaskPurposeCard from "./components/TaskPurposeCard.tsx";
@@ -180,6 +190,9 @@ import DynamicPlanningTaskLiveEntry from "./components/DynamicPlanningTaskLiveEn
  * task with no pending postponement at all is a silent no-op.
  */
 /** Task Shortening/Rescheduling UI: how many minutes each option reduces/extends by -- deterministic chip choices, never free-text minutes, matching this codebase's own established REST_DURATION_OPTIONS_MINUTES convention. */
+/** ARCPlay Stage 8 (spec section 6): the two 0-10 feedback ratings' own chip row values. */
+const ARC_PLAY_RATING_VALUES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
 const SHORTEN_TASK_OPTIONS_MINUTES = [5, 10, 15];
 const RESCHEDULE_NEXT_TASK_OPTIONS_MINUTES = [15, 30, 60];
 const ADJUST_NEXT_DURATION_OPTIONS_MINUTES = [15, 30, 45, 60];
@@ -354,6 +367,19 @@ export default function ActiveTaskScreen({
    */
   const [showArcPlayChooserGate, setShowArcPlayChooserGate] = useState(false);
   const [chosenArcPlayLevel, setChosenArcPlayLevel] = useState(false);
+  /**
+   * ARCPlay Stage 8: the in-place level-complete decision/feedback UI
+   * (rendered inline alongside the ordinary "המשימה הושלמה" state, same
+   * "zero mandatory screens" convention as every other post-completion
+   * block here) -- all reset at the top of performStart() so a later,
+   * unrelated run of this task never inherits a previous level's
+   * leftover feedback or an already-made decision.
+   */
+  const [arcPlayLevelDecisionDone, setArcPlayLevelDecisionDone] = useState(false);
+  const [savingArcPlayLevelDecision, setSavingArcPlayLevelDecision] = useState(false);
+  const [arcPlayFeedbackMostFunPartId, setArcPlayFeedbackMostFunPartId] = useState<string | null>(null);
+  const [arcPlayFeedbackEnjoyment, setArcPlayFeedbackEnjoyment] = useState<number | null>(null);
+  const [arcPlayFeedbackEase, setArcPlayFeedbackEase] = useState<number | null>(null);
   const [chosenEnjoyableAction, setChosenEnjoyableAction] = useState<TaskEnjoyableAction | null>(null);
   const [newEnjoyActionText, setNewEnjoyActionText] = useState("");
   const [newEnjoyActionMinutes, setNewEnjoyActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
@@ -1195,6 +1221,17 @@ export default function ActiveTaskScreen({
   }
 
   /**
+   * ARCPlay Stage 8 (spec section 8): sets this ONE instance's own
+   * advance decision -- re-tapping the already-selected option clears
+   * it back to null ("ask at start time," exactly as before this field
+   * existed), same allowClear convention as every other chip row here.
+   */
+  async function handleSetPlannedArcPlayMode(mode: "level" | "full") {
+    if (!task) return;
+    await persistTask({ ...task, plannedArcPlayMode: task.plannedArcPlayMode === mode ? null : mode });
+  }
+
+  /**
    * Floating task timer task, requirement 4: the work timer's own
    * end-of-timer signal is now the real ~10s notifee ring (data/
    * taskAlarm.ts's armTaskTimerEndAlarm) -- a mechanism SEPARATE from
@@ -1250,11 +1287,24 @@ export default function ActiveTaskScreen({
       setShowVisualizationGate(true);
       return;
     }
-    // ARCPlay Stage 7: offered FIRST, only for a task with no editor-
+    // ARCPlay Stage 7/8: offered FIRST, only for a task with no editor-
     // configured stage breakdown of its own AND an existing game for
     // this task identity. "לבצע את המשימה המלאה" falls through,
     // unmodified, to the ARC-Enjoy chooser/plain-start path below.
+    // Stage 8: a task.plannedArcPlayMode set in advance (from the task
+    // detail screen) skips this chooser entirely, going straight to
+    // whichever one the trainee already decided -- never asked twice
+    // for the same decision.
     if (arcPlayGame && !hasConfiguredActionStages(task.actionStages)) {
+      if (task.plannedArcPlayMode === "level") {
+        setChosenArcPlayLevel(true);
+        await performStart();
+        return;
+      }
+      if (task.plannedArcPlayMode === "full") {
+        await proceedPastArcPlayChoice();
+        return;
+      }
       setShowArcPlayChooserGate(true);
       return;
     }
@@ -1351,6 +1401,14 @@ export default function ActiveTaskScreen({
   async function performStart() {
     if (!task) return;
     await markOriginalTaskStartedIfPending(task.id, new Date().toISOString());
+    // ARCPlay Stage 8: a fresh start never inherits a PREVIOUS run's
+    // already-made level decision or leftover feedback draft -- same
+    // "reset immediately" discipline as chosenArcPlayLevel/chosenEnjoyableAction
+    // just below.
+    setArcPlayLevelDecisionDone(false);
+    setArcPlayFeedbackMostFunPartId(null);
+    setArcPlayFeedbackEnjoyment(null);
+    setArcPlayFeedbackEase(null);
     // ARCHI -- Adaptive Task Execution & Emotional Persistence task,
     // section 2: starting a task through ANY path here (this normal
     // button, the alarm's own "Start Task" action, or autoStart=1)
@@ -1581,6 +1639,40 @@ export default function ActiveTaskScreen({
     // special-kind branch in this function.
     if (task.linkedAction && task.linkedAction.kind !== "none") {
       await openLinkedAction(task, task.linkedAction);
+    }
+  }
+
+  /**
+   * ARCPlay Stage 8 (spec section 8): the in-place level-decision row's
+   * own handler -- advancing/staying/going back all persist the
+   * updated ArcPlayGame AND append an append-only ArcPlayLevelCompletion
+   * (carrying whatever short feedback was actually filled in, every
+   * field optional). "Declining to advance at the ceiling level simply
+   * leaves the game there" -- "stay" is a completely valid, un-penalized
+   * choice, never forced toward "advance." Guarded by taskCompletingRef's
+   * own ordering being already-true by the time this ever renders, so
+   * this never races handleComplete() itself.
+   */
+  async function handleArcPlayLevelDecision(decision: ArcPlayLevelCompletion["decision"]) {
+    if (!arcPlayGame || savingArcPlayLevelDecision) return;
+    setSavingArcPlayLevelDecision(true);
+    try {
+      const now = new Date().toISOString();
+      const updatedGame =
+        decision === "advance" ? advanceGameLevel(arcPlayGame, now) : decision === "back" ? regressGameLevel(arcPlayGame, now) : stayAtLevel(arcPlayGame, now);
+      await upsertArcPlayGameEntry(updatedGame);
+      setArcPlayGame(updatedGame);
+      const mostFunPart = resolveLevelBreakdown(arcPlayGame, arcPlayGame.currentLevel).entries.find((entry) => entry.part.id === arcPlayFeedbackMostFunPartId)?.part ?? null;
+      await appendArcPlayLevelCompletionEntry(
+        createArcPlayLevelCompletion(generateArcPlayLevelCompletionId(), arcPlayGame.id, arcPlayGame.currentLevel, decision, now, {
+          mostFunPartLabel: mostFunPart?.label ?? null,
+          enjoymentRating: arcPlayFeedbackEnjoyment,
+          easeOfPersistenceRating: arcPlayFeedbackEase,
+        })
+      );
+      setArcPlayLevelDecisionDone(true);
+    } finally {
+      setSavingArcPlayLevelDecision(false);
     }
   }
 
@@ -2922,6 +3014,27 @@ export default function ActiveTaskScreen({
                 <Text style={styles.secondaryButtonText}>🎮 ARC Play</Text>
               </Pressable>
             )}
+            {/* ARCPlay Stage 8 (spec section 8): decide IN ADVANCE, before
+                pressing "התחלה" -- when set, handleStart() skips its own
+                ARC Play chooser gate entirely and goes straight to the
+                chosen one. Re-tapping the already-selected chip clears
+                it back to "ask at start time." */}
+            {arcPlayGame && !hasConfiguredActionStages(task.actionStages) && (
+              <View style={styles.enjoyChooserChipRow}>
+                <Pressable
+                  style={[styles.chip, task.plannedArcPlayMode === "level" && styles.chipSelected]}
+                  onPress={() => void handleSetPlannedArcPlayMode("level")}
+                >
+                  <Text style={[styles.chipText, task.plannedArcPlayMode === "level" && styles.chipTextSelected]}>לתכנן: לשחק את הרמה</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.chip, task.plannedArcPlayMode === "full" && styles.chipSelected]}
+                  onPress={() => void handleSetPlannedArcPlayMode("full")}
+                >
+                  <Text style={[styles.chipText, task.plannedArcPlayMode === "full" && styles.chipTextSelected]}>לתכנן: משימה מלאה</Text>
+                </Pressable>
+              </View>
+            )}
             {/* ARC-system upgrade task, Part 2: an OPTIONAL window, never a
                 required gate -- "התחלה" above always remains available
                 without ever going through this. */}
@@ -2989,6 +3102,71 @@ export default function ActiveTaskScreen({
         {!showIdentityInsightPrompt && (task.status === "completed" || taskCompleting) ? (
           <View>
             <Text style={styles.completedLabel}>המשימה הושלמה</Text>
+            {/* ARCPlay Stage 8 (spec section 8): "level completion =
+                task completion" already falls out for free from
+                handleCompleteStage's own no-next-stage branch reaching
+                this exact handleComplete() -- rendered IN PLACE here,
+                never a forced navigation, same "zero mandatory screens"
+                convention as every other post-completion block in this
+                file. Hidden the instant a decision is actually recorded
+                (arcPlayLevelDecisionDone), falling through to the
+                ordinary "😄 מעולה · המשימה הבאה" block below exactly as
+                for any other task. */}
+            {stageProgress?.overrideSource === "arc_play" && arcPlayGame && !arcPlayLevelDecisionDone && (
+              <View style={styles.arcPlaySetupBlock}>
+                <Text style={styles.question}>{`סיימת את רמה ${arcPlayGame.currentLevel} של ${arcPlayGame.name}!`}</Text>
+                <Text style={styles.hint}>מה היה החלק שהכי נהנית ממנו ברמה הזו? (רשות)</Text>
+                <View style={styles.enjoyChooserChipRow}>
+                  {resolveLevelBreakdown(arcPlayGame, arcPlayGame.currentLevel).entries.map((entry) => (
+                    <Pressable
+                      key={entry.part.id}
+                      style={[styles.chip, arcPlayFeedbackMostFunPartId === entry.part.id && styles.chipSelected]}
+                      onPress={() => setArcPlayFeedbackMostFunPartId((prev) => (prev === entry.part.id ? null : entry.part.id))}
+                    >
+                      <Text style={[styles.chipText, arcPlayFeedbackMostFunPartId === entry.part.id && styles.chipTextSelected]}>{entry.part.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={styles.hint}>עד כמה נהנית מהרמה הזו? (0-10, רשות)</Text>
+                <View style={styles.enjoyChooserChipRow}>
+                  {ARC_PLAY_RATING_VALUES.map((rating) => (
+                    <Pressable
+                      key={`arc-play-enjoyment-${rating}`}
+                      style={[styles.chip, arcPlayFeedbackEnjoyment === rating && styles.chipSelected]}
+                      onPress={() => setArcPlayFeedbackEnjoyment((prev) => (prev === rating ? null : rating))}
+                    >
+                      <Text style={[styles.chipText, arcPlayFeedbackEnjoyment === rating && styles.chipTextSelected]}>{rating}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={styles.hint}>עד כמה היה לך קל להתמיד ברמה הזו? (0-10, רשות)</Text>
+                <View style={styles.enjoyChooserChipRow}>
+                  {ARC_PLAY_RATING_VALUES.map((rating) => (
+                    <Pressable
+                      key={`arc-play-ease-${rating}`}
+                      style={[styles.chip, arcPlayFeedbackEase === rating && styles.chipSelected]}
+                      onPress={() => setArcPlayFeedbackEase((prev) => (prev === rating ? null : rating))}
+                    >
+                      <Text style={[styles.chipText, arcPlayFeedbackEase === rating && styles.chipTextSelected]}>{rating}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {isAtFinalLevel(arcPlayGame) && (
+                  <Text style={styles.hint}>הגעת לרמה הגבוהה ביותר שמוגדרת כרגע -- ניתן להוסיף חלק חדש במסך ARC Play.</Text>
+                )}
+                <View style={styles.buttonRow}>
+                  <Pressable style={styles.secondaryButton} onPress={() => void handleArcPlayLevelDecision("advance")} disabled={savingArcPlayLevelDecision}>
+                    <Text style={styles.secondaryButtonText}>לעלות לרמה הבאה</Text>
+                  </Pressable>
+                  <Pressable style={styles.secondaryButton} onPress={() => void handleArcPlayLevelDecision("stay")} disabled={savingArcPlayLevelDecision}>
+                    <Text style={styles.secondaryButtonText}>להישאר ברמה הזו</Text>
+                  </Pressable>
+                  <Pressable style={styles.secondaryButton} onPress={() => void handleArcPlayLevelDecision("back")} disabled={savingArcPlayLevelDecision}>
+                    <Text style={styles.secondaryButtonText}>לחזור רמה אחת</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
             {/* ARC Routine task, Stage 4: an always-shown, optional link
                 to the existing positive-experience documentation screen
                 -- new wiring (an ordinary single-task completion never
@@ -3221,6 +3399,11 @@ const styles = StyleSheet.create({
   moodButtonRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 },
   chip: { backgroundColor: "#E6F4FE", paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8 },
   chipText: { color: "#0a7ea4", fontSize: 14 },
+  /** ARCPlay Stage 8: the level-complete feedback chips' own "selected" state -- same darker-fill convention as live/components/ArcAddictionRatingRow.tsx's own chipSelected. */
+  chipSelected: { backgroundColor: "#0a7ea4" },
+  chipTextSelected: { color: "#fff", fontWeight: "600" },
+  /** ARCPlay Stage 8: the in-place level-complete decision/feedback block -- same card-section convention as live/SessionReflectionScreen.tsx's own arcPlaySetupBlock. */
+  arcPlaySetupBlock: { borderTopWidth: 1, borderTopColor: "#f0f0f0", paddingTop: 10, marginTop: 10, gap: 8 },
   primaryButton: { backgroundColor: "#0a7ea4", paddingVertical: 14, borderRadius: 10, alignItems: "center", marginTop: 8 },
   primaryButtonText: { color: "#fff", fontWeight: "600", fontSize: 16 },
   secondaryButton: { borderWidth: 1, borderColor: "#0a7ea4", paddingVertical: 12, paddingHorizontal: 18, borderRadius: 10, alignItems: "center" },

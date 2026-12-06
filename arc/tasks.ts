@@ -112,6 +112,19 @@ export interface Task {
    * ARC Play's own game) is keyed by THIS field, never by `id` directly.
    */
   taskIdentityId: string;
+  /**
+   * ARCPlay Stage 8 (spec section 8): set in advance, per INSTANCE
+   * (never per identity -- a specific occurrence's own plan, not a
+   * standing default), from the task detail screen. "level" skips
+   * Task LIVE's own start-of-task ARC Play chooser gate straight into
+   * playing the current level; "full" skips it straight into the full
+   * task (falling through to the ARC Enjoy chooser exactly as if no
+   * game existed); null (the default) asks at start time exactly as
+   * before this field existed. Has no effect at all for a task with no
+   * ArcPlayGame for its identity, or one with its own editor-configured
+   * actionStages (the same gating rule the chooser gate itself uses).
+   */
+  plannedArcPlayMode: "level" | "full" | null;
   title: string;
   description: string | null;
   /** Final Morning Flow Requirements Audit task: free-text, optional -- where the task happens, so the Daily Visualization exercise's own per-task visualization can use it alongside the saved time and first action. Never required, never inferred. */
@@ -508,6 +521,7 @@ export function createEmptyTask(id: string, title: string, firstAction: string, 
   return {
     id,
     taskIdentityId: id,
+    plannedArcPlayMode: null,
     title,
     description: null,
     location: null,
@@ -584,6 +598,7 @@ export function normalizeTask(task: Task): Task {
   return {
     ...task,
     taskIdentityId: task.taskIdentityId ?? task.id,
+    plannedArcPlayMode: task.plannedArcPlayMode ?? null,
     description: task.description ?? null,
     location: task.location ?? null,
     transitionMantraTemplate: task.transitionMantraTemplate ?? null,

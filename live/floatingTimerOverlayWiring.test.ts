@@ -45,8 +45,9 @@ test("requirements 1+6: performStart (reached via handleStart's required-before-
   // near the top of performStart.
   // ARCPlay Stage 7: widened again (11900 -> 13000) for the new
   // arcPlayOverride/overrideSource construction near the top of
-  // performStart.
-  const fnBody = screen.slice(fnIndex, fnIndex + 13000);
+  // performStart. ARCPlay Stage 8: widened again (13000 -> 13300) for
+  // the new arcPlayLevelDecisionDone/feedback-state reset block.
+  const fnBody = screen.slice(fnIndex, fnIndex + 13300);
   assert.ok(fnBody.includes("await showFloatingTimerOverlay(runWithNotification, task, freshStageProgress, nextScheduledTaskForOverlay);"));
 });
 

@@ -12,6 +12,7 @@ import {
   isArcPlayPartUnlocked,
   isAtFinalLevel,
   normalizeArcPlayGame,
+  normalizeArcPlayLevelCompletion,
   regressGameLevel,
   resolveArcPlayGameForTaskIdentity,
   resolveArcPlayPartSpan,
@@ -186,11 +187,55 @@ test("resolveArcPlayGameForTaskIdentity/upsertArcPlayGameInList: exactly one gam
   assert.equal(resolveArcPlayGameForTaskIdentity(replaced, "identity-1")?.currentLevel, 2);
 });
 
-test("ArcPlayLevelCompletion: createArcPlayLevelCompletion + arcPlayLevelCompletionsForGame -- an append-only history log, scoped per game", () => {
+test("ArcPlayLevelCompletion: createArcPlayLevelCompletion + arcPlayLevelCompletionsForGame -- an append-only history log, scoped per game. Feedback is optional -- omitted entirely, every field defaults to null.", () => {
   const completion = createArcPlayLevelCompletion("c1", "game-1", 3, "advance", NOW);
-  assert.deepEqual(completion, { id: "c1", gameId: "game-1", level: 3, completedAt: NOW, decision: "advance" });
+  assert.deepEqual(completion, {
+    id: "c1",
+    gameId: "game-1",
+    level: 3,
+    completedAt: NOW,
+    decision: "advance",
+    mostFunPartLabel: null,
+    enjoymentRating: null,
+    easeOfPersistenceRating: null,
+  });
   const all: ArcPlayLevelCompletion[] = [completion, createArcPlayLevelCompletion("c2", "game-2", 1, "stay", NOW)];
   assert.deepEqual(arcPlayLevelCompletionsForGame(all, "game-1"), [completion]);
+});
+
+// ARCPlay Stage 8 (spec section 6): the optional short feedback -- most
+// fun part / enjoyment / ease-of-persistence, each independently
+// nullable.
+test("ArcPlayLevelCompletion: createArcPlayLevelCompletion accepts an explicit feedback object, carrying every field through verbatim", () => {
+  const completion = createArcPlayLevelCompletion("c3", "game-1", 4, "stay", NOW, {
+    mostFunPartLabel: "הליכה",
+    enjoymentRating: 8,
+    easeOfPersistenceRating: 6,
+  });
+  assert.deepEqual(completion, {
+    id: "c3",
+    gameId: "game-1",
+    level: 4,
+    completedAt: NOW,
+    decision: "stay",
+    mostFunPartLabel: "הליכה",
+    enjoymentRating: 8,
+    easeOfPersistenceRating: 6,
+  });
+});
+
+test("normalizeArcPlayLevelCompletion backfills every feedback field to null for a completion saved before Stage 8 existed", () => {
+  const legacy = { id: "c4", gameId: "game-1", level: 2, completedAt: NOW, decision: "advance" } as unknown as ArcPlayLevelCompletion;
+  assert.deepEqual(normalizeArcPlayLevelCompletion(legacy), {
+    id: "c4",
+    gameId: "game-1",
+    level: 2,
+    completedAt: NOW,
+    decision: "advance",
+    mostFunPartLabel: null,
+    enjoymentRating: null,
+    easeOfPersistenceRating: null,
+  });
 });
 
 // --- ARCPlay Stage 7: buildArcPlayOverrideStages ---

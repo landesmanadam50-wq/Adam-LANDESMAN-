@@ -77,6 +77,24 @@ export interface ArcPlayLevelCompletion {
   level: number;
   completedAt: string;
   decision: "advance" | "stay" | "back";
+  /**
+   * ARCPlay Stage 8 (spec section 6): a short ARC-Enjoy-style feedback,
+   * exactly like the "most fun part" / enjoyment / ease-of-persistence
+   * questions ARC Enjoy's own capture screen already asks -- every
+   * field optional, all null for a completion recorded before this
+   * stage existed (normalizeArcPlayLevelCompletion backfills them).
+   */
+  mostFunPartLabel: string | null;
+  /** 0-10, nullable. */
+  enjoymentRating: number | null;
+  /** 0-10, nullable -- "how easy was it to keep going at this level." */
+  easeOfPersistenceRating: number | null;
+}
+
+export interface ArcPlayLevelCompletionFeedback {
+  mostFunPartLabel: string | null;
+  enjoymentRating: number | null;
+  easeOfPersistenceRating: number | null;
 }
 
 export function generateArcPlayGameId(): string {
@@ -269,8 +287,25 @@ export function regressGameLevel(game: ArcPlayGame, now: string): ArcPlayGame {
   return { ...game, currentLevel: Math.max(1, game.currentLevel - 1), updatedAt: now };
 }
 
-export function createArcPlayLevelCompletion(id: string, gameId: string, level: number, decision: ArcPlayLevelCompletion["decision"], now: string): ArcPlayLevelCompletion {
-  return { id, gameId, level, completedAt: now, decision };
+export function createArcPlayLevelCompletion(
+  id: string,
+  gameId: string,
+  level: number,
+  decision: ArcPlayLevelCompletion["decision"],
+  now: string,
+  feedback: ArcPlayLevelCompletionFeedback = { mostFunPartLabel: null, enjoymentRating: null, easeOfPersistenceRating: null }
+): ArcPlayLevelCompletion {
+  return { id, gameId, level, completedAt: now, decision, ...feedback };
+}
+
+/** Backfills a completion saved before the feedback fields existed -- same normalize-at-load-time convention as normalizeArcPlayGame above. */
+export function normalizeArcPlayLevelCompletion(raw: ArcPlayLevelCompletion): ArcPlayLevelCompletion {
+  return {
+    ...raw,
+    mostFunPartLabel: raw.mostFunPartLabel ?? null,
+    enjoymentRating: raw.enjoymentRating ?? null,
+    easeOfPersistenceRating: raw.easeOfPersistenceRating ?? null,
+  };
 }
 
 /** Backfills a game saved before a later field existed -- same normalize-at-load-time convention as every other record in this codebase. */

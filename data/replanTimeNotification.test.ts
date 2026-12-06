@@ -167,7 +167,9 @@ test("checkpoint (Task LIVE wiring): performStart() retires this notification th
   const activeTaskScreen = readSource("live/ActiveTaskScreen.tsx");
   assert.match(activeTaskScreen, /import \{ recomputeReplanTimeNotification \} from "\.\.\/data\/replanTimeNotification\.ts";/);
   const performStartIndex = activeTaskScreen.indexOf("async function performStart()");
-  const performStartBody = activeTaskScreen.slice(performStartIndex, performStartIndex + 1000);
+  // ARCPlay Stage 8: widened (1000 -> 1500) for the new arcPlayLevelDecisionDone/
+  // feedback-state reset block added right at the top of performStart().
+  const performStartBody = activeTaskScreen.slice(performStartIndex, performStartIndex + 1500);
   assert.ok(performStartBody.includes("void recomputeReplanTimeNotification();"));
   const pairedOccurrences = activeTaskScreen.split("await recomputeTaskMemoryReminderNotification();\n    await recomputeFreeTimeWindowNotification();\n    await recomputeReplanTimeNotification();").length - 1;
   assert.equal(pairedOccurrences, 2, "both handleComplete()-area call sites must end with this exact sequence");
