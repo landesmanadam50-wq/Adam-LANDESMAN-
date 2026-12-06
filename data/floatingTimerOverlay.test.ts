@@ -868,11 +868,12 @@ test("onStartCommand reads the two new extras back into their own instance field
   assert.ok(fnBody.includes('needArcAlertTaskTitle = intent.getStringExtra(EXTRA_NEED_ARC_ALERT_TASK_TITLE) ?: ""'));
 });
 
-test("renderNow() gates actNowButtonView's own visibility: VISIBLE while a task is active OR a pre-task alert is due, GONE otherwise -- urgeArcButtonView is never touched by this condition, staying permanently visible", () => {
+test("renderNow() gates actNowButtonView's own content by state -- ARC Feel task, Stage 4: this slot is now ALWAYS visible (superseding the prior idle+no-alert GONE behavior), its label swapping between 'ARC Feel' (idle, no alert due) and 'Need ARC' (active task, or idle with an alert due) -- urgeArcButtonView is never touched by this condition, staying permanently visible", () => {
   const fnIndex = serviceKt.indexOf("private fun renderNow()");
   const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("val hasNeedArcAlert = needArcAlertTaskId.isNotEmpty()"));
-  assert.ok(fnBody.includes("actNowButtonView?.visibility = if (!isIdle || hasNeedArcAlert) View.VISIBLE else View.GONE"));
+  assert.ok(fnBody.includes("actNowButtonView?.visibility = View.VISIBLE"));
+  assert.ok(fnBody.includes('actNowButtonView?.text = if (isIdle && !hasNeedArcAlert) "ARC Feel" else "Need ARC"'));
   assert.ok(!fnBody.includes("urgeArcButtonView?.visibility"), "ARC Urge's own visibility must stay completely untouched by this task");
 });
 

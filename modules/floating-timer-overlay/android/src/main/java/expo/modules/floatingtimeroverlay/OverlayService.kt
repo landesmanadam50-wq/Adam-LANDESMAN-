@@ -228,6 +228,11 @@ class OverlayService : Service() {
     // blue ARC_FEEL_BACKGROUND used, renamed to reflect its new purpose.
     private const val ACT_NOW_BACKGROUND = "#FF1565C0"
     private const val ACT_NOW_OPEN_DEBOUNCE_MS = 1500L
+    // ARC Feel task, Stage 4: the same pillRow slot's OTHER destination --
+    // own debounce constant, same 1500ms convention as every other
+    // tappable region here, kept separate from ACT_NOW_OPEN_DEBOUNCE_MS
+    // since the two destinations are never active in the same tap.
+    private const val ARC_FEEL_OPEN_DEBOUNCE_MS = 1500L
     // Need ARC: Adaptive Habit Preparation & Task Support task: a new,
     // dedicated idle-state-only row -- solid amber/orange, distinct from
     // every other row's own color, so a due pre-task alert is never
@@ -337,6 +342,7 @@ class OverlayService : Service() {
   private var lastAddTaskTapAtMs: Long = 0L
   private var lastUrgeArcTapAtMs: Long = 0L
   private var lastActNowTapAtMs: Long = 0L
+  private var lastArcFeelTapAtMs: Long = 0L
   private var lastNeedArcAlertTapAtMs: Long = 0L
 
   private var taskId: String = ""
@@ -683,6 +689,30 @@ class OverlayService : Service() {
   }
 
   /**
+   * ARC Feel task, Stage 4: opens the new param-less app/arc-feel.tsx
+   * route directly -- same debounced Intent.ACTION_VIEW deep-link shape
+   * as openActNow() right above, but NEVER carries a taskId (ARC Feel
+   * is never tied to any task, even when one happens to be active, and
+   * in practice this is only ever reached while idle anyway). The ONE
+   * new tap destination this stage adds; every other existing button
+   * (ARC Urge, the current-task row, etc.) is untouched.
+   */
+  private fun openArcFeel() {
+    val now = System.currentTimeMillis()
+    if (now - lastArcFeelTapAtMs < ARC_FEEL_OPEN_DEBOUNCE_MS) return
+    lastArcFeelTapAtMs = now
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("archi://arc-feel")).apply {
+      setPackage(packageName)
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+      startActivity(intent)
+    } catch (_: Exception) {
+      // No matching activity -- nothing more this side can do.
+    }
+  }
+
+  /**
    * Need ARC: Adaptive Habit Preparation & Task Support task: tapping
    * the dedicated alert row -- same destination openActNow() already
    * reaches for the idle-alert case (effectiveTaskId above), plus the
@@ -774,7 +804,18 @@ class OverlayService : Service() {
     // keeps auto-appearing exactly as before (never reselected, never
     // touched by this new condition).
     val hasNeedArcAlert = needArcAlertTaskId.isNotEmpty()
-    actNowButtonView?.visibility = if (!isIdle || hasNeedArcAlert) View.VISIBLE else View.GONE
+    // ARC Feel task, Stage 4: this slot is now ALWAYS visible -- never
+    // GONE. Idle with no Need ARC alert due now shows "ARC Feel"
+    // (task-less; its own tap opens openArcFeel()); every other state
+    // (idle with an alert due, or an active task) keeps the exact prior
+    // "Need ARC" label and openActNow() destination, completely
+    // unchanged. Both the label and the destination (see downOnActNow
+    // below) are recomputed from the same isIdle/hasNeedArcAlert state
+    // on every render/tap, so ARC Feel reappears automatically the
+    // moment the active task ends or the alert clears -- nothing
+    // sticky, never a third button alongside urgeArcButtonView.
+    actNowButtonView?.visibility = View.VISIBLE
+    actNowButtonView?.text = if (isIdle && !hasNeedArcAlert) "ARC Feel" else "Need ARC"
     needArcAlertView?.let { view ->
       if (isIdle && hasNeedArcAlert) {
         view.text = "$needArcAlertTaskTitle · הגיע הזמן לתרגל Need ARC"
@@ -1613,7 +1654,17 @@ class OverlayService : Service() {
             // pillRow sibling, visible while collapsed too, and no
             // submenu to close anymore (the "ARC" toggle it replaced is
             // gone).
-            openActNow()
+            //
+            // ARC Feel task, Stage 4: this slot's own destination is now
+            // state-derived on every tap, mirroring renderNow()'s own
+            // label logic exactly -- idle with no Need ARC alert due
+            // opens ARC Feel (task-less); every other state still opens
+            // Need ARC via openActNow(), completely unchanged.
+            if (taskId.isEmpty() && needArcAlertTaskId.isEmpty()) {
+              openArcFeel()
+            } else {
+              openActNow()
+            }
           } else if (downOnNeedArcAlert) {
             // Need ARC: Adaptive Habit Preparation & Task Support task:
             // same precedent as downOnActNow right above -- this row is
