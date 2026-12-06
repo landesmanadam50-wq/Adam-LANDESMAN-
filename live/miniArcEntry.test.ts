@@ -52,8 +52,10 @@ test("Task LIVE no longer offers a dedicated 'Mini ARC' button, nor any Mini-vs-
   assert.ok(!activeTaskScreen.includes("openMiniOrFullArcChoice"), "the removed choice screen is never dispatched from here");
   // ARC Enjoy task, section 5: widened from an exact literal match once
   // the "Need ARC" button's params gained a conditional enjoyActionText
-  // spread.
-  const moodButtonIndex = activeTaskScreen.search(/pathname: "\/act-now", params: \{ taskId: task\.id,/);
+  // spread. ARCPlay Stage 7: the call was then reformatted onto
+  // multiple lines once that spread merged in a second
+  // (currentArcPlayPartText) source.
+  const moodButtonIndex = activeTaskScreen.search(/pathname: "\/act-now",\s*params: \{ taskId: task\.id,/);
   assert.ok(moodButtonIndex !== -1);
   // Window widened (300 -> 500): ARC Enjoy task, section 5's own
   // explanatory comment, inserted between handlePause() and the

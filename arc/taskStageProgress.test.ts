@@ -78,6 +78,12 @@ test("createTaskStageProgress starts with overrideStages: null", () => {
   assert.equal(createTaskStageProgress("task-1", "s-trigger").overrideStages, null);
 });
 
+test("ARCPlay Stage 7: createTaskStageProgress starts with overrideSource: null, and normalizeTaskStageProgress backfills a record saved before this field existed", () => {
+  assert.equal(createTaskStageProgress("task-1", "s-trigger").overrideSource, null);
+  const legacy = { taskId: "task-1", activeStageId: "s-trigger", completedStageIds: [] } as unknown as TaskStageProgress;
+  assert.equal(normalizeTaskStageProgress(legacy).overrideSource, null);
+});
+
 // --- ARC Enjoy: resolveEffectiveActionStages ---
 
 test("resolveEffectiveActionStages returns the stageProgress's own overrideStages when present, never the task's own actionStages", () => {

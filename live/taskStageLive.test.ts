@@ -31,9 +31,12 @@ test("performStart starts the FIRST configured stage's own duration (never the w
   // effectiveStagesForStart (enjoyOverride ?? task.actionStages) rather
   // than task.actionStages directly -- a task with no chosen enjoyable
   // action (enjoyOverride null) resolves to task.actionStages exactly
-  // as before this feature existed.
+  // as before this feature existed. ARCPlay Stage 7: effectiveStagesForStart
+  // now reads from activeOverride (arcPlayOverride ?? enjoyOverride),
+  // mutually exclusive by construction -- a task with neither chosen
+  // still resolves to task.actionStages exactly as before.
   const fnBody = screen.slice(fnIndex, fnIndex + 12600);
-  assert.ok(fnBody.includes("const effectiveStagesForStart = enjoyOverride ?? task.actionStages;"));
+  assert.ok(fnBody.includes("const effectiveStagesForStart = activeOverride ?? task.actionStages;"));
   assert.ok(fnBody.includes("const staged = hasConfiguredActionStages(effectiveStagesForStart);"));
   assert.ok(fnBody.includes("const firstStage = staged ? resolveFirstActionStage(effectiveStagesForStart!) : null;"));
   // Smart To-Do List task, section 6, and ARCHI -- To-Do Bank +
@@ -47,26 +50,46 @@ test("performStart starts the FIRST configured stage's own duration (never the w
       "const durationMinutes = firstStage\n      ? firstStage.durationMinutes\n      : pendingSplitSegment\n      ? pendingSplitSegment.durationMinutes\n      : isTodoSplit\n      ? splitMinutes\n      : task.expectedDurationMinutes ?? 25;"
     )
   );
+  // ARCPlay Stage 7: overrideStages now carries activeOverride
+  // (arcPlayOverride ?? enjoyOverride), and a new overrideSource field
+  // tags which one (or neither) was actually used.
   assert.ok(
-    fnBody.includes("const freshStageProgress = firstStage ? { ...createTaskStageProgress(task.id, firstStage.id), overrideStages: enjoyOverride } : null;")
+    fnBody.includes(
+      "const freshStageProgress = firstStage\n      ? { ...createTaskStageProgress(task.id, firstStage.id), overrideStages: activeOverride, overrideSource: activeOverrideSource }\n      : null;"
+    )
   );
   assert.ok(fnBody.includes("await saveTaskStageProgress(freshStageProgress);"));
 });
 
 // --- ARC Enjoy task, section 3/4: the enjoyable-action chooser + the transient 2-stage override ---
 
-test("the enjoy-chooser gate in handleStart() only ever appears for a task with NO editor-configured Task.actionStages AND at least one saved TaskEnjoyableAction -- otherwise performStart() runs immediately, exactly as before this feature existed", () => {
-  const fnIndex = screen.indexOf("async function handleStart()");
+// ARCPlay Stage 7: the enjoy-chooser gate itself moved out of
+// handleStart() and into proceedPastArcPlayChoice() -- handleStart()
+// now checks the NEW ARC Play chooser gate first (a separate, already-
+// tested branch), falling through to proceedPastArcPlayChoice() either
+// immediately (no game) or after the ARC Play chooser's own "המשימה
+// המלאה" choice. The enjoy-chooser gate's own logic is unchanged.
+test("the enjoy-chooser gate in proceedPastArcPlayChoice() only ever appears for a task with NO editor-configured Task.actionStages AND at least one saved TaskEnjoyableAction -- otherwise performStart() runs immediately, exactly as before this feature existed", () => {
+  const fnIndex = screen.indexOf("async function proceedPastArcPlayChoice()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("if (!hasConfiguredActionStages(task.actionStages)) {"));
   assert.ok(fnBody.includes("const saved = await listEnjoyableActionsForTask(task.taskIdentityId);"));
   assert.ok(fnBody.includes("if (saved.length > 0) {"));
   assert.ok(fnBody.includes("setShowEnjoyChooserGate(true);"));
-  // The fallthrough "await performStart();" at the very end of handleStart
-  // is reached unconditionally whenever the gate above did NOT return --
-  // i.e. a task with its own configured stages, or with zero saved
-  // enjoyable actions, starts exactly as it always has.
+  // The fallthrough "await performStart();" at the very end of
+  // proceedPastArcPlayChoice() is reached unconditionally whenever the
+  // gate above did NOT return -- i.e. a task with its own configured
+  // stages, or with zero saved enjoyable actions, starts exactly as it
+  // always has.
   assert.ok(fnBody.trimEnd().endsWith("await performStart();"));
+});
+
+test("handleStart() offers the ARC Play chooser gate first (only for a task with no configured stages AND an existing game), falling through to proceedPastArcPlayChoice() either immediately or via the chooser's own 'המשימה המלאה' choice -- never both gates shown at once", () => {
+  const fnIndex = screen.indexOf("async function handleStart()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("if (arcPlayGame && !hasConfiguredActionStages(task.actionStages)) {"));
+  assert.ok(fnBody.includes("setShowArcPlayChooserGate(true);"));
+  assert.ok(fnBody.trimEnd().endsWith("await proceedPastArcPlayChoice();"));
 });
 
 test("performStart() computes enjoyOverride as a 2-entry stage breakdown (kind \"small\" for the chosen enjoyable action, kind \"main\" for the rest of the task) ONLY when chosenEnjoyableAction is set AND the task has no editor-configured stages of its own -- never both an enjoy override AND the task's own actionStages honored at once", () => {

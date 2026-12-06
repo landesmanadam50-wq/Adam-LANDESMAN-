@@ -38,7 +38,7 @@ test("required test 12 continued: performStart computes isTodoSplit ONLY when th
   // task's own recomputeDynamicPlanningNotification call/comment,
   // inserted near the top of performStart, pushed every later line
   // further from fnIndex.
-  const fnBody = screen.slice(fnIndex, fnIndex + 9700);
+  const fnBody = screen.slice(fnIndex, fnIndex + 10900);
   assert.ok(fnBody.includes("const isTodoSplit = effectiveIsTodoItem && splitMinutes !== null;"));
 });
 
@@ -49,7 +49,7 @@ test("required test 12 continued: when isTodoSplit, the TaskTimerRun is created 
   // ARCHI -- Rolling Dynamic Planning task's own
   // recomputeDynamicPlanningNotification call/comment, both inserted
   // near the top of performStart, pushed every later line further from fnIndex.
-  const fnBody = screen.slice(fnIndex, fnIndex + 10400);
+  const fnBody = screen.slice(fnIndex, fnIndex + 11600);
   // ARCHI -- To-Do Bank + Duration/Split Selection task, section 3/4:
   // a pendingSplitSegment (the new "עבודה מחולקת" mode) now outranks
   // isTodoSplit (the "עבודה רציפה" splitMinutes reuse), which still
@@ -73,7 +73,7 @@ test("required test 8/9 (split session persisted at start): performStart saves a
   // Dynamic Planning task's own recomputeDynamicPlanningNotification
   // call/comment, all inserted near the top of performStart, pushed
   // every later line further from fnIndex.
-  const fnBody = screen.slice(fnIndex, fnIndex + 11300);
+  const fnBody = screen.slice(fnIndex, fnIndex + 12500);
   assert.ok(fnBody.includes("if (isTodoSplit) await saveTodoSplitSession(createTodoSplitSession(task.id, splitMinutes));"));
   assert.match(screen, /import\s*\{[^}]*createTodoSplitSession[^}]*\}\s*from\s*["']\.\.\/arc\/todoSplitSession\.ts["']/);
   assert.match(screen, /import\s*\{[^}]*saveTodoSplitSession[^}]*\}\s*from\s*["']\.\.\/data\/storage\.ts["']/);
@@ -129,19 +129,27 @@ test("Build/To-Do Action-Type Integration task, requirement 5: performStart's li
   // Rolling Dynamic Planning task's own recomputeDynamicPlanningNotification
   // call/comment, both inserted near the top of performStart, pushed
   // every later line further from fnIndex.
-  const fnBody = screen.slice(fnIndex, fnIndex + 13900);
+  const fnBody = screen.slice(fnIndex, fnIndex + 15100);
   assert.ok(fnBody.includes('if (task.linkedAction && task.linkedAction.kind !== "none") {'));
   assert.ok(!fnBody.includes('task.isTodoItem && task.linkedAction'), "linkedAction routing must never be gated by isTodoItem -- it applies identically to every task");
   assert.ok(fnBody.includes("await openLinkedAction(task, task.linkedAction);"));
 });
 
-test("Build/To-Do Action-Type Integration task, requirement 5/7: a To-Do item with no duration/split chosen yet is redirected to the duration-selection screen FIRST (handleStart, preserving the existing Smart To-Do List scheduling behavior) -- but the SAME handleStart() call, once splitMinutes/a pending split plan is present, proceeds straight to performStart(), where the linkedAction branch then fires exactly as for any other task. The difference is purely in WHEN performStart runs, never in whether linkedAction is honored.", () => {
+test("Build/To-Do Action-Type Integration task, requirement 5/7: a To-Do item with no duration/split chosen yet is redirected to the duration-selection screen FIRST (handleStart, preserving the existing Smart To-Do List scheduling behavior) -- but the SAME handleStart() call, once splitMinutes/a pending split plan is present, proceeds straight toward performStart() (via proceedPastArcPlayChoice(), ARCPlay Stage 7), where the linkedAction branch then fires exactly as for any other task. The difference is purely in WHEN performStart runs, never in whether linkedAction is honored.", () => {
   const fnIndex = screen.indexOf("async function handleStart()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("if (effectiveIsTodoItem && splitMinutes === null && !hasPendingSplitPlan) {"));
   assert.ok(fnBody.includes('router.push({ pathname: "/tasks/[id]/duration", params: { id: task.id } });'));
   assert.ok(fnBody.includes("return;"));
-  assert.ok(fnBody.includes("await performStart();"), "once the redirect condition no longer holds, the SAME handleStart() falls through to the real performStart()");
+  // ARCPlay Stage 7: handleStart() itself now falls through to
+  // proceedPastArcPlayChoice() (never performStart() directly) --
+  // THAT function is the one that still calls performStart() exactly
+  // as handleStart() used to, once neither the ARC Play nor ARC Enjoy
+  // chooser gates apply.
+  assert.ok(fnBody.includes("await proceedPastArcPlayChoice();"));
+  const proceedFnIndex = screen.indexOf("async function proceedPastArcPlayChoice()");
+  const proceedFnBody = screen.slice(proceedFnIndex, screen.indexOf("\n  }", proceedFnIndex));
+  assert.ok(proceedFnBody.includes("await performStart();"));
 });
 
 test("required test 13 (active task/timer never auto-touched by the suggestion layer): accepting a split suggestion ALWAYS requires this explicit navigation + an explicit 'start' tap -- performStart (and therefore the split session) is never created as a side effect of merely computing or displaying a TodoSuggestion", () => {

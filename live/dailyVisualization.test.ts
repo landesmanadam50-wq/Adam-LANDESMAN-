@@ -177,18 +177,19 @@ test("a failed check fails open -- the Modal still closes and the trainee still 
 
 // --- Required-before-tasks gate (requirement 5) ---
 
-test("live/ActiveTaskScreen.tsx's handleStart is the ONE gate every task-start path shares (the manual button AND the autoStart effect both call it), checking isDailyVisualizationNeededNow before ever delegating to performStart", () => {
+test("live/ActiveTaskScreen.tsx's handleStart is the ONE gate every task-start path shares (the manual button AND the autoStart effect both call it), checking isDailyVisualizationNeededNow before ever delegating toward performStart", () => {
   const fnIndex = activeTaskScreen.indexOf("async function handleStart()");
-  // ARCHI -- To-Do Bank + Duration/Split Selection task, section 3: the window
-  // was widened to also cover the new To-Do duration-selection redirect this
-  // function now checks BEFORE isDailyVisualizationNeededNow. Widened again
-  // (1000 -> 1700) for ARC Enjoy task, section 3's own enjoy-action chooser
-  // gate, inserted AFTER this gate's own early-return, pushing the final
-  // "await performStart();" fallthrough further from the anchor.
-  const fnBody = activeTaskScreen.slice(fnIndex, fnIndex + 1700);
+  const fnBody = activeTaskScreen.slice(fnIndex, activeTaskScreen.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("if (await isDailyVisualizationNeededNow()) {"));
   assert.ok(fnBody.includes("setShowVisualizationGate(true);"));
-  assert.ok(fnBody.includes("await performStart();"));
+  // ARCPlay Stage 7: handleStart() itself now falls through to
+  // proceedPastArcPlayChoice() (never performStart() directly) -- THAT
+  // function is the one that still calls performStart(), once neither
+  // the ARC Play nor ARC Enjoy chooser gates apply.
+  assert.ok(fnBody.includes("await proceedPastArcPlayChoice();"));
+  const proceedFnIndex = activeTaskScreen.indexOf("async function proceedPastArcPlayChoice()");
+  const proceedFnBody = activeTaskScreen.slice(proceedFnIndex, activeTaskScreen.indexOf("\n  }", proceedFnIndex));
+  assert.ok(proceedFnBody.includes("await performStart();"));
   assert.match(activeTaskScreen, /handleStart\(\);/, "the autoStart effect must still call handleStart(), never performStart() directly (which would bypass the gate)");
 });
 

@@ -31,10 +31,23 @@ export interface TaskStageProgress {
   activeStageId: string;
   completedStageIds: string[];
   overrideStages?: TaskActionStage[] | null;
+  /**
+   * ARCPlay Stage 7: which mechanism produced `overrideStages`, if
+   * any -- "arc_enjoy" for ARC Enjoy's own 2-stage breakdown,
+   * "arc_play" for a level's own breakdown (arc/arcPlayGame.ts's
+   * buildArcPlayOverrideStages). Additive and optional so every
+   * pre-existing record (and every ordinary, non-overridden run)
+   * normalizes to null, completely unaffected. The two sources are
+   * mutually exclusive by construction -- live/ActiveTaskScreen.tsx's
+   * own start-of-task chooser only ever sets ONE of chosenArcPlayLevel/
+   * chosenEnjoyableAction per run, never both -- so this is a plain
+   * tag, never a precedence rule between the two.
+   */
+  overrideSource?: "arc_enjoy" | "arc_play" | null;
 }
 
 export function createTaskStageProgress(taskId: string, activeStageId: string): TaskStageProgress {
-  return { taskId, activeStageId, completedStageIds: [], overrideStages: null };
+  return { taskId, activeStageId, completedStageIds: [], overrideStages: null, overrideSource: null };
 }
 
 /** Backfills a record saved before a later field existed. */
@@ -43,6 +56,7 @@ export function normalizeTaskStageProgress(progress: TaskStageProgress): TaskSta
     ...progress,
     completedStageIds: Array.isArray(progress.completedStageIds) ? progress.completedStageIds : [],
     overrideStages: progress.overrideStages ?? null,
+    overrideSource: progress.overrideSource ?? null,
   };
 }
 

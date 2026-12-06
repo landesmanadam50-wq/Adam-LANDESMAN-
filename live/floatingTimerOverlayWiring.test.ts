@@ -43,7 +43,10 @@ test("requirements 1+6: performStart (reached via handleStart's required-before-
   // ARCHI -- Rolling Dynamic Planning task: widened again (11300 ->
   // 11900) for the new recomputeDynamicPlanningNotification call/comment
   // near the top of performStart.
-  const fnBody = screen.slice(fnIndex, fnIndex + 11900);
+  // ARCPlay Stage 7: widened again (11900 -> 13000) for the new
+  // arcPlayOverride/overrideSource construction near the top of
+  // performStart.
+  const fnBody = screen.slice(fnIndex, fnIndex + 13000);
   assert.ok(fnBody.includes("await showFloatingTimerOverlay(runWithNotification, task, freshStageProgress, nextScheduledTaskForOverlay);"));
 });
 

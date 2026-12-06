@@ -24,7 +24,11 @@ function readSource(relativePath: string): string {
 const screen = readSource("live/ActiveTaskScreen.tsx");
 
 test("the chooser gate is only ever considered for a task with NO editor-configured Task.actionStages -- a task that already has its own stage breakdown is never offered the enjoy-action chooser, even if it also has saved TaskEnjoyableActions", () => {
-  const fnIndex = screen.indexOf("async function handleStart()");
+  // ARCPlay Stage 7: this gate moved out of handleStart() itself into
+  // proceedPastArcPlayChoice() -- reached both from the ordinary (no
+  // game) path and from the ARC Play chooser's own "המשימה המלאה"
+  // choice, never a second, divergent copy of this exact check.
+  const fnIndex = screen.indexOf("async function proceedPastArcPlayChoice()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
   const gateIndex = fnBody.indexOf("if (!hasConfiguredActionStages(task.actionStages)) {");
   assert.ok(gateIndex !== -1);
@@ -34,11 +38,21 @@ test("the chooser gate is only ever considered for a task with NO editor-configu
 });
 
 test("the enjoy-chooser gate is checked AFTER the Daily Visualization gate's own early-return, never before it or in place of it", () => {
+  // ARCPlay Stage 7: the Daily Visualization gate still lives in
+  // handleStart() itself; the enjoy-chooser gate (now inside
+  // proceedPastArcPlayChoice()) is only ever reached once handleStart
+  // has already passed that gate -- confirmed here by checking
+  // handleStart calls proceedPastArcPlayChoice() strictly AFTER its
+  // own visualization-gate early return.
   const fnIndex = screen.indexOf("async function handleStart()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
   const visualizationIndex = fnBody.indexOf("if (await isDailyVisualizationNeededNow())");
-  const enjoyGateIndex = fnBody.indexOf("if (!hasConfiguredActionStages(task.actionStages))");
-  assert.ok(visualizationIndex !== -1 && enjoyGateIndex !== -1 && visualizationIndex < enjoyGateIndex);
+  const proceedCallIndex = fnBody.indexOf("await proceedPastArcPlayChoice();");
+  assert.ok(visualizationIndex !== -1 && proceedCallIndex !== -1 && visualizationIndex < proceedCallIndex);
+
+  const proceedFnIndex = screen.indexOf("async function proceedPastArcPlayChoice()");
+  const proceedFnBody = screen.slice(proceedFnIndex, screen.indexOf("\n  }", proceedFnIndex));
+  assert.ok(proceedFnBody.includes("if (!hasConfiguredActionStages(task.actionStages))"));
 });
 
 test("handleStartWithEnjoyableAction records usage (the 'the more they try, the more it learns' signal) BEFORE starting, then calls the real performStart() -- never a parallel/duplicate start path", () => {
@@ -76,27 +90,35 @@ test("the chooser modal shows the learned-preferred action (resolvePreferredEnjo
   assert.ok(modalBody.includes("handleSkipEnjoyChoice"));
 });
 
-test("Task.actionStages is never assigned anywhere in the new enjoy-chooser/performStart wiring -- only TaskStageProgress.overrideStages ever carries the synthesized 2-stage breakdown", () => {
+test("Task.actionStages is never assigned anywhere in the new enjoy-chooser/ARC-Play-chooser/performStart wiring -- only TaskStageProgress.overrideStages ever carries a synthesized breakdown", () => {
   const startIndex = screen.indexOf("async function handleStart()");
   const endMarker = screen.indexOf("\n  }\n\n  async function openLinkedAction", startIndex);
   const region = screen.slice(startIndex, endMarker);
   assert.ok(!/task\.actionStages\s*=/.test(region), "task.actionStages must never be assigned to");
-  assert.ok(region.includes("overrideStages: enjoyOverride"));
+  // ARCPlay Stage 7: the old literal "overrideStages: enjoyOverride" is
+  // gone -- performStart now merges ARC Play's own override with ARC
+  // Enjoy's via the shared `activeOverride` (arcPlayOverride ?? enjoyOverride).
+  assert.ok(region.includes("const activeOverride = arcPlayOverride ?? enjoyOverride;"));
+  assert.ok(region.includes("overrideStages: activeOverride, overrideSource: activeOverrideSource"));
 });
 
 // --- ARC Enjoy task, section 5: Need ARC integration (encoding seed + Timer-1 hand-off) ---
 
-test("currentEnjoyActionText is derived from the active stage ONLY when it came from an ARC-Enjoy overrideStages split (never an ordinary editor-configured 'small' stage) -- the 'Need ARC' button passes it through to /act-now only when set, otherwise behaving exactly as before", () => {
+test("currentEnjoyActionText is derived from the active stage ONLY when it came from an ARC-Enjoy overrideSource split (never an ordinary editor-configured 'small' stage, and never an ARC Play part) -- the 'Need ARC' button passes it (or ARCPlay Stage 7's sibling currentArcPlayPartText) through to /act-now only when set, otherwise behaving exactly as before", () => {
   const signalIndex = screen.indexOf("const currentEnjoyActionText =");
   assert.ok(signalIndex !== -1);
   const signalLine = screen.slice(signalIndex, signalIndex + 200);
-  assert.ok(signalLine.includes('stageProgress?.overrideStages && activeStage?.kind === "small" ? activeStage.description : null'));
+  assert.ok(signalLine.includes('stageProgress?.overrideSource === "arc_enjoy" && activeStage?.kind === "small" ? activeStage.description : null'));
+
+  const arcPlaySignalIndex = screen.indexOf("const currentArcPlayPartText =");
+  assert.ok(arcPlaySignalIndex !== -1);
+  assert.ok(screen.slice(arcPlaySignalIndex, arcPlaySignalIndex + 150).includes('stageProgress?.overrideSource === "arc_play" ? activeStage?.description ?? null : null'));
 
   // There are two "/act-now" push sites in this file (the continuation
   // loop's own unrelated one, and the "Need ARC" button) -- anchor
   // directly on the enjoyActionText param spread, which is unique to
   // the "Need ARC" button's own call.
-  const buttonIndex = screen.indexOf("...(currentEnjoyActionText ? { enjoyActionText: currentEnjoyActionText } : {})");
+  const buttonIndex = screen.indexOf("...((currentEnjoyActionText ?? currentArcPlayPartText) ? { enjoyActionText: currentEnjoyActionText ?? currentArcPlayPartText! } : {})");
   assert.ok(buttonIndex !== -1);
   const buttonBody = screen.slice(screen.lastIndexOf("onPress={async () => {", buttonIndex), buttonIndex + 100);
   assert.ok(buttonBody.includes("await handlePause();"), "must still pause the main timer first, unconditionally");

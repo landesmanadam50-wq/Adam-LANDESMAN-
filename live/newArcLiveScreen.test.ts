@@ -54,8 +54,10 @@ test("entry: the new unified Act Now flow remains accessible while the task time
   const activeBlock = activeTaskScreen.slice(activeBlockIndex, activeBlockIndex + 4500);
   // ARC Enjoy task, section 5: widened from an exact literal match once
   // the "Need ARC" button's params gained a conditional enjoyActionText
-  // spread.
-  assert.match(activeBlock, /pathname: "\/act-now", params: \{ taskId: task\.id,/);
+  // spread. ARCPlay Stage 7: the call was then reformatted onto
+  // multiple lines once that spread merged in a second
+  // (currentArcPlayPartText) source.
+  assert.match(activeBlock, /pathname: "\/act-now",\s*params: \{ taskId: task\.id,/);
   const arcButtonIndex = activeBlock.indexOf('pathname: "/act-now"');
   // Window widened (300 -> 500): ARC Enjoy task, section 5's own
   // explanatory comment, inserted between handlePause() and the

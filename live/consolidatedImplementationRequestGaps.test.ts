@@ -64,7 +64,9 @@ test("Unified ARC Simplification: the active-task moodButtonRow contains EXACTLY
   // ARC Enjoy task, section 5: widened once a comment block was
   // inserted between handlePause() and the router.push call, and the
   // push's own params gained a conditional enjoyActionText spread.
-  assert.match(row, /await handlePause\(\);[\s\S]*?router\.push\(\{ pathname: "\/act-now", params: \{ taskId: task\.id,/);
+  // ARCPlay Stage 7: the call was then reformatted onto multiple lines
+  // once that spread merged in a second (currentArcPlayPartText) source.
+  assert.match(row, /await handlePause\(\);[\s\S]*?router\.push\(\{\s*pathname: "\/act-now",\s*params: \{ taskId: task\.id,/);
   assert.ok(!row.includes("openMiniOrFullArcChoice"), "the removed choice screen must never be dispatched from here again");
 });
 

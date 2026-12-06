@@ -32,7 +32,17 @@
  * `currentLevel` is the trainee's own live position; `highestLevelReached`
  * never decreases even when currentLevel is stepped back (regressGameLevel)
  * -- "never erase achievements on regression."
+ *
+ * ARCPlay Stage 7: `buildArcPlayOverrideStages` turns one level's own
+ * breakdown into a transient TaskStageProgress.overrideStages array
+ * (arc/taskStage.ts) -- never written onto Task.actionStages itself,
+ * same "transient, this-run-only override" convention ARC Enjoy's own
+ * 2-stage breakdown already established in live/ActiveTaskScreen.tsx's
+ * performStart().
  */
+
+import { createTaskActionStage } from "./taskStage.ts";
+import type { TaskActionStage } from "./taskStage.ts";
 
 export interface ArcPlayGamePart {
   id: string;
@@ -137,6 +147,24 @@ export function resolveLevelBreakdown(game: Pick<ArcPlayGame, "parts">, level: n
 /** The highest level currently defined by this game's own parts -- the level at which the LAST part finishes maturing. More levels become defined only once a further part is appended. */
 export function resolveTotalLevelCount(game: Pick<ArcPlayGame, "parts">): number {
   return game.parts.reduce((total, part) => total + resolveArcPlayPartSpan(part), 0);
+}
+
+/**
+ * ARCPlay Stage 7: turns one level's own breakdown (resolveLevelBreakdown
+ * above) into a transient TaskActionStage[] -- the first N-1 entries
+ * tagged kind "small" in order, the last tagged kind "main" (so
+ * arc/taskStage.ts's own "exactly one main stage" rule is always
+ * satisfied, and its stable sort by STAGE_KIND_ORDER preserves the
+ * "small" entries' own relative order unchanged). Each stage's id is
+ * the part's own id -- always unique, and stable across repeated calls
+ * for the same level, so resolveNextActionStage's own id-based lookups
+ * behave exactly as they would for any other task's stage breakdown.
+ */
+export function buildArcPlayOverrideStages(game: Pick<ArcPlayGame, "parts">, level: number): TaskActionStage[] {
+  const breakdown = resolveLevelBreakdown(game, level);
+  return breakdown.entries.map((entry, index) =>
+    createTaskActionStage(entry.part.id, index === breakdown.entries.length - 1 ? "main" : "small", entry.part.label, entry.minutesAtThisLevel)
+  );
 }
 
 /** True once currentLevel has reached the highest level currently defined -- the trigger for "prompt for a new part?" (never forced; declining simply leaves the game in maintenance mode at this level). */

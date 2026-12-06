@@ -54,8 +54,10 @@ test("Unified ARC Simplification: handleEmotionalCheckInChoice no longer has a '
 test("ActiveTaskScreen's own 'קשה לפעול' mood button opens the new Act Now flow directly, pausing the timer first, same as every other entry point", () => {
   // ARC Enjoy task, section 5: widened from an exact literal match once
   // the "Need ARC" button's params gained a conditional enjoyActionText
-  // spread.
-  const moodButtonIndex = activeTaskScreen.search(/router\.push\(\{ pathname: "\/act-now", params: \{ taskId: task\.id,/);
+  // spread. ARCPlay Stage 7: the call was then reformatted onto
+  // multiple lines once that spread merged in a second
+  // (currentArcPlayPartText) source.
+  const moodButtonIndex = activeTaskScreen.search(/router\.push\(\{\s*pathname: "\/act-now",\s*params: \{ taskId: task\.id,/);
   assert.ok(moodButtonIndex !== -1);
   // Window widened (300 -> 500): ARC Enjoy task, section 5's own
   // explanatory comment, inserted between handlePause() and the

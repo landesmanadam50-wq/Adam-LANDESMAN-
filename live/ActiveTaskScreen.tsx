@@ -159,7 +159,7 @@ import { loadArcBookChapters } from "../data/storage.ts";
 // feeds the new "🎮 ARC Play" entry point button below, the exact
 // same convention as the pre-existing "🎯 תרגול ARC Behaviour" button.
 import { loadArcPlayGames } from "../data/storage.ts";
-import { resolveArcPlayGameForTaskIdentity } from "../arc/arcPlayGame.ts";
+import { buildArcPlayOverrideStages, resolveArcPlayGameForTaskIdentity } from "../arc/arcPlayGame.ts";
 import type { ArcPlayGame } from "../arc/arcPlayGame.ts";
 import type { PurposeManifest } from "../arc/purposeManifest.ts";
 import { resolveTaskPurposeContext } from "../arc/taskPurposeContext.ts";
@@ -340,6 +340,20 @@ export default function ActiveTaskScreen({
   const [enjoyChoicesForTask, setEnjoyChoicesForTask] = useState<TaskEnjoyableAction[]>([]);
   /** ARCPlay Stage 6: this task identity's own game, if one exists -- null for every task with no game yet (the overwhelmingly common case), gating the new "🎮 ARC Play" entry point button. */
   const [arcPlayGame, setArcPlayGame] = useState<ArcPlayGame | null>(null);
+  /**
+   * ARCPlay Stage 7: the start-of-task "play the current level" vs
+   * "full task" choice, shown first (before the ARC-Enjoy chooser)
+   * whenever a game exists for an unstaged task -- mirrors
+   * showEnjoyChooserGate/chosenEnjoyableAction's own pattern exactly.
+   * Choosing the full task falls through unmodified to the existing
+   * ARC-Enjoy chooser/plain-start path, so the two overrides are
+   * mutually exclusive by this explicit choice, never both computed
+   * for the same run. Read once by performStart() below, then reset
+   * immediately, same "never leaks into a later, unrelated start"
+   * discipline as chosenEnjoyableAction.
+   */
+  const [showArcPlayChooserGate, setShowArcPlayChooserGate] = useState(false);
+  const [chosenArcPlayLevel, setChosenArcPlayLevel] = useState(false);
   const [chosenEnjoyableAction, setChosenEnjoyableAction] = useState<TaskEnjoyableAction | null>(null);
   const [newEnjoyActionText, setNewEnjoyActionText] = useState("");
   const [newEnjoyActionMinutes, setNewEnjoyActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
@@ -1236,6 +1250,25 @@ export default function ActiveTaskScreen({
       setShowVisualizationGate(true);
       return;
     }
+    // ARCPlay Stage 7: offered FIRST, only for a task with no editor-
+    // configured stage breakdown of its own AND an existing game for
+    // this task identity. "לבצע את המשימה המלאה" falls through,
+    // unmodified, to the ARC-Enjoy chooser/plain-start path below.
+    if (arcPlayGame && !hasConfiguredActionStages(task.actionStages)) {
+      setShowArcPlayChooserGate(true);
+      return;
+    }
+    await proceedPastArcPlayChoice();
+  }
+
+  /**
+   * ARCPlay Stage 7: the rest of handleStart's own original body --
+   * factored out so both the ordinary (no game) path and the ARC Play
+   * chooser's own "המשימה המלאה" choice reach it identically, never a
+   * second, divergent copy of the ARC-Enjoy chooser gate.
+   */
+  async function proceedPastArcPlayChoice() {
+    if (!task) return;
     // ARC Enjoy task, section 3: only ever offered for a task with no
     // editor-configured stage breakdown of its own (two independent
     // stage-breakdown sources on the same task would be confusing) --
@@ -1251,6 +1284,17 @@ export default function ActiveTaskScreen({
       }
     }
     await performStart();
+  }
+
+  function handleStartArcPlayLevel() {
+    setShowArcPlayChooserGate(false);
+    setChosenArcPlayLevel(true);
+    void performStart();
+  }
+
+  function handleStartFullTaskFromArcPlayChoice() {
+    setShowArcPlayChooserGate(false);
+    void proceedPastArcPlayChoice();
   }
 
   async function handleStartWithEnjoyableAction(action: TaskEnjoyableAction) {
@@ -1430,8 +1474,23 @@ export default function ActiveTaskScreen({
     // is completely unaffected. Only ever computed for a task with no
     // EDITOR-configured stage breakdown of its own (handleStart's own
     // gate already guarantees this, but re-checked here defensively).
+    // ARCPlay Stage 7: a trainee-chosen "play the current level" builds
+    // its own transient override the exact same way -- one entry per
+    // currently-unlocked part at this level (buildArcPlayOverrideStages),
+    // first N-1 tagged "small", the last "main". Computed BEFORE
+    // enjoyOverride below, and enjoyOverride is only ever computed when
+    // this one is absent -- the two are mutually exclusive by the
+    // trainee's own explicit start-of-task choice (handleStart's own
+    // ARC Play chooser gate), never both for the same run.
+    const arcPlayOverride: TaskActionStage[] | null =
+      chosenArcPlayLevel && arcPlayGame && !hasConfiguredActionStages(task.actionStages)
+        ? buildArcPlayOverrideStages(arcPlayGame, arcPlayGame.currentLevel)
+        : null;
+    // Reset immediately after reading -- never leaks into a LATER,
+    // unrelated start of this same task.
+    setChosenArcPlayLevel(false);
     const enjoyOverride: TaskActionStage[] | null =
-      chosenEnjoyableAction && !hasConfiguredActionStages(task.actionStages)
+      !arcPlayOverride && chosenEnjoyableAction && !hasConfiguredActionStages(task.actionStages)
         ? [
             createTaskActionStage("enjoy_action", "small", chosenEnjoyableAction.text, chosenEnjoyableAction.durationMinutes),
             createTaskActionStage(
@@ -1446,7 +1505,9 @@ export default function ActiveTaskScreen({
     // unrelated start of this same task (e.g. after this run ends and
     // the trainee starts it again without going through the chooser).
     setChosenEnjoyableAction(null);
-    const effectiveStagesForStart = enjoyOverride ?? task.actionStages;
+    const activeOverride = arcPlayOverride ?? enjoyOverride;
+    const activeOverrideSource: "arc_play" | "arc_enjoy" | null = arcPlayOverride ? "arc_play" : enjoyOverride ? "arc_enjoy" : null;
+    const effectiveStagesForStart = activeOverride ?? task.actionStages;
     const staged = hasConfiguredActionStages(effectiveStagesForStart);
     const firstStage = staged ? resolveFirstActionStage(effectiveStagesForStart!) : null;
     // Smart To-Do List task, section 6 (optional task splitting): a
@@ -1481,7 +1542,9 @@ export default function ActiveTaskScreen({
     // cleared by the SAME clearTaskTimerRun() every completion/early-
     // finish/postponement call site already calls.
     if (isTodoSplit) await saveTodoSplitSession(createTodoSplitSession(task.id, splitMinutes));
-    const freshStageProgress = firstStage ? { ...createTaskStageProgress(task.id, firstStage.id), overrideStages: enjoyOverride } : null;
+    const freshStageProgress = firstStage
+      ? { ...createTaskStageProgress(task.id, firstStage.id), overrideStages: activeOverride, overrideSource: activeOverrideSource }
+      : null;
     if (freshStageProgress) await saveTaskStageProgress(freshStageProgress);
     setStageProgress(freshStageProgress);
     // Floating task timer task, requirements 1+6: appears the instant a
@@ -2317,10 +2380,17 @@ export default function ActiveTaskScreen({
   const completedStageMinutes = stageProgress && effectiveStages ? resolveCompletedDurationMinutes(effectiveStages, stageProgress) : 0;
   const totalStageMinutes = effectiveStages ? sumActionStageDurations(effectiveStages) : 0;
   // ARC Enjoy task, section 5: distinguishes "the active stage is ARC
-  // Enjoy's own stage 1" (overrideStages present) from an ordinary
-  // editor-configured "small" stage (overrideStages absent) -- only the
+  // Enjoy's own stage 1" (overrideSource "arc_enjoy") from an ordinary
+  // editor-configured "small" stage or an ARC Play part -- only the
   // former should seed Need ARC's encoding step with this exact text.
-  const currentEnjoyActionText = stageProgress?.overrideStages && activeStage?.kind === "small" ? activeStage.description : null;
+  // ARCPlay Stage 7: the overrideSource guard added here is what keeps
+  // this from also matching an ARC Play part tagged "small".
+  const currentEnjoyActionText = stageProgress?.overrideSource === "arc_enjoy" && activeStage?.kind === "small" ? activeStage.description : null;
+  // ARCPlay Stage 7: the sibling case for an ARC Play run -- unlike
+  // ARC Enjoy's own "main" stage (always just "the rest of the task"),
+  // ARC Play's "main"-kind part is still a real, specific part worth
+  // imagining, so this has no kind restriction at all.
+  const currentArcPlayPartText = stageProgress?.overrideSource === "arc_play" ? activeStage?.description ?? null : null;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -2624,7 +2694,10 @@ export default function ActiveTaskScreen({
                   // text through so Need ARC's encoding step imagines
                   // performing THIS action -- absent for every other
                   // task, which behaves exactly as before.
-                  router.push({ pathname: "/act-now", params: { taskId: task.id, ...(currentEnjoyActionText ? { enjoyActionText: currentEnjoyActionText } : {}) } });
+                  router.push({
+                    pathname: "/act-now",
+                    params: { taskId: task.id, ...((currentEnjoyActionText ?? currentArcPlayPartText) ? { enjoyActionText: currentEnjoyActionText ?? currentArcPlayPartText! } : {}) },
+                  });
                 }}
               >
                 <Text style={styles.secondaryButtonText}>Need ARC</Text>
@@ -3002,6 +3075,23 @@ export default function ActiveTaskScreen({
               disabled={visualizationGateBusy}
             >
               <Text style={styles.secondaryButtonText}>דילוג להיום</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ARCPlay Stage 7: shown FIRST whenever a game exists, before the
+          ARC-Enjoy chooser below -- "לבצע את המשימה המלאה" falls
+          through to it unmodified. */}
+      <Modal visible={showArcPlayChooserGate} transparent animationType="fade" onRequestClose={() => setShowArcPlayChooserGate(false)}>
+        <View style={styles.visualizationGateOverlay}>
+          <View style={styles.visualizationGateCard}>
+            <Text style={styles.visualizationGateText}>{`לשחק את שלב ${arcPlayGame?.currentLevel ?? 1} של ${arcPlayGame?.name ?? ""}, או לבצע את המשימה המלאה?`}</Text>
+            <Pressable style={styles.primaryButton} onPress={handleStartArcPlayLevel}>
+              <Text style={styles.primaryButtonText}>לשחק את הרמה הנוכחית</Text>
+            </Pressable>
+            <Pressable style={[styles.secondaryButton, styles.visualizationGateBypassButton]} onPress={handleStartFullTaskFromArcPlayChoice}>
+              <Text style={styles.secondaryButtonText}>לבצע את המשימה המלאה</Text>
             </Pressable>
           </View>
         </View>

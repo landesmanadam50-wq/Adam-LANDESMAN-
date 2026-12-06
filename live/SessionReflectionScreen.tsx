@@ -31,7 +31,7 @@ import { deleteEnjoyableAction, editEnjoyableAction, listEnjoyableActionsForTask
 import type { TaskEnjoyableAction } from "../arc/taskEnjoyableAction.ts";
 import { isLiked, toggleLike } from "../arc/arcEnjoyPreferences.ts";
 import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
-import { loadArcEnjoyPreferences, loadArcPlayGames, saveArcEnjoyPreferences, upsertArcPlayGameEntry } from "../data/storage.ts";
+import { loadArcEnjoyPreferences, loadArcPlayGames, loadTaskStageProgress, loadTaskTimerRun, saveArcEnjoyPreferences, upsertArcPlayGameEntry } from "../data/storage.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
 // ARCPlay Stage 5: turns THIS task into a game, built from ARC Enjoy's
 // own saved enjoyable parts above -- never a duplicate of that data,
@@ -258,6 +258,15 @@ export default function SessionReflectionScreen({
     if (!addPartForActionId || !arcPlayGame) return;
     const action = enjoyableActions.find((entry) => entry.id === addPartForActionId);
     if (!action || partTargetMinutes <= 1) return;
+    // ARCPlay Stage 7: "editing is blocked entirely while a run with
+    // overrideSource === 'arc_play' is currently active" -- checked
+    // against the single-slot TaskTimerRun/TaskStageProgress, so a
+    // level still in flight (e.g. for a different occurrence of this
+    // same recurring task, reached before this reflection screen's own
+    // task finished completing) can never have its own level math
+    // invalidated mid-run by an append happening elsewhere.
+    const [activeRun, activeProgress] = await Promise.all([loadTaskTimerRun(), loadTaskStageProgress()]);
+    if (activeProgress?.overrideSource === "arc_play" && activeRun && activeRun.completedAt === null) return;
     const updated = addArcPlayGamePart(
       arcPlayGame,
       { label: action.text, sourceEnjoyableActionId: action.id, isEssential: false, initialMinutes: 1, targetMinutes: partTargetMinutes, incrementMinutes: 1 },

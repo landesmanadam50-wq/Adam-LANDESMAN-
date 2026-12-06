@@ -194,8 +194,11 @@ test("ARC never opens BUILD -- Unified ARC Simplification removed openFullArc/op
   assert.ok(!routing.includes("export async function openUrgeArc("));
   // ARC Enjoy task, section 5: widened from an exact literal match to a
   // regex once the "Need ARC" button's params gained a conditional
-  // enjoyActionText spread.
-  assert.match(activeTaskScreen, /pathname: "\/act-now", params: \{ taskId: task\.id,/, "Unified ARC Simplification: the mood-row entry point now opens the new Act Now flow, scoped to this task");
+  // enjoyActionText spread -- ARCPlay Stage 7 then reformatted this
+  // call onto multiple lines once that spread merged in a second
+  // (currentArcPlayPartText) source, so whitespace between the two
+  // keys is no longer significant either.
+  assert.match(activeTaskScreen, /pathname: "\/act-now",\s*params: \{ taskId: task\.id,/, "Unified ARC Simplification: the mood-row entry point now opens the new Act Now flow, scoped to this task");
   assert.match(layout, /<Stack\.Screen name="tasks\/\[id\]\/arc"/);
   // Simplified-architecture task, Phase 2: the new ARC LIVE screen itself
   // never forwards into BUILD or the old LIVE chooser at any point.

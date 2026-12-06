@@ -5,6 +5,7 @@ import {
   addArcPlayGamePart,
   advanceGameLevel,
   arcPlayLevelCompletionsForGame,
+  buildArcPlayOverrideStages,
   createArcPlayGame,
   createArcPlayLevelCompletion,
   editArcPlayGamePart,
@@ -20,6 +21,7 @@ import {
   upsertArcPlayGameInList,
 } from "./arcPlayGame.ts";
 import type { ArcPlayGame, ArcPlayLevelCompletion } from "./arcPlayGame.ts";
+import { hasConfiguredActionStages } from "./taskStage.ts";
 
 const NOW = "2026-01-05T12:00:00.000Z";
 
@@ -189,4 +191,42 @@ test("ArcPlayLevelCompletion: createArcPlayLevelCompletion + arcPlayLevelComplet
   assert.deepEqual(completion, { id: "c1", gameId: "game-1", level: 3, completedAt: NOW, decision: "advance" });
   const all: ArcPlayLevelCompletion[] = [completion, createArcPlayLevelCompletion("c2", "game-2", 1, "stay", NOW)];
   assert.deepEqual(arcPlayLevelCompletionsForGame(all, "game-1"), [completion]);
+});
+
+// --- ARCPlay Stage 7: buildArcPlayOverrideStages ---
+
+test("buildArcPlayOverrideStages for a single-part game produces exactly one 'main'-kind stage, satisfying hasConfiguredActionStages", () => {
+  const game = buildWalkingGame();
+  const stages = buildArcPlayOverrideStages(game, 1);
+  assert.equal(stages.length, 1);
+  assert.equal(stages[0].kind, "main");
+  assert.equal(stages[0].durationMinutes, 1);
+  assert.equal(stages[0].description, "הליכה");
+  assert.ok(hasConfiguredActionStages(stages), "every override must satisfy the generic 'exactly one main stage' rule");
+});
+
+test("buildArcPlayOverrideStages for an N-part level produces the right kind sequence -- the first N-1 parts tagged 'small' IN ORDER, the last tagged 'main' -- with each part's own current minutes at that level", () => {
+  let game = buildWalkingGame();
+  for (let i = 0; i < 4; i++) game = advanceGameLevel(game, NOW); // level 5, הליכה matured
+  game = addArcPlayGamePart(game, { label: "משקולות", sourceEnjoyableActionId: null, isEssential: false, initialMinutes: 1, targetMinutes: 10, incrementMinutes: 1 }, NOW);
+  game = advanceGameLevel(game, NOW); // level 6
+  game = addArcPlayGamePart(game, { label: "מתיחות", sourceEnjoyableActionId: null, isEssential: true, initialMinutes: 1, targetMinutes: 3, incrementMinutes: 1 }, NOW);
+  // Still at level 6 -- only הליכה (matured, 5) and משקולות (growing, 1) exist at this level; מתיחות isn't unlocked yet.
+  const stages = buildArcPlayOverrideStages(game, 6);
+  assert.equal(stages.length, 2);
+  assert.equal(stages[0].kind, "small");
+  assert.equal(stages[0].description, "הליכה");
+  assert.equal(stages[0].durationMinutes, 5);
+  assert.equal(stages[1].kind, "main");
+  assert.equal(stages[1].description, "משקולות");
+  assert.equal(stages[1].durationMinutes, 1);
+  assert.ok(hasConfiguredActionStages(stages));
+});
+
+test("buildArcPlayOverrideStages: each stage's own id is the part's own id -- stable and unique, never regenerated between calls for the same level", () => {
+  const game = buildWalkingGame();
+  const first = buildArcPlayOverrideStages(game, 1);
+  const second = buildArcPlayOverrideStages(game, 1);
+  assert.equal(first[0].id, game.parts[0].id);
+  assert.equal(second[0].id, first[0].id);
 });
