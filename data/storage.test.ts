@@ -152,3 +152,33 @@ test("loadArcStrategyStages returns [] when nothing has ever been saved, never t
   assert.ok(fnBody.includes("if (!raw) return [];"));
   assert.ok(fnBody.includes("return Array.isArray(parsed) ? parsed.map(normalizeArcStrategyStage) : [];"));
 });
+
+// --- ARC Strategy task, Stage 6: ArcStrategyTodoItem + ArcStrategyTodoCompletion's own stores ---
+
+test("ArcStrategyTodoItem has its own dedicated storage key, a load/save/upsert/delete set mirroring ArcStrategy's own template", () => {
+  assert.match(storageModule, /const ARC_STRATEGY_TODO_ITEMS_KEY = "archi\.arcStrategyTodoItems\.v1";/);
+  assert.match(storageModule, /export async function loadArcStrategyTodoItems\(\): Promise<ArcStrategyTodoItem\[\]>/);
+  assert.match(storageModule, /export async function saveArcStrategyTodoItems\(items: ArcStrategyTodoItem\[\]\): Promise<void>/);
+  assert.match(storageModule, /export async function upsertArcStrategyTodoItem\(item: ArcStrategyTodoItem\): Promise<void>/);
+  assert.match(storageModule, /export async function deleteArcStrategyTodoItem\(id: string\): Promise<void>/);
+});
+
+test("loadArcStrategyTodoItems returns [] when nothing has ever been saved, never throwing, and normalizes every parsed entry via normalizeArcStrategyTodoItem", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function loadArcStrategyTodoItems(): Promise<ArcStrategyTodoItem[]> {", 600);
+  assert.ok(fnBody.includes("const raw = await AsyncStorage.getItem(ARC_STRATEGY_TODO_ITEMS_KEY);"));
+  assert.ok(fnBody.includes("if (!raw) return [];"));
+  assert.ok(fnBody.includes("return Array.isArray(parsed) ? parsed.map(normalizeArcStrategyTodoItem) : [];"));
+});
+
+test("ArcStrategyTodoCompletion has its own dedicated, append-only storage key, mirroring loadTaskOccurrenceCompletions/appendTaskOccurrenceCompletion's exact shape", () => {
+  assert.match(storageModule, /const ARC_STRATEGY_TODO_COMPLETIONS_KEY = "archi\.arcStrategyTodoCompletions\.v1";/);
+  assert.match(storageModule, /export async function loadArcStrategyTodoCompletions\(\): Promise<ArcStrategyTodoCompletion\[\]>/);
+  assert.match(storageModule, /export async function appendArcStrategyTodoCompletion\(entry: ArcStrategyTodoCompletion\): Promise<void>/);
+});
+
+test("appendArcStrategyTodoCompletion only ever pushes -- it reads the full existing list, pushes the new entry, and writes back, never removing or rewriting an earlier entry", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function appendArcStrategyTodoCompletion(entry: ArcStrategyTodoCompletion): Promise<void> {", 300);
+  assert.ok(fnBody.includes("const existing = await loadArcStrategyTodoCompletions();"));
+  assert.ok(fnBody.includes("existing.push(entry);"));
+  assert.ok(fnBody.includes("await AsyncStorage.setItem(ARC_STRATEGY_TODO_COMPLETIONS_KEY, JSON.stringify(existing));"));
+});

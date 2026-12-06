@@ -18,10 +18,22 @@ import {
   type ArcStrategyStage,
 } from "../arc/arcStrategy.ts";
 import { ARC_STRATEGY_STAGE_COLOR_PRESETS, DEFAULT_ARC_STRATEGY_STAGE_COLOR } from "../arc/arcStrategyStageColors.ts";
-import { deleteArcStrategy, deleteArcStrategyStage, getArcStrategy, loadArcStrategyStages, upsertArcStrategy, upsertArcStrategyStage } from "../data/storage.ts";
+import { createArcStrategyTodoItem, generateArcStrategyTodoItemId, resolveTodoItemsForStage, type ArcStrategyTodoItem, type ArcStrategyTodoKind } from "../arc/arcStrategyTodo.ts";
+import {
+  deleteArcStrategy,
+  deleteArcStrategyStage,
+  deleteArcStrategyTodoItem,
+  getArcStrategy,
+  loadArcStrategyStages,
+  loadArcStrategyTodoItems,
+  upsertArcStrategy,
+  upsertArcStrategyStage,
+  upsertArcStrategyTodoItem,
+} from "../data/storage.ts";
 import { todayLocalDateString } from "../program/dateUtils.ts";
 
 const STATUS_LABELS: Record<string, string> = { future: "עתידי", active: "פעיל", overdue: "חלף הזמן", completed: "הושלם" };
+const TODO_KIND_LABELS: Record<ArcStrategyTodoKind, string> = { recurring: "קבועה", one_time: "חד-פעמית" };
 
 /**
  * live/ArcStrategyEditScreen.tsx (route /arc-strategy/[id]/edit, id ===
@@ -44,6 +56,7 @@ export default function ArcStrategyEditScreen({ id }: { id: string }) {
   const [startDate, setStartDate] = useState(todayLocalDateString());
   const [targetDate, setTargetDate] = useState("");
   const [stages, setStages] = useState<ArcStrategyStage[]>([]);
+  const [todoItems, setTodoItems] = useState<ArcStrategyTodoItem[]>([]);
   const [loaded, setLoaded] = useState(isNew);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -54,12 +67,21 @@ export default function ArcStrategyEditScreen({ id }: { id: string }) {
   const [newStageColor, setNewStageColor] = useState<string>(DEFAULT_ARC_STRATEGY_STAGE_COLOR);
   const [editingStageId, setEditingStageId] = useState<string | null>(null);
 
+  const [newTodoName, setNewTodoName] = useState("");
+  const [newTodoKind, setNewTodoKind] = useState<ArcStrategyTodoKind>("recurring");
+  const [newTodoDescription, setNewTodoDescription] = useState("");
+  const [newTodoUrgency, setNewTodoUrgency] = useState("5");
+  const [newTodoImportance, setNewTodoImportance] = useState("5");
+  const [newTodoDurationMinutes, setNewTodoDurationMinutes] = useState("");
+  const [newTodoDueDate, setNewTodoDueDate] = useState("");
+  const [newTodoFrequencyPerWeek, setNewTodoFrequencyPerWeek] = useState("");
+
   const reload = useCallback(() => {
     if (isNew) {
       setLoaded(true);
       return;
     }
-    Promise.all([getArcStrategy(id), loadArcStrategyStages()]).then(([existing, allStages]) => {
+    Promise.all([getArcStrategy(id), loadArcStrategyStages(), loadArcStrategyTodoItems()]).then(([existing, allStages, allTodoItems]) => {
       if (existing) {
         setStrategyId(existing.id);
         setName(existing.name);
@@ -69,6 +91,7 @@ export default function ArcStrategyEditScreen({ id }: { id: string }) {
         setTargetDate(existing.targetDate ?? "");
       }
       setStages(resolveStagesForStrategy(allStages, id));
+      setTodoItems(allTodoItems);
       setLoaded(true);
     });
   }, [id, isNew]);
@@ -115,6 +138,49 @@ export default function ArcStrategyEditScreen({ id }: { id: string }) {
 
   async function handleDeleteStage(stageId: string) {
     await deleteArcStrategyStage(stageId);
+    reload();
+  }
+
+  /**
+   * Likes are never offered here -- the trainee can't yet know whether
+   * this helps (same "no like buttons during SELECTION" rule the rest
+   * of ARCHI's own learning systems already follow). urgency/importance
+   * are clamped to the same 1-10 scale arc/tasks.ts's own
+   * Task.todoUrgency/todoImportance use, so a value typed outside that
+   * range never silently reaches storage.
+   */
+  async function handleAddTodoItem(stageId: string) {
+    if (!newTodoName.trim()) return;
+    const now = new Date().toISOString();
+    const urgency = Math.min(10, Math.max(1, Number(newTodoUrgency) || 5));
+    const importance = Math.min(10, Math.max(1, Number(newTodoImportance) || 5));
+    const durationMinutes = newTodoDurationMinutes.trim() ? Number(newTodoDurationMinutes) : null;
+    const frequencyPerWeek = newTodoKind === "recurring" && newTodoFrequencyPerWeek.trim() ? Number(newTodoFrequencyPerWeek) : null;
+    const item = createArcStrategyTodoItem(
+      generateArcStrategyTodoItemId(),
+      stageId,
+      strategyId,
+      newTodoName.trim(),
+      newTodoKind,
+      newTodoDescription.trim() || null,
+      urgency,
+      importance,
+      durationMinutes,
+      newTodoDueDate.trim() || null,
+      frequencyPerWeek,
+      now,
+    );
+    await upsertArcStrategyTodoItem(item);
+    setNewTodoName("");
+    setNewTodoDescription("");
+    setNewTodoDurationMinutes("");
+    setNewTodoDueDate("");
+    setNewTodoFrequencyPerWeek("");
+    reload();
+  }
+
+  async function handleDeleteTodoItem(itemId: string) {
+    await deleteArcStrategyTodoItem(itemId);
     reload();
   }
 
@@ -223,6 +289,47 @@ export default function ArcStrategyEditScreen({ id }: { id: string }) {
                           <Pressable key={word} style={[styles.colorChip, { backgroundColor: hex }, stage.color === hex && styles.colorChipSelected]} onPress={() => void handleUpdateStage(stage, { color: hex })} />
                         ))}
                       </View>
+
+                      <Text style={styles.todoSectionTitle}>משימות קבועות</Text>
+                      {resolveTodoItemsForStage(todoItems, stage.id).filter((item) => item.kind === "recurring").length === 0 && <Text style={styles.hint}>עדיין לא נוספו משימות קבועות.</Text>}
+                      {resolveTodoItemsForStage(todoItems, stage.id)
+                        .filter((item) => item.kind === "recurring")
+                        .map((item) => (
+                          <TodoItemRow key={item.id} item={item} onDelete={() => void handleDeleteTodoItem(item.id)} />
+                        ))}
+
+                      <Text style={styles.todoSectionTitle}>משימות חד-פעמיות</Text>
+                      {resolveTodoItemsForStage(todoItems, stage.id).filter((item) => item.kind === "one_time").length === 0 && <Text style={styles.hint}>עדיין לא נוספו משימות חד-פעמיות.</Text>}
+                      {resolveTodoItemsForStage(todoItems, stage.id)
+                        .filter((item) => item.kind === "one_time")
+                        .map((item) => (
+                          <TodoItemRow key={item.id} item={item} onDelete={() => void handleDeleteTodoItem(item.id)} />
+                        ))}
+
+                      <View style={styles.addTodoBlock}>
+                        <Text style={styles.todoSectionTitle}>+ משימה אסטרטגית</Text>
+                        <TextInput style={styles.textInput} value={newTodoName} onChangeText={setNewTodoName} placeholder="שם המשימה" />
+                        <View style={styles.chipRow}>
+                          {(["recurring", "one_time"] as const).map((kind) => (
+                            <Pressable key={kind} style={[styles.kindChip, newTodoKind === kind && styles.kindChipSelected]} onPress={() => setNewTodoKind(kind)}>
+                              <Text style={[styles.kindChipText, newTodoKind === kind && styles.kindChipTextSelected]}>{TODO_KIND_LABELS[kind]}</Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                        <TextInput style={styles.textInput} value={newTodoDescription} onChangeText={setNewTodoDescription} placeholder="תיאור (אופציונלי)" />
+                        <View style={styles.row}>
+                          <TextInput style={[styles.textInput, styles.smallNumberInput]} value={newTodoUrgency} onChangeText={setNewTodoUrgency} placeholder="דחיפות 1-10" keyboardType="number-pad" />
+                          <TextInput style={[styles.textInput, styles.smallNumberInput]} value={newTodoImportance} onChangeText={setNewTodoImportance} placeholder="חשיבות 1-10" keyboardType="number-pad" />
+                          <TextInput style={[styles.textInput, styles.smallNumberInput]} value={newTodoDurationMinutes} onChangeText={setNewTodoDurationMinutes} placeholder="משך (דק')" keyboardType="number-pad" />
+                        </View>
+                        <TextInput style={styles.textInput} value={newTodoDueDate} onChangeText={setNewTodoDueDate} placeholder="תאריך יעד (אופציונלי, YYYY-MM-DD)" />
+                        {newTodoKind === "recurring" && (
+                          <TextInput style={styles.textInput} value={newTodoFrequencyPerWeek} onChangeText={setNewTodoFrequencyPerWeek} placeholder="תדירות רצויה (פעמים בשבוע, אופציונלי)" keyboardType="number-pad" />
+                        )}
+                        <Pressable style={[styles.addButton, !newTodoName.trim() && styles.addButtonDisabled]} disabled={!newTodoName.trim()} onPress={() => void handleAddTodoItem(stage.id)}>
+                          <Text style={styles.addButtonText}>הוספה</Text>
+                        </Pressable>
+                      </View>
                     </View>
                   )}
                 </View>
@@ -271,6 +378,33 @@ export default function ArcStrategyEditScreen({ id }: { id: string }) {
   );
 }
 
+/**
+ * One lightweight To-Do item's own read-only summary row -- never a
+ * like/rating affordance (the trainee can't yet know whether this
+ * helps, same "no like buttons during selection" rule every other
+ * learning system in this app already follows). Deletion here is a
+ * plain by-id removal (Stage 6 scope); cascade-safety for an already-
+ * scheduled linked Task lands in Stage 12.
+ */
+function TodoItemRow({ item, onDelete }: { item: ArcStrategyTodoItem; onDelete: () => void }) {
+  return (
+    <View style={styles.todoRow}>
+      <View style={styles.todoInfo}>
+        <Text style={styles.todoName}>{item.name}</Text>
+        <Text style={styles.todoMeta}>
+          דחיפות {item.urgency} · חשיבות {item.importance}
+          {item.estimatedDurationMinutes !== null ? ` · ${item.estimatedDurationMinutes} דק'` : ""}
+          {item.kind === "recurring" && item.desiredFrequencyPerWeek !== null ? ` · ${item.desiredFrequencyPerWeek}x בשבוע` : ""}
+        </Text>
+        {!!item.description && <Text style={styles.todoDescription}>{item.description}</Text>}
+      </View>
+      <Pressable style={styles.smallButtonDanger} onPress={onDelete}>
+        <Text style={styles.smallButtonDangerText}>מחיקה</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: "#fff" },
   content: { padding: 24 },
@@ -307,6 +441,18 @@ const styles = StyleSheet.create({
   colorChip: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: "transparent" },
   colorChipSelected: { borderColor: "#000" },
   addStageBlock: { marginTop: 10, borderTopWidth: 1, borderTopColor: "#eee", paddingTop: 10 },
+  todoSectionTitle: { fontSize: 13, fontWeight: "700", textAlign: "right", marginTop: 10, marginBottom: 6, color: "#444" },
+  todoRow: { flexDirection: "row-reverse", alignItems: "center", borderBottomWidth: 1, borderBottomColor: "#f0f0f0", paddingVertical: 8, gap: 8 },
+  todoInfo: { flex: 1 },
+  todoName: { fontSize: 14, fontWeight: "600", textAlign: "right" },
+  todoMeta: { fontSize: 12, color: "#666", textAlign: "right", marginTop: 2 },
+  todoDescription: { fontSize: 12, color: "#888", textAlign: "right", marginTop: 2 },
+  addTodoBlock: { marginTop: 10, borderTopWidth: 1, borderTopColor: "#eee", paddingTop: 10 },
+  smallNumberInput: { flex: 1 },
+  kindChip: { borderWidth: 1, borderColor: "#0a7ea4", borderRadius: 16, paddingVertical: 6, paddingHorizontal: 12 },
+  kindChipSelected: { backgroundColor: "#0a7ea4" },
+  kindChipText: { color: "#0a7ea4", fontSize: 13, fontWeight: "600" },
+  kindChipTextSelected: { color: "#fff" },
   deleteStrategyLink: { marginTop: 24, alignItems: "flex-end" },
   deleteStrategyLinkText: { color: "#c62828", fontSize: 13 },
   confirmDeleteRow: { marginTop: 24, alignItems: "flex-end", gap: 6 },

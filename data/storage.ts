@@ -185,6 +185,8 @@ import {
   upsertArcStrategyInList,
   upsertArcStrategyStageInList,
 } from "../arc/arcStrategy.ts";
+import type { ArcStrategyTodoCompletion, ArcStrategyTodoItem } from "../arc/arcStrategyTodo.ts";
+import { deleteArcStrategyTodoItemFromList, normalizeArcStrategyTodoItem, upsertArcStrategyTodoItemInList } from "../arc/arcStrategyTodo.ts";
 import type { PositiveMemory } from "../arc/positiveMemory.ts";
 import { normalizePositiveMemory, upsertPositiveMemoryInList } from "../arc/positiveMemory.ts";
 import type { PositiveMemoryDraft } from "../arc/positiveMemoryDraft.ts";
@@ -3043,6 +3045,68 @@ export async function upsertArcStrategyStage(stage: ArcStrategyStage): Promise<v
 export async function deleteArcStrategyStage(id: string): Promise<void> {
   const stages = await loadArcStrategyStages();
   await saveArcStrategyStages(deleteArcStrategyStageFromList(stages, id));
+}
+
+// ---------------------------------------------------------------------------
+// ARC Strategy task: ArcStrategyTodoItem (arc/arcStrategyTodo.ts) -- the
+// lightweight, pre-Task "what would help" list each stage carries.
+// ArcStrategyTodoCompletion (append-only, mirrors
+// TASK_OCCURRENCE_COMPLETIONS_KEY's own add-only guarantees) lands
+// alongside it here even though nothing writes to it until Stage 7,
+// once Task.arcStrategyTodoItemId exists to link a real completion
+// back to one of these items.
+// ---------------------------------------------------------------------------
+
+const ARC_STRATEGY_TODO_ITEMS_KEY = "archi.arcStrategyTodoItems.v1";
+
+export async function loadArcStrategyTodoItems(): Promise<ArcStrategyTodoItem[]> {
+  const raw = await AsyncStorage.getItem(ARC_STRATEGY_TODO_ITEMS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as ArcStrategyTodoItem[];
+    return Array.isArray(parsed) ? parsed.map(normalizeArcStrategyTodoItem) : [];
+  } catch (error) {
+    console.warn("[storage] Stored ArcStrategyTodoItems are not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+export async function saveArcStrategyTodoItems(items: ArcStrategyTodoItem[]): Promise<void> {
+  await AsyncStorage.setItem(ARC_STRATEGY_TODO_ITEMS_KEY, JSON.stringify(items));
+}
+
+/** Create or update -- upserts by id, see arc/arcStrategyTodo.ts's own upsertArcStrategyTodoItemInList. */
+export async function upsertArcStrategyTodoItem(item: ArcStrategyTodoItem): Promise<void> {
+  const items = await loadArcStrategyTodoItems();
+  await saveArcStrategyTodoItems(upsertArcStrategyTodoItemInList(items, item));
+}
+
+/** Removes exactly the one matching todo item (by id) -- a no-op if the id doesn't match any item. Never cascades to a linked Task's own data -- see data/arcStrategy.ts. */
+export async function deleteArcStrategyTodoItem(id: string): Promise<void> {
+  const items = await loadArcStrategyTodoItems();
+  await saveArcStrategyTodoItems(deleteArcStrategyTodoItemFromList(items, id));
+}
+
+const ARC_STRATEGY_TODO_COMPLETIONS_KEY = "archi.arcStrategyTodoCompletions.v1";
+
+/** Exact mirror of loadTaskOccurrenceCompletions -- defensive parse, empty list on anything unexpected, never a crash. */
+export async function loadArcStrategyTodoCompletions(): Promise<ArcStrategyTodoCompletion[]> {
+  const raw = await AsyncStorage.getItem(ARC_STRATEGY_TODO_COMPLETIONS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as ArcStrategyTodoCompletion[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    console.warn("[storage] Stored ArcStrategyTodoCompletions are not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+/** Records one completion as done -- never removes or rewrites any earlier entry, exactly mirroring appendTaskOccurrenceCompletion's own guarantees. */
+export async function appendArcStrategyTodoCompletion(entry: ArcStrategyTodoCompletion): Promise<void> {
+  const existing = await loadArcStrategyTodoCompletions();
+  existing.push(entry);
+  await AsyncStorage.setItem(ARC_STRATEGY_TODO_COMPLETIONS_KEY, JSON.stringify(existing));
 }
 
 // ---------------------------------------------------------------------------

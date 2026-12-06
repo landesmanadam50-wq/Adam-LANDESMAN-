@@ -33,8 +33,13 @@ test("isNew (id === \"new\") generates the strategy's own id upfront but never p
   assert.ok(reloadBody.includes("if (isNew) {"), "a brand-new strategy must never trigger a storage read for an id that doesn't exist yet");
 });
 
-test("reloads on focus by reading getArcStrategy/loadArcStrategyStages straight from data/storage.ts, never a separate in-memory cache", () => {
-  assert.match(screen, /import \{ deleteArcStrategy, deleteArcStrategyStage, getArcStrategy, loadArcStrategyStages, upsertArcStrategy, upsertArcStrategyStage \} from "\.\.\/data\/storage\.ts";/);
+test("reloads on focus by reading getArcStrategy/loadArcStrategyStages/loadArcStrategyTodoItems straight from data/storage.ts, never a separate in-memory cache", () => {
+  const importIndex = screen.indexOf('import {\n  deleteArcStrategy,');
+  assert.ok(importIndex !== -1);
+  const importBody = screen.slice(importIndex, screen.indexOf('} from "../data/storage.ts";', importIndex));
+  for (const fn of ["deleteArcStrategy", "deleteArcStrategyStage", "deleteArcStrategyTodoItem", "getArcStrategy", "loadArcStrategyStages", "loadArcStrategyTodoItems", "upsertArcStrategy", "upsertArcStrategyStage", "upsertArcStrategyTodoItem"]) {
+    assert.ok(importBody.includes(fn), `expected ${fn} to be imported from data/storage.ts`);
+  }
   assert.ok(screen.includes("useFocusEffect("));
 });
 
@@ -87,7 +92,39 @@ test("the stage color picker reuses the shared ARC_STRATEGY_STAGE_COLOR_PRESETS 
   assert.equal(chipRowOccurrences, 2, "both the per-stage edit block and the new-stage form render the same preset table");
 });
 
-test("the stage list (Stage 5 scope) never imports or renders the To-Do item model yet -- that lands in Stage 6+", () => {
-  assert.ok(!screen.includes("ArcStrategyTodoItem"));
-  assert.ok(!screen.includes('from "../arc/arcStrategyTodo.ts"'));
+test("Stage 6: each stage's edit block renders separate recurring/one-time To-Do sections via resolveTodoItemsForStage, never a single merged list", () => {
+  assert.match(screen, /import \{ createArcStrategyTodoItem, generateArcStrategyTodoItemId, resolveTodoItemsForStage, type ArcStrategyTodoItem, type ArcStrategyTodoKind \} from "\.\.\/arc\/arcStrategyTodo\.ts";/);
+  const recurringSectionCount = screen.split('filter((item) => item.kind === "recurring")').length - 1;
+  const oneTimeSectionCount = screen.split('filter((item) => item.kind === "one_time")').length - 1;
+  assert.equal(recurringSectionCount, 2, "the empty-state check and the row-rendering map both filter by kind");
+  assert.equal(oneTimeSectionCount, 2, "the empty-state check and the row-rendering map both filter by kind");
+});
+
+test("Stage 6: handleAddTodoItem clamps urgency/importance to the same 1-10 scale as Task.todoUrgency/todoImportance, never letting an out-of-range typed value reach storage", () => {
+  const fnIndex = screen.indexOf("async function handleAddTodoItem(");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
+  assert.ok(fnBody.includes("Math.min(10, Math.max(1, Number(newTodoUrgency) || 5))"));
+  assert.ok(fnBody.includes("Math.min(10, Math.max(1, Number(newTodoImportance) || 5))"));
+  assert.ok(fnBody.includes("await upsertArcStrategyTodoItem(item);"));
+});
+
+test("Stage 6: desiredFrequencyPerWeek is only ever read for a recurring item -- a one_time item's own frequency input is never shown and never reaches createArcStrategyTodoItem as anything but null", () => {
+  const fnIndex = screen.indexOf("async function handleAddTodoItem(");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
+  assert.ok(fnBody.includes('newTodoKind === "recurring" && newTodoFrequencyPerWeek.trim() ? Number(newTodoFrequencyPerWeek) : null'));
+  assert.ok(screen.includes('newTodoKind === "recurring" && ('), "the frequency input field itself is only rendered for a recurring item");
+});
+
+test("Stage 6: TodoItemRow never renders a like/rating affordance -- the trainee can't yet know whether a strategic todo helps, same 'no likes during selection' rule every other learning system in this app follows", () => {
+  const fnIndex = screen.indexOf("function TodoItemRow(");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n}\n", fnIndex));
+  assert.ok(!fnBody.includes("לייק"));
+  assert.ok(!fnBody.includes("Like"));
+  assert.ok(fnBody.includes("onDelete"));
+});
+
+test("Stage 6: deleting a todo item is a plain by-id removal through deleteArcStrategyTodoItem -- cascade-safety for an already-scheduled linked Task is documented as deferred to Stage 12", () => {
+  const fnIndex = screen.indexOf("async function handleDeleteTodoItem(");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
+  assert.ok(fnBody.includes("await deleteArcStrategyTodoItem(itemId);"));
 });
