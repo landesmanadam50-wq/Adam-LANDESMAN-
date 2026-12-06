@@ -22,6 +22,7 @@ import {
   toggleContractionRegion,
 } from "../arc/actNowFlow.ts";
 import type { ActNowSessionState, BodyLanguageOptionId } from "../arc/actNowFlow.ts";
+import { createArcFeelSession, resolveArcFeelKey } from "../arc/arcFeel.ts";
 import { ACT_NOW_STEP_COPY } from "../arc/actNowCopy.ts";
 import { SUPPORTIVE_FEELINGS } from "../arc/supportiveFeelingCatalog.ts";
 import { UNPLEASANT_FEELINGS } from "../arc/unpleasantFeelingCatalog.ts";
@@ -38,6 +39,7 @@ import {
   generateSavedArcExerciseId,
   incrementSavedArcExerciseUsage,
   resolvePreferredSavedArcExercise,
+  savedArcExercisesForFeeling,
   savedArcExercisesForTask,
   setSavedArcExerciseLiked,
   upsertSavedArcExerciseInList,
@@ -75,6 +77,8 @@ import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
 // arc/taskComponentPreferences.ts's own composite-id wrapper, never a
 // second, parallel like-storage mechanism.
 import { incrementTaskPreference, isTaskPreferenceLiked, resolveTaskPreferenceLikeCount, sortTaskScopedByPreferenceBoost } from "../arc/taskComponentPreferences.ts";
+// ARC Feel task: the exact per-FEELING counterpart of the per-task-identity wrapper above, deliberately a separate module (see arc/feelingComponentPreferences.ts's own doc) even though both delegate to the same generic functions/storage.
+import { incrementFeelingPreference, isFeelingPreferenceLiked, resolveFeelingPreferenceLikeCount, sortFeelingScopedByPreferenceBoost } from "../arc/feelingComponentPreferences.ts";
 import { resolveBodyLanguageInstructionLines } from "../arc/bodyLanguageSecondPersonCopy.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
 import {
@@ -164,6 +168,30 @@ type ScreenPhase =
   | "small_action_timer";
 
 /**
+ * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
+ * the fields that decide "unedited reuse" of a prefillSource exercise
+ * vs. "diverged, needs its own refreshed record" -- shared by
+ * startSmallActionTimer (task mode's own save point) and ARC Feel
+ * task's own finishArcFeelFlow (feel mode's save point), since both
+ * compare a completed session against whatever exercise it was
+ * pre-filled from the exact same way.
+ */
+function resolveComparableExerciseFields(
+  state: Pick<ActNowSessionState, "selectedFeeling" | "customFeelingText" | "resolvedFeelingMantra" | "firstActionText" | "desiredSuccessText" | "contractionRegions" | "openingRegions" | "selectedBodyLanguageOptionIds">
+) {
+  return {
+    selectedFeeling: state.selectedFeeling,
+    customFeelingText: state.customFeelingText,
+    resolvedFeelingMantra: state.resolvedFeelingMantra,
+    firstActionText: state.firstActionText,
+    desiredSuccessText: state.desiredSuccessText,
+    contractionRegions: state.contractionRegions,
+    openingRegions: state.openingRegions,
+    selectedBodyLanguageOptionIds: state.selectedBodyLanguageOptionIds,
+  };
+}
+
+/**
  * Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 5: optional
  * `returnTo` lets ARC Focus's own check-in screen ("Need ARC" button)
  * hand the trainee back into ARC Focus once this flow completes, instead
@@ -175,11 +203,24 @@ type ScreenPhase =
  * point into this screen), behavior is completely unchanged.
  */
 export default function ActNowFlowScreen({
+  mode = "task",
   taskId = null,
   returnTo = null,
   arcFocusPracticeId = null,
   enjoyActionText = null,
 }: {
+  /**
+   * ARC Feel task: "task" (the default) is Need ARC's own existing
+   * purpose -- every existing caller omits this prop and is completely
+   * unaffected. "feel" is ARC Feel's own purpose (app/arc-feel.tsx is
+   * the only caller that ever passes it, and never passes taskId/
+   * returnTo/arcFocusPracticeId/enjoyActionText either) -- a task-less
+   * session that skips the competing-urge gate, scopes its likes/
+   * preferred-exercise lookups by the chosen feeling instead of a task
+   * identity, and never reaches the ARC-Manifest/short-action-timer
+   * tail past the feedback phase.
+   */
+  mode?: "task" | "feel";
   taskId?: string | null;
   returnTo?: "arc_focus" | "arc_behaviour" | null;
   arcFocusPracticeId?: string | null;
@@ -255,6 +296,17 @@ export default function ActNowFlowScreen({
   const [pendingWholeExerciseLikePromotion, setPendingWholeExerciseLikePromotion] = useState(false);
   /** Likes Stage 4: loaded once the trainee actually reaches the feedback phase -- feeds isTaskPreferenceLiked/incrementTaskPreference for every row on that screen. */
   const [taskComponentPrefs, setTaskComponentPrefs] = useState<ArcEnjoyPreference[]>([]);
+  /**
+   * ARC Feel task: the per-feeling scoping key (arc/arcFeel.ts's own
+   * resolveArcFeelKey) -- resolved reactively, once the trainee either
+   * names (or explicitly skips) the feeling at `unpleasant_feeling_name`,
+   * or chooses "strengthen a positive feeling" directly from
+   * `unpleasant_feeling_check` (which never visits the naming step at
+   * all). null until then, and for every mode === "task" session
+   * (which is never scoped by feeling at all). Unlike taskIdentityId,
+   * this can't be known at mount -- ARC Feel has no task to look up.
+   */
+  const [feelingKey, setFeelingKey] = useState<string | null>(null);
   const [shortActionMinutes, setShortActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   const [dwellDurationMinutes, setDwellDurationMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   const [now, setNow] = useState(() => Date.now());
@@ -282,6 +334,22 @@ export default function ActNowFlowScreen({
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      // ARC Feel task: always a genuinely fresh, task-less session --
+      // never resumes an existing short-action-timer run (ARC Feel
+      // never creates one at all: the manifest/short-action tail is
+      // excluded entirely for this mode, by construction) and never
+      // looks up a task or a task-scoped SavedArcExercise. The one
+      // piece of generic mount-time cleanup every OTHER entry point
+      // also does (clearing a stale SupportiveExperienceContext) still
+      // runs for this mode too.
+      if (mode === "feel") {
+        void clearSupportiveExperienceContext();
+        if (!cancelled) {
+          setSession(createArcFeelSession(new Date().toISOString()));
+          setPhase("flow");
+        }
+        return;
+      }
       const existingRun = await loadActNowSmallActionTimerRun();
       if (!cancelled && existingRun && existingRun.taskId === taskId && existingRun.completedAt === null) {
         setTimerRun(existingRun);
@@ -426,6 +494,33 @@ export default function ActNowFlowScreen({
     setSession((current) => (current ? mutator(current) : current));
   }
 
+  /**
+   * ARC Feel task: the one place feelingKey is ever resolved and a
+   * matching preferred feeling-scoped SavedArcExercise (if any) is
+   * applied -- called from BOTH of the two points a feel-mode session
+   * can first learn its scoping key: `unpleasant_feeling_check`'s own
+   * "strengthen a positive feeling" answer (which skips naming
+   * entirely, landing on the general bucket) and `unpleasant_feeling_name`'s
+   * own "continue" (which may carry a real name, or still land on the
+   * general bucket via "לא יודע"/skip). Mirrors the mount effect's own
+   * task-mode prefill exactly, just triggered reactively instead of at
+   * mount, since ARC Feel has no task to resolve a scoping key from
+   * up front. The trainee can always change the prefill afterward --
+   * this never locks the session to the saved exercise's own settings.
+   */
+  async function resolveArcFeelKeyAndPrefill(advanced: ActNowSessionState) {
+    const key = resolveArcFeelKey(advanced.unpleasantFeelingName);
+    setFeelingKey(key);
+    const allExercises = await loadSavedArcExercises();
+    const preferred = resolvePreferredSavedArcExercise(savedArcExercisesForFeeling(allExercises, key));
+    if (preferred) {
+      setSession(applySavedArcExerciseToSession(advanced, preferred));
+      setPrefillSource(preferred);
+    } else {
+      setSession(advanced);
+    }
+  }
+
   /** Resets every per-practice duration-stepper/ARC-Manifest state fresh -- called at the start of every new flow instance, so a prior practice's chosen short-action/dwell duration or drawn-behavior/manifest-choice never carries over to this one. */
   function resetPerPracticeState() {
     setEligibleManifests([]);
@@ -538,39 +633,92 @@ export default function ActNowFlowScreen({
   }
 
   /**
-   * Likes Stage 4: the one shared handler for every "like" row on the
-   * feedback phase -- body-language chips, the positive feeling used,
-   * and the whole-exercise like (componentId "need_arc", same fixed id
-   * the now-removed small_action_timer toggle used to use, so a
-   * pre-Stage-4 preference entry under the OLD, non-task-scoped
-   * "exercise_session"/"need_arc" pair is simply never read again,
-   * never migrated -- a fresh per-identity count starts at 0, which is
-   * the correct, harmless "no preference signal yet" state). Gated by
-   * `feedbackLikedComponentKeys` so a repeated tap on the SAME
-   * component, within this one practice, never double-increments --
-   * "one like per component per practice."
+   * Likes Stage 4 / ARC Feel task: the one shared handler for every
+   * "like" row on the feedback phase -- body-language chips, the
+   * positive feeling used, and the whole-exercise like (componentId
+   * "need_arc", same fixed id the now-removed small_action_timer
+   * toggle used to use, so a pre-Stage-4 preference entry under the
+   * OLD, non-task-scoped "exercise_session"/"need_arc" pair is simply
+   * never read again, never migrated -- a fresh per-identity/per-
+   * feeling count starts at 0, which is the correct, harmless "no
+   * preference signal yet" state). Gated by `feedbackLikedComponentKeys`
+   * so a repeated tap on the SAME component, within this one practice,
+   * never double-increments -- "one like per component per practice."
+   * Branches on whether the category is one of the task-scoped ones
+   * or one of the feel-scoped ones, to pick the matching wrapper +
+   * scoping key (taskIdentityId/feelingKey) -- both
+   * read/write the exact same underlying ArcEnjoyPreference[] list,
+   * never a second storage mechanism.
    */
-  async function handleFeedbackLike(category: "task_body_language" | "task_positive_feeling" | "task_exercise_session", componentId: string) {
+  async function handleFeedbackLike(
+    category: "task_body_language" | "task_positive_feeling" | "task_exercise_session" | "feel_body_language" | "feel_positive_feeling" | "feel_exercise_session",
+    componentId: string
+  ) {
     const key = `${category}:${componentId}`;
-    if (feedbackLikedComponentKeys.has(key) || !taskIdentityId) return;
+    if (feedbackLikedComponentKeys.has(key)) return;
     const nowIso = new Date().toISOString();
-    const updated = incrementTaskPreference(taskComponentPrefs, category, taskIdentityId, componentId, nowIso);
+    let updated: ArcEnjoyPreference[];
+    let likeCount: number;
+    if (category === "feel_body_language" || category === "feel_positive_feeling" || category === "feel_exercise_session") {
+      if (!feelingKey) return;
+      updated = incrementFeelingPreference(taskComponentPrefs, category, feelingKey, componentId, nowIso);
+      likeCount = resolveFeelingPreferenceLikeCount(updated, category, feelingKey, componentId);
+    } else {
+      if (!taskIdentityId) return;
+      updated = incrementTaskPreference(taskComponentPrefs, category, taskIdentityId, componentId, nowIso);
+      likeCount = resolveTaskPreferenceLikeCount(updated, category, taskIdentityId, componentId);
+    }
     setTaskComponentPrefs(updated);
     await saveArcEnjoyPreferences(updated);
     setFeedbackLikedComponentKeys((prev) => new Set(prev).add(key));
-    if (category === "task_exercise_session" && resolveTaskPreferenceLikeCount(updated, category, taskIdentityId, componentId) === 2) {
+    if ((category === "task_exercise_session" || category === "feel_exercise_session") && likeCount === 2) {
       // "a SECOND like (on a repeat of the same exercise) = promote to
       // 'preferred exercise'" -- no SavedArcExercise exists yet for
-      // THIS run at feedback time (startSmallActionTimer below is the
-      // one place that creates/updates it), so this only sets a flag;
-      // startSmallActionTimer consumes it the moment that record
-      // actually exists.
+      // THIS run at feedback time (startSmallActionTimer/finishArcFeelFlow
+      // below are the only two places that create/update it), so this
+      // only sets a flag; whichever of those two this mode actually
+      // reaches consumes it the moment that record actually exists.
       setPendingWholeExerciseLikePromotion(true);
     }
   }
 
   function continuePastFeedback() {
     void continuePastFeedbackAsync();
+  }
+
+  /**
+   * ARC Feel task: feel-mode's own counterpart of continuePastFeedback
+   * -- never offers ARC Manifest or the short-action timer (ARC Feel
+   * has no action to perform), so this is simply the end of the
+   * exercise. Creates/updates this run's own feeling-scoped
+   * SavedArcExercise (mirroring startSmallActionTimer's exact
+   * "unedited reuse vs. diverged vs. fresh" logic, source "arc_feel",
+   * scoped by feelingKey instead of a task) and consumes
+   * pendingWholeExerciseLikePromotion the same way, then simply
+   * navigates back -- no new screen, no forced next step.
+   */
+  async function finishArcFeelFlow() {
+    if (session && feelingKey) {
+      const nowIso = new Date().toISOString();
+      const unedited = prefillSource !== null && JSON.stringify(resolveComparableExerciseFields(session)) === JSON.stringify(resolveComparableExerciseFields(prefillSource));
+      const allExercises = await loadSavedArcExercises();
+      let updated: SavedArcExercise;
+      if (unedited && prefillSource) {
+        updated = incrementSavedArcExerciseUsage(prefillSource, nowIso);
+      } else if (prefillSource) {
+        const refreshed = createSavedArcExerciseFromSession(session, prefillSource.id, "arc_feel", nowIso, { feelingKey });
+        updated = { ...refreshed, liked: prefillSource.liked, usageCount: prefillSource.usageCount, createdAt: prefillSource.createdAt };
+      } else {
+        updated = createSavedArcExerciseFromSession(session, generateSavedArcExerciseId(), "arc_feel", nowIso, { feelingKey });
+      }
+      if (pendingWholeExerciseLikePromotion) {
+        updated = setSavedArcExerciseLiked(updated, true, nowIso);
+        setPendingWholeExerciseLikePromotion(false);
+      }
+      await saveSavedArcExercises(upsertSavedArcExerciseInList(allExercises, updated));
+    }
+    resetPerPracticeState();
+    router.back();
   }
 
   /**
@@ -663,17 +811,7 @@ export default function ActNowFlowScreen({
     // Supports "several exercises per task" for Need-ARC-sourced
     // records too, same multi-entry store ARC Behaviour's own manual
     // builder (a later stage) also writes into.
-    const comparableFields = (state: Pick<ActNowSessionState, "selectedFeeling" | "customFeelingText" | "resolvedFeelingMantra" | "firstActionText" | "desiredSuccessText" | "contractionRegions" | "openingRegions" | "selectedBodyLanguageOptionIds">) => ({
-      selectedFeeling: state.selectedFeeling,
-      customFeelingText: state.customFeelingText,
-      resolvedFeelingMantra: state.resolvedFeelingMantra,
-      firstActionText: state.firstActionText,
-      desiredSuccessText: state.desiredSuccessText,
-      contractionRegions: state.contractionRegions,
-      openingRegions: state.openingRegions,
-      selectedBodyLanguageOptionIds: state.selectedBodyLanguageOptionIds,
-    });
-    const unedited = prefillSource !== null && JSON.stringify(comparableFields(session)) === JSON.stringify(comparableFields(prefillSource));
+    const unedited = prefillSource !== null && JSON.stringify(resolveComparableExerciseFields(session)) === JSON.stringify(resolveComparableExerciseFields(prefillSource));
     const allExercises = await loadSavedArcExercises();
     let updated: SavedArcExercise;
     if (unedited && prefillSource) {
@@ -908,6 +1046,20 @@ export default function ActNowFlowScreen({
       ? SUPPORTIVE_FEELINGS.find((entry) => entry.key === session.selectedFeeling)?.label ?? session.selectedFeeling
       : session.customFeelingText;
     const usedFeelingComponentId = session.selectedFeeling ?? session.customFeelingText;
+    // ARC Feel task: the exact same feedback screen, every row/rule
+    // unchanged -- only the underlying preference category/scoping key
+    // (feelingKey instead of taskIdentityId) and the final button
+    // (finishArcFeelFlow, never continuePastFeedback, since this mode
+    // never offers ARC Manifest/the short-action timer) differ.
+    const bodyLanguageCategory = mode === "feel" ? "feel_body_language" : "task_body_language";
+    const positiveFeelingCategory = mode === "feel" ? "feel_positive_feeling" : "task_positive_feeling";
+    const exerciseSessionCategory = mode === "feel" ? "feel_exercise_session" : "task_exercise_session";
+    const scopeKey = mode === "feel" ? feelingKey : taskIdentityId;
+    const isLikedForScope = (category: "task_body_language" | "task_positive_feeling" | "task_exercise_session" | "feel_body_language" | "feel_positive_feeling" | "feel_exercise_session", componentId: string) =>
+      !!scopeKey &&
+      (mode === "feel"
+        ? isFeelingPreferenceLiked(taskComponentPrefs, category as "feel_body_language" | "feel_positive_feeling" | "feel_exercise_session", scopeKey, componentId)
+        : isTaskPreferenceLiked(taskComponentPrefs, category as "task_body_language" | "task_positive_feeling" | "task_exercise_session", scopeKey, componentId));
     return (
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -917,9 +1069,9 @@ export default function ActNowFlowScreen({
               <Text style={styles.hint}>שפת גוף</Text>
               <View style={styles.chipRow}>
                 {usedBodyLanguageOptions.map((option) => (
-                  <Pressable key={option.id} style={styles.secondaryButton} onPress={() => void handleFeedbackLike("task_body_language", option.id)}>
+                  <Pressable key={option.id} style={styles.secondaryButton} onPress={() => void handleFeedbackLike(bodyLanguageCategory, option.id)}>
                     <Text style={styles.secondaryButtonText}>
-                      {taskIdentityId && isTaskPreferenceLiked(taskComponentPrefs, "task_body_language", taskIdentityId, option.id) ? "♥ " : "♡ "}
+                      {isLikedForScope(bodyLanguageCategory, option.id) ? "♥ " : "♡ "}
                       {option.label}
                     </Text>
                   </Pressable>
@@ -930,25 +1082,23 @@ export default function ActNowFlowScreen({
           {!!usedFeelingComponentId && (
             <View style={styles.stepBlock}>
               <Text style={styles.hint}>רגש חיובי</Text>
-              <Pressable style={styles.secondaryButton} onPress={() => void handleFeedbackLike("task_positive_feeling", usedFeelingComponentId)}>
+              <Pressable style={styles.secondaryButton} onPress={() => void handleFeedbackLike(positiveFeelingCategory, usedFeelingComponentId)}>
                 <Text style={styles.secondaryButtonText}>
-                  {taskIdentityId && isTaskPreferenceLiked(taskComponentPrefs, "task_positive_feeling", taskIdentityId, usedFeelingComponentId) ? "♥ " : "♡ "}
+                  {isLikedForScope(positiveFeelingCategory, usedFeelingComponentId) ? "♥ " : "♡ "}
                   {usedFeelingLabel}
                 </Text>
               </Pressable>
             </View>
           )}
           <View style={styles.stepBlock}>
-            <Pressable style={styles.secondaryButton} onPress={() => void handleFeedbackLike("task_exercise_session", "need_arc")}>
+            <Pressable style={styles.secondaryButton} onPress={() => void handleFeedbackLike(exerciseSessionCategory, mode === "feel" ? "arc_feel" : "need_arc")}>
               <Text style={styles.secondaryButtonText}>
-                {taskIdentityId && isTaskPreferenceLiked(taskComponentPrefs, "task_exercise_session", taskIdentityId, "need_arc")
-                  ? "♥ אהבתי את התרגיל כולו"
-                  : "♡ אהבתי את התרגיל כולו"}
+                {isLikedForScope(exerciseSessionCategory, mode === "feel" ? "arc_feel" : "need_arc") ? "♥ אהבתי את התרגיל כולו" : "♡ אהבתי את התרגיל כולו"}
               </Text>
             </Pressable>
           </View>
-          <Pressable style={styles.primaryButton} onPress={continuePastFeedback}>
-            <Text style={styles.primaryButtonText}>המשך</Text>
+          <Pressable style={styles.primaryButton} onPress={mode === "feel" ? () => void finishArcFeelFlow() : continuePastFeedback}>
+            <Text style={styles.primaryButtonText}>{mode === "feel" ? "סיום" : "המשך"}</Text>
           </Pressable>
         </ScrollView>
       </SafeAreaView>
@@ -1076,10 +1226,17 @@ export default function ActNowFlowScreen({
     // this stage. Task-scoped (per this task identity's own
     // "task_positive_feeling" likes) whenever a real taskIdentityId is
     // known; the plain, unboosted catalog order otherwise (the task-
-    // less standalone entry point).
-    const orderedFeelings = taskIdentityId
-      ? sortTaskScopedByPreferenceBoost(SUPPORTIVE_FEELINGS, bodyLanguagePrefs, "task_positive_feeling", taskIdentityId, (entry) => entry.key)
-      : SUPPORTIVE_FEELINGS;
+    // less standalone entry point). ARC Feel task: feeling-scoped (per
+    // feelingKey's own "feel_positive_feeling" likes) instead, once
+    // resolved -- always resolved by the time this step is reachable
+    // in feel mode (both paths that reach goal_feeling pass through
+    // resolveArcFeelKeyAndPrefill first).
+    const orderedFeelings =
+      mode === "feel" && feelingKey
+        ? sortFeelingScopedByPreferenceBoost(SUPPORTIVE_FEELINGS, bodyLanguagePrefs, "feel_positive_feeling", feelingKey, (entry) => entry.key)
+        : taskIdentityId
+        ? sortTaskScopedByPreferenceBoost(SUPPORTIVE_FEELINGS, bodyLanguagePrefs, "task_positive_feeling", taskIdentityId, (entry) => entry.key)
+        : SUPPORTIVE_FEELINGS;
     return (
       <View style={styles.stepBlock}>
         <Text style={styles.prompt}>{copy.question}</Text>
@@ -1141,7 +1298,19 @@ export default function ActNowFlowScreen({
           <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => answerUnpleasantFeelingCheck(current, "has_feeling"))}>
             <Text style={styles.primaryButtonText}>יש רגש לא נעים</Text>
           </Pressable>
-          <Pressable style={styles.secondaryButton} onPress={() => updateSession((current) => answerUnpleasantFeelingCheck(current, "strengthen_positive"))}>
+          <Pressable
+            style={styles.secondaryButton}
+            onPress={() => {
+              const updated = answerUnpleasantFeelingCheck(session!, "strengthen_positive");
+              // ARC Feel task: chosen directly from this question, never
+              // visiting unpleasant_feeling_name at all -- so this is
+              // the ONLY point this path ever learns its scoping key,
+              // and it always lands on the general bucket (no name was
+              // ever given).
+              if (mode === "feel") void resolveArcFeelKeyAndPrefill(updated);
+              else setSession(updated);
+            }}
+          >
             <Text style={styles.secondaryButtonText}>אני רוצה לחזק רגש חיובי</Text>
           </Pressable>
           <Pressable
@@ -1152,7 +1321,8 @@ export default function ActNowFlowScreen({
               void finishFlow({ skipManifest: true, sessionOverride: updated });
             }}
           >
-            <Text style={styles.secondaryButtonText}>אני מוכן לפעולה</Text>
+            {/* ARC Feel task: this early-exit choice means "I want to finish" here, never "I'm ready to act" (ARC Feel has no action to be ready for) -- same underlying "ready_for_action" value/transition either way, label only. */}
+            <Text style={styles.secondaryButtonText}>{mode === "feel" ? "אני רוצה לסיים" : "אני מוכן לפעולה"}</Text>
           </Pressable>
         </View>
       </View>
@@ -1194,7 +1364,17 @@ export default function ActNowFlowScreen({
             <Text style={styles.secondaryButtonText}>הוסף</Text>
           </Pressable>
         </View>
-        <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => advanceActNowSession(current))}>
+        <Pressable
+          style={styles.primaryButton}
+          onPress={() => {
+            const advanced = advanceActNowSession(session!);
+            // ARC Feel task: the other point a feel-mode session can
+            // first learn its scoping key (whatever name was just
+            // chosen, or the general bucket via "לא יודע"/skip).
+            if (mode === "feel") void resolveArcFeelKeyAndPrefill(advanced);
+            else setSession(advanced);
+          }}
+        >
           <Text style={styles.primaryButtonText}>המשך</Text>
         </Pressable>
       </View>
@@ -1214,7 +1394,8 @@ export default function ActNowFlowScreen({
               void finishFlow({ skipManifest: true, sessionOverride: updated });
             }}
           >
-            <Text style={styles.primaryButtonText}>אני מוכן לפעולה</Text>
+            {/* ARC Feel task: same label-only distinction as renderUnpleasantFeelingCheck's own early-exit button. */}
+            <Text style={styles.primaryButtonText}>{mode === "feel" ? "אני רוצה לסיים" : "אני מוכן לפעולה"}</Text>
           </Pressable>
           <Pressable style={styles.secondaryButton} onPress={() => updateSession((current) => answerAcceptanceChoice(current, "strengthen_positive"))}>
             <Text style={styles.secondaryButtonText}>אני רוצה לחזק רגש חיובי</Text>
@@ -1235,9 +1416,17 @@ export default function ActNowFlowScreen({
     // taskIdentityId is known -- falls back to the plain, global
     // "body_language" boost for the task-less (standalone) entry point.
     const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);
-    const eligible = taskIdentityId
-      ? sortTaskScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", taskIdentityId, (option) => option.id)
-      : sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language");
+    // ARC Feel task: feeling-scoped boost takes priority over the
+    // task-scoped one (the two are mutually exclusive by mode anyway --
+    // feelingKey is only ever set for mode === "feel"), falling back to
+    // the plain, global boost for a task-less, non-ARC-Feel standalone
+    // Need ARC session.
+    const eligible =
+      mode === "feel" && feelingKey
+        ? sortFeelingScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", feelingKey, (option) => option.id)
+        : taskIdentityId
+        ? sortTaskScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", taskIdentityId, (option) => option.id)
+        : sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language");
     function handleToggle(optionId: BodyLanguageOptionId) {
       updateSession((current) => toggleBodyLanguageOption(current, optionId));
     }
@@ -1365,6 +1554,7 @@ export default function ActNowFlowScreen({
             session={session}
             copy={copy}
             encodingPhase={encodingPhase}
+            mode={mode}
             onAdvance={() => updateSession((current) => advanceActNowSession(current))}
             onEncodingAdvance={handleEncodingAdvance}
             onHeardSoundTextChange={(text) => updateSession((current) => setHeardSoundText(current, text))}

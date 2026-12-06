@@ -1,7 +1,7 @@
 import { Text, TextInput, View, StyleSheet } from "react-native";
 
 import type { ActNowSessionState } from "../../arc/actNowFlow.ts";
-import { resolveBodyLanguageArousalMode, resolveEncodingImageryMantra } from "../../arc/actNowFlow.ts";
+import { resolveBodyLanguageArousalMode, resolveEncodingFeelingImageryMantra, resolveEncodingImageryMantra } from "../../arc/actNowFlow.ts";
 import type { ActNowStepCopy } from "../../arc/actNowCopy.ts";
 import { resolveEncodingSpreadMantra, resolveSupportiveFeelingLabel } from "../../arc/supportiveFeelingCatalog.ts";
 import ArcBodyMantraCircle from "./ArcBodyMantraCircle.tsx";
@@ -31,6 +31,17 @@ export interface ActNowCircleStepRendererProps {
   session: ActNowSessionState;
   copy: ActNowStepCopy;
   encodingPhase: EncodingPhase;
+  /**
+   * ARC Feel task: "task" (the default) is Need ARC's/ARC Behaviour's
+   * own existing encoding imagery (resolveEncodingImageryMantra,
+   * action-focused) -- every existing caller omits this prop and is
+   * completely unaffected. "feel" swaps the encoding step's own
+   * "imagery" phase to resolveEncodingFeelingImageryMantra instead
+   * (feeling-focused, never an action) -- every OTHER circle step
+   * (cut_thought/widen_field/sound_awareness/acceptance/regulation) is
+   * unaffected by this prop either way.
+   */
+  mode?: "task" | "feel";
   /** Generic step-advance, used by every circle step EXCEPT encoding (cut_thought/widen_field/sound_awareness/acceptance/regulation). */
   onAdvance: () => void;
   /** Encoding's own 2-phase advance -- see this file's own doc above for why the parent, not this component, owns it. */
@@ -38,10 +49,15 @@ export interface ActNowCircleStepRendererProps {
   onHeardSoundTextChange: (text: string) => void;
 }
 
-export default function ActNowCircleStepRenderer({ session, copy, encodingPhase, onAdvance, onEncodingAdvance, onHeardSoundTextChange }: ActNowCircleStepRendererProps) {
+export default function ActNowCircleStepRenderer({ session, copy, encodingPhase, mode = "task", onAdvance, onEncodingAdvance, onHeardSoundTextChange }: ActNowCircleStepRendererProps) {
   const feelingLabel = resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText);
   if (session.currentStep === "encoding") {
-    const mantra = encodingPhase === "spreading" ? resolveEncodingSpreadMantra(feelingLabel) : resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText);
+    const mantra =
+      encodingPhase === "spreading"
+        ? resolveEncodingSpreadMantra(feelingLabel)
+        : mode === "feel"
+        ? resolveEncodingFeelingImageryMantra(feelingLabel)
+        : resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText);
     return (
       <View style={styles.circleWrap}>
         <ArcBodyMantraCircle

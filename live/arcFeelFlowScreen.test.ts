@@ -1,0 +1,133 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+/**
+ * live/arcFeelFlowScreen.test.ts
+ *
+ * ARC Feel task: source-text regression guard for the ARC-Feel-specific
+ * wiring inside live/ActNowFlowScreen.tsx and
+ * live/components/ActNowCircleStepRenderer.tsx -- both depend on expo-
+ * router/React Native, so they aren't executed directly with
+ * `node --test` (same convention as live/actNowFlowScreen.test.ts).
+ * General Need ARC (mode === "task") regression coverage stays in that
+ * file, unchanged; this file covers only what's new for mode === "feel".
+ */
+function readSource(relativePath: string): string {
+  const path = fileURLToPath(new URL(`../${relativePath}`, import.meta.url));
+  return readFileSync(path, "utf8");
+}
+
+const screen = readSource("live/ActNowFlowScreen.tsx");
+const circleStepRenderer = readSource("live/components/ActNowCircleStepRenderer.tsx");
+
+test("ActNowFlowScreen accepts an optional mode prop defaulting to \"task\" -- every existing caller (which never passes it) is completely unaffected", () => {
+  const sigIndex = screen.indexOf("export default function ActNowFlowScreen({");
+  const sigBody = screen.slice(sigIndex, sigIndex + 1600);
+  assert.ok(sigBody.includes("mode = \"task\","));
+  assert.ok(sigBody.includes('mode?: "task" | "feel";'));
+});
+
+test("the mount effect's mode === \"feel\" branch is checked and returns BEFORE any task-mode logic (resume check, task lookup, SavedArcExercise pre-fill) -- always a genuinely fresh, task-less session via createArcFeelSession, never resuming an existing short-action-timer run", () => {
+  const mountEffectIndex = screen.indexOf("useEffect(() => {\n    let cancelled = false;\n    (async () => {");
+  const feelBranchIndex = screen.indexOf('if (mode === "feel") {', mountEffectIndex);
+  assert.ok(feelBranchIndex !== -1);
+  const resumeCheckIndex = screen.indexOf("const existingRun = await loadActNowSmallActionTimerRun();", mountEffectIndex);
+  assert.ok(feelBranchIndex < resumeCheckIndex, "the feel-mode branch must be checked BEFORE the task-mode resume check, never after");
+  const feelBranchBody = screen.slice(feelBranchIndex, resumeCheckIndex);
+  assert.ok(feelBranchBody.includes("void clearSupportiveExperienceContext();"));
+  assert.ok(feelBranchBody.includes("setSession(createArcFeelSession(new Date().toISOString()));"));
+  assert.ok(feelBranchBody.includes('setPhase("flow");'));
+  assert.ok(feelBranchBody.includes("return;"));
+});
+
+test("the two 'ready_for_action' early-exit buttons (unpleasant_feeling_check's and acceptance_choice's own) relabel to 'אני רוצה לסיים' for mode === \"feel\", 'אני מוכן לפעולה' otherwise -- the SAME underlying session transition either way, label only", () => {
+  const occurrences = [...screen.matchAll(/\{mode === "feel" \? "אני רוצה לסיים" : "אני מוכן לפעולה"\}/g)];
+  assert.equal(occurrences.length, 2, "exactly the two early-exit buttons must carry this ternary -- never a third, never fewer");
+});
+
+test("unpleasant_feeling_check's 'strengthen_positive' button resolves feelingKey (via resolveArcFeelKeyAndPrefill) for mode === \"feel\" -- the ONLY point this path ever learns its scoping key, since it never visits unpleasant_feeling_name at all", () => {
+  const fnIndex = screen.indexOf("function renderUnpleasantFeelingCheck()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderUnpleasantFeelingName", fnIndex));
+  assert.ok(fnBody.includes('answerUnpleasantFeelingCheck(session!, "strengthen_positive")'));
+  assert.ok(fnBody.includes('if (mode === "feel") void resolveArcFeelKeyAndPrefill(updated);'));
+  assert.ok(fnBody.includes("else setSession(updated);"));
+});
+
+test("unpleasant_feeling_name's own 'continue' button resolves feelingKey (via resolveArcFeelKeyAndPrefill) for mode === \"feel\" -- the other point a feel-mode session can first learn its scoping key, from whatever name was given or the general-bucket skip", () => {
+  const fnIndex = screen.indexOf("function renderUnpleasantFeelingName()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderAcceptanceChoice", fnIndex));
+  assert.ok(fnBody.includes("const advanced = advanceActNowSession(session!);"));
+  assert.ok(fnBody.includes('if (mode === "feel") void resolveArcFeelKeyAndPrefill(advanced);'));
+  assert.ok(fnBody.includes("else setSession(advanced);"));
+});
+
+test("resolveArcFeelKeyAndPrefill resolves the scoping key via resolveArcFeelKey, looks up the preferred feeling-scoped SavedArcExercise via savedArcExercisesForFeeling, and applies it onto the session when one exists -- mirroring the mount effect's own task-mode prefill, just triggered reactively", () => {
+  const fnIndex = screen.indexOf("async function resolveArcFeelKeyAndPrefill(");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("const key = resolveArcFeelKey(advanced.unpleasantFeelingName);"));
+  assert.ok(fnBody.includes("setFeelingKey(key);"));
+  assert.ok(fnBody.includes("const allExercises = await loadSavedArcExercises();"));
+  assert.ok(fnBody.includes("const preferred = resolvePreferredSavedArcExercise(savedArcExercisesForFeeling(allExercises, key));"));
+  assert.ok(fnBody.includes("setSession(applySavedArcExerciseToSession(advanced, preferred));"));
+  assert.ok(fnBody.includes("setPrefillSource(preferred);"));
+  assert.ok(fnBody.includes("setSession(advanced);"), "falls back to the plain advanced session when no preferred exercise exists for this key yet");
+});
+
+test("renderGoalFeeling's preference-boost sort prioritizes the feeling-scoped boost (mode === \"feel\" && feelingKey) over the task-scoped one, which stays the fallback for mode === \"task\", falling back further to the plain catalog order for neither", () => {
+  const fnIndex = screen.indexOf("function renderGoalFeeling()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 1100);
+  assert.ok(fnBody.includes('mode === "feel" && feelingKey'));
+  assert.ok(fnBody.includes('sortFeelingScopedByPreferenceBoost(SUPPORTIVE_FEELINGS, bodyLanguagePrefs, "feel_positive_feeling", feelingKey, (entry) => entry.key)'));
+  assert.ok(fnBody.includes("taskIdentityId"));
+  assert.ok(fnBody.includes('sortTaskScopedByPreferenceBoost(SUPPORTIVE_FEELINGS, bodyLanguagePrefs, "task_positive_feeling", taskIdentityId, (entry) => entry.key)'));
+  assert.ok(fnBody.includes(": SUPPORTIVE_FEELINGS;"));
+});
+
+test("renderChooseBodyLanguage's preference-boost sort has the identical 3-way priority (feeling-scoped > task-scoped > plain global), applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering -- never changing which options are eligible, only their order", () => {
+  const fnIndex = screen.indexOf("function renderChooseBodyLanguage()");
+  const fnBody = screen.slice(fnIndex, fnIndex + 1700);
+  assert.ok(fnBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);"));
+  assert.ok(fnBody.includes('mode === "feel" && feelingKey'));
+  assert.ok(fnBody.includes('sortFeelingScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", feelingKey, (option) => option.id)'));
+  assert.ok(fnBody.includes('sortTaskScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", taskIdentityId, (option) => option.id)'));
+  assert.ok(fnBody.includes('sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language")'));
+});
+
+test("ActNowCircleStepRenderer accepts an optional mode prop defaulting to \"task\" -- every existing caller (ARC Behaviour's own reuse included) is unaffected, and ActNowFlowScreen passes its own mode through to it", () => {
+  assert.ok(circleStepRenderer.includes('mode?: "task" | "feel";'));
+  assert.ok(circleStepRenderer.includes('mode = "task",'));
+  const callIndex = screen.indexOf("<ActNowCircleStepRenderer");
+  const callBody = screen.slice(callIndex, screen.indexOf("/>", callIndex));
+  assert.ok(callBody.includes("mode={mode}"));
+});
+
+test("finishArcFeelFlow creates/updates this run's own feeling-scoped SavedArcExercise (source \"arc_feel\", mirroring startSmallActionTimer's exact unedited/edited/fresh logic via the SAME shared resolveComparableExerciseFields helper), consumes pendingWholeExerciseLikePromotion, then resets per-practice state and navigates back -- never phase-transitioning into ARC Manifest or the short-action timer", () => {
+  const fnIndex = screen.indexOf("async function finishArcFeelFlow()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  async function", fnIndex + 50));
+  assert.ok(fnBody.includes("if (session && feelingKey) {"));
+  assert.ok(fnBody.includes("resolveComparableExerciseFields(session)"));
+  assert.ok(fnBody.includes("resolveComparableExerciseFields(prefillSource)"));
+  assert.ok(fnBody.includes("updated = incrementSavedArcExerciseUsage(prefillSource, nowIso);"));
+  assert.ok(fnBody.includes('createSavedArcExerciseFromSession(session, prefillSource.id, "arc_feel", nowIso, { feelingKey });'));
+  assert.ok(fnBody.includes('createSavedArcExerciseFromSession(session, generateSavedArcExerciseId(), "arc_feel", nowIso, { feelingKey });'));
+  assert.ok(fnBody.includes("if (pendingWholeExerciseLikePromotion) {"));
+  assert.ok(fnBody.includes("updated = setSavedArcExerciseLiked(updated, true, nowIso);"));
+  assert.ok(fnBody.includes("setPendingWholeExerciseLikePromotion(false);"));
+  assert.ok(fnBody.includes("await saveSavedArcExercises(upsertSavedArcExerciseInList(allExercises, updated));"));
+  assert.ok(fnBody.includes("resetPerPracticeState();"));
+  assert.ok(fnBody.includes("router.back();"));
+  assert.ok(!fnBody.includes("setPhase("), "must never transition into any further phase -- ARC Feel simply ends here");
+  assert.ok(!fnBody.includes("continuePastFeedbackAsync"));
+});
+
+test("resolveComparableExerciseFields is a single shared helper (module-level, outside the component) used by BOTH startSmallActionTimer (task mode) and finishArcFeelFlow (feel mode) -- never two separate, duplicated comparator implementations", () => {
+  const defIndex = screen.indexOf("function resolveComparableExerciseFields(");
+  assert.ok(defIndex !== -1);
+  const occurrences = [...screen.matchAll(/resolveComparableExerciseFields\(/g)];
+  // 1 definition + 2 call-sites (each passed twice, session and prefillSource) in startSmallActionTimer, + 2 call-sites in finishArcFeelFlow = 1 + 2 + 2 = 5.
+  assert.equal(occurrences.length, 5, "exactly one definition and two call sites (each comparing session vs. prefillSource)");
+});

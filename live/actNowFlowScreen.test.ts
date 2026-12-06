@@ -59,7 +59,11 @@ test("on mount, a task with a preferred saved exercise (either source) is pre-fi
   }
 
   const mountEffectIndex = screen.indexOf("useEffect(() => {\n    let cancelled = false;\n    (async () => {");
-  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 3200);
+  // ARC Feel task: widened (3200 -> 3800 -> 4100) for the new mode === "feel"
+  // early-return branch inserted right at the top of this same effect
+  // (before the task-mode logic this test checks), pushing every later
+  // line further from the anchor.
+  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 4100);
   assert.ok(mountEffectBody.includes("const task = taskId ? await getTask(taskId) : null;"));
   assert.ok(mountEffectBody.includes('const actionText = enjoyActionText ?? task?.title ?? "";'));
   assert.ok(mountEffectBody.includes("let fresh = createActNowSession(taskId, new Date().toISOString());"));
@@ -157,8 +161,17 @@ test("regulation passes an EMPTY contractionRegions array -- red must be fully g
 test("encoding is a two-sub-phase local flow (spreading -> imagery -> finish), never a 12th ActNowStepId -- the spreading mantra and the imagery mantra are each resolved from the existing pure catalog/flow functions, never hand-written here", () => {
   const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "encoding") {');
   assert.ok(fnIndex !== -1);
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 700);
-  assert.ok(fnBody.includes('encodingPhase === "spreading" ? resolveEncodingSpreadMantra(feelingLabel) : resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText)'));
+  // ARC Feel task: widened (700 -> 900) for the mantra ternary's new 3rd branch.
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 900);
+  // ARC Feel task: the plain single-line ternary became a 3-way,
+  // multi-line one once mode === "feel" gained its own
+  // resolveEncodingFeelingImageryMantra branch between the spreading
+  // and the (unchanged) task-mode imagery branches.
+  assert.ok(fnBody.includes('encodingPhase === "spreading"'));
+  assert.ok(fnBody.includes("? resolveEncodingSpreadMantra(feelingLabel)"));
+  assert.ok(fnBody.includes(': mode === "feel"'));
+  assert.ok(fnBody.includes("? resolveEncodingFeelingImageryMantra(feelingLabel)"));
+  assert.ok(fnBody.includes(": resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText);"));
   assert.ok(fnBody.includes("onAdvance={onEncodingAdvance}"), "the encoding stage's own advance must be handled by the parent screen (which owns the timeout ref + finishFlowAndStartTimer), never duplicated here");
 
   const handlerIndex = screen.indexOf("function handleEncodingAdvance()");
@@ -523,12 +536,15 @@ test("the /act-now route also reads an optional enjoyActionText param, passed st
 
 test("ActNowFlowScreen accepts enjoyActionText, defaulting to null, and seeds the mount effect's own auto-derived action text -- it wins over the linked task's own title when both are present (enjoyActionText ?? task?.title), applied via the existing setFirstActionText to the fresh session BEFORE the saved-exercise pre-fill lookup runs. Need ARC: Adaptive Habit Preparation & Task Support task: restartFlow never reads enjoyActionText -- a restart re-derives from the task's own title alone, same as the mount effect's own fallback when no enjoyActionText is in flight", () => {
   const sigIndex = screen.indexOf("export default function ActNowFlowScreen({");
-  const sigBody = screen.slice(sigIndex, sigIndex + 700);
+  // ARC Feel task: widened (700 -> 1600) for the new mode prop's own
+  // JSDoc comment inserted right before taskId in this signature.
+  const sigBody = screen.slice(sigIndex, sigIndex + 1600);
   assert.ok(sigBody.includes("enjoyActionText = null,"));
   assert.ok(sigBody.includes("enjoyActionText?: string | null;"));
 
   const mountEffectIndex = screen.indexOf("useEffect(() => {\n    let cancelled = false;\n    (async () => {");
-  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 3200);
+  // ARC Feel task: widened (3200 -> 3800 -> 4100), same reason as the other mount-effect window above.
+  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 4100);
   assert.ok(mountEffectBody.includes('const actionText = enjoyActionText ?? task?.title ?? "";'));
   assert.ok(mountEffectBody.includes("if (actionText) fresh = setFirstActionText(fresh, actionText);"));
   // The anchor sits after the existing clearSupportiveExperienceContext() call, inside the mount effect's own fresh-start path.
@@ -578,7 +594,9 @@ test("the title/restart-button strings are fully renamed to 'Need ARC' -- no lef
 
 test("renderChooseBodyLanguage wraps the already-eligible options with a preference boost -- a STABLE boost applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering, never changing which options are eligible, only their order; task-scoped (Likes Stage 4) whenever a real taskIdentityId is known, falling back to the plain, global boost for the task-less standalone entry point", () => {
   const fnIndex = screen.indexOf("function renderChooseBodyLanguage() {");
-  const fnBody = screen.slice(fnIndex, fnIndex + 1100);
+  // ARC Feel task: widened (1100 -> 1700) for the new feeling-scoped
+  // branch inserted before the task-scoped one in this same ternary.
+  const fnBody = screen.slice(fnIndex, fnIndex + 1700);
   assert.ok(fnBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);"));
   assert.ok(
     fnBody.includes(
@@ -635,23 +653,40 @@ test("Likes Stage 4: the small_action_timer finished block's OLD global, fixed-i
 test("the feedback phase renders only the rows for components actually used this practice -- body-language chips gated on selectedBodyLanguageOptionIds.length, the feeling row gated on a selected/custom feeling -- plus the whole-exercise like UNCONDITIONALLY, and a 'המשך' button that is never gated on any like state", () => {
   const phaseIndex = screen.indexOf('if (phase === "feedback" && session) {');
   assert.ok(phaseIndex !== -1);
-  const phaseBody = screen.slice(phaseIndex, phaseIndex + 2900);
+  // ARC Feel task: widened (2900 -> 4100) for the new mode-aware
+  // category/scope-key resolution block inserted before this phase's
+  // own JSX, pushing every later line further from the anchor.
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 4100);
   assert.ok(phaseBody.includes("usedBodyLanguageOptions.length > 0 && ("));
   assert.ok(phaseBody.includes("!!usedFeelingComponentId && ("));
-  assert.ok(phaseBody.includes('handleFeedbackLike("task_body_language", option.id)'));
-  assert.ok(phaseBody.includes('handleFeedbackLike("task_positive_feeling", usedFeelingComponentId)'));
-  assert.ok(phaseBody.includes('handleFeedbackLike("task_exercise_session", "need_arc")'));
-  assert.ok(phaseBody.includes("onPress={continuePastFeedback}"));
+  // ARC Feel task: the category literal is now resolved into a local
+  // (bodyLanguageCategory/positiveFeelingCategory/exerciseSessionCategory),
+  // mode-aware between the task-scoped and feel-scoped category pair,
+  // rather than a hardcoded literal at the call site.
+  assert.ok(phaseBody.includes('const bodyLanguageCategory = mode === "feel" ? "feel_body_language" : "task_body_language";'));
+  assert.ok(phaseBody.includes('const positiveFeelingCategory = mode === "feel" ? "feel_positive_feeling" : "task_positive_feeling";'));
+  assert.ok(phaseBody.includes('const exerciseSessionCategory = mode === "feel" ? "feel_exercise_session" : "task_exercise_session";'));
+  assert.ok(phaseBody.includes("handleFeedbackLike(bodyLanguageCategory, option.id)"));
+  assert.ok(phaseBody.includes("handleFeedbackLike(positiveFeelingCategory, usedFeelingComponentId)"));
+  assert.ok(phaseBody.includes('handleFeedbackLike(exerciseSessionCategory, mode === "feel" ? "arc_feel" : "need_arc")'));
+  // ARC Feel task: "continue" becomes "finish" for this mode -- never offers ARC Manifest/the short-action timer.
+  assert.ok(phaseBody.includes('onPress={mode === "feel" ? () => void finishArcFeelFlow() : continuePastFeedback}'));
   assert.ok(!phaseBody.includes("disabled"), "the continue button and every like row must never be disabled by like state");
 });
 
-test("handleFeedbackLike increments the per-identity preference at most once per component per practice (gated by feedbackLikedComponentKeys), and sets pendingWholeExerciseLikePromotion only once the whole-exercise like reaches exactly 2 for this identity", () => {
+test("handleFeedbackLike increments the per-identity/per-feeling preference at most once per component per practice (gated by feedbackLikedComponentKeys), and sets pendingWholeExerciseLikePromotion only once the whole-exercise like reaches exactly 2 for its scope", () => {
   const fnIndex = screen.indexOf('async function handleFeedbackLike(');
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  function continuePastFeedback", fnIndex));
-  assert.ok(fnBody.includes("if (feedbackLikedComponentKeys.has(key) || !taskIdentityId) return;"), "a repeated tap on the SAME component this practice must be a no-op -- never a double count");
-  assert.ok(fnBody.includes("incrementTaskPreference(taskComponentPrefs, category, taskIdentityId, componentId, nowIso)"));
+  assert.ok(fnBody.includes("if (feedbackLikedComponentKeys.has(key)) return;"), "a repeated tap on the SAME component this practice must be a no-op -- never a double count");
+  // ARC Feel task: branches on the category's own scope before incrementing -- feel_* categories go through incrementFeelingPreference/feelingKey, task_* through the existing incrementTaskPreference/taskIdentityId, both writing into the same `updated` list either way.
+  assert.ok(fnBody.includes("if (!feelingKey) return;"));
+  assert.ok(fnBody.includes("updated = incrementFeelingPreference(taskComponentPrefs, category, feelingKey, componentId, nowIso);"));
+  assert.ok(fnBody.includes("likeCount = resolveFeelingPreferenceLikeCount(updated, category, feelingKey, componentId);"));
+  assert.ok(fnBody.includes("if (!taskIdentityId) return;"));
+  assert.ok(fnBody.includes("updated = incrementTaskPreference(taskComponentPrefs, category, taskIdentityId, componentId, nowIso);"));
+  assert.ok(fnBody.includes("likeCount = resolveTaskPreferenceLikeCount(updated, category, taskIdentityId, componentId);"));
   assert.ok(fnBody.includes('setFeedbackLikedComponentKeys((prev) => new Set(prev).add(key));'));
-  assert.ok(fnBody.includes('resolveTaskPreferenceLikeCount(updated, category, taskIdentityId, componentId) === 2'));
+  assert.ok(fnBody.includes('(category === "task_exercise_session" || category === "feel_exercise_session") && likeCount === 2'));
   assert.ok(fnBody.includes("setPendingWholeExerciseLikePromotion(true);"));
 });
 
