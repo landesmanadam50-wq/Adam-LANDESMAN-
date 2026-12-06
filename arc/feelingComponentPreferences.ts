@@ -29,7 +29,7 @@
  * a composite id sneaking in.
  */
 
-import { incrementPreference, resolvePreference } from "./arcEnjoyPreferences.ts";
+import { incrementPreference, resolveAutoSelectedByPreference, resolvePreference } from "./arcEnjoyPreferences.ts";
 import type { ArcEnjoyPreference, ArcEnjoyPreferenceCategory } from "./arcEnjoyPreferences.ts";
 
 export function feelingComponentPreferenceId(feelingKey: string, componentId: string): string {
@@ -87,4 +87,23 @@ export function sortFeelingScopedByPreferenceBoost<T>(
     .map((option, index) => ({ option, index, likeCount: resolveFeelingPreferenceLikeCount(prefs, category, feelingKey, idOf(option)) }))
     .sort((a, b) => (b.likeCount !== a.likeCount ? b.likeCount - a.likeCount : a.index - b.index))
     .map((entry) => entry.option);
+}
+
+/**
+ * Automatic Preference Learning task: feeling-scoped counterpart of
+ * arc/arcEnjoyPreferences.ts's own resolveAutoSelectedByPreference --
+ * picks the single most-liked option for THIS feeling (ties broken by
+ * the latest like), or null when nothing has ever been liked for it.
+ * A pre-selection aid only -- the caller still shows the normal
+ * selection screen with this option pre-checked; it is never a skip
+ * mechanism.
+ */
+export function resolveFeelingAutoSelectedByPreference<T>(
+  options: readonly T[],
+  prefs: readonly ArcEnjoyPreference[],
+  category: ArcEnjoyPreferenceCategory,
+  feelingKey: string,
+  idOf: (option: T) => string
+): T | null {
+  return resolveAutoSelectedByPreference(options, prefs, category, (option) => feelingComponentPreferenceId(feelingKey, idOf(option)));
 }

@@ -131,6 +131,38 @@ export function sortByPreferenceBoost<T extends { id: string }>(options: readonl
 }
 
 /**
+ * Automatic Preference Learning task: picks the single strongest
+ * learned option -- the highest likeCount -- for PRE-SELECTING it on a
+ * selection screen that is still always shown (never a skip
+ * mechanism): the caller applies this as the screen's starting
+ * selection, and the trainee still confirms it (or picks something
+ * else) before continuing, exactly like today. Ties go to whichever
+ * tied option's own ArcEnjoyPreference.updatedAt is later -- every
+ * like bumps updatedAt, so this is exactly "the option that most
+ * recently received a like," per spec. An option with likeCount 0 can
+ * never win -- returns null when nothing in `options` has ever been
+ * liked at all, so the caller falls back to whatever it already had
+ * (a SavedArcExercise prefill, or nothing).
+ */
+export function resolveAutoSelectedByPreference<T>(
+  options: readonly T[],
+  prefs: readonly ArcEnjoyPreference[],
+  category: ArcEnjoyPreferenceCategory,
+  idOf: (option: T) => string
+): T | null {
+  let best: { option: T; likeCount: number; updatedAt: string } | null = null;
+  for (const option of options) {
+    const pref = resolvePreference(prefs as ArcEnjoyPreference[], category, idOf(option));
+    const likeCount = pref?.likeCount ?? 0;
+    if (likeCount === 0) continue;
+    if (!best || likeCount > best.likeCount || (likeCount === best.likeCount && pref!.updatedAt > best.updatedAt)) {
+      best = { option, likeCount, updatedAt: pref!.updatedAt };
+    }
+  }
+  return best?.option ?? null;
+}
+
+/**
  * Picks one behavior, weighted toward previously-liked ones but NEVER
  * exclusively -- weight = likeCount + 1, so even a never-liked behavior
  * (likeCount 0) keeps a real, nonzero share of the draw. Same

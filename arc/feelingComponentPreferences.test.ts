@@ -6,6 +6,7 @@ import {
   feelingComponentPreferenceId,
   incrementFeelingPreference,
   isFeelingPreferenceLiked,
+  resolveFeelingAutoSelectedByPreference,
   resolveFeelingPreferenceLikeCount,
   sortFeelingScopedByPreferenceBoost,
 } from "./feelingComponentPreferences.ts";
@@ -54,4 +55,23 @@ test("sortFeelingScopedByPreferenceBoost boosts liked-first by likeCount desc, t
   const sorted = sortFeelingScopedByPreferenceBoost(options, prefs, "feel_body_language", "תסכול", (option) => option.id);
   assert.deepEqual(sorted.map((option) => option.id), ["c", "a", "b"]);
   assert.equal(sorted.length, options.length, "must always be a permutation, never a filter");
+});
+
+test("resolveFeelingAutoSelectedByPreference returns null for this feeling when nothing has ever been liked, even when a DIFFERENT feeling has a clear winner", () => {
+  const options = [{ id: "a" }, { id: "b" }];
+  let prefs: ArcEnjoyPreference[] = [];
+  prefs = incrementFeelingPreference(prefs, "feel_body_language", "עצב", "b", NOW);
+  assert.equal(resolveFeelingAutoSelectedByPreference(options, prefs, "feel_body_language", "תסכול", (o) => o.id), null);
+});
+
+test("resolveFeelingAutoSelectedByPreference picks this feeling's own highest-likeCount option, ties broken by the latest like -- 'the last option that received a like'", () => {
+  const options = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  let prefs: ArcEnjoyPreference[] = [];
+  prefs = incrementFeelingPreference(prefs, "feel_body_language", "תסכול", "a", "2026-01-05T12:00:00.000Z");
+  prefs = incrementFeelingPreference(prefs, "feel_body_language", "תסכול", "b", "2026-01-05T12:00:01.000Z");
+  assert.deepEqual(resolveFeelingAutoSelectedByPreference(options, prefs, "feel_body_language", "תסכול", (o) => o.id), { id: "b" }, "tied at likeCount 1, but b's like is the more recent one");
+
+  prefs = incrementFeelingPreference(prefs, "feel_body_language", "תסכול", "c", "2026-01-05T12:00:02.000Z");
+  prefs = incrementFeelingPreference(prefs, "feel_body_language", "תסכול", "c", "2026-01-05T12:00:03.000Z");
+  assert.deepEqual(resolveFeelingAutoSelectedByPreference(options, prefs, "feel_body_language", "תסכול", (o) => o.id), { id: "c" }, "c now strictly leads with likeCount 2");
 });

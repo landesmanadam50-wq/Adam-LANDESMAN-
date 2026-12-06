@@ -1,7 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { incrementPreference, isLiked, pickWeightedBehavior, resolvePreference, sortByPreferenceBoost, toggleLike, type ArcEnjoyPreference } from "./arcEnjoyPreferences.ts";
+import {
+  incrementPreference,
+  isLiked,
+  pickWeightedBehavior,
+  resolveAutoSelectedByPreference,
+  resolvePreference,
+  sortByPreferenceBoost,
+  toggleLike,
+  type ArcEnjoyPreference,
+} from "./arcEnjoyPreferences.ts";
 
 test("toggleLike creates a fresh entry at likeCount 1 when liking something with no prior entry, and leaves an unliked never-recorded entry simply absent", () => {
   const liked = toggleLike([], "task", "task-A", true, "2026-11-10T08:00:00.000Z");
@@ -69,6 +78,53 @@ test("sortByPreferenceBoost preserves original catalog order among ties (includi
     sortByPreferenceBoost(options, [], "body_language").map((o) => o.id),
     ["a", "b", "c"]
   );
+});
+
+// --- resolveAutoSelectedByPreference: pick ONE winner for pre-selection, never a skip mechanism ---
+
+test("resolveAutoSelectedByPreference returns null when nothing in the list has ever been liked -- the caller must fall back to whatever it already had, never inventing a winner", () => {
+  const options = [{ id: "a" }, { id: "b" }];
+  assert.equal(resolveAutoSelectedByPreference(options, [], "body_language", (o) => o.id), null);
+});
+
+test("resolveAutoSelectedByPreference picks the strictly highest likeCount", () => {
+  const options = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  let prefs: ArcEnjoyPreference[] = incrementPreference([], "body_language", "b", "2026-11-10T08:00:00.000Z");
+  prefs = incrementPreference(prefs, "body_language", "c", "2026-11-10T08:00:01.000Z");
+  prefs = incrementPreference(prefs, "body_language", "c", "2026-11-10T08:00:02.000Z");
+  assert.deepEqual(resolveAutoSelectedByPreference(options, prefs, "body_language", (o) => o.id), { id: "c" });
+});
+
+test("resolveAutoSelectedByPreference breaks a likeCount tie by the LATEST updatedAt -- 'the last option that received a like,' never catalog order", () => {
+  const options = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  let prefs: ArcEnjoyPreference[] = incrementPreference([], "body_language", "a", "2026-11-10T08:00:05.000Z");
+  prefs = incrementPreference(prefs, "body_language", "b", "2026-11-10T08:00:01.000Z");
+  // a and b are now tied at likeCount 1, but a's own like came LATER -- a must win, even though b sits earlier in the catalog.
+  assert.deepEqual(resolveAutoSelectedByPreference(options, prefs, "body_language", (o) => o.id), { id: "a" });
+});
+
+test("resolveAutoSelectedByPreference: a later like on the previously-trailing option flips the winner, even without changing likeCount", () => {
+  const options = [{ id: "a" }, { id: "b" }];
+  let prefs: ArcEnjoyPreference[] = incrementPreference([], "body_language", "a", "2026-11-10T08:00:00.000Z");
+  prefs = incrementPreference(prefs, "body_language", "b", "2026-11-10T08:00:01.000Z");
+  assert.deepEqual(resolveAutoSelectedByPreference(options, prefs, "body_language", (o) => o.id), { id: "b" }, "both at likeCount 1, but b's like is the more recent one");
+});
+
+test("resolveAutoSelectedByPreference never considers a likeCount-0 entry a candidate, even when every other entry is also 0 -- stays null rather than picking the first catalog item", () => {
+  const options = [{ id: "a" }, { id: "b" }];
+  const prefs: ArcEnjoyPreference[] = [
+    { category: "body_language", id: "a", likeCount: 0, updatedAt: "2026-11-10T08:00:00.000Z" },
+    { category: "body_language", id: "b", likeCount: 0, updatedAt: "2026-11-10T08:00:01.000Z" },
+  ];
+  assert.equal(resolveAutoSelectedByPreference(options, prefs, "body_language", (o) => o.id), null);
+});
+
+test("resolveAutoSelectedByPreference accepts a custom idOf extractor and respects the category boundary -- never picks up a same-id entry from a different category", () => {
+  const feelings = [{ key: "calm" }, { key: "hope" }];
+  let prefs: ArcEnjoyPreference[] = incrementPreference([], "manifest_behavior", "hope", "2026-11-10T08:00:00.000Z");
+  assert.equal(resolveAutoSelectedByPreference(feelings, prefs, "body_language", (f) => f.key), null, "the like was recorded under a different category -- body_language must see no winner");
+  prefs = incrementPreference(prefs, "body_language", "hope", "2026-11-10T08:00:01.000Z");
+  assert.deepEqual(resolveAutoSelectedByPreference(feelings, prefs, "body_language", (f) => f.key), { key: "hope" });
 });
 
 // --- pickWeightedBehavior: boosted but never exclusive ---

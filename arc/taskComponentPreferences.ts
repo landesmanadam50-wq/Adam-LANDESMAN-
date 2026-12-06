@@ -20,7 +20,7 @@
  * a composite id sneaking in.
  */
 
-import { incrementPreference, resolvePreference } from "./arcEnjoyPreferences.ts";
+import { incrementPreference, resolveAutoSelectedByPreference, resolvePreference } from "./arcEnjoyPreferences.ts";
 import type { ArcEnjoyPreference, ArcEnjoyPreferenceCategory } from "./arcEnjoyPreferences.ts";
 
 export function taskComponentPreferenceId(taskIdentityId: string, componentId: string): string {
@@ -79,4 +79,23 @@ export function sortTaskScopedByPreferenceBoost<T>(
     .map((option, index) => ({ option, index, likeCount: resolveTaskPreferenceLikeCount(prefs, category, taskIdentityId, idOf(option)) }))
     .sort((a, b) => (b.likeCount !== a.likeCount ? b.likeCount - a.likeCount : a.index - b.index))
     .map((entry) => entry.option);
+}
+
+/**
+ * Automatic Preference Learning task: task-identity-scoped counterpart
+ * of arc/arcEnjoyPreferences.ts's own resolveAutoSelectedByPreference
+ * -- picks the single most-liked option for THIS task identity (ties
+ * broken by the latest like), or null when nothing has ever been
+ * liked for it. A pre-selection aid only -- the caller still shows the
+ * normal selection screen with this option pre-checked; it is never a
+ * skip mechanism.
+ */
+export function resolveTaskAutoSelectedByPreference<T>(
+  options: readonly T[],
+  prefs: readonly ArcEnjoyPreference[],
+  category: ArcEnjoyPreferenceCategory,
+  taskIdentityId: string,
+  idOf: (option: T) => string
+): T | null {
+  return resolveAutoSelectedByPreference(options, prefs, category, (option) => taskComponentPreferenceId(taskIdentityId, idOf(option)));
 }

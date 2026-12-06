@@ -5,6 +5,7 @@ import type { ArcEnjoyPreference } from "./arcEnjoyPreferences.ts";
 import {
   incrementTaskPreference,
   isTaskPreferenceLiked,
+  resolveTaskAutoSelectedByPreference,
   resolveTaskPreferenceLikeCount,
   sortTaskScopedByPreferenceBoost,
   taskComponentPreferenceId,
@@ -62,4 +63,23 @@ test("sortTaskScopedByPreferenceBoost accepts a custom idOf extractor -- e.g. a 
 
   const sorted = sortTaskScopedByPreferenceBoost(feelings, prefs, "task_positive_feeling", "identity-1", (entry) => entry.key);
   assert.deepEqual(sorted.map((entry) => entry.key), ["hope", "calm"]);
+});
+
+test("resolveTaskAutoSelectedByPreference returns null for this identity when nothing has ever been liked, even when a DIFFERENT identity has a clear winner", () => {
+  const options = [{ id: "a" }, { id: "b" }];
+  let prefs: ArcEnjoyPreference[] = [];
+  prefs = incrementTaskPreference(prefs, "task_body_language", "identity-2", "b", NOW);
+  assert.equal(resolveTaskAutoSelectedByPreference(options, prefs, "task_body_language", "identity-1", (o) => o.id), null);
+});
+
+test("resolveTaskAutoSelectedByPreference picks this identity's own highest-likeCount option, ties broken by the latest like", () => {
+  const options = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  let prefs: ArcEnjoyPreference[] = [];
+  prefs = incrementTaskPreference(prefs, "task_body_language", "identity-1", "a", "2026-01-05T12:00:00.000Z");
+  prefs = incrementTaskPreference(prefs, "task_body_language", "identity-1", "b", "2026-01-05T12:00:01.000Z");
+  assert.deepEqual(resolveTaskAutoSelectedByPreference(options, prefs, "task_body_language", "identity-1", (o) => o.id), { id: "b" }, "tied at likeCount 1, but b's like is the more recent one");
+
+  prefs = incrementTaskPreference(prefs, "task_body_language", "identity-1", "c", "2026-01-05T12:00:02.000Z");
+  prefs = incrementTaskPreference(prefs, "task_body_language", "identity-1", "c", "2026-01-05T12:00:03.000Z");
+  assert.deepEqual(resolveTaskAutoSelectedByPreference(options, prefs, "task_body_language", "identity-1", (o) => o.id), { id: "c" }, "c now strictly leads with likeCount 2");
 });
