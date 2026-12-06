@@ -5,6 +5,7 @@ import { router, useFocusEffect } from "expo-router";
 
 import {
   addSubtaskToDraft,
+  applyTaskIdentityToDraft,
   buildTaskFromDraft,
   createEmptyTaskDraft,
   emptyTaskBase,
@@ -16,6 +17,8 @@ import {
 } from "../arc/taskDraft.ts";
 import type { TaskDraft } from "../arc/taskDraft.ts";
 import { archiveTask, generateTaskId, type Task } from "../arc/tasks.ts";
+import { filterTaskIdentityLibrary, resolveTaskIdentityLibrary } from "../arc/taskIdentityLibrary.ts";
+import type { TaskIdentityLibraryEntry } from "../arc/taskIdentityLibrary.ts";
 import {
   getTask,
   loadArcBuilds,
@@ -25,6 +28,7 @@ import {
   loadSupportiveFeelings,
   loadTaskFeelingLinks,
   loadTaskOccurrenceOverrides,
+  loadTasks,
   linkInternalActionToFeeling,
   linkSupportiveFeelingToTask,
   unlinkInternalActionFromFeeling,
@@ -116,6 +120,25 @@ export default function TaskEditorScreen({
   const [errors, setErrors] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(isNew);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  /**
+   * TaskIdentity Stage 2 (Persistent Task Identity task, spec section
+   * 3): isNew-only "משימה חדשה" / "משימה קיימת" choice. Picking an
+   * existing identity never re-runs ARC Behaviour's own simulation --
+   * it just pre-fills the draft's identity-like fields via
+   * applyTaskIdentityToDraft (title/description/trigger-reaction/etc.),
+   * leaving the draft's own schedule fields (already set from this
+   * screen's own initial* props, if any) untouched. handleSave below
+   * uses pickedTaskIdentityId, when set, as the new row's taskIdentityId
+   * instead of its own freshly generated id -- this is what actually
+   * links the new occurrence's learned history (SavedArcExercise,
+   * TaskEnjoyableAction, etc., all re-keyed to taskIdentityId in Stage 1)
+   * back to the picked identity's prior occurrences.
+   */
+  const [taskOrigin, setTaskOrigin] = useState<"new" | "existing">("new");
+  const [pickedTaskIdentityId, setPickedTaskIdentityId] = useState<string | null>(null);
+  const [showTaskLibraryPicker, setShowTaskLibraryPicker] = useState(false);
+  const [taskLibraryEntries, setTaskLibraryEntries] = useState<TaskIdentityLibraryEntry[]>([]);
+  const [taskLibraryQuery, setTaskLibraryQuery] = useState("");
   // Fixed Weekly Routine / Flexible Daily Routine task, "One Unified Task
   // Editor" requirement: editing a recurring (weekly-origin) task FROM the
   // Flexible Daily Routine edits only that one date's occurrence, via the
@@ -239,6 +262,23 @@ export default function TaskEditorScreen({
 
   useFocusEffect(reload);
 
+  async function openTaskLibraryPicker() {
+    const tasks = await loadTasks();
+    setTaskLibraryEntries(resolveTaskIdentityLibrary(tasks));
+    setShowTaskLibraryPicker(true);
+  }
+
+  function handlePickTaskIdentity(entry: TaskIdentityLibraryEntry) {
+    setDraft((prev) => applyTaskIdentityToDraft(prev, entry.representative));
+    setPickedTaskIdentityId(entry.taskIdentityId);
+    setShowTaskLibraryPicker(false);
+  }
+
+  function handleCancelTaskLibraryPicker() {
+    setShowTaskLibraryPicker(false);
+    if (!pickedTaskIdentityId) setTaskOrigin("new");
+  }
+
   async function handleOverrideSave() {
     if (!existingTask || !occurrenceDate) return;
     const overrides = await loadTaskOccurrenceOverrides();
@@ -277,6 +317,13 @@ export default function TaskEditorScreen({
     const base = existingTask ?? {
       ...{ ...emptyTaskBase(generateTaskId(), new Date().toISOString()), arcGymGoalId: initialArcGymGoalId },
       ...(initialTodoPinnedAfterTaskId ? { todoPinnedAfterTaskId: initialTodoPinnedAfterTaskId } : {}),
+      // TaskIdentity Stage 2: a picked library entry's taskIdentityId
+      // links this brand-new row's own learned history (SavedArcExercise,
+      // TaskEnjoyableAction, per-identity likes, ARC Play progress, ...)
+      // back to every prior occurrence of the same real-world task --
+      // spread last so it always wins over emptyTaskBase's own default
+      // (taskIdentityId === this row's own freshly generated id).
+      ...(pickedTaskIdentityId ? { taskIdentityId: pickedTaskIdentityId } : {}),
     };
     const saved = buildTaskFromDraft(draft, base, new Date().toISOString());
     // Productivity upgrade task, requirement 2: the schedule the trainee
@@ -393,6 +440,39 @@ export default function TaskEditorScreen({
             {error}
           </Text>
         ))}
+
+        {isNew && (
+          <Field label="מקור המשימה">
+            <View style={styles.chipRow}>
+              <Pressable
+                style={[styles.chip, taskOrigin === "new" && styles.chipSelected]}
+                onPress={() => {
+                  setTaskOrigin("new");
+                  setPickedTaskIdentityId(null);
+                }}
+              >
+                <Text style={styles.chipText}>משימה חדשה</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.chip, taskOrigin === "existing" && styles.chipSelected]}
+                onPress={() => {
+                  setTaskOrigin("existing");
+                  openTaskLibraryPicker();
+                }}
+              >
+                <Text style={styles.chipText}>משימה קיימת מהספרייה</Text>
+              </Pressable>
+            </View>
+            {pickedTaskIdentityId && (
+              <View style={styles.taskLibraryPickedRow}>
+                <Text style={styles.hint}>המשימה מבוססת על הגדרות/היסטוריה קיימת -- ARC Behaviour, ARC Enjoy ו-ARC Play שלה יישמרו.</Text>
+                <Pressable onPress={openTaskLibraryPicker}>
+                  <Text style={styles.taskLibraryChangeLink}>החלפה</Text>
+                </Pressable>
+              </View>
+            )}
+          </Field>
+        )}
 
         <Field label="כותרת">
           <TextInput style={styles.textInput} value={draft.title} onChangeText={(title) => setDraft({ ...draft, title })} textAlign="right" />
@@ -1005,6 +1085,37 @@ export default function TaskEditorScreen({
         </View>
       </Modal>
 
+      <Modal visible={showTaskLibraryPicker} transparent animationType="fade" onRequestClose={handleCancelTaskLibraryPicker}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>בחירת משימה קיימת מהספרייה</Text>
+            <TextInput
+              style={styles.textInput}
+              value={taskLibraryQuery}
+              onChangeText={setTaskLibraryQuery}
+              textAlign="right"
+              placeholder="חיפוש לפי כותרת..."
+            />
+            <ScrollView style={styles.taskLibraryList}>
+              {filterTaskIdentityLibrary(taskLibraryEntries, taskLibraryQuery).map((entry) => (
+                <Pressable key={entry.taskIdentityId} style={styles.taskLibraryItem} onPress={() => handlePickTaskIdentity(entry)}>
+                  <Text style={styles.taskLibraryItemTitle}>{entry.representative.title}</Text>
+                  <Text style={styles.taskLibraryItemHint}>
+                    {entry.occurrenceCount > 1 ? `${entry.occurrenceCount} מופעים` : "מופע אחד"}
+                  </Text>
+                </Pressable>
+              ))}
+              {filterTaskIdentityLibrary(taskLibraryEntries, taskLibraryQuery).length === 0 && <Text style={styles.hint}>לא נמצאו משימות בספרייה.</Text>}
+            </ScrollView>
+            <View style={styles.modalButtonRow}>
+              <Pressable style={styles.actionButton} onPress={handleCancelTaskLibraryPicker}>
+                <Text style={styles.actionButtonText}>ביטול</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={showDateCalendar} transparent animationType="fade" onRequestClose={() => setShowDateCalendar(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
@@ -1071,6 +1182,12 @@ const styles = StyleSheet.create({
   actionButtonText: { color: "#0a7ea4", fontSize: 14 },
   overrideCancelButton: { paddingVertical: 12, alignItems: "center", marginTop: 4 },
   overrideCancelButtonText: { color: "#555", fontSize: 15 },
+  taskLibraryPickedRow: { flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 4 },
+  taskLibraryChangeLink: { color: "#0a7ea4", fontSize: 14 },
+  taskLibraryList: { maxHeight: 320, marginTop: 12 },
+  taskLibraryItem: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#eee" },
+  taskLibraryItemTitle: { fontSize: 15, fontWeight: "600", textAlign: "right" },
+  taskLibraryItemHint: { fontSize: 12, color: "#888", textAlign: "right", marginTop: 2 },
   calendarLinkButton: { alignSelf: "flex-end", marginTop: 6 },
   calendarLinkButtonText: { color: "#0a7ea4", fontSize: 13, textDecorationLine: "underline" },
 });

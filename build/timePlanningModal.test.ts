@@ -203,6 +203,22 @@ test("required (To-Do Bank task): the bank picker lists only ACTIVE (non-archive
   assert.ok(modal.includes("listActiveTodoBankItems(bankItems).map((bankItem) =>"));
 });
 
+test("TaskIdentity Stage 2: the To-Do tab also offers a separate '+ הוסף מהספרייה' affordance, a second independent list from the bank picker, reusing resolveTaskIdentityLibrary/filterTaskIdentityLibrary -- never merged with arc/todoBank.ts's own bank", () => {
+  assert.match(modal, /import\s*\{[\s\S]*?filterTaskIdentityLibrary[\s\S]*?resolveTaskIdentityLibrary[\s\S]*?\}\s*from\s*["']\.\.\/arc\/taskIdentityLibrary\.ts["']/);
+  assert.ok(modal.includes('onPress={() => setShowTaskLibraryPicker((shown) => !shown)}'));
+  assert.ok(modal.includes("+ הוסף מהספרייה"));
+  assert.ok(modal.includes("filterTaskIdentityLibrary(taskLibraryEntries, taskLibraryQuery)"));
+});
+
+test("handleAddFromTaskLibrary places a fresh To-Do row for THIS date, carrying the picked entry's own taskIdentityId via applyTaskIdentityToDraft + buildTaskFromDraft -- reusing the same pipeline TaskEditorScreen's own library picker uses, never a duplicated field-copying mechanism", () => {
+  const fnIndex = modal.indexOf("async function handleAddFromTaskLibrary(");
+  const fnBody = modal.slice(fnIndex, modal.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("applyTaskIdentityToDraft({ ...createEmptyTaskDraft(), isTodoItem: true, scheduledDate: dateLocal }, entry.representative)"));
+  assert.ok(fnBody.includes("taskIdentityId: entry.taskIdentityId"));
+  assert.ok(fnBody.includes("buildTaskFromDraft(draft, base, now)"));
+  assert.ok(fnBody.includes("await upsertTask(task);"));
+});
+
 test("Build/To-Do Action-Type Integration task, requirement 6: the inline To-Do edit block mounts the exact same TaskLinkedActionPicker component every other task's editor already uses, bound directly to entry.task.linkedAction -- never a second, To-Do-specific picker", () => {
   assert.ok(modal.includes('import TaskLinkedActionPicker from "../live/components/TaskLinkedActionPicker.tsx";'));
   assert.ok(modal.includes("<TaskLinkedActionPicker"));

@@ -229,6 +229,51 @@ function taskActionStagesToDraftFields(
   };
 }
 
+/**
+ * Persistent Task Identity task: merges a PICKED library representative's
+ * own identity-like fields onto the current draft -- title, description,
+ * location, first action, subtasks (reset uncompleted -- a NEW occurrence
+ * never inherits an old one's checked-off items), linked goal/build,
+ * reason/value/identity, taskKind/manifestProfile, planned duration, the
+ * action stage breakdown, taskIsOnPhone, linkedAction, and the ARC
+ * Behaviour trigger/reaction/reminder fields. Deliberately NEVER touches
+ * the current draft's own schedule/status fields (scheduledDate/
+ * scheduledTime/recurrenceKind/recurrenceDays/isTodoItem/todoUrgency/
+ * todoImportance/todoIsSplittable) -- those stay whatever the NEW
+ * occurrence's own context already set them to (today's date, this
+ * weekday, etc.), never overwritten by the picked task's own prior
+ * placement. Mirrors taskDraftFromTask's own field mapping exactly,
+ * just scoped to the identity-like subset.
+ */
+export function applyTaskIdentityToDraft(draft: TaskDraft, representative: Task): TaskDraft {
+  return {
+    ...draft,
+    title: representative.title,
+    description: representative.description ?? "",
+    location: representative.location ?? "",
+    firstAction: representative.firstAction,
+    subtasks: representative.subtasks.map((subtask) => ({ ...subtask, completed: false })),
+    linkedArcGoalId: representative.linkedArcGoalId,
+    linkedArcBuildId: representative.linkedArcBuildId,
+    reason: representative.reason ?? "",
+    value: representative.value ?? "",
+    identity: representative.identity ?? "",
+    defaultSupportiveStateId: representative.defaultSupportiveStateId ?? "",
+    taskKind: representative.taskKind,
+    manifestLongTermGoal: representative.manifestProfile?.longTermGoal ?? "",
+    manifestDesiredResult: representative.manifestProfile?.desiredResult ?? "",
+    manifestDesiredIdentity: representative.manifestProfile?.desiredIdentity ?? "",
+    manifestBodyLanguageDescription: representative.manifestProfile?.bodyLanguageDescription ?? "",
+    expectedDurationMinutes: representative.expectedDurationMinutes !== null ? String(representative.expectedDurationMinutes) : "",
+    ...taskActionStagesToDraftFields(representative.actionStages),
+    taskIsOnPhone: representative.taskIsOnPhone,
+    linkedAction: representative.linkedAction,
+    actionTriggerText: representative.actionTriggerText,
+    actionReactionText: representative.actionReactionText,
+    actionReminderEnabled: representative.actionReminderEnabled,
+  };
+}
+
 export function addSubtaskToDraft(draft: TaskDraft, title: string): TaskDraft {
   const trimmed = title.trim();
   if (!trimmed) return draft;

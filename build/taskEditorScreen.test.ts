@@ -78,6 +78,41 @@ test("TaskEditorScreen offers linked ArcBuild as a deterministic pick from the t
   assert.ok(editorScreen.includes("arcBuilds.map((build)"));
 });
 
+// --- TaskIdentity Stage 2: "משימה חדשה" / "משימה קיימת" library picker ---
+
+test("the task-origin toggle only renders for a brand-new task, never while editing an existing one", () => {
+  const fieldIndex = editorScreen.indexOf('<Field label="מקור המשימה">');
+  assert.ok(fieldIndex >= 0);
+  const gateIndex = editorScreen.lastIndexOf("{isNew && (", fieldIndex);
+  assert.ok(gateIndex >= 0 && fieldIndex - gateIndex < 40, "the toggle must be the first thing inside its own {isNew && (...)} wrapper");
+});
+
+test("picking 'משימה קיימת' opens the library picker, loaded via resolveTaskIdentityLibrary(loadTasks()) -- never a second, parallel task store", () => {
+  assert.match(editorScreen, /import\s*\{[\s\S]*?resolveTaskIdentityLibrary[\s\S]*?\}\s*from\s*["']\.\.\/arc\/taskIdentityLibrary\.ts["']/);
+  assert.match(editorScreen, /import\s*\{[\s\S]*?loadTasks[\s\S]*?\}\s*from\s*["']\.\.\/data\/storage\.ts["']/);
+  const fnIndex = editorScreen.indexOf("async function openTaskLibraryPicker");
+  const fnBody = editorScreen.slice(fnIndex, editorScreen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("await loadTasks()"));
+  assert.ok(fnBody.includes("resolveTaskIdentityLibrary(tasks)"));
+  assert.ok(fnBody.includes("setShowTaskLibraryPicker(true)"));
+  assert.ok(editorScreen.includes('onPress={() => {\n                  setTaskOrigin("existing");\n                  openTaskLibraryPicker();\n                }}'));
+});
+
+test("the library picker is searchable (filterTaskIdentityLibrary) and picking an entry applies it via applyTaskIdentityToDraft, never taskDraftFromTask's own full instance round-trip", () => {
+  assert.match(editorScreen, /import\s*\{[\s\S]*?filterTaskIdentityLibrary[\s\S]*?\}\s*from\s*["']\.\.\/arc\/taskIdentityLibrary\.ts["']/);
+  assert.ok(editorScreen.includes("filterTaskIdentityLibrary(taskLibraryEntries, taskLibraryQuery)"));
+  const fnIndex = editorScreen.indexOf("function handlePickTaskIdentity");
+  const fnBody = editorScreen.slice(fnIndex, editorScreen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("applyTaskIdentityToDraft(prev, entry.representative)"));
+  assert.ok(fnBody.includes("setPickedTaskIdentityId(entry.taskIdentityId)"));
+});
+
+test("handleSave carries a picked library entry's taskIdentityId onto the new row's own base, spread last so it wins over the freshly generated default", () => {
+  const saveIndex = editorScreen.indexOf("async function handleSave");
+  const saveBody = editorScreen.slice(saveIndex, editorScreen.indexOf("const saved = buildTaskFromDraft", saveIndex));
+  assert.ok(saveBody.includes("...(pickedTaskIdentityId ? { taskIdentityId: pickedTaskIdentityId } : {}),"));
+});
+
 test("TasksListScreen has a real Pressable to the full editor for a NEW task", () => {
   assert.match(listScreen, /pathname:\s*"\/tasks\/\[id\]\/edit",\s*params:\s*\{\s*id:\s*"new"\s*\}/);
 });

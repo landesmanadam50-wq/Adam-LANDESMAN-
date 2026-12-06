@@ -5,6 +5,7 @@ import { createEmptyTask } from "./tasks.ts";
 import { todayLocalDateString } from "../program/dateUtils.ts";
 import {
   addSubtaskToDraft,
+  applyTaskIdentityToDraft,
   buildTaskFromDraft,
   createEmptyTaskDraft,
   emptyTaskBase,
@@ -32,6 +33,56 @@ test("taskDraftFromTask round-trips every field, including a numeric duration as
   assert.equal(draft.expectedDurationMinutes, "25");
   assert.equal(draft.scheduledDate, "2026-01-06");
   assert.equal(draft.scheduledTime, "09:30");
+});
+
+test("applyTaskIdentityToDraft copies identity-like fields from a library representative, leaving the current draft's own schedule/instance fields untouched", () => {
+  const representative = {
+    ...createEmptyTask("libraryTask1", "קריאת ספר", "לפתוח ספר", NOW),
+    description: "לקרוא פרק אחד",
+    location: "הסלון",
+    subtasks: [{ id: "s1", title: "לבחור ספר", completed: true }],
+    reason: "להירגע",
+    expectedDurationMinutes: 20,
+    actionTriggerText: "אחרי ארוחת ערב",
+    actionReactionText: "לפתוח ספר",
+    actionReminderEnabled: true,
+  };
+
+  const currentDraft = {
+    ...createEmptyTaskDraft(),
+    title: "משימה חדשה",
+    scheduledDate: "2026-02-10",
+    scheduledTime: "21:00",
+    recurrenceKind: "recurring" as const,
+    recurrenceDays: [2, 4],
+    isTodoItem: true,
+    todoUrgency: "high" as const,
+    todoImportance: "high" as const,
+    todoIsSplittable: true,
+  };
+
+  const merged = applyTaskIdentityToDraft(currentDraft, representative);
+
+  assert.equal(merged.title, "קריאת ספר");
+  assert.equal(merged.description, "לקרוא פרק אחד");
+  assert.equal(merged.location, "הסלון");
+  assert.equal(merged.reason, "להירגע");
+  assert.equal(merged.expectedDurationMinutes, "20");
+  assert.equal(merged.actionTriggerText, "אחרי ארוחת ערב");
+  assert.equal(merged.actionReactionText, "לפתוח ספר");
+  assert.equal(merged.actionReminderEnabled, true);
+  assert.equal(merged.subtasks.length, 1);
+  assert.equal(merged.subtasks[0].title, "לבחור ספר");
+  assert.equal(merged.subtasks[0].completed, false);
+
+  assert.equal(merged.scheduledDate, "2026-02-10");
+  assert.equal(merged.scheduledTime, "21:00");
+  assert.equal(merged.recurrenceKind, "recurring");
+  assert.deepEqual(merged.recurrenceDays, [2, 4]);
+  assert.equal(merged.isTodoItem, true);
+  assert.equal(merged.todoUrgency, "high");
+  assert.equal(merged.todoImportance, "high");
+  assert.equal(merged.todoIsSplittable, true);
 });
 
 test("location round-trips through taskDraftFromTask/buildTaskFromDraft, for the Daily Visualization exercise's own per-task visualization", () => {

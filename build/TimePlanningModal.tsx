@@ -10,7 +10,10 @@ import type { TodoPlanEntry } from "../arc/todoList.ts";
 import { listActiveTodoBankItems } from "../arc/todoBank.ts";
 import type { TodoBankItem } from "../arc/todoBank.ts";
 import type { TaskLinkedAction } from "../arc/taskLinkedAction.ts";
-import { deleteTask, getTask, loadTaskOccurrenceOverrides, loadTodoBankItems, upsertTask, upsertTaskOccurrenceOverrideEntry } from "../data/storage.ts";
+import { applyTaskIdentityToDraft, buildTaskFromDraft, createEmptyTaskDraft, emptyTaskBase } from "../arc/taskDraft.ts";
+import { filterTaskIdentityLibrary, resolveTaskIdentityLibrary } from "../arc/taskIdentityLibrary.ts";
+import type { TaskIdentityLibraryEntry } from "../arc/taskIdentityLibrary.ts";
+import { deleteTask, getTask, loadTaskOccurrenceOverrides, loadTasks, loadTodoBankItems, upsertTask, upsertTaskOccurrenceOverrideEntry } from "../data/storage.ts";
 import { reconcileTaskAlarms } from "../data/taskAlarm.ts";
 import TaskLinkedActionPicker from "../live/components/TaskLinkedActionPicker.tsx";
 
@@ -73,6 +76,22 @@ export default function TimePlanningModal({
   const [rowDrafts, setRowDrafts] = useState<Record<string, { scheduledTime: string; durationMinutes: string }>>({});
   const [bankItems, setBankItems] = useState<TodoBankItem[]>([]);
   const [showBankPicker, setShowBankPicker] = useState(false);
+  /**
+   * TaskIdentity Stage 2 (Persistent Task Identity task, spec section
+   * 3): the To-Do tab's own "מהספרייה" affordance, mirroring the
+   * pre-existing "+ הוסף מהמאגר" bank picker right above it -- a second,
+   * independent list, never a merge of the two (the bank is its own
+   * reusable-To-Do concept, arc/todoBank.ts; the task identity library
+   * is the much broader "every task this trainee has ever created"
+   * view, arc/taskIdentityLibrary.ts). The "scheduled" tab's own "+ הוסף
+   * משימה מתוזמנת" button already opens the full build/TaskEditorScreen.tsx
+   * editor (handleAddScheduledTask below), which already got its own
+   * library picker in this same stage -- so only the To-Do tab's
+   * inline quick-add path needs a picker of its own here.
+   */
+  const [showTaskLibraryPicker, setShowTaskLibraryPicker] = useState(false);
+  const [taskLibraryEntries, setTaskLibraryEntries] = useState<TaskIdentityLibraryEntry[]>([]);
+  const [taskLibraryQuery, setTaskLibraryQuery] = useState("");
 
   useEffect(() => {
     if (!visible) {
@@ -84,9 +103,12 @@ export default function TimePlanningModal({
         setEditingTodoId(null);
         setRowDrafts({});
         setShowBankPicker(false);
+        setShowTaskLibraryPicker(false);
+        setTaskLibraryQuery("");
       });
     } else {
       loadTodoBankItems().then(setBankItems);
+      loadTasks().then((tasks) => setTaskLibraryEntries(resolveTaskIdentityLibrary(tasks)));
     }
   }, [visible]);
 
@@ -153,6 +175,28 @@ export default function TimePlanningModal({
     };
     await upsertTask(task);
     setShowBankPicker(false);
+    onChanged();
+  }
+
+  /**
+   * TaskIdentity Stage 2: places a To-Do for THIS date from a picked
+   * task-identity library entry -- a brand-new row (fresh id, its own
+   * independent schedule/timer/status, exactly like handleAddTodo/
+   * handleAddFromBank above) but carrying the representative's own
+   * taskIdentityId, so this occurrence shares the identity's already-
+   * learned ARC Behaviour settings/ARC Enjoy history/ARC Play progress
+   * (Stage 1's re-keying) rather than starting fresh. Reuses the exact
+   * same applyTaskIdentityToDraft + buildTaskFromDraft pipeline
+   * build/TaskEditorScreen.tsx's own library picker uses, never a
+   * second, duplicated field-copying mechanism.
+   */
+  async function handleAddFromTaskLibrary(entry: TaskIdentityLibraryEntry) {
+    const now = new Date().toISOString();
+    const draft = applyTaskIdentityToDraft({ ...createEmptyTaskDraft(), isTodoItem: true, scheduledDate: dateLocal }, entry.representative);
+    const base = { ...emptyTaskBase(generateTaskId(), now), taskIdentityId: entry.taskIdentityId };
+    const task = buildTaskFromDraft(draft, base, now);
+    await upsertTask(task);
+    setShowTaskLibraryPicker(false);
     onChanged();
   }
 
@@ -436,6 +480,29 @@ export default function TimePlanningModal({
                     {listActiveTodoBankItems(bankItems).map((bankItem) => (
                       <Pressable key={bankItem.id} style={styles.todoRow} onPress={() => handleAddFromBank(bankItem)}>
                         <Text style={styles.todoTitle}>{bankItem.title}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+
+                <Pressable style={styles.addScheduledButton} onPress={() => setShowTaskLibraryPicker((shown) => !shown)}>
+                  <Text style={styles.addScheduledButtonText}>+ הוסף מהספרייה</Text>
+                </Pressable>
+                {showTaskLibraryPicker && (
+                  <View>
+                    <TextInput
+                      style={styles.textInput}
+                      value={taskLibraryQuery}
+                      onChangeText={setTaskLibraryQuery}
+                      textAlign="right"
+                      placeholder="חיפוש לפי כותרת..."
+                    />
+                    {filterTaskIdentityLibrary(taskLibraryEntries, taskLibraryQuery).length === 0 && (
+                      <Text style={styles.hint}>לא נמצאו משימות בספרייה.</Text>
+                    )}
+                    {filterTaskIdentityLibrary(taskLibraryEntries, taskLibraryQuery).map((entry) => (
+                      <Pressable key={entry.taskIdentityId} style={styles.todoRow} onPress={() => handleAddFromTaskLibrary(entry)}>
+                        <Text style={styles.todoTitle}>{entry.representative.title}</Text>
                       </Pressable>
                     ))}
                   </View>
