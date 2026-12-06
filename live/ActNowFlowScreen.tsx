@@ -68,7 +68,7 @@ import type { PurposeManifest } from "../arc/purposeManifest.ts";
 // ARC Enjoy task, section 5: the weighted (never exclusive) behavior
 // draw + the per-behavior like signal -- the ONE shared preference
 // module (arc/arcEnjoyPreferences.ts), category "manifest_behavior".
-import { incrementPreference, isLiked, pickWeightedBehavior, sortByPreferenceBoost, toggleLike } from "../arc/arcEnjoyPreferences.ts";
+import { incrementPreference, isLiked, pickWeightedBehavior, resolveAutoSelectedByPreference, sortByPreferenceBoost, toggleLike } from "../arc/arcEnjoyPreferences.ts";
 import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
 // Likes Stage 4: the per-TASK-IDENTITY counterpart of the plain
 // sortByPreferenceBoost/incrementPreference pair above -- a body-
@@ -76,9 +76,21 @@ import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
 // accumulates independently per real-world task, via
 // arc/taskComponentPreferences.ts's own composite-id wrapper, never a
 // second, parallel like-storage mechanism.
-import { incrementTaskPreference, isTaskPreferenceLiked, resolveTaskPreferenceLikeCount, sortTaskScopedByPreferenceBoost } from "../arc/taskComponentPreferences.ts";
+import {
+  incrementTaskPreference,
+  isTaskPreferenceLiked,
+  resolveTaskAutoSelectedByPreference,
+  resolveTaskPreferenceLikeCount,
+  sortTaskScopedByPreferenceBoost,
+} from "../arc/taskComponentPreferences.ts";
 // ARC Feel task: the exact per-FEELING counterpart of the per-task-identity wrapper above, deliberately a separate module (see arc/feelingComponentPreferences.ts's own doc) even though both delegate to the same generic functions/storage.
-import { incrementFeelingPreference, isFeelingPreferenceLiked, resolveFeelingPreferenceLikeCount, sortFeelingScopedByPreferenceBoost } from "../arc/feelingComponentPreferences.ts";
+import {
+  incrementFeelingPreference,
+  isFeelingPreferenceLiked,
+  resolveFeelingAutoSelectedByPreference,
+  resolveFeelingPreferenceLikeCount,
+  sortFeelingScopedByPreferenceBoost,
+} from "../arc/feelingComponentPreferences.ts";
 import { resolveBodyLanguageInstructionLines } from "../arc/bodyLanguageSecondPersonCopy.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
 import {
@@ -311,6 +323,20 @@ export default function ActNowFlowScreen({
   const [dwellDurationMinutes, setDwellDurationMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   const [now, setNow] = useState(() => Date.now());
   const encodingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /**
+   * Automatic Preference Learning task: guards goal_feeling's/
+   * choose_body_language's own by-likes pre-selection so it only ever
+   * runs ONCE per practice, the moment bodyLanguagePrefs has actually
+   * finished (re)loading for this step visit -- never re-asserting the
+   * winner over a selection the trainee then picked manually
+   * themselves while still on the same screen. Reset in
+   * resetPerPracticeState() (both restartFlow's own mid-mount restart
+   * and finishArcFeelFlow's own cleanup before navigating away), same
+   * "per practice, not per component mount" lifetime as every other
+   * per-practice flag on this screen.
+   */
+  const autoSelectedFeelingAppliedRef = useRef(false);
+  const autoSelectedBodyLanguageAppliedRef = useRef(false);
 
   /** ARC Enjoy task, section 1/7: loaded once on mount, unconditionally -- feeds the "I liked this exercise" toggle on whichever of the two anchors (small-action-timer finished state, manifest pages) this session instance ends up reaching. */
   useEffect(() => {
@@ -476,8 +502,53 @@ export default function ActNowFlowScreen({
   useEffect(() => {
     if (!session || (session.currentStep !== "choose_body_language" && session.currentStep !== "goal_feeling")) return;
     let cancelled = false;
+    const enteringStep = session.currentStep;
     void loadArcEnjoyPreferences().then((loaded) => {
-      if (!cancelled) setBodyLanguagePrefs(loaded);
+      if (cancelled) return;
+      setBodyLanguagePrefs(loaded);
+      // Automatic Preference Learning task: PRE-SELECTS the single
+      // strongest learned option the moment this step's own
+      // preferences have actually finished loading -- the selection
+      // screen itself is NEVER skipped (per the user's own explicit
+      // decision): this only changes what starts out checked when the
+      // screen renders, same as resolveArcFeelKeyAndPrefill's own
+      // mount-time SavedArcExercise prefill already does. Guarded to
+      // run at most once per practice (the refs below), so a trainee
+      // who taps a different chip before this resolves, or afterward,
+      // is never overridden back to the auto-pick.
+      if (enteringStep === "goal_feeling" && !autoSelectedFeelingAppliedRef.current) {
+        autoSelectedFeelingAppliedRef.current = true;
+        // Likes > ARC Behaviour's own saved initial preference (an
+        // existing SavedArcExercise mount-time prefill may already have
+        // set selectedFeeling) > nothing -- likes are stronger, more
+        // specific evidence, so a winner here always overrides whatever
+        // the prefill left, exactly per spec's own fallback order.
+        const winner =
+          mode === "feel" && feelingKey
+            ? resolveFeelingAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "feel_positive_feeling", feelingKey, (entry) => entry.key)
+            : taskIdentityId
+            ? resolveTaskAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "task_positive_feeling", taskIdentityId, (entry) => entry.key)
+            : null;
+        if (winner) updateSession((current) => setFeelingSelection(current, winner.key, null));
+      }
+      if (enteringStep === "choose_body_language" && !autoSelectedBodyLanguageAppliedRef.current) {
+        autoSelectedBodyLanguageAppliedRef.current = true;
+        updateSession((current) => {
+          // "Only if not already chosen" (the ARC Feel algorithm's own
+          // step 9 wording) -- body language is multi-select, so unlike
+          // positive feeling above, a winner here never overrides an
+          // existing selection (e.g. one already made during dwelling).
+          if (current.selectedBodyLanguageOptionIds.length > 0) return current;
+          const eligibleOptions = resolveEligibleBodyLanguageOptions(current.contractionRegions);
+          const winner =
+            mode === "feel" && feelingKey
+              ? resolveFeelingAutoSelectedByPreference(eligibleOptions, loaded, "feel_body_language", feelingKey, (option) => option.id)
+              : taskIdentityId
+              ? resolveTaskAutoSelectedByPreference(eligibleOptions, loaded, "task_body_language", taskIdentityId, (option) => option.id)
+              : resolveAutoSelectedByPreference(eligibleOptions, loaded, "body_language", (option) => option.id);
+          return winner ? toggleBodyLanguageOption(current, winner.id) : current;
+        });
+      }
     });
     return () => {
       cancelled = true;
@@ -527,6 +598,8 @@ export default function ActNowFlowScreen({
     setManifestStepState(null);
     setShortActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
     setDwellDurationMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+    autoSelectedFeelingAppliedRef.current = false;
+    autoSelectedBodyLanguageAppliedRef.current = false;
   }
 
   /**

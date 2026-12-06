@@ -1,0 +1,93 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+/**
+ * live/autoSelectedPreferenceWiring.test.ts
+ *
+ * Automatic Preference Learning task: source-text regression guard
+ * for live/ActNowFlowScreen.tsx's own by-likes pre-selection wiring
+ * (both Need ARC and ARC Feel share this, parametrized by `mode`
+ * exactly like every other dual-mode piece of this screen). Per the
+ * user's own explicit decision: this is a PRE-SELECTION aid only --
+ * goal_feeling/choose_body_language are NEVER skipped, and no inline
+ * "change selection" control is ever added to a later step. Depends
+ * on expo-router/React Native, so not executed directly with
+ * `node --test` -- same convention as every other screen test here.
+ */
+function readSource(relativePath: string): string {
+  const path = fileURLToPath(new URL(`../${relativePath}`, import.meta.url));
+  return readFileSync(path, "utf8");
+}
+
+const screen = readSource("live/ActNowFlowScreen.tsx");
+
+test("two per-practice refs guard the auto-select from ever re-firing mid-step (never clobbering a manual choice), both reset in resetPerPracticeState() -- the same lifetime as every other per-practice flag on this screen", () => {
+  assert.ok(screen.includes("const autoSelectedFeelingAppliedRef = useRef(false);"));
+  assert.ok(screen.includes("const autoSelectedBodyLanguageAppliedRef = useRef(false);"));
+  const fnIndex = screen.indexOf("function resetPerPracticeState()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("autoSelectedFeelingAppliedRef.current = false;"));
+  assert.ok(fnBody.includes("autoSelectedBodyLanguageAppliedRef.current = false;"));
+});
+
+test("resetPerPracticeState is called both from restartFlow (Need ARC's own mid-mount restart) and finishArcFeelFlow (ARC Feel's own cleanup before navigating away) -- so a SECOND practice in either mode, within the same mounted screen, always gets a fresh chance to auto-select again", () => {
+  const restartFnIndex = screen.indexOf("async function restartFlow()");
+  const restartFnBody = screen.slice(restartFnIndex, screen.indexOf("\n  }", restartFnIndex));
+  assert.ok(restartFnBody.includes("resetPerPracticeState();"));
+
+  const finishArcFeelFnIndex = screen.indexOf("async function finishArcFeelFlow()");
+  const finishArcFeelFnBody = screen.slice(finishArcFeelFnIndex, screen.indexOf("\n  }", finishArcFeelFnIndex));
+  assert.ok(finishArcFeelFnBody.includes("resetPerPracticeState();"));
+});
+
+test("the bodyLanguagePrefs loading effect's own .then() callback -- not a separate effect watching bodyLanguagePrefs -- is where the auto-select runs, using the freshly-resolved `loaded` list directly (never the possibly-stale bodyLanguagePrefs state variable, which could still reflect a PRIOR step's load at the moment this one resolves)", () => {
+  const effectIndex = screen.indexOf('if (!session || (session.currentStep !== "choose_body_language" && session.currentStep !== "goal_feeling")) return;');
+  assert.ok(effectIndex !== -1);
+  const effectBody = screen.slice(effectIndex, screen.indexOf("}, [session?.currentStep]);", effectIndex));
+  assert.ok(effectBody.includes("const enteringStep = session.currentStep;"));
+  assert.ok(effectBody.includes("void loadArcEnjoyPreferences().then((loaded) => {"));
+  assert.ok(effectBody.includes("if (cancelled) return;"));
+  assert.ok(effectBody.includes("setBodyLanguagePrefs(loaded);"));
+  assert.ok(effectBody.includes('if (enteringStep === "goal_feeling" && !autoSelectedFeelingAppliedRef.current) {'));
+  assert.ok(effectBody.includes('if (enteringStep === "choose_body_language" && !autoSelectedBodyLanguageAppliedRef.current) {'));
+});
+
+test("goal_feeling's own auto-select: likes-based winner (task-scoped for mode==\"task\", feeling-scoped for mode==\"feel\") OVERRIDES whatever a SavedArcExercise prefill already set -- likes are the stronger, more specific evidence, per spec's own fallback order (likes > ARC Behaviour's saved initial preference > nothing)", () => {
+  const effectIndex = screen.indexOf('if (enteringStep === "goal_feeling" && !autoSelectedFeelingAppliedRef.current) {');
+  const effectBody = screen.slice(effectIndex, screen.indexOf('if (enteringStep === "choose_body_language"', effectIndex));
+  assert.ok(effectBody.includes('mode === "feel" && feelingKey'));
+  assert.ok(effectBody.includes('resolveFeelingAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "feel_positive_feeling", feelingKey, (entry) => entry.key)'));
+  assert.ok(effectBody.includes("taskIdentityId"));
+  assert.ok(effectBody.includes('resolveTaskAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "task_positive_feeling", taskIdentityId, (entry) => entry.key)'));
+  assert.ok(effectBody.includes(": null;"), "the truly-standalone case (no taskIdentityId, not feel mode) must get no auto-select at all -- there is no plain, non-scoped positive-feeling preference category");
+  assert.ok(effectBody.includes("if (winner) updateSession((current) => setFeelingSelection(current, winner.key, null));"));
+  // Unconditional -- no "only if not already selected" guard for positive feeling, unlike body language below: a likes-winner always overrides a prior SavedArcExercise prefill.
+  assert.ok(!effectBody.includes("current.selectedFeeling"));
+});
+
+test("choose_body_language's own auto-select applies ONLY when selectedBodyLanguageOptionIds is still empty -- never overriding a selection already made during dwelling or an earlier visit, per the ARC Feel algorithm's own 'only if not already chosen' wording -- and falls back to the plain, global 'body_language' category for the truly-standalone (no task, not ARC Feel) case, exactly mirroring renderChooseBodyLanguage's own 3-way reordering ternary", () => {
+  const effectIndex = screen.indexOf('if (enteringStep === "choose_body_language" && !autoSelectedBodyLanguageAppliedRef.current) {');
+  const effectBody = screen.slice(effectIndex, screen.indexOf("\n      }\n    });", effectIndex));
+  assert.ok(effectBody.includes("if (current.selectedBodyLanguageOptionIds.length > 0) return current;"));
+  assert.ok(effectBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(current.contractionRegions);"));
+  assert.ok(effectBody.includes('mode === "feel" && feelingKey'));
+  assert.ok(effectBody.includes('resolveFeelingAutoSelectedByPreference(eligibleOptions, loaded, "feel_body_language", feelingKey, (option) => option.id)'));
+  assert.ok(effectBody.includes("taskIdentityId"));
+  assert.ok(effectBody.includes('resolveTaskAutoSelectedByPreference(eligibleOptions, loaded, "task_body_language", taskIdentityId, (option) => option.id)'));
+  assert.ok(effectBody.includes('resolveAutoSelectedByPreference(eligibleOptions, loaded, "body_language", (option) => option.id)'), "the truly-standalone fallback reuses the generic function directly against the plain global category -- same category renderChooseBodyLanguage's own 3rd ternary branch already boosts by");
+  assert.ok(effectBody.includes("return winner ? toggleBodyLanguageOption(current, winner.id) : current;"));
+});
+
+test("renderGoalFeeling/renderChooseBodyLanguage themselves are completely untouched by this wiring -- same chip grid, same ActNowBodyLanguagePicker, same unconditional continue button -- the screens are NEVER skipped, and no new 'change selection' control exists anywhere in either function", () => {
+  const goalFeelingFnIndex = screen.indexOf("function renderGoalFeeling()");
+  const goalFeelingFnBody = screen.slice(goalFeelingFnIndex, screen.indexOf("function renderPresenceRating()", goalFeelingFnIndex));
+  assert.ok(goalFeelingFnBody.includes("onPress={() => updateSession((current) => advanceActNowSession(current))}"));
+  assert.ok(!goalFeelingFnBody.includes("שנה בחירה"), "no new inline change-selection control -- the user's own explicit decision ruled this out");
+
+  const bodyLanguageFnIndex = screen.indexOf("function renderChooseBodyLanguage()");
+  const bodyLanguageFnBody = screen.slice(bodyLanguageFnIndex, screen.indexOf("\n  /**", bodyLanguageFnIndex));
+  assert.ok(bodyLanguageFnBody.includes("<ActNowBodyLanguagePicker eligibleOptions={eligible} selectedOptionIds={session!.selectedBodyLanguageOptionIds} onToggle={handleToggle} />"));
+  assert.ok(!bodyLanguageFnBody.includes("שנה בחירה"));
+});

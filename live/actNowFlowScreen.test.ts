@@ -639,7 +639,7 @@ test("the picker's own like state never affects onToggle's selection callback, n
 // --- ARC Enjoy task, section 1/7: the generic "I liked this exercise" toggle ---
 
 test("Likes Stage 4: the small_action_timer finished block's OLD global, fixed-id 'need_arc' session-level like toggle is fully removed -- never gating/altering the existing 'המשך למשימה'/'Need ARC' buttons, which stay unchanged", () => {
-  assert.ok(screen.includes('import { incrementPreference, isLiked, pickWeightedBehavior, sortByPreferenceBoost, toggleLike } from "../arc/arcEnjoyPreferences.ts";'));
+  assert.ok(screen.includes('import { incrementPreference, isLiked, pickWeightedBehavior, resolveAutoSelectedByPreference, sortByPreferenceBoost, toggleLike } from "../arc/arcEnjoyPreferences.ts";'));
   const phaseIndex = screen.indexOf('if (phase === "small_action_timer" && timerRun) {');
   const phaseBody = screen.slice(phaseIndex, screen.indexOf('if (!session) return null;', phaseIndex));
   assert.ok(!phaseBody.includes('toggleExerciseSessionLike("need_arc")'), "the old global whole-exercise like must be gone from this screen -- superseded by the feedback phase's own per-identity 'task_exercise_session' like");
