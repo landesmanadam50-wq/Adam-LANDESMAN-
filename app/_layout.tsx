@@ -348,6 +348,8 @@ export default function RootLayout() {
         <Stack.Screen name="arc-strategy/calendar" options={{ title: "לוח חודשי -- ARC Strategy" }} />
         {/* ARC Strategy task, Stage 9: the per-strategy flowchart -- plain vertical boxes + "↓" connectors, never react-native-svg (unnecessary complexity for a strictly linear sequence). */}
         <Stack.Screen name="arc-strategy/[id]/diagram" options={{ title: "תרשים אסטרטגיה" }} />
+        {/* ARC Strategy task, Stage 12: the optional, never-forced per-stage summary -- reachable any time from the edit screen or the diagram, required query param ?stageId=. */}
+        <Stack.Screen name="arc-strategy/[id]/stage-summary" options={{ title: "סיכום שלב" }} />
         {/* "Need ARC" / ARC Focus / ARC Behaviour Expansion task, section 1: the next-task picker -- an optional excludeTaskId query param (live/ActiveTaskScreen.tsx's own handleNextTask) excludes the task the trainee is currently on from its own candidate list. */}
         <Stack.Screen name="next-task-picker" options={{ title: "המשימה הבאה" }} />
         {/* "Need ARC" / ARC Focus / ARC Behaviour Expansion task, Stage 5: the "מעולה 😊" great-path feeling+body-language picker, shared between ARC Focus's own check-in and (Stage 6) ARC Behaviour. */}

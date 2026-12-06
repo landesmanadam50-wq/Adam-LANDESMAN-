@@ -9,12 +9,14 @@ import {
   normalizeArcStrategyTodoItem,
   resolveArcStrategyStageProgress,
   resolveArcStrategyStagesForDate,
+  resolveArcStrategyTasksOutsideStageRange,
   resolveArcStrategyTodosForDateRange,
   resolveTodoItemsForStage,
   upsertArcStrategyTodoItemInList,
   type ArcStrategyTodoCompletion,
   type ArcStrategyTodoItem,
 } from "./arcStrategyTodo.ts";
+import { createEmptyTask, type Task } from "./tasks.ts";
 
 const NOW = "2026-01-01T00:00:00.000Z";
 
@@ -28,6 +30,10 @@ function makeItem(overrides: Partial<ArcStrategyTodoItem> = {}): ArcStrategyTodo
 
 function makeCompletion(overrides: Partial<ArcStrategyTodoCompletion> = {}): ArcStrategyTodoCompletion {
   return { ...createArcStrategyTodoCompletion(`completion-${Math.random()}`, "item-1", "task-1", NOW), ...overrides };
+}
+
+function makeTask(overrides: Partial<Task> = {}): Task {
+  return { ...createEmptyTask("task-1", "לבנות APK", "", NOW), ...overrides };
 }
 
 // --- ArcStrategyTodoItem CRUD ---
@@ -158,4 +164,49 @@ test("resolveArcStrategyStageProgress only considers items belonging to THIS sta
   const items = [makeItem({ id: "i1", stageId: "s1", kind: "one_time", completedAt: NOW }), makeItem({ id: "i2", stageId: "s2", kind: "one_time", completedAt: NOW })];
   const progress = resolveArcStrategyStageProgress(stage, items, []);
   assert.deepEqual(progress.oneTime, { completed: 1, total: 1 });
+});
+
+// --- resolveArcStrategyTasksOutsideStageRange (ARC Strategy task, Stage 12) ---
+
+test("resolveArcStrategyTasksOutsideStageRange flags a one-off linked task whose scheduledDate falls before the stage's own startDate", () => {
+  const stage = makeStage({ startDate: "2026-02-01", endDate: "2026-02-28" });
+  const item = makeItem({ id: "i1" });
+  const task = makeTask({ arcStrategyTodoItemId: "i1", scheduledDate: "2026-01-15", recurrence: { kind: "once" } });
+  const result = resolveArcStrategyTasksOutsideStageRange(stage, [item], [task]);
+  assert.deepEqual(result.map((t) => t.id), ["task-1"]);
+});
+
+test("resolveArcStrategyTasksOutsideStageRange flags a one-off linked task whose scheduledDate falls after the stage's own endDate", () => {
+  const stage = makeStage({ startDate: "2026-02-01", endDate: "2026-02-28" });
+  const item = makeItem({ id: "i1" });
+  const task = makeTask({ arcStrategyTodoItemId: "i1", scheduledDate: "2026-03-05", recurrence: { kind: "once" } });
+  const result = resolveArcStrategyTasksOutsideStageRange(stage, [item], [task]);
+  assert.deepEqual(result.map((t) => t.id), ["task-1"]);
+});
+
+test("resolveArcStrategyTasksOutsideStageRange never flags a linked task whose scheduledDate still falls inside the stage's own range", () => {
+  const stage = makeStage({ startDate: "2026-02-01", endDate: "2026-02-28" });
+  const item = makeItem({ id: "i1" });
+  const task = makeTask({ arcStrategyTodoItemId: "i1", scheduledDate: "2026-02-15", recurrence: { kind: "once" } });
+  assert.deepEqual(resolveArcStrategyTasksOutsideStageRange(stage, [item], [task]), []);
+});
+
+test("resolveArcStrategyTasksOutsideStageRange never flags a task linked to a DIFFERENT stage's own todo item, even if its own scheduledDate is outside this stage's range", () => {
+  const stage = makeStage({ id: "s1", startDate: "2026-02-01", endDate: "2026-02-28" });
+  const otherStageItem = makeItem({ id: "i-other", stageId: "s2" });
+  const task = makeTask({ arcStrategyTodoItemId: "i-other", scheduledDate: "2026-05-01", recurrence: { kind: "once" } });
+  assert.deepEqual(resolveArcStrategyTasksOutsideStageRange(stage, [otherStageItem], [task]), []);
+});
+
+test("resolveArcStrategyTasksOutsideStageRange never flags an unlinked task (arcStrategyTodoItemId === null), regardless of its own scheduledDate", () => {
+  const stage = makeStage({ startDate: "2026-02-01", endDate: "2026-02-28" });
+  const task = makeTask({ arcStrategyTodoItemId: null, scheduledDate: "2026-06-01", recurrence: { kind: "once" } });
+  assert.deepEqual(resolveArcStrategyTasksOutsideStageRange(stage, [], [task]), []);
+});
+
+test("resolveArcStrategyTasksOutsideStageRange never flags a recurring Task (recurrence.kind !== \"once\") -- documented v1 scope limit, a recurring Task has no single scheduledDate to compare against a stage's own range", () => {
+  const stage = makeStage({ startDate: "2026-02-01", endDate: "2026-02-28" });
+  const item = makeItem({ id: "i1" });
+  const task = makeTask({ arcStrategyTodoItemId: "i1", scheduledDate: null, recurrence: { kind: "recurring", daysOfWeek: [1, 3, 5] } });
+  assert.deepEqual(resolveArcStrategyTasksOutsideStageRange(stage, [item], [task]), []);
 });

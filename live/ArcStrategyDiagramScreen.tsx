@@ -23,15 +23,8 @@ import {
   type ArcStrategyTodoItem,
   type ArcStrategyTodoKind,
 } from "../arc/arcStrategyTodo.ts";
-import {
-  deleteArcStrategyTodoItem,
-  getArcStrategy,
-  loadArcStrategyStages,
-  loadArcStrategyTodoCompletions,
-  loadArcStrategyTodoItems,
-  upsertArcStrategyStage,
-  upsertArcStrategyTodoItem,
-} from "../data/storage.ts";
+import { deleteArcStrategyTodoItemCascade } from "../data/arcStrategy.ts";
+import { getArcStrategy, loadArcStrategyStages, loadArcStrategyTodoCompletions, loadArcStrategyTodoItems, upsertArcStrategyStage, upsertArcStrategyTodoItem } from "../data/storage.ts";
 
 const STATUS_LABELS: Record<string, string> = { future: "עתידי", active: "פעיל", overdue: "חלף הזמן", completed: "הושלם" };
 const TODO_KIND_LABELS: Record<ArcStrategyTodoKind, string> = { recurring: "קבועה", one_time: "חד-פעמית" };
@@ -130,7 +123,7 @@ export default function ArcStrategyDiagramScreen({ strategyId }: { strategyId: s
   }
 
   async function handleDeleteTodoItem(itemId: string) {
-    await deleteArcStrategyTodoItem(itemId);
+    await deleteArcStrategyTodoItemCascade(itemId);
     reload();
   }
 
@@ -197,6 +190,12 @@ export default function ArcStrategyDiagramScreen({ strategyId }: { strategyId: s
                   </Pressable>
                   <Pressable style={styles.smallButtonSecondary} onPress={() => router.push(`/arc-strategy/${strategy.id}/edit`)}>
                     <Text style={styles.smallButtonSecondaryText}>עריכת שלב</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.smallButtonSecondary}
+                    onPress={() => router.push({ pathname: "/arc-strategy/[id]/stage-summary", params: { id: strategy.id, stageId: stage.id } })}
+                  >
+                    <Text style={styles.smallButtonSecondaryText}>סיכום שלב</Text>
                   </Pressable>
                 </View>
 

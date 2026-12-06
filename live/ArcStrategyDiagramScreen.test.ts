@@ -76,8 +76,9 @@ test("handleAddTodoItem clamps urgency/importance to the same 1-10 scale as Task
   assert.ok(fnBody.includes("Math.min(10, Math.max(1, Number(newTodoImportance) || 5))"));
 });
 
-test("deleting a todo item from the diagram is a plain by-id removal through deleteArcStrategyTodoItem, same as the stage-edit screen's own deletion", () => {
+test("deleting a todo item from the diagram goes through the cascade-safe deleteArcStrategyTodoItemCascade, same as the stage-edit screen's own deletion", () => {
+  assert.ok(screen.includes('import { deleteArcStrategyTodoItemCascade } from "../data/arcStrategy.ts";'));
   const fnIndex = screen.indexOf("async function handleDeleteTodoItem(");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
-  assert.ok(fnBody.includes("await deleteArcStrategyTodoItem(itemId);"));
+  assert.ok(fnBody.includes("await deleteArcStrategyTodoItemCascade(itemId);"));
 });

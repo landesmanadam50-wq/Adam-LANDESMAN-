@@ -27,6 +27,7 @@
  */
 
 import type { ArcStrategyStage } from "./arcStrategy.ts";
+import type { Task } from "./tasks.ts";
 
 export type ArcStrategyTodoKind = "recurring" | "one_time";
 
@@ -174,6 +175,32 @@ export function resolveArcStrategyTodosForDateRange(
 ): ArcStrategyTodoItem[] {
   const overlappingStageIds = new Set(stages.filter((stage) => stage.startDate <= rangeEnd && rangeStart <= stage.endDate).map((stage) => stage.id));
   return todoItems.filter((item) => overlappingStageIds.has(item.stageId) && item.completedAt === null);
+}
+
+/**
+ * ARC Strategy task, Stage 12 (adaptive editing): one-off
+ * (`recurrence.kind === "once"`) Task instances only, linked to one of
+ * THIS stage's own todo items, whose own `scheduledDate` now falls
+ * outside the stage's own (possibly just-edited) [startDate, endDate] --
+ * surfaced so an edited stage date range can offer "leave it / re-plan
+ * it," never an automatic move or silent alteration of an already-
+ * scheduled task. A recurring Task's own potential stage-range mismatch
+ * is NOT auto-detected here -- a documented v1 scope limit, consistent
+ * with `kind` governing completion semantics only (this module's own
+ * top-of-file doc comment): a recurring strategy todo scheduled as a
+ * recurring weekly Task has no single "scheduled date" to compare
+ * against a stage's own range in the first place.
+ */
+export function resolveArcStrategyTasksOutsideStageRange(stage: ArcStrategyStage, todoItems: ArcStrategyTodoItem[], tasks: Task[]): Task[] {
+  const linkedItemIds = new Set(resolveTodoItemsForStage(todoItems, stage.id).map((item) => item.id));
+  return tasks.filter(
+    (task) =>
+      task.arcStrategyTodoItemId !== null &&
+      linkedItemIds.has(task.arcStrategyTodoItemId) &&
+      task.recurrence.kind === "once" &&
+      task.scheduledDate !== null &&
+      (task.scheduledDate < stage.startDate || task.scheduledDate > stage.endDate),
+  );
 }
 
 export interface ArcStrategyOneTimeTodoProgress {

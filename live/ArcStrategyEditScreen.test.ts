@@ -34,12 +34,16 @@ test("isNew (id === \"new\") generates the strategy's own id upfront but never p
 });
 
 test("reloads on focus by reading getArcStrategy/loadArcStrategyStages/loadArcStrategyTodoItems straight from data/storage.ts, never a separate in-memory cache", () => {
-  const importIndex = screen.indexOf('import {\n  deleteArcStrategy,');
+  const importIndex = screen.indexOf('import { getArcStrategy,');
   assert.ok(importIndex !== -1);
   const importBody = screen.slice(importIndex, screen.indexOf('} from "../data/storage.ts";', importIndex));
-  for (const fn of ["deleteArcStrategy", "deleteArcStrategyStage", "deleteArcStrategyTodoItem", "getArcStrategy", "loadArcStrategyStages", "loadArcStrategyTodoItems", "upsertArcStrategy", "upsertArcStrategyStage", "upsertArcStrategyTodoItem"]) {
+  for (const fn of ["getArcStrategy", "loadArcStrategyStages", "loadArcStrategyTodoItems", "loadTasks", "upsertArcStrategy", "upsertArcStrategyStage", "upsertArcStrategyTodoItem"]) {
     assert.ok(importBody.includes(fn), `expected ${fn} to be imported from data/storage.ts`);
   }
+  // ARC Strategy task, Stage 12: cascade-safe deletion now comes from
+  // data/arcStrategy.ts, not a plain by-id removal straight out of
+  // data/storage.ts -- see the dedicated Stage 12 deletion tests below.
+  assert.ok(screen.includes('import { deleteArcStrategyCascade, deleteArcStrategyStageCascade, deleteArcStrategyTodoItemCascade } from "../data/arcStrategy.ts";'));
   assert.ok(screen.includes("useFocusEffect("));
 });
 
@@ -78,11 +82,11 @@ test("handleMoveStage reorders via the shared reorderArcStrategyStages, never a 
   assert.ok(fnBody.includes("reordered.filter((stage) => stage.strategyId === strategyId)"));
 });
 
-test("deleting a strategy requires an explicit confirm step (confirmDelete) before calling deleteArcStrategy -- never a bare, one-tap destructive action", () => {
+test("deleting a strategy requires an explicit confirm step (confirmDelete) before calling the cascade-safe deleteArcStrategyCascade -- never a bare, one-tap destructive action, and never a raw storage delete that would orphan nothing", () => {
   assert.ok(screen.includes("const [confirmDelete, setConfirmDelete] = useState(false);"));
   const fnIndex = screen.indexOf("async function handleDeleteStrategy()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
-  assert.ok(fnBody.includes("await deleteArcStrategy(strategyId);"));
+  assert.ok(fnBody.includes("await deleteArcStrategyCascade(strategyId);"));
   assert.ok(screen.includes('onPress={() => setConfirmDelete(true)}'), "the destructive action must be gated behind a confirm step, not fired directly from the first tap");
 });
 
@@ -93,7 +97,8 @@ test("the stage color picker reuses the shared ARC_STRATEGY_STAGE_COLOR_PRESETS 
 });
 
 test("Stage 6: each stage's edit block renders separate recurring/one-time To-Do sections via resolveTodoItemsForStage, never a single merged list", () => {
-  assert.match(screen, /import \{ createArcStrategyTodoItem, generateArcStrategyTodoItemId, resolveTodoItemsForStage, type ArcStrategyTodoItem, type ArcStrategyTodoKind \} from "\.\.\/arc\/arcStrategyTodo\.ts";/);
+  assert.match(screen, /resolveArcStrategyTasksOutsideStageRange,\n {2}resolveTodoItemsForStage,/);
+  assert.match(screen, /\} from "\.\.\/arc\/arcStrategyTodo\.ts";/);
   const recurringSectionCount = screen.split('filter((item) => item.kind === "recurring")').length - 1;
   const oneTimeSectionCount = screen.split('filter((item) => item.kind === "one_time")').length - 1;
   assert.equal(recurringSectionCount, 2, "the empty-state check and the row-rendering map both filter by kind");
@@ -123,8 +128,32 @@ test("Stage 6: TodoItemRow never renders a like/rating affordance -- the trainee
   assert.ok(fnBody.includes("onDelete"));
 });
 
-test("Stage 6: deleting a todo item is a plain by-id removal through deleteArcStrategyTodoItem -- cascade-safety for an already-scheduled linked Task is documented as deferred to Stage 12", () => {
+test("Stage 6/12: deleting a todo item goes through the cascade-safe deleteArcStrategyTodoItemCascade -- an already-scheduled linked Task is orphaned (arcStrategyTodoItemId nulled), never silently deleted itself", () => {
   const fnIndex = screen.indexOf("async function handleDeleteTodoItem(");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
-  assert.ok(fnBody.includes("await deleteArcStrategyTodoItem(itemId);"));
+  assert.ok(fnBody.includes("await deleteArcStrategyTodoItemCascade(itemId);"));
+});
+
+test("Stage 12: handleUpdateStage never auto-moves or auto-alters an already-scheduled task -- it only ever recomputes and stores which ones now fall outside the (possibly just-edited) stage range, as a per-stage warning", () => {
+  assert.ok(screen.includes("const [outsideRangeWarnings, setOutsideRangeWarnings] = useState<Record<string, Task[]>>({});"));
+  const fnIndex = screen.indexOf("async function handleUpdateStage(");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
+  assert.ok(fnBody.includes("await upsertArcStrategyStage(updated);"));
+  assert.ok(fnBody.includes("resolveArcStrategyTasksOutsideStageRange(updated, allTodoItems, allTasks)"));
+  assert.ok(fnBody.includes("setOutsideRangeWarnings("), "the warning is only ever stored in local state, never written back to any Task");
+});
+
+test("Stage 12: handleDismissOutsideRangeWarning merely clears the local warning for one stage -- it never touches the Task(s) that triggered it", () => {
+  const fnIndex = screen.indexOf("function handleDismissOutsideRangeWarning(stageId: string)");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
+  assert.ok(fnBody.includes("setOutsideRangeWarnings((current) => ({ ...current, [stageId]: [] }));"));
+  assert.ok(!fnBody.includes("upsertTask"), "dismissing the warning must never write to the Task itself");
+});
+
+test("Stage 12: the outside-range warning block offers BOTH 'leave it' (dismiss) and 're-plan it' (deep-link to the task's own existing editor) -- never an automatic move", () => {
+  const blockIndex = screen.indexOf("{(outsideRangeWarnings[stage.id]?.length ?? 0) > 0 && (");
+  assert.ok(blockIndex !== -1);
+  const blockBody = screen.slice(blockIndex, blockIndex + 1100);
+  assert.ok(blockBody.includes('router.push({ pathname: "/tasks/[id]/edit", params: { id: task.id } })'), "re-plan deep-links into the task's own existing editor, never a new replanning mechanism");
+  assert.ok(blockBody.includes("onPress={() => handleDismissOutsideRangeWarning(stage.id)}"));
 });

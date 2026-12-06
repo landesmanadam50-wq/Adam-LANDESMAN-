@@ -18,18 +18,17 @@ import {
   type ArcStrategyStage,
 } from "../arc/arcStrategy.ts";
 import { ARC_STRATEGY_STAGE_COLOR_PRESETS, DEFAULT_ARC_STRATEGY_STAGE_COLOR } from "../arc/arcStrategyStageColors.ts";
-import { createArcStrategyTodoItem, generateArcStrategyTodoItemId, resolveTodoItemsForStage, type ArcStrategyTodoItem, type ArcStrategyTodoKind } from "../arc/arcStrategyTodo.ts";
 import {
-  deleteArcStrategy,
-  deleteArcStrategyStage,
-  deleteArcStrategyTodoItem,
-  getArcStrategy,
-  loadArcStrategyStages,
-  loadArcStrategyTodoItems,
-  upsertArcStrategy,
-  upsertArcStrategyStage,
-  upsertArcStrategyTodoItem,
-} from "../data/storage.ts";
+  createArcStrategyTodoItem,
+  generateArcStrategyTodoItemId,
+  resolveArcStrategyTasksOutsideStageRange,
+  resolveTodoItemsForStage,
+  type ArcStrategyTodoItem,
+  type ArcStrategyTodoKind,
+} from "../arc/arcStrategyTodo.ts";
+import type { Task } from "../arc/tasks.ts";
+import { deleteArcStrategyCascade, deleteArcStrategyStageCascade, deleteArcStrategyTodoItemCascade } from "../data/arcStrategy.ts";
+import { getArcStrategy, loadArcStrategyStages, loadArcStrategyTodoItems, loadTasks, upsertArcStrategy, upsertArcStrategyStage, upsertArcStrategyTodoItem } from "../data/storage.ts";
 import { todayLocalDateString } from "../program/dateUtils.ts";
 
 const STATUS_LABELS: Record<string, string> = { future: "עתידי", active: "פעיל", overdue: "חלף הזמן", completed: "הושלם" };
@@ -59,6 +58,14 @@ export default function ArcStrategyEditScreen({ id }: { id: string }) {
   const [todoItems, setTodoItems] = useState<ArcStrategyTodoItem[]>([]);
   const [loaded, setLoaded] = useState(isNew);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // ARC Strategy task, Stage 12: per-stage "tasks fell outside the new
+  // date range" warnings -- populated only right after a startDate/
+  // endDate edit, cleared by an explicit dismissal or by navigating
+  // away/reloading. Never computed proactively for every stage on
+  // every reload (that would re-surface a warning the trainee already
+  // dismissed for an unrelated reason, e.g. simply reopening this
+  // screen later).
+  const [outsideRangeWarnings, setOutsideRangeWarnings] = useState<Record<string, Task[]>>({});
 
   const [newStageName, setNewStageName] = useState("");
   const [newStagePurpose, setNewStagePurpose] = useState("");
@@ -125,8 +132,23 @@ export default function ArcStrategyEditScreen({ id }: { id: string }) {
   }
 
   async function handleUpdateStage(stage: ArcStrategyStage, patch: Partial<ArcStrategyStage>) {
-    await upsertArcStrategyStage({ ...stage, ...patch, updatedAt: new Date().toISOString() });
+    const updated = { ...stage, ...patch, updatedAt: new Date().toISOString() };
+    await upsertArcStrategyStage(updated);
+    // ARC Strategy task, Stage 12 ("adaptive editing"): a date-range
+    // edit never automatically moves or alters an already-scheduled
+    // task -- it only ever surfaces the choice. Checked for EVERY
+    // patch (not just ones that happen to touch startDate/endDate) so
+    // a trainee who already has an outside-range task sees the
+    // warning the moment they open this stage, not only right after
+    // the exact edit that caused it.
+    const [allTodoItems, allTasks] = await Promise.all([loadArcStrategyTodoItems(), loadTasks()]);
+    const outside = resolveArcStrategyTasksOutsideStageRange(updated, allTodoItems, allTasks);
+    setOutsideRangeWarnings((current) => (outside.length > 0 ? { ...current, [stage.id]: outside } : { ...current, [stage.id]: [] }));
     reload();
+  }
+
+  function handleDismissOutsideRangeWarning(stageId: string) {
+    setOutsideRangeWarnings((current) => ({ ...current, [stageId]: [] }));
   }
 
   async function handleToggleStageComplete(stage: ArcStrategyStage) {
@@ -137,7 +159,7 @@ export default function ArcStrategyEditScreen({ id }: { id: string }) {
   }
 
   async function handleDeleteStage(stageId: string) {
-    await deleteArcStrategyStage(stageId);
+    await deleteArcStrategyStageCascade(stageId);
     reload();
   }
 
@@ -180,7 +202,7 @@ export default function ArcStrategyEditScreen({ id }: { id: string }) {
   }
 
   async function handleDeleteTodoItem(itemId: string) {
-    await deleteArcStrategyTodoItem(itemId);
+    await deleteArcStrategyTodoItemCascade(itemId);
     reload();
   }
 
@@ -197,7 +219,7 @@ export default function ArcStrategyEditScreen({ id }: { id: string }) {
   }
 
   async function handleDeleteStrategy() {
-    await deleteArcStrategy(strategyId);
+    await deleteArcStrategyCascade(strategyId);
     router.back();
   }
 
@@ -271,10 +293,44 @@ export default function ArcStrategyEditScreen({ id }: { id: string }) {
                     <Pressable style={styles.smallButton} onPress={() => void handleToggleStageComplete(stage)}>
                       <Text style={styles.smallButtonText}>{stage.completedAt === null ? "סמן כהושלם" : "בטל השלמה"}</Text>
                     </Pressable>
+                    <Pressable
+                      style={styles.smallButtonSecondary}
+                      onPress={() => router.push({ pathname: "/arc-strategy/[id]/stage-summary", params: { id: strategyId, stageId: stage.id } })}
+                    >
+                      <Text style={styles.smallButtonSecondaryText}>סיכום שלב</Text>
+                    </Pressable>
                     <Pressable style={styles.smallButtonDanger} onPress={() => void handleDeleteStage(stage.id)}>
                       <Text style={styles.smallButtonDangerText}>מחיקה</Text>
                     </Pressable>
                   </View>
+
+                  {/* ARC Strategy task, Stage 12 ("adaptive editing"):
+                      never automatic -- a task that fell outside this
+                      stage's own (possibly just-edited) date range is
+                      only ever surfaced here, as an explicit choice.
+                      "השאר כך" merely dismisses the warning (the Task
+                      itself was never touched by the edit above);
+                      "תזמון מחדש" deep-links into that exact SAME task's
+                      own existing editor -- never a second, competing
+                      replanning mechanism. */}
+                  {(outsideRangeWarnings[stage.id]?.length ?? 0) > 0 && (
+                    <View style={styles.outsideRangeWarning}>
+                      <Text style={styles.outsideRangeWarningTitle}>משימות מתוזמנות מחוץ לטווח התאריכים של השלב</Text>
+                      {outsideRangeWarnings[stage.id]!.map((task) => (
+                        <View key={task.id} style={styles.outsideRangeTaskRow}>
+                          <Text style={styles.outsideRangeTaskTitle}>
+                            {task.title} ({task.scheduledDate})
+                          </Text>
+                          <Pressable style={styles.smallButtonSecondary} onPress={() => router.push({ pathname: "/tasks/[id]/edit", params: { id: task.id } })}>
+                            <Text style={styles.smallButtonSecondaryText}>תזמון מחדש</Text>
+                          </Pressable>
+                        </View>
+                      ))}
+                      <Pressable style={styles.smallButtonSecondary} onPress={() => handleDismissOutsideRangeWarning(stage.id)}>
+                        <Text style={styles.smallButtonSecondaryText}>השאר כך</Text>
+                      </Pressable>
+                    </View>
+                  )}
 
                   {editing && (
                     <View style={styles.stageEditBlock}>
@@ -382,9 +438,10 @@ export default function ArcStrategyEditScreen({ id }: { id: string }) {
  * One lightweight To-Do item's own read-only summary row -- never a
  * like/rating affordance (the trainee can't yet know whether this
  * helps, same "no like buttons during selection" rule every other
- * learning system in this app already follows). Deletion here is a
- * plain by-id removal (Stage 6 scope); cascade-safety for an already-
- * scheduled linked Task lands in Stage 12.
+ * learning system in this app already follows). Deletion (via
+ * onDelete, wired to deleteArcStrategyTodoItemCascade) orphans any
+ * already-scheduled linked Task's own arcStrategyTodoItemId rather
+ * than touching the Task itself -- see data/arcStrategy.ts's own doc.
  */
 function TodoItemRow({ item, onDelete }: { item: ArcStrategyTodoItem; onDelete: () => void }) {
   return (
@@ -437,6 +494,10 @@ const styles = StyleSheet.create({
   smallButtonDanger: { borderWidth: 1, borderColor: "#c62828", borderRadius: 6, paddingVertical: 6, paddingHorizontal: 10 },
   smallButtonDangerText: { color: "#c62828", fontSize: 12, fontWeight: "600" },
   stageEditBlock: { marginTop: 10, borderTopWidth: 1, borderTopColor: "#eee", paddingTop: 10 },
+  outsideRangeWarning: { backgroundColor: "#FFF7E6", borderRadius: 8, padding: 10, marginTop: 8, gap: 6 },
+  outsideRangeWarningTitle: { fontSize: 13, fontWeight: "700", color: "#a06a00", textAlign: "right" },
+  outsideRangeTaskRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  outsideRangeTaskTitle: { fontSize: 13, color: "#444", textAlign: "right", flex: 1 },
   chipRow: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 8, marginBottom: 10 },
   colorChip: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: "transparent" },
   colorChipSelected: { borderColor: "#000" },
