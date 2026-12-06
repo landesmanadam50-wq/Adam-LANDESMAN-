@@ -141,6 +141,8 @@ import {
   upsertTaskArcBehaviourSettingsInList,
 } from "../arc/taskArcBehaviourSettings.ts";
 import type { TaskArcBehaviourSettings } from "../arc/taskArcBehaviourSettings.ts";
+import { normalizeArcPlayGame, upsertArcPlayGameInList } from "../arc/arcPlayGame.ts";
+import type { ArcPlayGame, ArcPlayLevelCompletion } from "../arc/arcPlayGame.ts";
 import type { SupportiveExperienceContext } from "../arc/supportiveExperienceContext.ts";
 import type { ArcBehaviourSession } from "../arc/arcBehaviourSession.ts";
 import { migrateLegacyArcBehaviourSession } from "../arc/arcBehaviourSession.ts";
@@ -4861,6 +4863,54 @@ export async function resolveOrMigrateTaskArcBehaviourSettings(task: Task): Prom
   const migrated = createTaskArcBehaviourSettingsFromLegacyTask(task, now);
   await saveTaskArcBehaviourSettings(upsertTaskArcBehaviourSettingsInList(all, migrated));
   return migrated;
+}
+
+const ARC_PLAY_GAMES_KEY = "archi.arcPlayGames.v1";
+const ARC_PLAY_LEVEL_COMPLETIONS_KEY = "archi.arcPlayLevelCompletions.v1";
+
+/**
+ * ARCPlay Stage 5: exactly one ArcPlayGame per task IDENTITY
+ * (arc/arcPlayGame.ts) -- net new, so no migration path is needed; an
+ * empty list means simply "no task has a game yet," the correct,
+ * harmless default for every pre-existing install.
+ */
+export async function loadArcPlayGames(): Promise<ArcPlayGame[]> {
+  const raw = await AsyncStorage.getItem(ARC_PLAY_GAMES_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as ArcPlayGame[];
+    return Array.isArray(parsed) ? parsed.map(normalizeArcPlayGame) : [];
+  } catch (error) {
+    console.warn("[storage] Stored ArcPlayGames are not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+export async function saveArcPlayGames(games: ArcPlayGame[]): Promise<void> {
+  await AsyncStorage.setItem(ARC_PLAY_GAMES_KEY, JSON.stringify(games));
+}
+
+export async function upsertArcPlayGameEntry(game: ArcPlayGame): Promise<void> {
+  const games = await loadArcPlayGames();
+  await saveArcPlayGames(upsertArcPlayGameInList(games, game));
+}
+
+/** An append-only history log of every level advance/stay/back decision, scoped per gameId -- never edited or deleted, same convention as every other historical record in this codebase. */
+export async function loadArcPlayLevelCompletions(): Promise<ArcPlayLevelCompletion[]> {
+  const raw = await AsyncStorage.getItem(ARC_PLAY_LEVEL_COMPLETIONS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as ArcPlayLevelCompletion[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    console.warn("[storage] Stored ArcPlayLevelCompletions are not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+export async function appendArcPlayLevelCompletionEntry(completion: ArcPlayLevelCompletion): Promise<void> {
+  const completions = await loadArcPlayLevelCompletions();
+  await AsyncStorage.setItem(ARC_PLAY_LEVEL_COMPLETIONS_KEY, JSON.stringify([...completions, completion]));
 }
 
 // ---------------------------------------------------------------------------

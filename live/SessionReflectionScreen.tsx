@@ -31,8 +31,13 @@ import { deleteEnjoyableAction, editEnjoyableAction, listEnjoyableActionsForTask
 import type { TaskEnjoyableAction } from "../arc/taskEnjoyableAction.ts";
 import { isLiked, toggleLike } from "../arc/arcEnjoyPreferences.ts";
 import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
-import { loadArcEnjoyPreferences, saveArcEnjoyPreferences } from "../data/storage.ts";
+import { loadArcEnjoyPreferences, loadArcPlayGames, saveArcEnjoyPreferences, upsertArcPlayGameEntry } from "../data/storage.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
+// ARCPlay Stage 5: turns THIS task into a game, built from ARC Enjoy's
+// own saved enjoyable parts above -- never a duplicate of that data,
+// only an optional pointer back to it (sourceEnjoyableActionId).
+import { addArcPlayGamePart, createArcPlayGame, generateArcPlayGameId, isAtFinalLevel, resolveArcPlayGameForTaskIdentity } from "../arc/arcPlayGame.ts";
+import type { ArcPlayGame } from "../arc/arcPlayGame.ts";
 
 /**
  * ARC Enjoy task, section 2: a small, local +/- duration row -- NOT
@@ -174,6 +179,23 @@ export default function SessionReflectionScreen({
   /** ARC Enjoy task: the one shared preference list -- read here only for the top-level task-like toggle's own current state. */
   const [arcEnjoyPrefs, setArcEnjoyPrefs] = useState<ArcEnjoyPreference[]>([]);
 
+  /**
+   * ARCPlay Stage 5: this task IDENTITY's own game, if one already
+   * exists -- null for every recurring task that hasn't turned itself
+   * into a game yet, and always null for a one-time task (ARC Play's
+   * own "levels" concept only makes sense for a task that repeats).
+   */
+  const [arcPlayGame, setArcPlayGame] = useState<ArcPlayGame | null>(null);
+  /** Which enjoyable action's own "🎮 הפוך למשחק" setup form is open, if any -- at most one at a time. */
+  const [gameSetupForActionId, setGameSetupForActionId] = useState<string | null>(null);
+  const [gameNameDraft, setGameNameDraft] = useState("");
+  const [gameInitialMinutes, setGameInitialMinutes] = useState(1);
+  const [gameTargetMinutes, setGameTargetMinutes] = useState(5);
+  const [gameIncrementMinutes, setGameIncrementMinutes] = useState(1);
+  /** Whether the "add a new part" form (offered once the game is at its final currently-defined level) is open, and for which enjoyable action. */
+  const [addPartForActionId, setAddPartForActionId] = useState<string | null>(null);
+  const [partTargetMinutes, setPartTargetMinutes] = useState(5);
+
   useFocusEffect(
     useCallback(() => {
       // Persistent Task Identity task: every enjoyable action is keyed
@@ -184,11 +206,67 @@ export default function SessionReflectionScreen({
       // runs) before loading the list.
       getTask(taskId).then((loadedTask) => {
         setTask(loadedTask);
-        listEnjoyableActionsForTask(loadedTask?.taskIdentityId ?? taskId).then(setEnjoyableActions);
+        const resolvedTaskIdentityId = loadedTask?.taskIdentityId ?? taskId;
+        listEnjoyableActionsForTask(resolvedTaskIdentityId).then(setEnjoyableActions);
+        loadArcPlayGames().then((games) => setArcPlayGame(resolveArcPlayGameForTaskIdentity(games, resolvedTaskIdentityId)));
       });
       loadArcEnjoyPreferences().then(setArcEnjoyPrefs);
     }, [taskId])
   );
+
+  /** ARCPlay Stage 5: opens the "turn into a game" setup form, seeded from this one enjoyable action's own text (never duplicating its storage -- sourceEnjoyableActionId is the only link kept). */
+  function openGameSetupFor(action: TaskEnjoyableAction) {
+    setGameSetupForActionId(action.id);
+    setGameNameDraft(task?.title ?? "");
+    setGameInitialMinutes(1);
+    setGameTargetMinutes(Math.max(action.durationMinutes, 2));
+    setGameIncrementMinutes(1);
+  }
+
+  async function handleCreateArcPlayGame() {
+    if (!gameSetupForActionId || !task) return;
+    const action = enjoyableActions.find((entry) => entry.id === gameSetupForActionId);
+    if (!action) return;
+    const trimmedName = gameNameDraft.trim();
+    if (!trimmedName || gameTargetMinutes <= gameInitialMinutes) return;
+    const game = createArcPlayGame(
+      generateArcPlayGameId(),
+      task.taskIdentityId,
+      trimmedName,
+      {
+        label: action.text,
+        sourceEnjoyableActionId: action.id,
+        isEssential: false,
+        initialMinutes: gameInitialMinutes,
+        targetMinutes: gameTargetMinutes,
+        incrementMinutes: gameIncrementMinutes,
+      },
+      new Date().toISOString()
+    );
+    await upsertArcPlayGameEntry(game);
+    setArcPlayGame(game);
+    setGameSetupForActionId(null);
+  }
+
+  /** ARCPlay Stage 5: opens the "add a new part" form once the game has reached its final currently-defined level -- seeded from a previously-saved enjoyable action not already used as a game part, per the spec's own priority rule. */
+  function openAddPartFor(action: TaskEnjoyableAction) {
+    setAddPartForActionId(action.id);
+    setPartTargetMinutes(Math.max(action.durationMinutes, 2));
+  }
+
+  async function handleAddArcPlayGamePart() {
+    if (!addPartForActionId || !arcPlayGame) return;
+    const action = enjoyableActions.find((entry) => entry.id === addPartForActionId);
+    if (!action || partTargetMinutes <= 1) return;
+    const updated = addArcPlayGamePart(
+      arcPlayGame,
+      { label: action.text, sourceEnjoyableActionId: action.id, isEssential: false, initialMinutes: 1, targetMinutes: partTargetMinutes, incrementMinutes: 1 },
+      new Date().toISOString()
+    );
+    await upsertArcPlayGameEntry(updated);
+    setArcPlayGame(updated);
+    setAddPartForActionId(null);
+  }
 
   /** Saves a brand-new enjoyable action and appends it to the already-loaded list -- no full screen reload needed. A blank text is a no-op (saveNewEnjoyableAction's own convention). */
   async function handleSaveNewEnjoyableAction() {
@@ -395,6 +473,66 @@ export default function SessionReflectionScreen({
                     <Text style={styles.smallButtonText}>מחק</Text>
                   </Pressable>
                 </View>
+
+                {/* ARCPlay Stage 5: only for a recurring task with no game yet -- ARC Play's own "levels" concept only makes sense for a task that repeats. */}
+                {task?.recurrence.kind === "recurring" && !arcPlayGame && gameSetupForActionId !== action.id && (
+                  <Pressable style={styles.smallButton} onPress={() => openGameSetupFor(action)}>
+                    <Text style={styles.smallButtonText}>🎮 הפוך את המשימה למשחק</Text>
+                  </Pressable>
+                )}
+                {gameSetupForActionId === action.id && (
+                  <View style={styles.arcPlaySetupBlock}>
+                    <Text style={styles.question}>שם המשחק</Text>
+                    <TextInput style={styles.textInput} value={gameNameDraft} onChangeText={setGameNameDraft} textAlign="right" />
+                    <Text style={styles.question}>משך התחלתי</Text>
+                    <DurationStepperRow
+                      minutes={gameInitialMinutes}
+                      onIncrement={() => setGameInitialMinutes((prev) => incrementAdjustableTimerMinutes(prev))}
+                      onDecrement={() => setGameInitialMinutes((prev) => decrementAdjustableTimerMinutes(prev))}
+                    />
+                    <Text style={styles.question}>משך מטרה</Text>
+                    <DurationStepperRow
+                      minutes={gameTargetMinutes}
+                      onIncrement={() => setGameTargetMinutes((prev) => incrementAdjustableTimerMinutes(prev))}
+                      onDecrement={() => setGameTargetMinutes((prev) => decrementAdjustableTimerMinutes(prev))}
+                    />
+                    <Text style={styles.question}>תוספת בכל שלב</Text>
+                    <DurationStepperRow
+                      minutes={gameIncrementMinutes}
+                      onIncrement={() => setGameIncrementMinutes((prev) => incrementAdjustableTimerMinutes(prev))}
+                      onDecrement={() => setGameIncrementMinutes((prev) => decrementAdjustableTimerMinutes(prev))}
+                    />
+                    <Pressable style={styles.primaryButton} onPress={() => void handleCreateArcPlayGame()}>
+                      <Text style={styles.primaryButtonText}>יצירת המשחק</Text>
+                    </Pressable>
+                    <Pressable style={styles.arcPlayCancelLink} onPress={() => setGameSetupForActionId(null)}>
+                      <Text style={styles.skipLinkText}>ביטול</Text>
+                    </Pressable>
+                  </View>
+                )}
+
+                {/* ARCPlay Stage 5: "when a part reaches its final target, prompt for a new part" -- offered once the game is at its own final currently-defined level, for an action not already used as a part. */}
+                {arcPlayGame && isAtFinalLevel(arcPlayGame) && !arcPlayGame.parts.some((part) => part.sourceEnjoyableActionId === action.id) && addPartForActionId !== action.id && (
+                  <Pressable style={styles.smallButton} onPress={() => openAddPartFor(action)}>
+                    <Text style={styles.smallButtonText}>➕ הוסף כחלק הבא במשחק</Text>
+                  </Pressable>
+                )}
+                {addPartForActionId === action.id && (
+                  <View style={styles.arcPlaySetupBlock}>
+                    <Text style={styles.question}>משך מטרה לחלק החדש</Text>
+                    <DurationStepperRow
+                      minutes={partTargetMinutes}
+                      onIncrement={() => setPartTargetMinutes((prev) => incrementAdjustableTimerMinutes(prev))}
+                      onDecrement={() => setPartTargetMinutes((prev) => decrementAdjustableTimerMinutes(prev))}
+                    />
+                    <Pressable style={styles.primaryButton} onPress={() => void handleAddArcPlayGamePart()}>
+                      <Text style={styles.primaryButtonText}>הוספת החלק</Text>
+                    </Pressable>
+                    <Pressable style={styles.arcPlayCancelLink} onPress={() => setAddPartForActionId(null)}>
+                      <Text style={styles.skipLinkText}>ביטול</Text>
+                    </Pressable>
+                  </View>
+                )}
               </View>
             )
           )}
@@ -445,4 +583,6 @@ const styles = StyleSheet.create({
   durationChip: { borderWidth: 1, borderColor: "#ccc", borderRadius: 16, paddingVertical: 8, paddingHorizontal: 14 },
   durationChipText: { fontSize: 16, color: "#333", fontWeight: "600" },
   durationValueText: { fontSize: 15, fontWeight: "600", color: "#222", minWidth: 70, textAlign: "center" },
+  arcPlaySetupBlock: { borderTopWidth: 1, borderTopColor: "#f0f0f0", paddingTop: 10, marginTop: 10, gap: 4 },
+  arcPlayCancelLink: { marginTop: 14, alignItems: "center" },
 });

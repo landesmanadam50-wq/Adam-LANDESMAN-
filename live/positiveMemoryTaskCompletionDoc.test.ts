@@ -167,20 +167,60 @@ test("the top-level task-like toggle goes through the shared arc/arcEnjoyPrefere
   assert.ok(taskLikeButtonIndex !== -1 && taskLikeButtonIndex < successDocBlockIndex);
 });
 
-test("every per-task side-table (enjoyable actions + preferences) is loaded in the SAME useFocusEffect as getTask, never a second effect", () => {
+test("every per-task side-table (enjoyable actions + preferences + ARCPlay game) is loaded in the SAME useFocusEffect as getTask, never a second effect", () => {
   const effectIndex = screen.indexOf("useFocusEffect(\n    useCallback(() => {");
-  const effectBody = screen.slice(effectIndex, effectIndex + 800);
+  const effectBody = screen.slice(effectIndex, effectIndex + 1000);
   assert.ok(effectBody.includes("getTask(taskId).then((loadedTask) => {"));
   assert.ok(effectBody.includes("setTask(loadedTask);"));
-  // Persistent Task Identity task: the enjoyable-actions list is keyed
-  // by the task's own resolved taskIdentityId (never the raw taskId
-  // prop), resolved from the SAME getTask lookup this effect already
-  // does -- never a second, independent task fetch.
-  assert.ok(effectBody.includes("listEnjoyableActionsForTask(loadedTask?.taskIdentityId ?? taskId).then(setEnjoyableActions);"));
+  // Persistent Task Identity task: the enjoyable-actions list (and,
+  // ARCPlay Stage 5, the task identity's own game) is keyed by the
+  // task's own resolved taskIdentityId (never the raw taskId prop),
+  // resolved from the SAME getTask lookup this effect already does --
+  // never a second, independent task fetch.
+  assert.ok(effectBody.includes("const resolvedTaskIdentityId = loadedTask?.taskIdentityId ?? taskId;"));
+  assert.ok(effectBody.includes("listEnjoyableActionsForTask(resolvedTaskIdentityId).then(setEnjoyableActions);"));
+  assert.ok(effectBody.includes("loadArcPlayGames().then((games) => setArcPlayGame(resolveArcPlayGameForTaskIdentity(games, resolvedTaskIdentityId)));"));
   assert.ok(effectBody.includes("loadArcEnjoyPreferences().then(setArcEnjoyPrefs);"));
 });
 
 test("live/components/TimerDurationStepper.tsx is NOT imported into this screen -- a local DurationStepperRow is used instead, since the shared component's contract bakes in a start button this screen must not show", () => {
   assert.ok(!screen.includes('from "./components/TimerDurationStepper.tsx"'));
   assert.ok(screen.includes("function DurationStepperRow("));
+});
+
+// --- ARCPlay Stage 5: "turn into a game" + "add a new part" ---
+
+test("the '🎮 הפוך את המשימה למשחק' button only renders for a recurring task with no existing game for its own task identity -- ARC Play's own 'levels' concept only makes sense for a task that repeats", () => {
+  const buttonIndex = screen.indexOf("🎮 הפוך את המשימה למשחק");
+  assert.ok(buttonIndex !== -1);
+  const gateIndex = screen.lastIndexOf('task?.recurrence.kind === "recurring" && !arcPlayGame && gameSetupForActionId !== action.id && (', buttonIndex);
+  assert.ok(gateIndex !== -1 && gateIndex < buttonIndex && buttonIndex - gateIndex < 350);
+});
+
+test("handleCreateArcPlayGame builds the game via createArcPlayGame, seeded from the picked enjoyable action's own text (sourceEnjoyableActionId set, never duplicating its storage), and persists it via upsertArcPlayGameEntry", () => {
+  const fnIndex = screen.indexOf("async function handleCreateArcPlayGame() {");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  /** ARCPlay Stage 5: opens the \"add a new part\"", fnIndex));
+  assert.ok(fnBody.includes("label: action.text,"));
+  assert.ok(fnBody.includes("sourceEnjoyableActionId: action.id,"));
+  assert.ok(fnBody.includes("await upsertArcPlayGameEntry(game);"));
+  assert.ok(fnBody.includes("setArcPlayGame(game);"));
+});
+
+test("the '➕ הוסף כחלק הבא במשחק' button only renders once the game is at its own final currently-defined level, for an enjoyable action not already used as a part", () => {
+  const buttonIndex = screen.indexOf("➕ הוסף כחלק הבא במשחק");
+  assert.ok(buttonIndex !== -1);
+  const gateIndex = screen.lastIndexOf(
+    "arcPlayGame && isAtFinalLevel(arcPlayGame) && !arcPlayGame.parts.some((part) => part.sourceEnjoyableActionId === action.id) && addPartForActionId !== action.id && (",
+    buttonIndex
+  );
+  assert.ok(gateIndex !== -1 && gateIndex < buttonIndex && buttonIndex - gateIndex < 400);
+});
+
+test("handleAddArcPlayGamePart appends the new part via addArcPlayGamePart (append-only -- never editArcPlayGamePart on an existing one) and persists the updated game", () => {
+  const fnIndex = screen.indexOf("async function handleAddArcPlayGamePart() {");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  if (!task) {", fnIndex));
+  assert.ok(fnBody.includes("addArcPlayGamePart("));
+  assert.ok(fnBody.includes("label: action.text, sourceEnjoyableActionId: action.id,"));
+  assert.ok(fnBody.includes("await upsertArcPlayGameEntry(updated);"));
+  assert.ok(fnBody.includes("setArcPlayGame(updated);"));
 });
