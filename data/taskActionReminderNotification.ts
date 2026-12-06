@@ -39,9 +39,11 @@ import type { Event } from "@notifee/react-native";
 import { router } from "expo-router";
 
 import type { ScheduledPlanEntry } from "../arc/dailyPlan.ts";
+import { resolveEffectiveTaskArcBehaviourFields } from "../arc/taskArcBehaviourSettings.ts";
+import type { TaskArcBehaviourSettings } from "../arc/taskArcBehaviourSettings.ts";
 import { resolveTodaysScheduledPlan } from "./dailyPlan.ts";
 import { ALARM_FOREGROUND_SERVICE_TYPES, ensureNotifeePermissionAsync, ensureNotifeeReminderChannelAsync, NOTIFEE_REMINDER_CHANNEL_ID, SILENT_DELIVERY_CHANNEL_ID } from "./alarmChannel.ts";
-import { getTask } from "./storage.ts";
+import { getTask, loadTaskArcBehaviourSettings } from "./storage.ts";
 
 const TASK_MEMORY_REMINDER_ARM_ID = "archi-task-memory-reminder-arm";
 const TASK_MEMORY_REMINDER_NOTIFICATION_ID = "archi-task-memory-reminder-notification";
@@ -76,8 +78,10 @@ async function cancelArmedTaskActionReminderAlarm(): Promise<void> {
   }
 }
 
-function taskQualifiesForActionReminder(entry: ScheduledPlanEntry): boolean {
-  return entry.task.actionReminderEnabled && !!entry.task.actionTriggerText && !!entry.task.actionReactionText;
+/** TaskIdentity Stage 3: these 3 fields are now identity-shared (arc/taskArcBehaviourSettings.ts) -- resolveEffectiveTaskArcBehaviourFields prefers the real per-identity record, falling back to the task's own deprecated legacy fields for an identity never yet migrated. */
+function taskQualifiesForActionReminder(entry: ScheduledPlanEntry, allSettings: TaskArcBehaviourSettings[]): boolean {
+  const effective = resolveEffectiveTaskArcBehaviourFields(entry.task, allSettings);
+  return effective.actionReminderEnabled && !!effective.actionTriggerText && !!effective.actionReactionText;
 }
 
 /**
@@ -91,9 +95,10 @@ function taskQualifiesForActionReminder(entry: ScheduledPlanEntry): boolean {
 async function armTaskActionReminderAlarm(scheduled: ScheduledPlanEntry[], now: Date): Promise<void> {
   await cancelArmedTaskActionReminderAlarm();
 
+  const allSettings = await loadTaskArcBehaviourSettings();
   let soonest: { entry: ScheduledPlanEntry; fireAt: Date } | null = null;
   for (const entry of scheduled) {
-    if (!taskQualifiesForActionReminder(entry)) continue;
+    if (!taskQualifiesForActionReminder(entry, allSettings)) continue;
     const fireAt = resolveReminderFireDate(entry, now);
     if (!fireAt || fireAt.getTime() <= now.getTime()) continue;
     if (!soonest || fireAt.getTime() < soonest.fireAt.getTime()) soonest = { entry, fireAt };
@@ -139,7 +144,10 @@ async function armTaskActionReminderAlarm(scheduled: ScheduledPlanEntry[], now: 
  */
 export async function displayTaskMemoryReminderForTask(taskId: string, now: Date = new Date()): Promise<void> {
   const task = await getTask(taskId);
-  if (!task || !task.actionReminderEnabled || !task.actionTriggerText || !task.actionReactionText) return;
+  if (!task) return;
+  const allSettings = await loadTaskArcBehaviourSettings();
+  const effective = resolveEffectiveTaskArcBehaviourFields(task, allSettings);
+  if (!effective.actionReminderEnabled || !effective.actionTriggerText || !effective.actionReactionText) return;
 
   try {
     await ensureNotifeePermissionAsync();
@@ -147,7 +155,7 @@ export async function displayTaskMemoryReminderForTask(taskId: string, now: Date
     await notifee.displayNotification({
       id: TASK_MEMORY_REMINDER_NOTIFICATION_ID,
       title: task.title,
-      body: buildTaskActionReminderBody(task.actionTriggerText, task.actionReactionText),
+      body: buildTaskActionReminderBody(effective.actionTriggerText, effective.actionReactionText),
       data: { kind: "taskMemoryReminder", taskId: task.id },
       android: {
         channelId: NOTIFEE_REMINDER_CHANNEL_ID,
@@ -206,7 +214,9 @@ export async function handleTaskMemoryReminderNotificationEvent(event: Event): P
     // Best-effort.
   }
   const task = await getTask(taskId);
-  if (task?.actionTriggerText && task?.actionReactionText) {
+  const allSettings = task ? await loadTaskArcBehaviourSettings() : [];
+  const effective = task ? resolveEffectiveTaskArcBehaviourFields(task, allSettings) : null;
+  if (effective?.actionTriggerText && effective?.actionReactionText) {
     router.push({ pathname: "/tasks/[id]/arc-behaviour", params: { id: taskId } });
     return;
   }

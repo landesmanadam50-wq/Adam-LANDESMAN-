@@ -134,6 +134,13 @@ import type { ActNowSnapshot } from "../arc/actNowSaving.ts";
 import { upsertActNowSnapshotInList, deleteActNowSnapshotFromList, migrateLegacySelectedBodyLanguageOptionIds } from "../arc/actNowSaving.ts";
 import { normalizeSavedArcExercise, fromLegacyActNowSnapshot } from "../arc/savedArcExercise.ts";
 import type { SavedArcExercise } from "../arc/savedArcExercise.ts";
+import {
+  createTaskArcBehaviourSettingsFromLegacyTask,
+  normalizeTaskArcBehaviourSettings,
+  resolveTaskArcBehaviourSettings,
+  upsertTaskArcBehaviourSettingsInList,
+} from "../arc/taskArcBehaviourSettings.ts";
+import type { TaskArcBehaviourSettings } from "../arc/taskArcBehaviourSettings.ts";
 import type { SupportiveExperienceContext } from "../arc/supportiveExperienceContext.ts";
 import type { ArcBehaviourSession } from "../arc/arcBehaviourSession.ts";
 import { migrateLegacyArcBehaviourSession } from "../arc/arcBehaviourSession.ts";
@@ -4799,6 +4806,61 @@ export async function loadSavedArcExercises(): Promise<SavedArcExercise[]> {
 
 export async function saveSavedArcExercises(exercises: SavedArcExercise[]): Promise<void> {
   await AsyncStorage.setItem(SAVED_ARC_EXERCISES_KEY, JSON.stringify(exercises));
+}
+
+const TASK_ARC_BEHAVIOUR_SETTINGS_KEY = "archi.taskArcBehaviourSettings.v1";
+
+/**
+ * TaskIdentity Stage 3: the per-TASK-IDENTITY ARC Behaviour settings
+ * store (arc/taskArcBehaviourSettings.ts) -- exactly one record per
+ * taskIdentityId, never per Task row. A missing key (genuinely never
+ * written yet) returns an empty list rather than migrating eagerly for
+ * every identity at once; the migration itself only ever happens
+ * lazily, per identity, via resolveOrMigrateTaskArcBehaviourSettings
+ * below, the moment a live screen actually needs that identity's
+ * settings.
+ */
+export async function loadTaskArcBehaviourSettings(): Promise<TaskArcBehaviourSettings[]> {
+  const raw = await AsyncStorage.getItem(TASK_ARC_BEHAVIOUR_SETTINGS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as TaskArcBehaviourSettings[];
+    return Array.isArray(parsed) ? parsed.map(normalizeTaskArcBehaviourSettings) : [];
+  } catch (error) {
+    console.warn("[storage] Stored TaskArcBehaviourSettings are not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+export async function saveTaskArcBehaviourSettings(all: TaskArcBehaviourSettings[]): Promise<void> {
+  await AsyncStorage.setItem(TASK_ARC_BEHAVIOUR_SETTINGS_KEY, JSON.stringify(all));
+}
+
+export async function upsertTaskArcBehaviourSettingsEntry(entry: TaskArcBehaviourSettings): Promise<void> {
+  const all = await loadTaskArcBehaviourSettings();
+  await saveTaskArcBehaviourSettings(upsertTaskArcBehaviourSettingsInList(all, entry));
+}
+
+/**
+ * The one read path a LIVE, interactive screen (ArcBehaviourLiveScreen,
+ * the Task Editor) should use: resolves this task's own identity
+ * settings, lazily migrating + persisting from the task's own legacy
+ * fields (arc/tasks.ts's actionTriggerText/actionReactionText/
+ * actionReminderEnabled/needArcPreTaskMinutesBefore) the first time an
+ * identity lacking a record is touched -- never destructive, the
+ * legacy fields on the Task row itself stay exactly as they were
+ * either way. A purely read-only background pass (the two notification
+ * recompute modules) uses arc/taskArcBehaviourSettings.ts's own
+ * resolveEffectiveTaskArcBehaviourFields instead, which never writes.
+ */
+export async function resolveOrMigrateTaskArcBehaviourSettings(task: Task): Promise<TaskArcBehaviourSettings> {
+  const all = await loadTaskArcBehaviourSettings();
+  const existing = resolveTaskArcBehaviourSettings(all, task.taskIdentityId);
+  if (existing) return existing;
+  const now = new Date().toISOString();
+  const migrated = createTaskArcBehaviourSettingsFromLegacyTask(task, now);
+  await saveTaskArcBehaviourSettings(upsertTaskArcBehaviourSettingsInList(all, migrated));
+  return migrated;
 }
 
 // ---------------------------------------------------------------------------

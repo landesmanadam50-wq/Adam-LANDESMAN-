@@ -31,9 +31,11 @@ import { router } from "expo-router";
 
 import type { ScheduledPlanEntry } from "../arc/dailyPlan.ts";
 import { savedArcExercisesForTask } from "../arc/savedArcExercise.ts";
+import { resolveEffectiveTaskArcBehaviourFields } from "../arc/taskArcBehaviourSettings.ts";
+import type { TaskArcBehaviourSettings } from "../arc/taskArcBehaviourSettings.ts";
 import { resolveTodaysScheduledPlan } from "./dailyPlan.ts";
 import { ALARM_FOREGROUND_SERVICE_TYPES, ensureNotifeePermissionAsync, ensureNotifeeReminderChannelAsync, NOTIFEE_REMINDER_CHANNEL_ID, SILENT_DELIVERY_CHANNEL_ID } from "./alarmChannel.ts";
-import { clearNeedArcPreTaskAlertState, getTask, loadSavedArcExercises, saveNeedArcPreTaskAlertState } from "./storage.ts";
+import { clearNeedArcPreTaskAlertState, getTask, loadSavedArcExercises, loadTaskArcBehaviourSettings, saveNeedArcPreTaskAlertState } from "./storage.ts";
 
 const NEED_ARC_PRE_TASK_ARM_ID = "archi-need-arc-pre-task-arm";
 const NEED_ARC_PRE_TASK_NOTIFICATION_ID = "archi-need-arc-pre-task-notification";
@@ -48,8 +50,9 @@ function resolveEntryStartDate(entry: ScheduledPlanEntry, now: Date): Date | nul
   return new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes, 0, 0);
 }
 
-function resolveFireDate(entry: ScheduledPlanEntry, now: Date): Date | null {
-  const leadMinutes = entry.task.needArcPreTaskMinutesBefore;
+/** TaskIdentity Stage 3: the lead-time setting is now identity-shared (arc/taskArcBehaviourSettings.ts) -- resolveEffectiveTaskArcBehaviourFields prefers the real per-identity record, falling back to the task's own deprecated legacy field for an identity never yet migrated. */
+function resolveFireDate(entry: ScheduledPlanEntry, allSettings: TaskArcBehaviourSettings[], now: Date): Date | null {
+  const leadMinutes = resolveEffectiveTaskArcBehaviourFields(entry.task, allSettings).needArcPreTaskMinutesBefore;
   if (leadMinutes === null) return null;
   const startDate = resolveEntryStartDate(entry, now);
   if (!startDate) return null;
@@ -65,8 +68,12 @@ async function cancelArmedNeedArcPreTaskAlarm(): Promise<void> {
 }
 
 /** A task qualifies only once BOTH the lead time is set AND it has a linked, reusable Need ARC exercise -- a lead time alone has nothing to practice yet. */
-async function taskQualifiesForNeedArcPreTaskAlert(entry: ScheduledPlanEntry, allExercises: Awaited<ReturnType<typeof loadSavedArcExercises>>): Promise<boolean> {
-  if (entry.task.needArcPreTaskMinutesBefore === null) return false;
+async function taskQualifiesForNeedArcPreTaskAlert(
+  entry: ScheduledPlanEntry,
+  allExercises: Awaited<ReturnType<typeof loadSavedArcExercises>>,
+  allSettings: TaskArcBehaviourSettings[]
+): Promise<boolean> {
+  if (resolveEffectiveTaskArcBehaviourFields(entry.task, allSettings).needArcPreTaskMinutesBefore === null) return false;
   return savedArcExercisesForTask(allExercises, entry.task.taskIdentityId).some((exercise) => exercise.source === "arc_behaviour");
 }
 
@@ -79,10 +86,11 @@ async function armNeedArcPreTaskAlarm(scheduled: ScheduledPlanEntry[], now: Date
   await cancelArmedNeedArcPreTaskAlarm();
 
   const allExercises = await loadSavedArcExercises();
+  const allSettings = await loadTaskArcBehaviourSettings();
   let soonest: { entry: ScheduledPlanEntry; fireAt: Date } | null = null;
   for (const entry of scheduled) {
-    if (!(await taskQualifiesForNeedArcPreTaskAlert(entry, allExercises))) continue;
-    const fireAt = resolveFireDate(entry, now);
+    if (!(await taskQualifiesForNeedArcPreTaskAlert(entry, allExercises, allSettings))) continue;
+    const fireAt = resolveFireDate(entry, allSettings, now);
     if (!fireAt || fireAt.getTime() <= now.getTime()) continue;
     if (!soonest || fireAt.getTime() < soonest.fireAt.getTime()) soonest = { entry, fireAt };
   }
@@ -124,7 +132,9 @@ async function armNeedArcPreTaskAlarm(scheduled: ScheduledPlanEntry[], now: Date
  */
 export async function displayNeedArcPreTaskAlertForTask(taskId: string, now: Date = new Date()): Promise<void> {
   const task = await getTask(taskId);
-  if (!task || task.needArcPreTaskMinutesBefore === null) return;
+  if (!task) return;
+  const allSettings = await loadTaskArcBehaviourSettings();
+  if (resolveEffectiveTaskArcBehaviourFields(task, allSettings).needArcPreTaskMinutesBefore === null) return;
   const allExercises = await loadSavedArcExercises();
   const hasExercise = savedArcExercisesForTask(allExercises, task.taskIdentityId).some((exercise) => exercise.source === "arc_behaviour");
   if (!hasExercise) return;

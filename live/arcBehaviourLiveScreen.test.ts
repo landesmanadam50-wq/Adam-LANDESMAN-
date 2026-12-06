@@ -82,32 +82,39 @@ test("'Need ARC' routes to /act-now with returnTo 'arc_behaviour' and this exact
   assert.ok(fnBody.includes('taskId, returnTo: "arc_behaviour"'));
 });
 
-test("'מעולה' routes to /great-path-choice with origin 'arc_behaviour' and this exact taskId, and -- Need ARC: Adaptive Habit Preparation & Task Support task -- clears any scheduled pre-task Need ARC practice for this task first", () => {
+test("'מעולה' routes to /great-path-choice with origin 'arc_behaviour' and this exact taskId, and -- Need ARC: Adaptive Habit Preparation & Task Support task -- clears any scheduled pre-task Need ARC practice for this task's own IDENTITY first (TaskIdentity Stage 3: TaskArcBehaviourSettings, never the deprecated Task field)", () => {
   const fnIndex = screen.indexOf("async function chooseGreatPath()");
   const fnBody = screen.slice(fnIndex, fnIndex + 600);
   assert.ok(fnBody.includes("needArcPreTaskMinutesBefore: null"));
+  assert.ok(fnBody.includes("await upsertTaskArcBehaviourSettingsEntry(updatedSettings)"));
   assert.ok(fnBody.includes("await recomputeNeedArcPreTaskAlert(new Date())"));
   assert.ok(fnBody.includes("await clearNeedArcPreTaskAlert()"));
   assert.ok(fnBody.includes('pathname: "/great-path-choice"'));
   assert.ok(fnBody.includes('origin: "arc_behaviour", taskId'));
 });
 
-test("a task missing actionTriggerText/actionReactionText renders a real inline 'define_trigger' form, never crashing", () => {
+test("a task identity missing actionTriggerText/actionReactionText renders a real inline 'define_trigger' form, never crashing", () => {
   assert.ok(screen.includes('setPhase("define_trigger")'));
-  assert.ok(screen.includes("!loadedTask.actionTriggerText || !loadedTask.actionReactionText"));
-  // The form's own submit writes back to the SAME 3 Task fields the
-  // Task Editor itself already writes -- never a new field, never a
-  // second mechanism.
+  assert.ok(screen.includes("!loadedSettings.actionTriggerText || !loadedSettings.actionReactionText"));
+  // TaskIdentity Stage 3: the form's own submit writes to this task
+  // IDENTITY's own TaskArcBehaviourSettings record -- never the
+  // deprecated Task.actionTriggerText/actionReactionText/
+  // actionReminderEnabled fields directly.
   const submitFnIndex = screen.indexOf("async function handleDefineTriggerSubmit()");
   const submitFnBody = screen.slice(submitFnIndex, submitFnIndex + 600);
   assert.ok(submitFnBody.includes("actionTriggerText: trimmedTrigger"));
   assert.ok(submitFnBody.includes("actionReactionText: trimmedReaction"));
   assert.ok(submitFnBody.includes("actionReminderEnabled: reminderDraftEnabled"));
-  assert.ok(submitFnBody.includes("await upsertTask(updatedTask)"));
+  assert.ok(submitFnBody.includes("await upsertTaskArcBehaviourSettingsEntry(updatedSettings)"));
+});
+
+test("mounting resolves this task's own identity settings via resolveOrMigrateTaskArcBehaviourSettings -- a lazy, non-destructive migration off the deprecated legacy Task fields for a task that has never had a real settings record yet", () => {
+  assert.match(screen, /import\s*\{[\s\S]*?resolveOrMigrateTaskArcBehaviourSettings[\s\S]*?\}\s*from\s*["']\.\.\/data\/storage\.ts["']/);
+  assert.ok(screen.includes("const loadedSettings = await resolveOrMigrateTaskArcBehaviourSettings(loadedTask);"));
 });
 
 test("once a matching SupportiveExperienceContext exists (origin.kind 'arc_behaviour' + matching taskId), the screen renders the imagery step instead of the choice buttons", () => {
-  const fnIndex = screen.indexOf("async function proceedWithTriggerSet(currentTask: Task)");
+  const fnIndex = screen.indexOf("async function proceedWithTriggerSet(currentSettings: TaskArcBehaviourSettings)");
   const fnBody = screen.slice(fnIndex, fnIndex + 1400);
   assert.ok(fnBody.includes('context.origin.kind === "arc_behaviour" && context.origin.taskId === taskId'));
   assert.ok(fnBody.includes('setPhase("imagery")'));
@@ -147,7 +154,7 @@ test("Need ARC: Adaptive Habit Preparation & Task Support task: finishing the im
   assert.ok(fnBody.includes("navigateAwayFromArcBehaviour()"));
 });
 
-test("the schedule_prompt phase asks every time 'Need ARC' is completed (not just the first time) how many minutes before the task to practice -- pre-filled from the task's own current needArcPreTaskMinutesBefore when already set, offering an edit affordance rather than re-asking blind, and 'שמור והמשך' persists it via upsertTask then recomputes the alert", () => {
+test("the schedule_prompt phase asks every time 'Need ARC' is completed (not just the first time) how many minutes before the task to practice -- pre-filled from the task IDENTITY's own current needArcPreTaskMinutesBefore (TaskArcBehaviourSettings) when already set, offering an edit affordance rather than re-asking blind, and 'שמור והמשך' persists it via upsertTaskArcBehaviourSettingsEntry then recomputes the alert", () => {
   const phaseIndex = screen.indexOf('if (phase === "schedule_prompt")');
   const phaseBody = screen.slice(phaseIndex, phaseIndex + 1600);
   assert.ok(phaseBody.includes("needArcPreTaskMinutesBefore"));
@@ -155,9 +162,9 @@ test("the schedule_prompt phase asks every time 'Need ARC' is completed (not jus
   assert.ok(phaseBody.includes("navigateAwayFromArcBehaviour"));
 
   const saveFnIndex = screen.indexOf("async function saveScheduleAndFinish()");
-  const saveFnBody = screen.slice(saveFnIndex, saveFnIndex + 400);
+  const saveFnBody = screen.slice(saveFnIndex, saveFnIndex + 550);
   assert.ok(saveFnBody.includes("needArcPreTaskMinutesBefore: scheduleMinutes"));
-  assert.ok(saveFnBody.includes("await upsertTask(updatedTask)"));
+  assert.ok(saveFnBody.includes("await upsertTaskArcBehaviourSettingsEntry(updatedSettings)"));
   assert.ok(saveFnBody.includes("await recomputeNeedArcPreTaskAlert(new Date())"));
   assert.ok(saveFnBody.includes("navigateAwayFromArcBehaviour()"));
 });

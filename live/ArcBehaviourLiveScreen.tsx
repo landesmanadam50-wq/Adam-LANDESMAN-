@@ -20,6 +20,7 @@ import {
 import type { ArcBehaviourImageryTimerRun } from "../arc/arcBehaviourImageryTimer.ts";
 import type { SupportiveExperienceContext } from "../arc/supportiveExperienceContext.ts";
 import type { Task } from "../arc/tasks.ts";
+import type { TaskArcBehaviourSettings } from "../arc/taskArcBehaviourSettings.ts";
 import {
   clearArcBehaviourImageryTimerRun,
   clearArcBehaviourSession,
@@ -30,10 +31,11 @@ import {
   loadArcEnjoyPreferences,
   loadSavedArcExercises,
   loadSupportiveExperienceContext,
+  resolveOrMigrateTaskArcBehaviourSettings,
   saveArcBehaviourImageryTimerRun,
   saveArcBehaviourSession,
   saveArcEnjoyPreferences,
-  upsertTask,
+  upsertTaskArcBehaviourSettingsEntry,
 } from "../data/storage.ts";
 import { syncFloatingTertiaryTimer } from "../data/floatingTimerOverlay.ts";
 import { clearNeedArcPreTaskAlert, recomputeNeedArcPreTaskAlert } from "../data/needArcPreTaskNotification.ts";
@@ -87,6 +89,8 @@ type ScreenPhase = "loading" | "define_trigger" | "choice" | "schedule_prompt" |
 export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
   const [phase, setPhase] = useState<ScreenPhase>("loading");
   const [task, setTask] = useState<Task | null>(null);
+  /** TaskIdentity Stage 3: the task IDENTITY's own ARC Behaviour settings (arc/taskArcBehaviourSettings.ts) -- shared live across every occurrence of this task, resolved (and lazily migrated from legacy Task fields if needed) once at mount. Superseded reads/writes to Task.actionTriggerText/actionReactionText/actionReminderEnabled/needArcPreTaskMinutesBefore all go through this instead. */
+  const [settings, setSettings] = useState<TaskArcBehaviourSettings | null>(null);
   const [session, setSession] = useState<ArcBehaviourSession | null>(null);
   const [supportiveContext, setSupportiveContext] = useState<SupportiveExperienceContext | null>(null);
   const [imageryTimerRun, setImageryTimerRun] = useState<ArcBehaviourImageryTimerRun | null>(null);
@@ -94,7 +98,7 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
   /** ARC Enjoy task, section 1/7: loaded once on mount -- feeds the always-visible "I liked this exercise" icon on the imagery phase (this flow's only real screen state). */
   const [exerciseLikePrefs, setExerciseLikePrefs] = useState<ArcEnjoyPreference[]>([]);
 
-  /** The "define_trigger" form's own draft state -- written to Task.actionTriggerText/actionReactionText/actionReminderEnabled on submit, same fields the Task Editor itself already writes. */
+  /** The "define_trigger" form's own draft state -- written to this task IDENTITY's TaskArcBehaviourSettings on submit (see `settings` state above), the same identity-shared record the Task Editor itself now reads/writes too. */
   const [triggerDraftText, setTriggerDraftText] = useState("");
   const [reactionDraftText, setReactionDraftText] = useState("");
   const [reminderDraftEnabled, setReminderDraftEnabled] = useState(false);
@@ -127,9 +131,9 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
    * already resolved (imagery) or not (choice)" logic the mount effect
    * already had -- never a second, divergent copy of it.
    */
-  async function proceedWithTriggerSet(currentTask: Task) {
-    const triggerText = currentTask.actionTriggerText!;
-    const reactionText = currentTask.actionReactionText!;
+  async function proceedWithTriggerSet(currentSettings: TaskArcBehaviourSettings) {
+    const triggerText = currentSettings.actionTriggerText!;
+    const reactionText = currentSettings.actionReactionText!;
     const existingSession = await loadArcBehaviourSession();
     const resumable = existingSession && existingSession.taskId === taskId && existingSession.completedAt === null ? existingSession : null;
     const resolvedSession = resumable ?? createArcBehaviourSession(taskId, triggerText, reactionText, new Date().toISOString());
@@ -168,14 +172,17 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
         return;
       }
       setTask(loadedTask);
-      if (!loadedTask.actionTriggerText || !loadedTask.actionReactionText) {
-        setTriggerDraftText(loadedTask.actionTriggerText ?? "");
-        setReactionDraftText(loadedTask.actionReactionText ?? "");
-        setReminderDraftEnabled(loadedTask.actionReminderEnabled ?? false);
+      const loadedSettings = await resolveOrMigrateTaskArcBehaviourSettings(loadedTask);
+      if (cancelled) return;
+      setSettings(loadedSettings);
+      if (!loadedSettings.actionTriggerText || !loadedSettings.actionReactionText) {
+        setTriggerDraftText(loadedSettings.actionTriggerText ?? "");
+        setReactionDraftText(loadedSettings.actionReactionText ?? "");
+        setReminderDraftEnabled(loadedSettings.actionReminderEnabled ?? false);
         setPhase("define_trigger");
         return;
       }
-      await proceedWithTriggerSet(loadedTask);
+      await proceedWithTriggerSet(loadedSettings);
     })();
     return () => {
       cancelled = true;
@@ -202,10 +209,10 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
    * same code path, no special case for "switching back."
    */
   async function chooseGreatPath() {
-    if (task && task.needArcPreTaskMinutesBefore !== null) {
-      const updatedTask: Task = { ...task, needArcPreTaskMinutesBefore: null };
-      await upsertTask(updatedTask);
-      setTask(updatedTask);
+    if (settings && settings.needArcPreTaskMinutesBefore !== null) {
+      const updatedSettings: TaskArcBehaviourSettings = { ...settings, needArcPreTaskMinutesBefore: null, updatedAt: new Date().toISOString() };
+      await upsertTaskArcBehaviourSettingsEntry(updatedSettings);
+      setSettings(updatedSettings);
       await recomputeNeedArcPreTaskAlert(new Date());
     }
     await clearNeedArcPreTaskAlert();
@@ -213,14 +220,20 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
   }
 
   async function handleDefineTriggerSubmit() {
-    if (!task) return;
+    if (!task || !settings) return;
     const trimmedTrigger = triggerDraftText.trim();
     const trimmedReaction = reactionDraftText.trim();
     if (!trimmedTrigger || !trimmedReaction) return;
-    const updatedTask: Task = { ...task, actionTriggerText: trimmedTrigger, actionReactionText: trimmedReaction, actionReminderEnabled: reminderDraftEnabled };
-    await upsertTask(updatedTask);
-    setTask(updatedTask);
-    await proceedWithTriggerSet(updatedTask);
+    const updatedSettings: TaskArcBehaviourSettings = {
+      ...settings,
+      actionTriggerText: trimmedTrigger,
+      actionReactionText: trimmedReaction,
+      actionReminderEnabled: reminderDraftEnabled,
+      updatedAt: new Date().toISOString(),
+    };
+    await upsertTaskArcBehaviourSettingsEntry(updatedSettings);
+    setSettings(updatedSettings);
+    await proceedWithTriggerSet(updatedSettings);
   }
 
   function startImageryTimer(durationMinutes: number) {
@@ -289,19 +302,19 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     const allExercises = await loadSavedArcExercises();
     const hasHandoffExercise = savedArcExercisesForTask(allExercises, task?.taskIdentityId ?? taskId).some((exercise) => exercise.source === "arc_behaviour");
     if (hasHandoffExercise) {
-      setScheduleMinutes(task?.needArcPreTaskMinutesBefore ?? DEFAULT_SCHEDULE_MINUTES);
+      setScheduleMinutes(settings?.needArcPreTaskMinutesBefore ?? DEFAULT_SCHEDULE_MINUTES);
       setPhase("schedule_prompt");
       return;
     }
     navigateAwayFromArcBehaviour();
   }
 
-  /** `schedule_prompt`'s own "שמור והמשך" -- persists the lead time and re-arms the pre-task alert immediately, then proceeds exactly like "דלג" would. */
+  /** `schedule_prompt`'s own "שמור והמשך" -- persists the lead time (identity-shared, arc/taskArcBehaviourSettings.ts) and re-arms the pre-task alert immediately, then proceeds exactly like "דלג" would. */
   async function saveScheduleAndFinish() {
-    if (task) {
-      const updatedTask: Task = { ...task, needArcPreTaskMinutesBefore: scheduleMinutes };
-      await upsertTask(updatedTask);
-      setTask(updatedTask);
+    if (settings) {
+      const updatedSettings: TaskArcBehaviourSettings = { ...settings, needArcPreTaskMinutesBefore: scheduleMinutes, updatedAt: new Date().toISOString() };
+      await upsertTaskArcBehaviourSettingsEntry(updatedSettings);
+      setSettings(updatedSettings);
     }
     await recomputeNeedArcPreTaskAlert(new Date());
     navigateAwayFromArcBehaviour();
@@ -370,13 +383,13 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
   }
 
   if (phase === "schedule_prompt") {
-    const alreadyScheduled = task?.needArcPreTaskMinutesBefore !== null && task?.needArcPreTaskMinutesBefore !== undefined;
+    const alreadyScheduled = settings?.needArcPreTaskMinutesBefore !== null && settings?.needArcPreTaskMinutesBefore !== undefined;
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.centered}>
           <Text style={styles.title}>🎯 ARC Behaviour</Text>
           <Text style={styles.prompt}>
-            {alreadyScheduled ? `מתוזמן תרגול Need ARC ${task!.needArcPreTaskMinutesBefore} דקות לפני המשימה -- לשנות?` : "כמה דקות לפני המשימה תרצה להתחיל לתרגל Need ARC?"}
+            {alreadyScheduled ? `מתוזמן תרגול Need ARC ${settings!.needArcPreTaskMinutesBefore} דקות לפני המשימה -- לשנות?` : "כמה דקות לפני המשימה תרצה להתחיל לתרגל Need ARC?"}
           </Text>
           <View style={styles.row}>
             <Pressable style={styles.secondaryButton} onPress={() => setScheduleMinutes((minutes) => decrementAdjustableTimerMinutes(minutes))}>

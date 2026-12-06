@@ -31,11 +31,13 @@ import {
   loadTasks,
   linkInternalActionToFeeling,
   linkSupportiveFeelingToTask,
+  resolveOrMigrateTaskArcBehaviourSettings,
   unlinkInternalActionFromFeeling,
   unlinkSupportiveFeelingFromTask,
   upsertInternalActionEntry,
   upsertSupportiveFeelingEntry,
   upsertTask,
+  upsertTaskArcBehaviourSettingsEntry,
   upsertTaskOccurrenceOverrideEntry,
 } from "../data/storage.ts";
 import { cancelScheduledNotification } from "../data/notifications.ts";
@@ -205,6 +207,20 @@ export default function TaskEditorScreen({
           setOverrideTime(effective.scheduledTime ?? "");
           setOverrideDuration(effective.expectedDurationMinutes !== null ? String(effective.expectedDurationMinutes) : "");
         }
+        // TaskIdentity Stage 3: actionTriggerText/actionReactionText/
+        // actionReminderEnabled are identity-shared (arc/taskArcBehaviourSettings.ts)
+        // now, not carried on the Task row itself any more -- overridden
+        // here, after taskDraftFromTask's own (now-stale-for-an-existing-
+        // identity) legacy-field copy, with this identity's real,
+        // lazily-migrated-if-needed settings record.
+        resolveOrMigrateTaskArcBehaviourSettings(task).then((settings) => {
+          setDraft((prev) => ({
+            ...prev,
+            actionTriggerText: settings.actionTriggerText,
+            actionReactionText: settings.actionReactionText,
+            actionReminderEnabled: settings.actionReminderEnabled,
+          }));
+        });
       }
       setLoaded(true);
     });
@@ -268,10 +284,23 @@ export default function TaskEditorScreen({
     setShowTaskLibraryPicker(true);
   }
 
-  function handlePickTaskIdentity(entry: TaskIdentityLibraryEntry) {
+  async function handlePickTaskIdentity(entry: TaskIdentityLibraryEntry) {
     setDraft((prev) => applyTaskIdentityToDraft(prev, entry.representative));
     setPickedTaskIdentityId(entry.taskIdentityId);
     setShowTaskLibraryPicker(false);
+    // TaskIdentity Stage 3: applyTaskIdentityToDraft's own copy of
+    // actionTriggerText/actionReactionText/actionReminderEnabled comes
+    // from the representative Task row's own (possibly stale/frozen)
+    // legacy fields -- overridden here with this identity's REAL,
+    // lazily-migrated-if-needed TaskArcBehaviourSettings record, the
+    // same source reload() above uses for an existing task.
+    const settings = await resolveOrMigrateTaskArcBehaviourSettings(entry.representative);
+    setDraft((prev) => ({
+      ...prev,
+      actionTriggerText: settings.actionTriggerText,
+      actionReactionText: settings.actionReactionText,
+      actionReminderEnabled: settings.actionReminderEnabled,
+    }));
   }
 
   function handleCancelTaskLibraryPicker() {
@@ -326,6 +355,24 @@ export default function TaskEditorScreen({
       ...(pickedTaskIdentityId ? { taskIdentityId: pickedTaskIdentityId } : {}),
     };
     const saved = buildTaskFromDraft(draft, base, new Date().toISOString());
+    // TaskIdentity Stage 3: actionTriggerText/actionReactionText/
+    // actionReminderEnabled are identity-shared (arc/taskArcBehaviourSettings.ts)
+    // now -- buildTaskFromDraft above deliberately never writes them
+    // onto `saved` any more (see its own doc), so they are persisted
+    // here instead, directly onto this identity's settings record.
+    // Reads the identity's own current record first (lazily migrating
+    // if needed) so this save only ever touches these 3 fields, never
+    // resetting a needArcPreTaskMinutesBefore lead time
+    // live/ArcBehaviourLiveScreen.tsx may have separately scheduled for
+    // this same identity.
+    const currentSettings = await resolveOrMigrateTaskArcBehaviourSettings(saved);
+    await upsertTaskArcBehaviourSettingsEntry({
+      ...currentSettings,
+      actionTriggerText: draft.actionTriggerText,
+      actionReactionText: draft.actionReactionText,
+      actionReminderEnabled: draft.actionReminderEnabled,
+      updatedAt: new Date().toISOString(),
+    });
     // Productivity upgrade task, requirement 2: the schedule the trainee
     // just saved (date/time/recurrence) may have changed what "it's time
     // to start" alarm, if any, this task should have -- reconciled right
@@ -1098,7 +1145,7 @@ export default function TaskEditorScreen({
             />
             <ScrollView style={styles.taskLibraryList}>
               {filterTaskIdentityLibrary(taskLibraryEntries, taskLibraryQuery).map((entry) => (
-                <Pressable key={entry.taskIdentityId} style={styles.taskLibraryItem} onPress={() => handlePickTaskIdentity(entry)}>
+                <Pressable key={entry.taskIdentityId} style={styles.taskLibraryItem} onPress={() => void handlePickTaskIdentity(entry)}>
                   <Text style={styles.taskLibraryItemTitle}>{entry.representative.title}</Text>
                   <Text style={styles.taskLibraryItemHint}>
                     {entry.occurrenceCount > 1 ? `${entry.occurrenceCount} מופעים` : "מופע אחד"}

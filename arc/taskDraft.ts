@@ -94,7 +94,19 @@ export interface TaskDraft {
   taskIsOnPhone: boolean;
   /** Action-Based Tasks task: see Task.linkedAction's own doc -- editable here regardless of isTodoItem (requirement 3's "both fixed tasks and To-Do items"), carried straight through by buildTaskFromDraft. */
   linkedAction: TaskLinkedAction | null;
-  /** ARCHI -- Unified ARC Simplification, Stage 4: see Task.actionTriggerText/actionReactionText/actionReminderEnabled's own doc in arc/tasks.ts -- editable here regardless of isTodoItem, carried straight through by buildTaskFromDraft. */
+  /**
+   * ARCHI -- Unified ARC Simplification, Stage 4: editable here
+   * regardless of isTodoItem, same as every field above.
+   *
+   * TaskIdentity Stage 3: NO LONGER carried onto the built Task by
+   * buildTaskFromDraft (see arc/tasks.ts's own @deprecated doc on
+   * Task.actionTriggerText) -- these 3 fields are purely transient
+   * editor state now. build/TaskEditorScreen.tsx's own reload() fills
+   * them from the task identity's real TaskArcBehaviourSettings record
+   * (resolveOrMigrateTaskArcBehaviourSettings), and its own handleSave
+   * persists them back there directly (upsertTaskArcBehaviourSettingsEntry),
+   * never through this draft/buildTaskFromDraft pipeline.
+   */
   actionTriggerText: string | null;
   actionReactionText: string | null;
   actionReminderEnabled: boolean;
@@ -495,9 +507,17 @@ export function buildTaskFromDraft(draft: TaskDraft, base: Task, now: string): T
     cumulativeWorkedMinutes: base.cumulativeWorkedMinutes,
     taskIsOnPhone: draft.taskIsOnPhone,
     linkedAction: draft.linkedAction,
-    actionTriggerText: draft.actionTriggerText,
-    actionReactionText: draft.actionReactionText,
-    actionReminderEnabled: draft.actionReminderEnabled,
+    // TaskIdentity Stage 3: actionTriggerText/actionReactionText/
+    // actionReminderEnabled are @deprecated on Task itself (see their
+    // own doc in arc/tasks.ts) -- the real, identity-shared setting now
+    // lives in arc/taskArcBehaviourSettings.ts's own TaskArcBehaviourSettings,
+    // written explicitly by build/TaskEditorScreen.tsx's own handleSave
+    // via upsertTaskArcBehaviourSettingsEntry. This function deliberately
+    // never writes draft.actionTriggerText/actionReactionText/
+    // actionReminderEnabled onto the built Task any more -- they fall
+    // through from `...base` untouched (frozen at whatever a legacy row
+    // already had, null/false for a brand-new one), exactly like every
+    // other now-read-only field above.
     updatedAt: now,
   };
 }

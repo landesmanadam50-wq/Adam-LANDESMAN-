@@ -194,6 +194,9 @@ export interface Task {
    * own "N minutes before this task" precedent, but drives a
    * completely independent mechanism (data/needArcPreTaskNotification.ts),
    * never the old ARC-window/PlannedArc alarm machinery.
+   *
+   * @deprecated See actionTriggerText's own doc above -- superseded by
+   * TaskArcBehaviourSettings, never written going forward.
    */
   needArcPreTaskMinutesBefore: number | null;
   /**
@@ -352,11 +355,25 @@ export interface Task {
    * trainee wants to notice, paired with actionReactionText below.
    * null for every pre-existing task and whenever this reminder isn't
    * set up for a task.
+   *
+   * @deprecated TaskIdentity Stage 3: this field, actionReactionText,
+   * actionReminderEnabled, and needArcPreTaskMinutesBefore below are
+   * all superseded by arc/taskArcBehaviourSettings.ts's own
+   * TaskArcBehaviourSettings, one record per taskIdentityId (never per
+   * Task row) -- so every occurrence of the same real-world task
+   * shares the exact same trigger/reaction/reminder/lead-time setting
+   * live. Kept here ONLY so a record saved before this stage keeps
+   * loading/normalizing without crashing, and as the one-time
+   * migration SOURCE (data/storage.ts's
+   * resolveOrMigrateTaskArcBehaviourSettings); never written by any
+   * code going forward -- always read via
+   * resolveEffectiveTaskArcBehaviourFields/resolveOrMigrateTaskArcBehaviourSettings
+   * instead of this field directly.
    */
   actionTriggerText: string | null;
-  /** The free-text action the trainee wants to take in response to actionTriggerText above (e.g. "אני מניח את הטלפון בצד וממשיך לקרוא"). null whenever actionTriggerText is null. */
+  /** @deprecated See actionTriggerText's own doc just above -- superseded by TaskArcBehaviourSettings, never written going forward. */
   actionReactionText: string | null;
-  /** True shows the trigger+action together in a system notification 5 minutes before this task starts (data/taskActionReminderNotification.ts) -- false (the default) keeps the reminder visible only on the task itself, never as a notification. Meaningless (and ignored) while actionTriggerText is null. */
+  /** @deprecated See actionTriggerText's own doc just above -- superseded by TaskArcBehaviourSettings, never written going forward. */
   actionReminderEnabled: boolean;
   /**
    * Smart To-Do List task: true marks this Task as a To-Do item -- no
