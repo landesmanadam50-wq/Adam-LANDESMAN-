@@ -105,6 +105,22 @@ class OverlayService : Service() {
     const val ACTION_CLEAR_TERTIARY = "clearTertiary"
     const val EXTRA_TERTIARY_LABEL = "tertiaryLabel"
     const val EXTRA_TERTIARY_ENDS_AT_MS = "tertiaryEndsAtMs"
+    // Automatic Preference Learning task: ARC Feel's own supportive-
+    // action timer -- reuses this SAME tertiary slot (mutually
+    // exclusive with Need ARC's small-action timer and ARC Behaviour's
+    // imagery timer by the same "a trainee is only ever in one flow at
+    // a time" convention already documented above: tertiaryLabel/
+    // tertiaryEndsAtMs/tertiaryTextView/tertiaryTickRunnable are all
+    // reused directly, never a second, duplicated label/timer slot),
+    // but through its own, separate command pair -- never literally
+    // ACTION_SET_TERTIARY -- since this kind is additionally
+    // interactive (pause/resume + finish-early) where the plain
+    // tertiary kind never is.
+    const val ACTION_SET_SUPPORTIVE_ACTION = "setSupportiveAction"
+    const val ACTION_CLEAR_SUPPORTIVE_ACTION = "clearSupportiveAction"
+    const val EXTRA_SUPPORTIVE_ACTION_LABEL = "supportiveActionLabel"
+    const val EXTRA_SUPPORTIVE_ACTION_ENDS_AT_MS = "supportiveActionEndsAtMs"
+    const val EXTRA_SUPPORTIVE_ACTION_PAUSED = "supportiveActionPaused"
     const val EXTRA_TASK_ID = "taskId"
     const val EXTRA_TITLE = "title"
     const val EXTRA_REMAINING_SECONDS = "remainingSeconds"
@@ -211,6 +227,12 @@ class OverlayService : Service() {
     // independent lines can never be visually confused.
     private const val TERTIARY_TAP_DEBOUNCE_MS = 1500L
     private const val TERTIARY_BACKGROUND = "#CC6A1B9A"
+    // Automatic Preference Learning task: the two new interactive
+    // buttons on the supportive-action row -- same source-level
+    // debounce discipline as every other tappable region here, each
+    // with its own field (never shared), same as every other button.
+    private const val SUPPORTIVE_ACTION_PAUSE_RESUME_DEBOUNCE_MS = 1500L
+    private const val SUPPORTIVE_ACTION_FINISH_DEBOUNCE_MS = 1500L
     // ARC Urge task: a new, always-visible (collapsed AND expanded)
     // red button sitting beside the pill/timer -- same source-level
     // debounce discipline as every other tappable region above, for
@@ -384,6 +406,20 @@ class OverlayService : Service() {
   private var tertiaryTextView: TextView? = null
   private var tertiaryTickRunnable: Runnable? = null
   private var lastTertiaryTapAtMs: Long = 0L
+  // Automatic Preference Learning task: true only while the CURRENT
+  // tertiary payload is the interactive supportive-action kind -- show
+  // decides whether the two extra buttons below are visible, and
+  // whether renderTertiary()'s/startTertiaryTicking()'s own paused
+  // branch applies. supportiveActionPaused is purely a reflection of
+  // whatever the JS side last reported (via EXTRA_SUPPORTIVE_ACTION_PAUSED)
+  // -- tapping pause/resume here never mutates it directly, only fires
+  // a deep link; the app performs the real mutation and re-syncs.
+  private var supportiveActionActive: Boolean = false
+  private var supportiveActionPaused: Boolean = false
+  private var tertiarySupportiveActionPauseResumeView: TextView? = null
+  private var tertiarySupportiveActionFinishView: TextView? = null
+  private var lastSupportiveActionPauseResumeTapAtMs: Long = 0L
+  private var lastSupportiveActionFinishTapAtMs: Long = 0L
   // True once a task/idle payload (ACTION_SHOW/UPDATE) arrived -- a
   // service started ONLY to clear the second line stops itself again.
   private var primaryActive: Boolean = false
@@ -404,6 +440,10 @@ class OverlayService : Service() {
     }
     if (intent.action == ACTION_SET_TERTIARY || intent.action == ACTION_CLEAR_TERTIARY) {
       handleTertiaryCommand(intent)
+      return START_NOT_STICKY
+    }
+    if (intent.action == ACTION_SET_SUPPORTIVE_ACTION || intent.action == ACTION_CLEAR_SUPPORTIVE_ACTION) {
+      handleSupportiveActionCommand(intent)
       return START_NOT_STICKY
     }
     primaryActive = true
@@ -581,22 +621,110 @@ class OverlayService : Service() {
     val label = tertiaryLabel
     if (label == null) {
       view.visibility = View.GONE
+      tertiarySupportiveActionPauseResumeView?.visibility = View.GONE
+      tertiarySupportiveActionFinishView?.visibility = View.GONE
       return
     }
-    val remaining = tertiaryRemainingSeconds()
-    view.text = if (remaining > 0.0) "🎯 $label  ⏳ " + formatRemaining(remaining) else "🎯 $label  · הזמן הסתיים"
+    // Automatic Preference Learning task: while paused, the label
+    // shows a static "מושהה" string, never a live countdown read off
+    // tertiaryRemainingSeconds() -- the native ticking loop itself
+    // stops scheduling further ticks while paused (see
+    // startTertiaryTicking() below), so recomputing remaining time
+    // here would otherwise show a value counting down past a frozen
+    // endsAtMs the moment real wall-clock time keeps advancing.
+    view.text = if (supportiveActionActive && supportiveActionPaused) {
+      "🎯 $label  · מושהה"
+    } else {
+      val remaining = tertiaryRemainingSeconds()
+      if (remaining > 0.0) "🎯 $label  ⏳ " + formatRemaining(remaining) else "🎯 $label  · הזמן הסתיים"
+    }
     view.visibility = View.VISIBLE
+    if (supportiveActionActive) {
+      tertiarySupportiveActionPauseResumeView?.apply {
+        text = if (supportiveActionPaused) "▶ המשך" else "⏸ השהה"
+        visibility = View.VISIBLE
+      }
+      tertiarySupportiveActionFinishView?.visibility = View.VISIBLE
+    } else {
+      tertiarySupportiveActionPauseResumeView?.visibility = View.GONE
+      tertiarySupportiveActionFinishView?.visibility = View.GONE
+    }
   }
 
   private fun startTertiaryTicking() {
     val runnable = object : Runnable {
       override fun run() {
         renderTertiary()
-        if (tertiaryLabel != null && tertiaryRemainingSeconds() > 0.0) handler.postDelayed(this, TICK_INTERVAL_MS)
+        if (tertiaryLabel != null && !supportiveActionPaused && tertiaryRemainingSeconds() > 0.0) handler.postDelayed(this, TICK_INTERVAL_MS)
       }
     }
     tertiaryTickRunnable = runnable
     handler.postDelayed(runnable, TICK_INTERVAL_MS)
+  }
+
+  // --- Automatic Preference Learning task: ARC Feel's own supportive-
+  // action timer, reusing the tertiary slot's own label/timer fields
+  // (see ACTION_SET_SUPPORTIVE_ACTION's own doc above) ------------------
+
+  private fun handleSupportiveActionCommand(intent: Intent) {
+    // Started via startForegroundService: startForeground must always run.
+    startForeground(NOTIFICATION_ID, buildNotification(formatRemaining(currentRemainingSeconds())))
+    if (intent.action == ACTION_SET_SUPPORTIVE_ACTION) {
+      tertiaryLabel = intent.getStringExtra(EXTRA_SUPPORTIVE_ACTION_LABEL)
+      tertiaryEndsAtMs = intent.getLongExtra(EXTRA_SUPPORTIVE_ACTION_ENDS_AT_MS, 0L)
+      supportiveActionActive = true
+      supportiveActionPaused = intent.getBooleanExtra(EXTRA_SUPPORTIVE_ACTION_PAUSED, false)
+    } else {
+      tertiaryLabel = null
+      tertiaryEndsAtMs = 0L
+      supportiveActionActive = false
+      supportiveActionPaused = false
+    }
+    stopTertiaryTicking()
+    val canDraw = overlayEnabled && hasOverlayPermission()
+    if (!primaryActive && secondaryLabel == null && (tertiaryLabel == null || !canDraw)) {
+      // Nothing else is showing: this service was only started for the
+      // supportive-action row, which is being cleared or cannot be
+      // drawn -- never leave an empty foreground service running.
+      stopSelf()
+      return
+    }
+    if (tertiaryLabel != null && canDraw) ensureOverlayAdded()
+    renderNow()
+    renderSecondary()
+    renderTertiary()
+    if (tertiaryLabel != null && !supportiveActionPaused && tertiaryRemainingSeconds() > 0.0) startTertiaryTicking()
+  }
+
+  private fun openArcFeelSupportiveActionPauseResume() {
+    val now = System.currentTimeMillis()
+    if (now - lastSupportiveActionPauseResumeTapAtMs < SUPPORTIVE_ACTION_PAUSE_RESUME_DEBOUNCE_MS) return
+    lastSupportiveActionPauseResumeTapAtMs = now
+    val command = if (supportiveActionPaused) "resume" else "pause"
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("archi://arc-feel?supportiveActionCommand=$command")).apply {
+      setPackage(packageName)
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+      startActivity(intent)
+    } catch (_: Exception) {
+      // No matching activity -- nothing more this side can do.
+    }
+  }
+
+  private fun openArcFeelSupportiveActionFinish() {
+    val now = System.currentTimeMillis()
+    if (now - lastSupportiveActionFinishTapAtMs < SUPPORTIVE_ACTION_FINISH_DEBOUNCE_MS) return
+    lastSupportiveActionFinishTapAtMs = now
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("archi://arc-feel?supportiveActionCommand=finish")).apply {
+      setPackage(packageName)
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+      startActivity(intent)
+    } catch (_: Exception) {
+      // No matching activity -- nothing more this side can do.
+    }
   }
 
   private fun stopTertiaryTicking() {
@@ -1363,6 +1491,29 @@ class OverlayService : Service() {
         visibility = View.GONE
       }
 
+      // Automatic Preference Learning task: the two extra, fully
+      // interactive buttons for the supportive-action kind of the
+      // tertiary row above -- GONE by default, shown only while
+      // supportiveActionActive (set by renderTertiary()). Separate
+      // sibling views (never sub-views of tertiaryView itself, which
+      // stays a plain, non-tappable TextView for Need ARC's/ARC
+      // Behaviour's own use of the same slot).
+      val tertiarySupportiveActionPauseResumeTextView = TextView(this).apply {
+        setTextColor(Color.WHITE)
+        textSize = 12f
+        setPadding(14, 8, 14, 8)
+        setBackgroundColor(Color.parseColor(TERTIARY_BACKGROUND))
+        visibility = View.GONE
+      }
+      val tertiarySupportiveActionFinishTextView = TextView(this).apply {
+        text = "✓ סיימתי"
+        setTextColor(Color.WHITE)
+        textSize = 12f
+        setPadding(14, 8, 14, 8)
+        setBackgroundColor(Color.parseColor(TERTIARY_BACKGROUND))
+        visibility = View.GONE
+      }
+
       // Need ARC: Adaptive Habit Preparation & Task Support task: a new,
       // dedicated row -- GONE by default, shown only in the idle-alert
       // case (set by renderNow() below), carrying the task name + "time
@@ -1381,6 +1532,8 @@ class OverlayService : Service() {
         addView(pillRow)
         addView(secondaryView)
         addView(tertiaryView)
+        addView(tertiarySupportiveActionPauseResumeTextView)
+        addView(tertiarySupportiveActionFinishTextView)
         addView(needArcAlertTextView)
         addView(expandedContent)
       }
@@ -1444,6 +1597,8 @@ class OverlayService : Service() {
         urgeArcButtonTextView,
         actNowButtonTextView,
         needArcAlertTextView,
+        tertiarySupportiveActionPauseResumeTextView,
+        tertiarySupportiveActionFinishTextView,
         params
       )
 
@@ -1467,6 +1622,8 @@ class OverlayService : Service() {
       collapseButtonView = collapseButtonTextView
       secondaryTextView = secondaryView
       tertiaryTextView = tertiaryView
+      tertiarySupportiveActionPauseResumeView = tertiarySupportiveActionPauseResumeTextView
+      tertiarySupportiveActionFinishView = tertiarySupportiveActionFinishTextView
       overlayParams = params
       renderSecondary()
       renderTertiary()
@@ -1486,6 +1643,8 @@ class OverlayService : Service() {
       overlayContainer = null
       secondaryTextView = null
       tertiaryTextView = null
+      tertiarySupportiveActionPauseResumeView = null
+      tertiarySupportiveActionFinishView = null
       timerTextView = null
       nextActionTextView = null
       completeButtonView = null
@@ -1569,6 +1728,8 @@ class OverlayService : Service() {
     urgeArcButtonView: View,
     actNowButtonView: View,
     needArcAlertView: View,
+    supportiveActionPauseResumeView: View,
+    supportiveActionFinishView: View,
     params: WindowManager.LayoutParams
   ) {
     var initialX = 0
@@ -1588,6 +1749,8 @@ class OverlayService : Service() {
     var downOnUrgeArc = false
     var downOnActNow = false
     var downOnNeedArcAlert = false
+    var downOnSupportiveActionPauseResume = false
+    var downOnSupportiveActionFinish = false
 
     view.setOnTouchListener { _, event ->
       val wm = windowManager ?: return@setOnTouchListener false
@@ -1610,6 +1773,8 @@ class OverlayService : Service() {
           downOnUrgeArc = isPointInsideView(view, urgeArcButtonView, event.x, event.y)
           downOnActNow = isPointInsideView(view, actNowButtonView, event.x, event.y)
           downOnNeedArcAlert = isPointInsideView(view, needArcAlertView, event.x, event.y)
+          downOnSupportiveActionPauseResume = isPointInsideView(view, supportiveActionPauseResumeView, event.x, event.y)
+          downOnSupportiveActionFinish = isPointInsideView(view, supportiveActionFinishView, event.x, event.y)
           true
         }
         MotionEvent.ACTION_MOVE -> {
@@ -1671,6 +1836,16 @@ class OverlayService : Service() {
             // also visible while collapsed, so its own tap must be
             // checked before the collapsed->expand rule.
             openNeedArcAlert()
+          } else if (downOnSupportiveActionPauseResume) {
+            // Automatic Preference Learning task: same precedent as
+            // downOnNeedArcAlert right above -- these two buttons are
+            // also visible while collapsed (the supportive-action row
+            // sits in the same always-visible-while-collapsed tier as
+            // every other interactive row here), so their own taps must
+            // be checked before the collapsed->expand rule.
+            openArcFeelSupportiveActionPauseResume()
+          } else if (downOnSupportiveActionFinish) {
+            openArcFeelSupportiveActionFinish()
           } else if (collapsed) {
             // ARCHI -- Collapsible and Expandable Modes task: "Tapping
             // the pill expands the floating cube" -- while collapsed,
@@ -2042,6 +2217,8 @@ class OverlayService : Service() {
     collapseButtonView = null
     secondaryTextView = null
     tertiaryTextView = null
+    tertiarySupportiveActionPauseResumeView = null
+    tertiarySupportiveActionFinishView = null
     overlayParams = null
   }
 }

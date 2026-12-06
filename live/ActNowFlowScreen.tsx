@@ -255,6 +255,7 @@ export default function ActNowFlowScreen({
   returnTo = null,
   arcFocusPracticeId = null,
   enjoyActionText = null,
+  supportiveActionCommand = null,
 }: {
   /**
    * ARC Feel task: "task" (the default) is Need ARC's own existing
@@ -273,6 +274,17 @@ export default function ActNowFlowScreen({
   arcFocusPracticeId?: string | null;
   /** ARC Enjoy task, section 5: the active ARC-Enjoy enjoy-stage's own chosen action text, passed through by live/ActiveTaskScreen.tsx's "Need ARC" button -- seeds a genuinely fresh session's own firstActionText (never the resumed-snapshot/already-running-timer branches), so the encoding step imagines performing THIS action. null for every task with no active enjoy stage, which behaves exactly as before. */
   enjoyActionText?: string | null;
+  /**
+   * Automatic Preference Learning task: set only by a tap on the
+   * floating overlay's own interactive supportive-action row
+   * (archi://arc-feel?supportiveActionCommand=pause|resume|finish) --
+   * applies the SAME mutation the in-app pause/resume/finish buttons
+   * already do, whether this screen was already alive (warm
+   * navigation, new params on the same instance) or just cold-started
+   * (the mount effect's own resume branch loads the run first). null
+   * for every other entry point, which is completely unaffected.
+   */
+  supportiveActionCommand?: "pause" | "resume" | "finish" | null;
 }) {
   const [phase, setPhase] = useState<ScreenPhase>("loading");
   const [session, setSession] = useState<ActNowSessionState | null>(null);
@@ -390,6 +402,19 @@ export default function ActNowFlowScreen({
    */
   const autoSelectedFeelingAppliedRef = useRef(false);
   const autoSelectedBodyLanguageAppliedRef = useRef(false);
+  /**
+   * Automatic Preference Learning task: remembers the last
+   * supportiveActionCommand value already applied, so a command-
+   * watching effect keyed on [supportiveActionCommand, supportiveActionTimerRun]
+   * (needed so a cold-start resume, which sets supportiveActionTimerRun
+   * asynchronously after this component's first render, still gets a
+   * chance to apply it once the run actually loads) never re-applies
+   * the SAME command on every subsequent re-render the mutation itself
+   * causes (pauseFeelSupportiveActionTimerRun/etc. are pure-function
+   * no-ops once already in the target state, but re-calling them on
+   * every render would still mean an unbounded AsyncStorage-write loop).
+   */
+  const appliedSupportiveActionCommandRef = useRef<string | null>(null);
 
   /** ARC Enjoy task, section 1/7: loaded once on mount, unconditionally -- feeds the "I liked this exercise" toggle on whichever of the two anchors (small-action-timer finished state, manifest pages) this session instance ends up reaching. */
   useEffect(() => {
@@ -659,6 +684,25 @@ export default function ActNowFlowScreen({
     };
   }, [phase, feelingKey]);
 
+  /**
+   * Automatic Preference Learning task: applies a floating-overlay tap
+   * (archi://arc-feel?supportiveActionCommand=pause|resume|finish),
+   * whether this screen was already alive (warm navigation -- new
+   * params land on the SAME mounted instance, never a remount) or just
+   * cold-started (supportiveActionTimerRun is set asynchronously by the
+   * mount effect's own resume branch, so this effect's dependency on it
+   * -- not just on supportiveActionCommand -- is what lets it still
+   * fire once that run actually loads).
+   */
+  useEffect(() => {
+    if (!supportiveActionCommand || !supportiveActionTimerRun) return;
+    if (appliedSupportiveActionCommandRef.current === supportiveActionCommand) return;
+    appliedSupportiveActionCommandRef.current = supportiveActionCommand;
+    if (supportiveActionCommand === "pause") pauseFeelSupportiveAction();
+    else if (supportiveActionCommand === "resume") resumeFeelSupportiveAction();
+    else if (supportiveActionCommand === "finish") void finishFeelSupportiveActionEarly();
+  }, [supportiveActionCommand, supportiveActionTimerRun]);
+
   useEffect(() => {
     return () => {
       if (encodingTimeoutRef.current) clearTimeout(encodingTimeoutRef.current);
@@ -708,6 +752,7 @@ export default function ActNowFlowScreen({
     setSupportiveActionDraftText("");
     setSupportiveActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
     setSupportiveActionPerformed(false);
+    appliedSupportiveActionCommandRef.current = null;
   }
 
   /**

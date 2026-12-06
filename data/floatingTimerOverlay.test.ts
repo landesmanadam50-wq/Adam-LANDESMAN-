@@ -917,7 +917,12 @@ test("the new needArcAlertTextView is created GONE by default, added as its own 
   const addedBody = serviceKt.slice(addedIndex, addedIndex + 300);
   assert.ok(addedBody.includes("visibility = View.GONE"));
   assert.ok(serviceKt.includes("addView(needArcAlertTextView)"));
-  assert.ok(serviceKt.includes("needArcAlertTextView,\n        params"), "must be threaded through attachDragAndTapHandling's own call site");
+  assert.ok(
+    serviceKt.includes(
+      "needArcAlertTextView,\n        tertiarySupportiveActionPauseResumeTextView,\n        tertiarySupportiveActionFinishTextView,\n        params"
+    ),
+    "must be threaded through attachDragAndTapHandling's own call site"
+  );
   assert.ok(serviceKt.includes("needArcAlertView = needArcAlertTextView"));
   const nullOccurrences = [...serviceKt.matchAll(/needArcAlertView = null/g)];
   assert.equal(nullOccurrences.length, 2, "must be nulled out in both the permission-denied-fallback cleanup and removeOverlayIfAdded, same as every other view field");

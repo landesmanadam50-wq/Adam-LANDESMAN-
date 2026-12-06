@@ -93,8 +93,10 @@ test("the call site passes urgeArcButtonTextView/actNowButtonTextView through to
   assert.ok(callIndex !== -1);
   const callBody = service.slice(callIndex, callIndex + 500);
   assert.ok(
-    callBody.includes("urgeArcButtonTextView,\n        actNowButtonTextView,\n        needArcAlertTextView,\n        params"),
-    "urgeArcButtonTextView, actNowButtonTextView, needArcAlertTextView must appear in that order, with needArcAlertTextView immediately before params"
+    callBody.includes(
+      "urgeArcButtonTextView,\n        actNowButtonTextView,\n        needArcAlertTextView,\n        tertiarySupportiveActionPauseResumeTextView,\n        tertiarySupportiveActionFinishTextView,\n        params"
+    ),
+    "urgeArcButtonTextView, actNowButtonTextView, needArcAlertTextView must appear in that order, followed by AutoLearn Stage 6's own two new supportive-action-row parameters, immediately before params"
   );
   assert.ok(!callBody.includes("arcFeelButtonTextView") && !callBody.includes("arcActButtonTextView") && !callBody.includes("arcToggleButtonTextView") && !callBody.includes("arcSavingTextView"));
 });

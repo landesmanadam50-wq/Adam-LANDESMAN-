@@ -125,7 +125,16 @@ test("no third button slot was added anywhere -- the touch-handling parameter li
   const callIndex = service.indexOf("attachDragAndTapHandling(\n        container,");
   assert.ok(callIndex !== -1);
   const callBody = service.slice(callIndex, callIndex + 500);
-  assert.ok(callBody.includes("urgeArcButtonTextView,\n        actNowButtonTextView,\n        needArcAlertTextView,\n        params"));
+  // AutoLearn Stage 6: the call site grew by two more parameters right
+  // after needArcAlertTextView (tertiarySupportiveActionPauseResumeTextView/
+  // tertiarySupportiveActionFinishTextView) -- that is the supportive-action
+  // timer's own new interactive row, not a 3rd PILLROW-level button, so it
+  // does not contradict this test's real premise (no arcFeelButtonView).
+  assert.ok(
+    callBody.includes(
+      "urgeArcButtonTextView,\n        actNowButtonTextView,\n        needArcAlertTextView,\n        tertiarySupportiveActionPauseResumeTextView,\n        tertiarySupportiveActionFinishTextView,\n        params"
+    )
+  );
 });
 
 test("the prior ARC Feel implementation's own removed fields (arcFeelButtonTextView/arcActButtonTextView/arcToggleButtonTextView) stay fully absent -- this stage's new openArcFeel()/ARC Feel label is a from-scratch addition to the existing actNowButtonView slot, never a resurrection of that old, already-deleted mechanism", () => {

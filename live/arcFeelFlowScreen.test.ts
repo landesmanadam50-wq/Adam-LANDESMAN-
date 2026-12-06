@@ -134,11 +134,11 @@ test("resolveComparableExerciseFields is a single shared helper (module-level, o
   assert.equal(occurrences.length, 5, "exactly one definition and two call sites (each comparing session vs. prefillSource)");
 });
 
-test("the /arc-feel route is registered and the thin route wrapper never reads or passes taskId/returnTo/arcFocusPracticeId/enjoyActionText -- ARC Feel is never tied to any task", () => {
+test("the /arc-feel route is registered and the thin route wrapper never reads or passes taskId/returnTo/arcFocusPracticeId/enjoyActionText -- ARC Feel is never tied to any task. Automatic Preference Learning task: supportiveActionCommand is the ONE param this route now reads -- never a task-scoping param, so it doesn't change this route's own param-less-for-task-scoping character", () => {
   assert.match(layout, /<Stack\.Screen name="arc-feel"/);
   assert.match(route, /import ActNowFlowScreen from "\.\.\/live\/ActNowFlowScreen\.tsx";/);
-  assert.ok(route.includes('<ActNowFlowScreen mode="feel" />'));
-  assert.ok(!route.includes("useLocalSearchParams"), "arc-feel takes no params at all -- unlike act-now, it never reads from the URL");
+  assert.ok(route.includes('<ActNowFlowScreen mode="feel" supportiveActionCommand={supportiveActionCommand ?? null} />'));
+  assert.ok(route.includes("const { supportiveActionCommand } = useLocalSearchParams<{ supportiveActionCommand?: \"pause\" | \"resume\" | \"finish\" }>();"));
   for (const taskFlavoredParam of ["taskId", "returnTo", "arcFocusPracticeId", "enjoyActionText", "needArcAlertClear"]) {
     assert.ok(!route.includes(taskFlavoredParam), `app/arc-feel.tsx must never reference ${taskFlavoredParam} -- it has no task to scope to`);
   }

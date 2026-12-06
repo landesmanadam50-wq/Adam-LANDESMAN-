@@ -77,7 +77,7 @@ test("native: the second line is visible in collapsed and expanded modes and ope
   // Habit Preparation & Task Support task: a 4th such row,
   // needArcAlertTextView, sits between tertiaryView and expandedContent
   // -- same treatment, own dedicated idle-state-only alert.
-  assert.match(service, /addView\(pillRow\)\n\s+addView\(secondaryView\)\n\s+addView\(tertiaryView\)\n\s+addView\(needArcAlertTextView\)\n\s+addView\(expandedContent\)/);
+  assert.match(service, /addView\(pillRow\)\n\s+addView\(secondaryView\)\n\s+addView\(tertiaryView\)\n\s+addView\(tertiarySupportiveActionPauseResumeTextView\)\n\s+addView\(tertiarySupportiveActionFinishTextView\)\n\s+addView\(needArcAlertTextView\)\n\s+addView\(expandedContent\)/);
   assert.ok(!service.includes("arcSubMenuRow"));
   assert.match(service, /archi:\/\/arc-addiction\/session/);
   const up = service.slice(service.indexOf("MotionEvent.ACTION_UP ->"));
