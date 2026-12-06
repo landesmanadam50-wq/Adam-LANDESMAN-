@@ -59,11 +59,12 @@ test("on mount, a task with a preferred saved exercise (either source) is pre-fi
   }
 
   const mountEffectIndex = screen.indexOf("useEffect(() => {\n    let cancelled = false;\n    (async () => {");
-  // ARC Feel task: widened (3200 -> 3800 -> 4100) for the new mode === "feel"
-  // early-return branch inserted right at the top of this same effect
-  // (before the task-mode logic this test checks), pushing every later
-  // line further from the anchor.
-  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 4100);
+  // ARC Feel task: widened (3200 -> 3800 -> 4100). Automatic Preference
+  // Learning task: widened again (4100 -> 5500) for the new
+  // supportive-action-timer resume branch inserted inside the same
+  // mode === "feel" early-return, before the task-mode logic this test
+  // checks, pushing every later line further from the anchor.
+  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 5500);
   assert.ok(mountEffectBody.includes("const task = taskId ? await getTask(taskId) : null;"));
   assert.ok(mountEffectBody.includes('const actionText = enjoyActionText ?? task?.title ?? "";'));
   assert.ok(mountEffectBody.includes("let fresh = createActNowSession(taskId, new Date().toISOString());"));
@@ -208,7 +209,11 @@ test("finishFlow completes the session and, once neither ARC Focus/Behaviour han
   // phase, remembering skipManifest for continuePastFeedbackAsync to
   // use later.
   assert.ok(fnBody.includes("setSkipManifestAfterFeedback(skipManifest);"));
-  assert.ok(fnBody.includes('setPhase("feedback");'));
+  // Automatic Preference Learning task: for mode === "feel", finishFlow
+  // now goes to the new supportive_action_choice phase first, never
+  // straight to "feedback" -- Need ARC's own task-mode behavior is
+  // completely unchanged (still "feedback" directly).
+  assert.ok(fnBody.includes('setPhase(mode === "feel" ? "supportive_action_choice" : "feedback");'));
   assert.ok(!fnBody.includes("await proceedPastArcManifest();"), "finishFlow itself must no longer call the ARC-Manifest tail directly");
   assert.ok(!fnBody.includes("SMALL_ACTION_DURATION_MINUTES"), "the old hardcoded duration constant must be gone");
 });
@@ -543,8 +548,10 @@ test("ActNowFlowScreen accepts enjoyActionText, defaulting to null, and seeds th
   assert.ok(sigBody.includes("enjoyActionText?: string | null;"));
 
   const mountEffectIndex = screen.indexOf("useEffect(() => {\n    let cancelled = false;\n    (async () => {");
-  // ARC Feel task: widened (3200 -> 3800 -> 4100), same reason as the other mount-effect window above.
-  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 4100);
+  // ARC Feel task: widened (3200 -> 3800 -> 4100). Automatic Preference
+  // Learning task: widened again (4100 -> 5500), same reason as the
+  // other mount-effect window above.
+  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 5500);
   assert.ok(mountEffectBody.includes('const actionText = enjoyActionText ?? task?.title ?? "";'));
   assert.ok(mountEffectBody.includes("if (actionText) fresh = setFirstActionText(fresh, actionText);"));
   // The anchor sits after the existing clearSupportiveExperienceContext() call, inside the mount effect's own fresh-start path.
@@ -653,10 +660,12 @@ test("Likes Stage 4: the small_action_timer finished block's OLD global, fixed-i
 test("the feedback phase renders only the rows for components actually used this practice -- body-language chips gated on selectedBodyLanguageOptionIds.length, the feeling row gated on a selected/custom feeling -- plus the whole-exercise like UNCONDITIONALLY, and a 'המשך' button that is never gated on any like state", () => {
   const phaseIndex = screen.indexOf('if (phase === "feedback" && session) {');
   assert.ok(phaseIndex !== -1);
-  // ARC Feel task: widened (2900 -> 4100) for the new mode-aware
-  // category/scope-key resolution block inserted before this phase's
-  // own JSX, pushing every later line further from the anchor.
-  const phaseBody = screen.slice(phaseIndex, phaseIndex + 4100);
+  // ARC Feel task: widened (2900 -> 4100). Automatic Preference
+  // Learning task: widened again (4100 -> 5300) for the new
+  // supportiveAction resolution + the feedback phase's own 4th
+  // ("פעולה תומכת") like row inserted before this phase's final
+  // continue button, pushing it further from the anchor.
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 5300);
   assert.ok(phaseBody.includes("usedBodyLanguageOptions.length > 0 && ("));
   assert.ok(phaseBody.includes("!!usedFeelingComponentId && ("));
   // ARC Feel task: the category literal is now resolved into a local

@@ -51,6 +51,19 @@ interface FloatingTimerOverlayNativeModule {
   /** Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8: independent third line (absent on an APK built before it existed). */
   setTertiaryTimer?(label: string, endsAtMs: number): void;
   clearTertiaryTimer?(): void;
+  /**
+   * Automatic Preference Learning task: ARC Feel's own supportive-
+   * action timer row -- deliberately its own, separate bridge from
+   * setTertiaryTimer above (never reused): unlike the tertiary row
+   * (a plain label, never tappable), this one is fully interactive
+   * (pause/resume toggle + finish-early), so it needs its own paused
+   * flag and its own native tap-zone handling. `paused` true freezes
+   * the row's own display (native stops ticking) rather than letting
+   * `endsAtMs` keep counting down underneath a paused run. Absent on
+   * an APK built before it existed.
+   */
+  setSupportiveActionTimer?(label: string, endsAtMs: number, paused: boolean): void;
+  clearSupportiveActionTimer?(): void;
 }
 
 let cachedModule: FloatingTimerOverlayNativeModule | null | undefined;
@@ -324,4 +337,60 @@ export async function syncFloatingTertiaryTimer(timer: FloatingTertiaryTimer | n
   if (next === null && currentTertiaryTimer === null) return;
   currentTertiaryTimer = next;
   applyTertiaryTimer(next);
+}
+
+// ---------------------------------------------------------------------------
+// Automatic Preference Learning task: ARC Feel's own supportive-action
+// timer row -- its own bridge, never sharing setTertiaryTimer/
+// clearTertiaryTimer above. Mutually exclusive with the tertiary row by
+// the same convention (a trainee is only ever in one flow at a time), but
+// kept structurally separate since this row is fully interactive
+// (pause/resume + finish-early), unlike the plain-label tertiary one.
+// ---------------------------------------------------------------------------
+
+export interface FloatingSupportiveActionTimer {
+  label: string;
+  endsAtMs: number;
+  paused: boolean;
+}
+
+/** What the supportive-action row currently shows (in-memory; re-derived from the stored run on every app open). */
+let currentSupportiveActionTimer: FloatingSupportiveActionTimer | null = null;
+
+function applySupportiveActionTimer(timer: FloatingSupportiveActionTimer | null): void {
+  const native = getNativeModule();
+  if (!native) return;
+  try {
+    if (timer) native.setSupportiveActionTimer?.(timer.label, timer.endsAtMs, timer.paused);
+    else native.clearSupportiveActionTimer?.();
+  } catch {
+    // Best-effort, same as every other overlay call here.
+  }
+}
+
+/**
+ * Shows / updates / clears ARC Feel's own supportive-action timer on
+ * the floating overlay's own interactive row. Never touches the task
+ * timer's own payload, the ARC Addiction secondary line, or the
+ * tertiary line's own payload, so none can pause or reset any other.
+ * Respects the trainee's floating-overlay preference, same as
+ * syncFloatingTertiaryTimer above.
+ */
+export async function syncFloatingSupportiveActionTimer(timer: FloatingSupportiveActionTimer | null): Promise<void> {
+  if (!getNativeModule()) return;
+  let next = timer;
+  if (next) {
+    try {
+      const preferences = await loadFloatingTimerOverlayPreferences();
+      if (!preferences.enabled || !(await hasFloatingOverlayPermissionAsync())) next = null;
+    } catch {
+      next = null;
+    }
+  }
+  const same = (a: FloatingSupportiveActionTimer | null, b: FloatingSupportiveActionTimer | null) =>
+    a === null ? b === null : b !== null && a.label === b.label && a.endsAtMs === b.endsAtMs && a.paused === b.paused;
+  if (next !== null && same(currentSupportiveActionTimer, next)) return;
+  if (next === null && currentSupportiveActionTimer === null) return;
+  currentSupportiveActionTimer = next;
+  applySupportiveActionTimer(next);
 }

@@ -55,7 +55,25 @@ import {
   retagSupportiveExperienceContextOrigin,
 } from "../arc/supportiveExperienceContext.ts";
 import { STANDALONE_ARC_TASK_ID } from "../arc/newArcLiveTypes.ts";
-import { syncFloatingTertiaryTimer } from "../data/floatingTimerOverlay.ts";
+import { syncFloatingSupportiveActionTimer, syncFloatingTertiaryTimer } from "../data/floatingTimerOverlay.ts";
+import {
+  createFeelSupportiveAction,
+  feelSupportiveActionsForFeeling,
+  generateFeelSupportiveActionId,
+  incrementFeelSupportiveActionLike,
+  incrementFeelSupportiveActionUsage,
+  resolveAutoSelectedSupportiveAction,
+  upsertFeelSupportiveActionInList,
+} from "../arc/feelSupportiveAction.ts";
+import type { FeelSupportiveAction } from "../arc/feelSupportiveAction.ts";
+import {
+  createFeelSupportiveActionTimerRun,
+  finishFeelSupportiveActionTimerRunEarly,
+  getFeelSupportiveActionTimerStatus,
+  pauseFeelSupportiveActionTimerRun,
+  resumeFeelSupportiveActionTimerRun,
+} from "../arc/feelSupportiveActionTimer.ts";
+import type { FeelSupportiveActionTimerRun } from "../arc/feelSupportiveActionTimer.ts";
 import {
   createArcManifestStepState,
   resolveEligibleBehaviors,
@@ -113,6 +131,11 @@ import {
   loadTaskStageProgress,
   loadTaskTimerRun,
   saveSupportiveExperienceContext,
+  loadFeelSupportiveActions,
+  saveFeelSupportiveActions,
+  loadFeelSupportiveActionTimerRun,
+  saveFeelSupportiveActionTimerRun,
+  clearFeelSupportiveActionTimerRun,
 } from "../data/storage.ts";
 import ArcBodyMantraCircle from "./components/ArcBodyMantraCircle.tsx";
 import ActNowBodyLanguagePicker from "./components/ActNowBodyLanguagePicker.tsx";
@@ -177,7 +200,19 @@ type ScreenPhase =
   | "arc_manifest_picker"
   | "arc_manifest_pages"
   | "short_action_duration"
-  | "small_action_timer";
+  | "small_action_timer"
+  /**
+   * Automatic Preference Learning task: ARC Feel's own tail, inserted
+   * between finishFlow's own completion and "feedback" -- never
+   * reached for mode === "task" (Need ARC keeps its existing
+   * short_action_duration/small_action_timer/ARC-Manifest tail,
+   * completely unchanged). supportive_action_choice is ALWAYS shown
+   * (never skipped, per the user's own explicit decision), with the
+   * learned winner pre-selected; supportive_action_timer is reached
+   * only after the trainee actually starts it.
+   */
+  | "supportive_action_choice"
+  | "supportive_action_timer";
 
 /**
  * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
@@ -321,6 +356,24 @@ export default function ActNowFlowScreen({
   const [feelingKey, setFeelingKey] = useState<string | null>(null);
   const [shortActionMinutes, setShortActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   const [dwellDurationMinutes, setDwellDurationMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+  /**
+   * Automatic Preference Learning task: ARC Feel's own supportive-
+   * action phase pair state. `feelSupportiveActions` is this feeling's
+   * own saved action list (loaded once on entering supportive_action_choice).
+   * `selectedSupportiveActionId` null means "defining a new one" (via
+   * supportiveActionDraftText) rather than reusing an existing entry --
+   * mutually exclusive, same chip-vs-freetext convention as
+   * selectedFeeling/customFeelingText above. `supportiveActionPerformed`
+   * is set true the moment a timer run is actually created (never on a
+   * mere selection), regardless of a later early finish -- it alone
+   * gates the feedback screen's 4th like row.
+   */
+  const [feelSupportiveActions, setFeelSupportiveActions] = useState<FeelSupportiveAction[]>([]);
+  const [selectedSupportiveActionId, setSelectedSupportiveActionId] = useState<string | null>(null);
+  const [supportiveActionDraftText, setSupportiveActionDraftText] = useState("");
+  const [supportiveActionMinutes, setSupportiveActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+  const [supportiveActionPerformed, setSupportiveActionPerformed] = useState(false);
+  const [supportiveActionTimerRun, setSupportiveActionTimerRun] = useState<FeelSupportiveActionTimerRun | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const encodingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /**
@@ -370,6 +423,31 @@ export default function ActNowFlowScreen({
       // runs for this mode too.
       if (mode === "feel") {
         void clearSupportiveExperienceContext();
+        // Automatic Preference Learning task: a real app kill+relaunch
+        // mid-supportive-action-timer must resume into that exact
+        // timer, never silently restart the whole adaptive walk --
+        // `completedSession` (frozen on the run itself at creation) is
+        // what lets this resumed path still correctly save/promote the
+        // practice's own SavedArcExercise once the trainee later
+        // reaches feedback, exactly as if the app had never closed.
+        const existingSupportiveActionRun = await loadFeelSupportiveActionTimerRun();
+        if (!cancelled && existingSupportiveActionRun && existingSupportiveActionRun.completedAt === null) {
+          setSession(existingSupportiveActionRun.completedSession);
+          setFeelingKey(existingSupportiveActionRun.feelingKey);
+          setSupportiveActionTimerRun(existingSupportiveActionRun);
+          setSupportiveActionPerformed(true);
+          setFeedbackLikedComponentKeys(new Set());
+          setPendingWholeExerciseLikePromotion(false);
+          setTaskComponentPrefs(await loadArcEnjoyPreferences());
+          setPhase("supportive_action_timer");
+          const status = getFeelSupportiveActionTimerStatus(existingSupportiveActionRun, Date.now());
+          void syncFloatingSupportiveActionTimer({
+            label: existingSupportiveActionRun.actionText,
+            endsAtMs: Date.now() + status.remainingSeconds * 1000,
+            paused: status.paused,
+          });
+          return;
+        }
         if (!cancelled) {
           setSession(createArcFeelSession(new Date().toISOString()));
           setPhase("flow");
@@ -555,6 +633,32 @@ export default function ActNowFlowScreen({
     };
   }, [session?.currentStep]);
 
+  /**
+   * Automatic Preference Learning task: loaded once reaching
+   * supportive_action_choice -- this feeling's own saved supportive
+   * actions, with the learned winner (if any) pre-selected (never
+   * pre-STARTED) and its own saved duration pre-filled, editable. The
+   * selection screen itself is never skipped, per the user's own
+   * explicit decision.
+   */
+  useEffect(() => {
+    if (phase !== "supportive_action_choice" || !feelingKey) return;
+    let cancelled = false;
+    void loadFeelSupportiveActions().then((all) => {
+      if (cancelled) return;
+      const forFeeling = feelSupportiveActionsForFeeling(all, feelingKey);
+      setFeelSupportiveActions(forFeeling);
+      const winner = resolveAutoSelectedSupportiveAction(forFeeling);
+      if (winner) {
+        setSelectedSupportiveActionId(winner.id);
+        setSupportiveActionMinutes(winner.durationMinutes);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [phase, feelingKey]);
+
   useEffect(() => {
     return () => {
       if (encodingTimeoutRef.current) clearTimeout(encodingTimeoutRef.current);
@@ -600,6 +704,10 @@ export default function ActNowFlowScreen({
     setDwellDurationMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
     autoSelectedFeelingAppliedRef.current = false;
     autoSelectedBodyLanguageAppliedRef.current = false;
+    setSelectedSupportiveActionId(null);
+    setSupportiveActionDraftText("");
+    setSupportiveActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+    setSupportiveActionPerformed(false);
   }
 
   /**
@@ -702,7 +810,13 @@ export default function ActNowFlowScreen({
     setFeedbackLikedComponentKeys(new Set());
     setPendingWholeExerciseLikePromotion(false);
     setTaskComponentPrefs(await loadArcEnjoyPreferences());
-    setPhase("feedback");
+    // Automatic Preference Learning task: ARC Feel's own tail inserts
+    // the supportive-action offer here, before feedback -- never for
+    // mode === "task" (Need ARC's own short_action_duration/
+    // small_action_timer/ARC-Manifest tail is completely unaffected by
+    // this branch and is reached from a different button entirely, on
+    // the feedback screen itself).
+    setPhase(mode === "feel" ? "supportive_action_choice" : "feedback");
   }
 
   /**
@@ -792,6 +906,127 @@ export default function ActNowFlowScreen({
     }
     resetPerPracticeState();
     router.back();
+  }
+
+  /**
+   * Automatic Preference Learning task: picking an existing saved
+   * supportive action deselects any in-progress "define a new one"
+   * draft -- same mutual-exclusivity convention as the positive-
+   * feeling chip vs. the "אחר" free-text field above.
+   */
+  function selectExistingSupportiveAction(action: FeelSupportiveAction) {
+    setSelectedSupportiveActionId(action.id);
+    setSupportiveActionDraftText("");
+    setSupportiveActionMinutes(action.durationMinutes);
+  }
+
+  function updateSupportiveActionDraftText(text: string) {
+    setSupportiveActionDraftText(text);
+    if (text.trim()) setSelectedSupportiveActionId(null);
+  }
+
+  /**
+   * "התחל פעולה תומכת" (TimerDurationStepper's own onStart): resolves
+   * whichever action is currently selected -- an existing saved one
+   * (its duration possibly just edited) or a brand-new one typed into
+   * the draft field -- persists it (so it's immediately available to
+   * auto-select next time, even before any like) with its own usage
+   * bumped, then starts the pause-capable timer and syncs the floating
+   * overlay's own interactive row. A no-op when nothing is selected
+   * and the draft is empty -- the selection screen is never skipped,
+   * so there's always another chance to pick something or finish
+   * without one.
+   */
+  async function startFeelSupportiveActionTimer() {
+    if (!session || !feelingKey) return;
+    const existing = selectedSupportiveActionId ? feelSupportiveActions.find((action) => action.id === selectedSupportiveActionId) ?? null : null;
+    const trimmedDraft = supportiveActionDraftText.trim();
+    if (!existing && !trimmedDraft) return;
+    const nowIso = new Date().toISOString();
+    const base = existing ?? createFeelSupportiveAction(generateFeelSupportiveActionId(), feelingKey, trimmedDraft, supportiveActionMinutes, nowIso);
+    const action = incrementFeelSupportiveActionUsage({ ...base, durationMinutes: supportiveActionMinutes }, nowIso);
+
+    const allActions = await loadFeelSupportiveActions();
+    const updatedAll = upsertFeelSupportiveActionInList(allActions, action);
+    await saveFeelSupportiveActions(updatedAll);
+    setFeelSupportiveActions(feelSupportiveActionsForFeeling(updatedAll, feelingKey));
+
+    const run = createFeelSupportiveActionTimerRun(feelingKey, action.id, action.text, action.durationMinutes, nowIso, session);
+    await saveFeelSupportiveActionTimerRun(run);
+    setSupportiveActionTimerRun(run);
+    setSupportiveActionPerformed(true);
+    setPhase("supportive_action_timer");
+    void syncFloatingSupportiveActionTimer({
+      label: action.text,
+      endsAtMs: new Date(run.startedAt).getTime() + run.durationMinutes * 60000,
+      paused: false,
+    });
+  }
+
+  /** "סיים ללא פעולה תומכת" -- skips straight to feedback; supportiveActionPerformed stays false, so the feedback screen's own 4th like row never appears for this practice. */
+  function finishWithoutSupportiveAction() {
+    setPhase("feedback");
+  }
+
+  function pauseFeelSupportiveAction() {
+    if (!supportiveActionTimerRun) return;
+    const paused = pauseFeelSupportiveActionTimerRun(supportiveActionTimerRun, new Date().toISOString());
+    setSupportiveActionTimerRun(paused);
+    void saveFeelSupportiveActionTimerRun(paused);
+    const status = getFeelSupportiveActionTimerStatus(paused, Date.now());
+    void syncFloatingSupportiveActionTimer({ label: paused.actionText, endsAtMs: Date.now() + status.remainingSeconds * 1000, paused: true });
+  }
+
+  function resumeFeelSupportiveAction() {
+    if (!supportiveActionTimerRun) return;
+    const resumed = resumeFeelSupportiveActionTimerRun(supportiveActionTimerRun, new Date().toISOString());
+    setSupportiveActionTimerRun(resumed);
+    void saveFeelSupportiveActionTimerRun(resumed);
+    const status = getFeelSupportiveActionTimerStatus(resumed, Date.now());
+    void syncFloatingSupportiveActionTimer({ label: resumed.actionText, endsAtMs: Date.now() + status.remainingSeconds * 1000, paused: false });
+  }
+
+  async function finishFeelSupportiveActionEarly() {
+    if (!supportiveActionTimerRun) return;
+    const finished = finishFeelSupportiveActionTimerRunEarly(supportiveActionTimerRun, new Date().toISOString());
+    setSupportiveActionTimerRun(finished);
+    await clearFeelSupportiveActionTimerRun();
+    void syncFloatingSupportiveActionTimer(null);
+  }
+
+  async function continueFromSupportiveActionTimerToFeedback() {
+    void syncFloatingSupportiveActionTimer(null);
+    // Reloads this feeling's own supportive actions fresh -- covers the
+    // real-app-kill resume path, where feelSupportiveActions was never
+    // populated (supportive_action_choice's own loading effect is
+    // skipped entirely when resuming straight into supportive_action_timer).
+    if (supportiveActionTimerRun && feelingKey) {
+      const allActions = await loadFeelSupportiveActions();
+      setFeelSupportiveActions(feelSupportiveActionsForFeeling(allActions, feelingKey));
+    }
+    setPhase("feedback");
+  }
+
+  /**
+   * The feedback screen's own 4th like row, ARC-Feel-only: liking the
+   * supportive action increments arc/feelSupportiveAction.ts's own
+   * likeCount/lastLikedAt directly (never the generic ArcEnjoyPreference
+   * system -- see that module's own doc for why), gated by the SAME
+   * feedbackLikedComponentKeys guard every other like row already uses
+   * ("one like per component per practice").
+   */
+  async function handleSupportiveActionLike() {
+    if (!supportiveActionTimerRun || !supportiveActionTimerRun.actionId || !feelingKey) return;
+    const key = `feel_supportive_action:${supportiveActionTimerRun.actionId}`;
+    if (feedbackLikedComponentKeys.has(key)) return;
+    const allActions = await loadFeelSupportiveActions();
+    const target = allActions.find((action) => action.id === supportiveActionTimerRun.actionId);
+    if (!target) return;
+    const liked = incrementFeelSupportiveActionLike(target, new Date().toISOString());
+    const updatedAll = upsertFeelSupportiveActionInList(allActions, liked);
+    await saveFeelSupportiveActions(updatedAll);
+    setFeelSupportiveActions(feelSupportiveActionsForFeeling(updatedAll, feelingKey));
+    setFeedbackLikedComponentKeys((prev) => new Set(prev).add(key));
   }
 
   /**
@@ -1105,6 +1340,84 @@ export default function ActNowFlowScreen({
     );
   }
 
+  if (phase === "supportive_action_choice") {
+    const canStartSupportiveAction = !!selectedSupportiveActionId || supportiveActionDraftText.trim().length > 0;
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          <Text style={styles.title}>פעולה תומכת</Text>
+          <Text style={styles.prompt}>האם תרצה לבצע פעולה תומכת?</Text>
+          {feelSupportiveActions.length > 0 && (
+            <View style={styles.chipRow}>
+              {feelSupportiveActions.map((action) => {
+                const selected = selectedSupportiveActionId === action.id;
+                return (
+                  <Pressable key={action.id} style={[styles.chip, selected && styles.chipSelected]} onPress={() => selectExistingSupportiveAction(action)}>
+                    <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{action.text}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+          <TextInput
+            style={styles.textInput}
+            placeholder="פעולה חדשה (רשות)"
+            value={selectedSupportiveActionId ? "" : supportiveActionDraftText}
+            onChangeText={updateSupportiveActionDraftText}
+            textAlign="right"
+          />
+          <TimerDurationStepper
+            minutes={supportiveActionMinutes}
+            onIncrement={() => setSupportiveActionMinutes((current) => incrementAdjustableTimerMinutes(current))}
+            onDecrement={() => setSupportiveActionMinutes((current) => decrementAdjustableTimerMinutes(current))}
+            onStart={() => void startFeelSupportiveActionTimer()}
+          />
+          {!canStartSupportiveAction && <Text style={styles.hint}>בחר פעולה קיימת או הגדר פעולה חדשה כדי להתחיל</Text>}
+          <Pressable style={styles.secondaryButton} onPress={finishWithoutSupportiveAction}>
+            <Text style={styles.secondaryButtonText}>סיים ללא פעולה תומכת</Text>
+          </Pressable>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  if (phase === "supportive_action_timer" && supportiveActionTimerRun) {
+    const status = getFeelSupportiveActionTimerStatus(supportiveActionTimerRun, now);
+    const finished = supportiveActionTimerRun.completedAt !== null || status.complete;
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.centered}>
+          <Text style={styles.title}>פעולה תומכת</Text>
+          {!!supportiveActionTimerRun.actionText && <Text style={styles.prompt}>{supportiveActionTimerRun.actionText}</Text>}
+          {!finished && (
+            <Text style={styles.hint}>{status.paused ? "הטיימר מושהה" : `נותרו ${Math.max(0, Math.ceil(status.remainingSeconds / 60))} דקות`}</Text>
+          )}
+          {!finished && (
+            <View style={styles.row}>
+              {status.paused ? (
+                <Pressable style={styles.secondaryButton} onPress={resumeFeelSupportiveAction}>
+                  <Text style={styles.secondaryButtonText}>המשך טיימר</Text>
+                </Pressable>
+              ) : (
+                <Pressable style={styles.secondaryButton} onPress={pauseFeelSupportiveAction}>
+                  <Text style={styles.secondaryButtonText}>השהה</Text>
+                </Pressable>
+              )}
+              <Pressable style={styles.primaryButton} onPress={() => void finishFeelSupportiveActionEarly()}>
+                <Text style={styles.primaryButtonText}>סיימתי</Text>
+              </Pressable>
+            </View>
+          )}
+          {finished && (
+            <Pressable style={styles.primaryButton} onPress={() => void continueFromSupportiveActionTimerToFeedback()}>
+              <Text style={styles.primaryButtonText}>המשך למשוב</Text>
+            </Pressable>
+          )}
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   // Likes Stage 4: the short "מה עזר לך בתרגיל?" feedback phase --
   // reached once per ordinary completion (see finishFlow's own doc),
   // before the (unchanged) ARC-Manifest/short-action-timer tail.
@@ -1133,6 +1446,15 @@ export default function ActNowFlowScreen({
       (mode === "feel"
         ? isFeelingPreferenceLiked(taskComponentPrefs, category as "feel_body_language" | "feel_positive_feeling" | "feel_exercise_session", scopeKey, componentId)
         : isTaskPreferenceLiked(taskComponentPrefs, category as "task_body_language" | "task_positive_feeling" | "task_exercise_session", scopeKey, componentId));
+    // Automatic Preference Learning task: the 4th like row, ARC-Feel-only --
+    // shown only when the supportive action was actually started this
+    // practice (never for a skip/cancel-without-performing). Reads its
+    // own current likeCount from feelSupportiveActions directly, never
+    // through isLikedForScope/taskComponentPrefs -- this like is NOT a
+    // generic ArcEnjoyPreference entry, per arc/feelSupportiveAction.ts's
+    // own doc.
+    const supportiveAction =
+      mode === "feel" && supportiveActionTimerRun ? feelSupportiveActions.find((action) => action.id === supportiveActionTimerRun.actionId) ?? null : null;
     return (
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -1170,6 +1492,17 @@ export default function ActNowFlowScreen({
               </Text>
             </Pressable>
           </View>
+          {mode === "feel" && supportiveActionPerformed && supportiveActionTimerRun && (
+            <View style={styles.stepBlock}>
+              <Text style={styles.hint}>פעולה תומכת</Text>
+              <Pressable style={styles.secondaryButton} onPress={() => void handleSupportiveActionLike()}>
+                <Text style={styles.secondaryButtonText}>
+                  {(supportiveAction?.likeCount ?? 0) > 0 ? "♥ " : "♡ "}
+                  {supportiveActionTimerRun.actionText}
+                </Text>
+              </Pressable>
+            </View>
+          )}
           <Pressable style={styles.primaryButton} onPress={mode === "feel" ? () => void finishArcFeelFlow() : continuePastFeedback}>
             <Text style={styles.primaryButtonText}>{mode === "feel" ? "סיום" : "המשך"}</Text>
           </Pressable>

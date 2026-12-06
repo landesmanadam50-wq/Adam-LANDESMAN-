@@ -22,6 +22,8 @@
  * every other arc/*.ts engine module.
  */
 
+import type { ActNowSessionState } from "./actNowFlow.ts";
+
 export interface FeelSupportiveActionTimerRun {
   feelingKey: string;
   /** The saved arc/feelSupportiveAction.ts record this run started from, or null for a one-off action never saved as a reusable entry. */
@@ -36,10 +38,29 @@ export interface FeelSupportiveActionTimerRun {
   accumulatedPauseSeconds: number;
   /** Set once the trainee finishes early, or once the timer naturally completes and that completion has been acknowledged. */
   completedAt: string | null;
+  /**
+   * Automatic Preference Learning task: the already-`completeActNowSession`-ed
+   * ArcFeelSessionState this run started from, carried on the run
+   * itself (rather than only in the screen's own React session state)
+   * so a real app kill+relaunch mid-timer can still correctly create/
+   * update this practice's own feeling-scoped SavedArcExercise once
+   * the trainee reaches the feedback screen afterward -- finishArcFeelFlow
+   * reads this exact object. Frozen once, at creation; this run is
+   * never re-created for the same practice, so there's nothing to
+   * re-sync it against later.
+   */
+  completedSession: ActNowSessionState;
 }
 
-export function createFeelSupportiveActionTimerRun(feelingKey: string, actionId: string | null, actionText: string, durationMinutes: number, now: string): FeelSupportiveActionTimerRun {
-  return { feelingKey, actionId, actionText, durationMinutes, startedAt: now, pausedAt: null, accumulatedPauseSeconds: 0, completedAt: null };
+export function createFeelSupportiveActionTimerRun(
+  feelingKey: string,
+  actionId: string | null,
+  actionText: string,
+  durationMinutes: number,
+  now: string,
+  completedSession: ActNowSessionState
+): FeelSupportiveActionTimerRun {
+  return { feelingKey, actionId, actionText, durationMinutes, startedAt: now, pausedAt: null, accumulatedPauseSeconds: 0, completedAt: null, completedSession };
 }
 
 export interface FeelSupportiveActionTimerStatus {

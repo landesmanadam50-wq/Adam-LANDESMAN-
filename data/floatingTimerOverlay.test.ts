@@ -31,6 +31,28 @@ test("every exported function is non-throwing -- a missing/failed native module 
   }
 });
 
+test("Automatic Preference Learning task: setSupportiveActionTimer/clearSupportiveActionTimer are their own, separate interface members from setTertiaryTimer/clearTertiaryTimer -- never a reused name -- and syncFloatingSupportiveActionTimer is exported, non-throwing, and respects the trainee's own floating-overlay preference, same as syncFloatingTertiaryTimer", () => {
+  assert.ok(module_.includes("setSupportiveActionTimer?(label: string, endsAtMs: number, paused: boolean): void;"));
+  assert.ok(module_.includes("clearSupportiveActionTimer?(): void;"));
+  const fnIndex = module_.indexOf("export async function syncFloatingSupportiveActionTimer(");
+  assert.ok(fnIndex !== -1);
+  const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
+  assert.ok(fnBody.includes("if (!getNativeModule()) return;"));
+  assert.ok(fnBody.includes("const preferences = await loadFloatingTimerOverlayPreferences();"));
+  assert.ok(fnBody.includes("!(await hasFloatingOverlayPermissionAsync())"));
+  assert.ok(fnBody.includes("applySupportiveActionTimer(next);"));
+  assert.ok(!fnBody.includes("currentTertiaryTimer"), "must track its own, separate in-memory current-value field -- never reusing the tertiary row's own");
+});
+
+test("applySupportiveActionTimer swallows a native-call failure the same way applyTertiaryTimer does, never throwing out of the sync function", () => {
+  const fnIndex = module_.indexOf("function applySupportiveActionTimer(");
+  const fnBody = module_.slice(fnIndex, module_.indexOf("\n}", fnIndex));
+  assert.ok(fnBody.includes("try {"));
+  assert.ok(fnBody.includes("native.setSupportiveActionTimer?.(timer.label, timer.endsAtMs, timer.paused);"));
+  assert.ok(fnBody.includes("native.clearSupportiveActionTimer?.();"));
+  assert.ok(fnBody.includes("} catch {"));
+});
+
 test("the native module is only ever resolved on Android, and a resolution failure (module missing/unregistered) is cached as null rather than retried on every call", () => {
   const fnIndex = module_.indexOf("function getNativeModule()");
   const fnBody = module_.slice(fnIndex, fnIndex + 600);

@@ -36,6 +36,10 @@ export interface FeelSupportiveAction {
   updatedAt: string;
 }
 
+export function generateFeelSupportiveActionId(): string {
+  return `feel-supportive-action-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function createFeelSupportiveAction(id: string, feelingKey: string, text: string, durationMinutes: number, now: string): FeelSupportiveAction {
   return { id, feelingKey, text, durationMinutes, likeCount: 0, usageCount: 0, lastUsedAt: null, lastLikedAt: null, createdAt: now, updatedAt: now };
 }
