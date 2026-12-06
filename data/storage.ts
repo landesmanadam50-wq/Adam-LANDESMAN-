@@ -176,6 +176,15 @@ import { normalizeArcCreativityReviewSchedule, recordArcCreativityRecall, upsert
 import type { ArcRecallRating } from "../arc/spacedRepetition.ts";
 import type { ManifestGoal } from "../arc/manifestGoals.ts";
 import { upsertManifestGoalInList } from "../arc/manifestGoals.ts";
+import type { ArcStrategy, ArcStrategyStage } from "../arc/arcStrategy.ts";
+import {
+  deleteArcStrategyFromList,
+  deleteArcStrategyStageFromList,
+  normalizeArcStrategy,
+  normalizeArcStrategyStage,
+  upsertArcStrategyInList,
+  upsertArcStrategyStageInList,
+} from "../arc/arcStrategy.ts";
 import type { PositiveMemory } from "../arc/positiveMemory.ts";
 import { normalizePositiveMemory, upsertPositiveMemoryInList } from "../arc/positiveMemory.ts";
 import type { PositiveMemoryDraft } from "../arc/positiveMemoryDraft.ts";
@@ -2955,6 +2964,85 @@ export async function saveManifestGoals(goals: ManifestGoal[]): Promise<void> {
 export async function upsertManifestGoal(goal: ManifestGoal): Promise<void> {
   const goals = await loadManifestGoals();
   await saveManifestGoals(upsertManifestGoalInList(goals, goal));
+}
+
+// ---------------------------------------------------------------------------
+// ARC Strategy task: ArcStrategy + ArcStrategyStage (arc/arcStrategy.ts) --
+// brand-new, independent collections. The lightweight pre-Task To-Do
+// items a stage carries (arc/arcStrategyTodo.ts) get their own
+// collections elsewhere; the Tasks a strategy todo eventually schedules
+// are never stored here as a second copy -- they stay ordinary Tasks in
+// TASKS_KEY, linked back via their own arcStrategyTodoItemId field.
+// ---------------------------------------------------------------------------
+
+const ARC_STRATEGIES_KEY = "archi.arcStrategies.v1";
+
+export async function loadArcStrategies(): Promise<ArcStrategy[]> {
+  const raw = await AsyncStorage.getItem(ARC_STRATEGIES_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as ArcStrategy[];
+    return Array.isArray(parsed) ? parsed.map(normalizeArcStrategy) : [];
+  } catch (error) {
+    console.warn("[storage] Stored ArcStrategies are not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+export async function saveArcStrategies(strategies: ArcStrategy[]): Promise<void> {
+  await AsyncStorage.setItem(ARC_STRATEGIES_KEY, JSON.stringify(strategies));
+}
+
+export async function getArcStrategy(id: string): Promise<ArcStrategy | null> {
+  const strategies = await loadArcStrategies();
+  return strategies.find((strategy) => strategy.id === id) ?? null;
+}
+
+/** Create or update -- upserts by id, see arc/arcStrategy.ts's own upsertArcStrategyInList. */
+export async function upsertArcStrategy(strategy: ArcStrategy): Promise<void> {
+  const strategies = await loadArcStrategies();
+  await saveArcStrategies(upsertArcStrategyInList(strategies, strategy));
+}
+
+/** Removes exactly the one matching strategy (by id) -- a no-op if the id doesn't match any strategy. Never cascades to its stages/todos/linked tasks on its own -- see data/arcStrategy.ts for the real cascade-safe deletion orchestration. */
+export async function deleteArcStrategy(id: string): Promise<void> {
+  const strategies = await loadArcStrategies();
+  await saveArcStrategies(deleteArcStrategyFromList(strategies, id));
+}
+
+const ARC_STRATEGY_STAGES_KEY = "archi.arcStrategyStages.v1";
+
+export async function loadArcStrategyStages(): Promise<ArcStrategyStage[]> {
+  const raw = await AsyncStorage.getItem(ARC_STRATEGY_STAGES_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as ArcStrategyStage[];
+    return Array.isArray(parsed) ? parsed.map(normalizeArcStrategyStage) : [];
+  } catch (error) {
+    console.warn("[storage] Stored ArcStrategyStages are not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+export async function saveArcStrategyStages(stages: ArcStrategyStage[]): Promise<void> {
+  await AsyncStorage.setItem(ARC_STRATEGY_STAGES_KEY, JSON.stringify(stages));
+}
+
+export async function getArcStrategyStage(id: string): Promise<ArcStrategyStage | null> {
+  const stages = await loadArcStrategyStages();
+  return stages.find((stage) => stage.id === id) ?? null;
+}
+
+/** Create or update -- upserts by id, see arc/arcStrategy.ts's own upsertArcStrategyStageInList. */
+export async function upsertArcStrategyStage(stage: ArcStrategyStage): Promise<void> {
+  const stages = await loadArcStrategyStages();
+  await saveArcStrategyStages(upsertArcStrategyStageInList(stages, stage));
+}
+
+/** Removes exactly the one matching stage (by id) -- a no-op if the id doesn't match any stage. Never cascades to its own linked todos/tasks on its own -- see data/arcStrategy.ts. */
+export async function deleteArcStrategyStage(id: string): Promise<void> {
+  const stages = await loadArcStrategyStages();
+  await saveArcStrategyStages(deleteArcStrategyStageFromList(stages, id));
 }
 
 // ---------------------------------------------------------------------------

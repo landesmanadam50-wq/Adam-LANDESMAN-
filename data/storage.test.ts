@@ -105,3 +105,50 @@ test("saveFeelSupportiveActions is a plain whole-array write, mirroring saveTask
   const fnBody = sliceFunctionBody(storageModule, "export async function saveFeelSupportiveActions(actions: FeelSupportiveAction[]): Promise<void> {", 200);
   assert.ok(fnBody.includes("await AsyncStorage.setItem(FEEL_SUPPORTIVE_ACTIONS_KEY, JSON.stringify(actions));"));
 });
+
+// --- ARC Strategy task: ArcStrategy + ArcStrategyStage's own stores ---
+
+test("ArcStrategy has its own dedicated storage key, a load/save/get/upsert/delete set mirroring loadPersonalDevelopmentPrograms's own exact template", () => {
+  assert.match(storageModule, /const ARC_STRATEGIES_KEY = "archi\.arcStrategies\.v1";/);
+  assert.match(storageModule, /export async function loadArcStrategies\(\): Promise<ArcStrategy\[\]>/);
+  assert.match(storageModule, /export async function saveArcStrategies\(strategies: ArcStrategy\[\]\): Promise<void>/);
+  assert.match(storageModule, /export async function getArcStrategy\(id: string\): Promise<ArcStrategy \| null>/);
+  assert.match(storageModule, /export async function upsertArcStrategy\(strategy: ArcStrategy\): Promise<void>/);
+  assert.match(storageModule, /export async function deleteArcStrategy\(id: string\): Promise<void>/);
+});
+
+test("loadArcStrategies returns [] when nothing has ever been saved, never throwing, and normalizes every parsed entry via normalizeArcStrategy", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function loadArcStrategies(): Promise<ArcStrategy[]> {", 600);
+  assert.ok(fnBody.includes("const raw = await AsyncStorage.getItem(ARC_STRATEGIES_KEY);"));
+  assert.ok(fnBody.includes("if (!raw) return [];"));
+  assert.ok(fnBody.includes("return Array.isArray(parsed) ? parsed.map(normalizeArcStrategy) : [];"));
+  assert.ok(fnBody.includes("console.warn("), "a parse failure must warn and return [] rather than crash");
+});
+
+test("saveArcStrategies is a plain whole-array write", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function saveArcStrategies(strategies: ArcStrategy[]): Promise<void> {", 200);
+  assert.ok(fnBody.includes("await AsyncStorage.setItem(ARC_STRATEGIES_KEY, JSON.stringify(strategies));"));
+});
+
+test("upsertArcStrategy/deleteArcStrategy read-modify-write through the pure arc/arcStrategy.ts helpers, never duplicating that logic inline", () => {
+  const upsertBody = sliceFunctionBody(storageModule, "export async function upsertArcStrategy(strategy: ArcStrategy): Promise<void> {", 250);
+  assert.ok(upsertBody.includes("upsertArcStrategyInList(strategies, strategy)"));
+  const deleteBody = sliceFunctionBody(storageModule, "export async function deleteArcStrategy(id: string): Promise<void> {", 250);
+  assert.ok(deleteBody.includes("deleteArcStrategyFromList(strategies, id)"));
+});
+
+test("ArcStrategyStage has its own dedicated storage key, completely separate from ArcStrategy's own, same load/save/get/upsert/delete set", () => {
+  assert.match(storageModule, /const ARC_STRATEGY_STAGES_KEY = "archi\.arcStrategyStages\.v1";/);
+  assert.match(storageModule, /export async function loadArcStrategyStages\(\): Promise<ArcStrategyStage\[\]>/);
+  assert.match(storageModule, /export async function saveArcStrategyStages\(stages: ArcStrategyStage\[\]\): Promise<void>/);
+  assert.match(storageModule, /export async function getArcStrategyStage\(id: string\): Promise<ArcStrategyStage \| null>/);
+  assert.match(storageModule, /export async function upsertArcStrategyStage\(stage: ArcStrategyStage\): Promise<void>/);
+  assert.match(storageModule, /export async function deleteArcStrategyStage\(id: string\): Promise<void>/);
+});
+
+test("loadArcStrategyStages returns [] when nothing has ever been saved, never throwing, and normalizes every parsed entry via normalizeArcStrategyStage", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function loadArcStrategyStages(): Promise<ArcStrategyStage[]> {", 600);
+  assert.ok(fnBody.includes("const raw = await AsyncStorage.getItem(ARC_STRATEGY_STAGES_KEY);"));
+  assert.ok(fnBody.includes("if (!raw) return [];"));
+  assert.ok(fnBody.includes("return Array.isArray(parsed) ? parsed.map(normalizeArcStrategyStage) : [];"));
+});
