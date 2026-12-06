@@ -84,6 +84,8 @@ import { normalizeTaskReflection } from "../arc/taskReflection.ts";
 import type { TaskReflection } from "../arc/taskReflection.ts";
 import { normalizeTaskEnjoyableAction } from "../arc/taskEnjoyableAction.ts";
 import type { TaskEnjoyableAction } from "../arc/taskEnjoyableAction.ts";
+import { normalizeFeelSupportiveAction } from "../arc/feelSupportiveAction.ts";
+import type { FeelSupportiveAction } from "../arc/feelSupportiveAction.ts";
 import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
 import { normalizeTaskStageProgress } from "../arc/taskStageProgress.ts";
 import type { TaskStageProgress } from "../arc/taskStageProgress.ts";
@@ -2220,6 +2222,31 @@ export async function loadTaskEnjoyableActions(): Promise<TaskEnjoyableAction[]>
 
 export async function saveTaskEnjoyableActions(actions: TaskEnjoyableAction[]): Promise<void> {
   await AsyncStorage.setItem(TASK_ENJOYABLE_ACTIONS_KEY, JSON.stringify(actions));
+}
+
+/**
+ * Automatic Preference Learning task: FeelSupportiveAction's own
+ * store -- same deliberately separate, editable/deletable-in-full
+ * shape as TASK_ENJOYABLE_ACTIONS_KEY just above, for ARC Feel's own
+ * feelingKey-keyed, duration+likeCount+usage-bearing supportive-action
+ * record.
+ */
+const FEEL_SUPPORTIVE_ACTIONS_KEY = "archi.feelSupportiveActions.v1";
+
+export async function loadFeelSupportiveActions(): Promise<FeelSupportiveAction[]> {
+  const raw = await AsyncStorage.getItem(FEEL_SUPPORTIVE_ACTIONS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as FeelSupportiveAction[];
+    return Array.isArray(parsed) ? parsed.map(normalizeFeelSupportiveAction) : [];
+  } catch (error) {
+    console.warn("[storage] Stored feel supportive actions are not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+export async function saveFeelSupportiveActions(actions: FeelSupportiveAction[]): Promise<void> {
+  await AsyncStorage.setItem(FEEL_SUPPORTIVE_ACTIONS_KEY, JSON.stringify(actions));
 }
 
 /**

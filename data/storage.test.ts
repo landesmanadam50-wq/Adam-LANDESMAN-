@@ -84,3 +84,24 @@ test("addCustomUnpleasantFeeling trims, skips a blank label without writing, and
   assert.ok(fnBody.includes('if (existing.some((entry) => entry.toLowerCase() === trimmed.toLowerCase())) return existing;'));
   assert.ok(fnBody.includes("await saveCustomUnpleasantFeelings(updated);"));
 });
+
+// --- Automatic Preference Learning task: FeelSupportiveAction's own store ---
+
+test("FeelSupportiveAction has its own dedicated storage key, completely separate from TaskEnjoyableAction's own -- a load/save pair following the exact same template", () => {
+  assert.match(storageModule, /const FEEL_SUPPORTIVE_ACTIONS_KEY = "archi\.feelSupportiveActions\.v1";/);
+  assert.match(storageModule, /export async function loadFeelSupportiveActions\(\): Promise<FeelSupportiveAction\[\]>/);
+  assert.match(storageModule, /export async function saveFeelSupportiveActions\(actions: FeelSupportiveAction\[\]\): Promise<void>/);
+});
+
+test("loadFeelSupportiveActions returns [] when nothing has ever been saved, never throwing, and normalizes every parsed entry via normalizeFeelSupportiveAction, mirroring loadTaskEnjoyableActions's own exact shape", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function loadFeelSupportiveActions(): Promise<FeelSupportiveAction[]> {", 600);
+  assert.ok(fnBody.includes("const raw = await AsyncStorage.getItem(FEEL_SUPPORTIVE_ACTIONS_KEY);"));
+  assert.ok(fnBody.includes("if (!raw) return [];"));
+  assert.ok(fnBody.includes("return Array.isArray(parsed) ? parsed.map(normalizeFeelSupportiveAction) : [];"));
+  assert.ok(fnBody.includes("console.warn("), "a parse failure must warn and return [] rather than crash");
+});
+
+test("saveFeelSupportiveActions is a plain whole-array write, mirroring saveTaskEnjoyableActions's own exact convention", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function saveFeelSupportiveActions(actions: FeelSupportiveAction[]): Promise<void> {", 200);
+  assert.ok(fnBody.includes("await AsyncStorage.setItem(FEEL_SUPPORTIVE_ACTIONS_KEY, JSON.stringify(actions));"));
+});
