@@ -17,6 +17,7 @@ import {
   saveManifestRunState,
   upsertTask,
 } from "../data/storage.ts";
+import { recordArcStrategyProgressIfLinked } from "../data/arcStrategyProgressRecording.ts";
 
 /**
  * live/ManifestTaskLiveScreen.tsx (route /tasks/[id]/manifest)
@@ -65,6 +66,7 @@ export default function ManifestTaskLiveScreen({ taskId }: { taskId: string }) {
     } else {
       await upsertTask(completeTask(task, now));
     }
+    void recordArcStrategyProgressIfLinked(task, new Date(now));
     router.replace({ pathname: "/tasks/[id]/post-task-reward", params: { id: task.id, source: "tasksList" } });
   }
 

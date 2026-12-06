@@ -120,6 +120,7 @@ import {
   saveTaskContinuationLoop,
 } from "../data/storage.ts";
 import { recordSilentTaskCompletionReward } from "../data/postTaskRewards.ts";
+import { recordArcStrategyProgressIfLinked } from "../data/arcStrategyProgressRecording.ts";
 import { loadArcTaskReminderSettings } from "../data/storage.ts";
 import { recomputeTaskTransitionNotification } from "../data/taskTransitionNotification.ts";
 import { recomputeTaskNotStartedNotification } from "../data/taskNotStartedNotification.ts";
@@ -2031,6 +2032,7 @@ export default function ActiveTaskScreen({
       completedTask = { ...completeTask(task, now), notificationId: null, notificationScheduledFor: null };
     }
     await persistTask(completedTask);
+    void recordArcStrategyProgressIfLinked(task, new Date(now));
     // Re-syncs the alarm for the recurring task's own NEXT occurrence
     // immediately, rather than waiting for Today's next lazy reconcile
     // -- the same "re-sync right after a relevant state change"

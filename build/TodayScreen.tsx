@@ -14,6 +14,7 @@ import { appendTaskOccurrenceCompletion, loadTaskOccurrenceCompletions, loadTask
 import type { TaskOccurrenceOverride } from "../arc/taskOccurrenceOverride.ts";
 import { resolveContinuousRoutineOutcome } from "../data/dailyRoutine.ts";
 import { recordSilentTaskCompletionReward } from "../data/postTaskRewards.ts";
+import { recordArcStrategyProgressIfLinked } from "../data/arcStrategyProgressRecording.ts";
 import { reconcilePlannedArcAlarms, reconcileTaskAlarms } from "../data/taskAlarm.ts";
 import { resolveArcRoutineTaskLiveContext } from "../data/dailyPlan.ts";
 import type { ArcRoutineUpcomingTask } from "../arc/nextThreeArcRoutineTasks.ts";
@@ -110,6 +111,7 @@ export default function TodayScreen() {
       await upsertTask(completed);
       setTasks((previous) => (previous ? previous.map((existing) => (existing.id === task.id ? completed : existing)) : previous));
     }
+    void recordArcStrategyProgressIfLinked(task, new Date());
 
     // Continuous vs. Spaced Routines task: same mode-aware branch as
     // build/DailyScheduleScreen.tsx's own handleComplete -- see that

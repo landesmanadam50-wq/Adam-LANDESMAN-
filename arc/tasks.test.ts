@@ -491,6 +491,28 @@ test("normalizeTask preserves already-set purposeManifestId/purposeManifestGoalI
   assert.equal(normalized.purposeManifestTaskOrder, 2);
 });
 
+// ARC Strategy task, Stage 7: arcStrategyTodoItemId is a per-INSTANCE
+// link back to arc/arcStrategyTodo.ts's own lightweight todo item --
+// purely additive, never required, never auto-set.
+
+test("createEmptyTask defaults arcStrategyTodoItemId to null -- no strategy link unless explicitly set", () => {
+  const task = createEmptyTask("t1", "כותרת", "פעולה", "2026-01-01T00:00:00.000Z");
+  assert.equal(task.arcStrategyTodoItemId, null);
+});
+
+test("normalizeTask backfills arcStrategyTodoItemId to null for a record saved before this field existed, never inventing a value, and never crashing", () => {
+  const legacy = { ...createEmptyTask("t1", "כותרת", "פעולה", "2026-01-01T00:00:00.000Z") } as Task;
+  delete (legacy as Partial<Task>).arcStrategyTodoItemId;
+  const normalized = normalizeTask(legacy);
+  assert.equal(normalized.arcStrategyTodoItemId, null);
+});
+
+test("normalizeTask preserves an already-set arcStrategyTodoItemId", () => {
+  const task = { ...createEmptyTask("t1", "כותרת", "פעולה", "2026-01-01T00:00:00.000Z"), arcStrategyTodoItemId: "todo-1" };
+  const normalized = normalizeTask(task);
+  assert.equal(normalized.arcStrategyTodoItemId, "todo-1");
+});
+
 // --- Unified Emotional Check-In and Task Postponement System: findActiveTask ---
 
 test("required test: findActiveTask returns the one task whose status is 'active', never a merely 'paused' one", () => {

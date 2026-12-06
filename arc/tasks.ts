@@ -495,6 +495,22 @@ export interface Task {
    * order "auto-restore every week" by construction.
    */
   weeklyTodoPinnedAfterTaskIdByDay: Record<number, string | null> | null;
+  /**
+   * ARC Strategy task, Stage 7: set only when this Task instance was
+   * created by explicitly scheduling an ArcStrategyTodoItem
+   * (arc/arcStrategyTodo.ts) into the Weekly or Daily layer -- a
+   * per-INSTANCE link, same "link back from the instance, never a
+   * second copy of the task data" shape as `routineTaskTemplateId`/
+   * `parentTaskId` above. null for every ordinary task, including one
+   * created before this field existed. Multiple Task rows (sharing the
+   * same taskIdentityId, via the todo item's own `linkedTaskIdentityId`)
+   * can point at the SAME todo item over time -- each occurrence still
+   * has its own independent schedule/timer/progress/completion status;
+   * only this link is shared. Completing a linked Task is what feeds
+   * data/arcStrategyProgressRecording.ts's own fan-out back into the
+   * strategy's own progress tracking.
+   */
+  arcStrategyTodoItemId: string | null;
   createdAt: string;
   updatedAt: string;
   schemaVersion: number;
@@ -579,6 +595,7 @@ export function createEmptyTask(id: string, title: string, firstAction: string, 
     todoBankItemId: null,
     todoPinnedAfterTaskId: null,
     weeklyTodoPinnedAfterTaskIdByDay: null,
+    arcStrategyTodoItemId: null,
     createdAt: now,
     updatedAt: now,
     schemaVersion: CURRENT_TASK_SCHEMA_VERSION,
@@ -655,6 +672,7 @@ export function normalizeTask(task: Task): Task {
     todoBankItemId: task.todoBankItemId ?? null,
     todoPinnedAfterTaskId: task.todoPinnedAfterTaskId ?? null,
     weeklyTodoPinnedAfterTaskIdByDay: task.weeklyTodoPinnedAfterTaskIdByDay ?? null,
+    arcStrategyTodoItemId: task.arcStrategyTodoItemId ?? null,
     schemaVersion: task.schemaVersion ?? CURRENT_TASK_SCHEMA_VERSION,
   };
 }

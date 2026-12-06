@@ -19,6 +19,7 @@ import {
   upsertManifestGoal,
 } from "../data/manifestGoals.ts";
 import { deleteTask, upsertTask } from "../data/storage.ts";
+import { recordArcStrategyProgressIfLinked } from "../data/arcStrategyProgressRecording.ts";
 
 const RECURRENCE_DAY_LABELS = ["יום א׳", "יום ב׳", "יום ג׳", "יום ד׳", "יום ה׳", "יום ו׳", "שבת"];
 
@@ -105,6 +106,7 @@ export default function ManifestGoalsScreen({ manifestId }: { manifestId: string
 
   async function markTaskComplete(task: Task) {
     await upsertTask(completeTask(task, new Date().toISOString()));
+    void recordArcStrategyProgressIfLinked(task, new Date());
     reload();
   }
 

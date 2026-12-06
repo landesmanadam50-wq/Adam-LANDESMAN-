@@ -87,7 +87,10 @@ test("scenario 1: taskCompletingRef is declared with useRef (not useState) -- it
 // instead -- see live/activeTaskScreen.test.ts's own dedicated test for
 // the full assertion on this exact path.
 test("scenario 1 (superseded by ARC Reminders requirement 8): handleComplete's one-time path never force-navigates to the reflection route any more -- it records the reward/sound and recomputes the transition notification, staying on screen", () => {
-  const fnBody = sliceFn(screen, "async function handleComplete()", 12100);
+  // ARC Strategy task, Stage 7: widened (12100 -> 12300) for the new
+  // recordArcStrategyProgressIfLinked fan-out call, inserted right
+  // after persistTask earlier in this same function.
+  const fnBody = sliceFn(screen, "async function handleComplete()", 12300);
   assert.ok(!fnBody.includes('router.replace({ pathname: "/tasks/[id]/reflect", params: { id: task.id } });'));
   assert.ok(fnBody.includes("await recordSilentTaskCompletionReward(task.id, new Date());"));
   assert.ok(fnBody.includes("await recomputeTaskTransitionNotification(task.id);"));
@@ -135,7 +138,8 @@ test("scenario 2: the complete/next/skip button row and the 'המשימה הוש
 // still does (window widened to 10700 to actually include it -- it sits
 // at offset 10402, past the old 9500-char window).
 test("scenario 3 (superseded by ARC Reminders requirement 8): only the continuous-routine summary branch inside handleComplete still reaches the reflection route -- the one-time path and finishIdentityInsight both recompute the transition notification instead, so there's never a second/duplicated reflection screen for an ordinary completion", () => {
-  const completeBody = sliceFn(screen, "async function handleComplete()", 12100);
+  // ARC Strategy task, Stage 7: widened (12100 -> 12300), same reason as the test above.
+  const completeBody = sliceFn(screen, "async function handleComplete()", 12300);
   const finishBody = sliceFn(screen, "async function finishIdentityInsight", 1450);
   const occurrences = [completeBody, finishBody].filter((body) =>
     body.includes('pathname: "/tasks/[id]/reflect"')

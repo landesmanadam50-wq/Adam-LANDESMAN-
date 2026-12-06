@@ -14,6 +14,7 @@ import { appendTaskOccurrenceCompletion, loadPlannedArcs, loadTaskOccurrenceComp
 import type { TaskOccurrenceOverride } from "../arc/taskOccurrenceOverride.ts";
 import { loadDailyRoutineTemplate, resolveContinuousRoutineOutcome } from "../data/dailyRoutine.ts";
 import { recordSilentTaskCompletionReward } from "../data/postTaskRewards.ts";
+import { recordArcStrategyProgressIfLinked } from "../data/arcStrategyProgressRecording.ts";
 import { reconcilePlannedArcAlarms, reconcileTaskAlarms } from "../data/taskAlarm.ts";
 import { reconcileDailyVisualizationAlarm } from "../data/dailyVisualizationAlarm.ts";
 import { TASK_STATUS_LABELS } from "./TasksListScreen.tsx";
@@ -75,6 +76,7 @@ export default function DailyScheduleScreen() {
       await upsertTask(completed);
       setTasks((previous) => (previous ? previous.map((existing) => (existing.id === task.id ? completed : existing)) : previous));
     }
+    void recordArcStrategyProgressIfLinked(task, new Date());
 
     // Continuous vs. Spaced Routines task: a continuous-mode period's
     // own "✓" completion earns its smile silently and simply stays on

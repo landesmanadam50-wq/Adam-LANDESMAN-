@@ -108,7 +108,10 @@ test("the full Task LIVE flow reaches this screen via SessionReflectionScreen's 
 
 test("the Manifest-kind task's own guided run (live/ManifestTaskLiveScreen.tsx's finishRun) also opens this screen, with source=\"tasksList\" to preserve its pre-existing direct-to-Tasks-list destination", () => {
   const fnIndex = manifestScreen.indexOf("async function finishRun()");
-  const fnBody = manifestScreen.slice(fnIndex, fnIndex + 500);
+  // ARC Strategy task, Stage 7: widened (500 -> 650) for the new
+  // recordArcStrategyProgressIfLinked fan-out call, inserted right
+  // before this screen's own router.replace, above this one.
+  const fnBody = manifestScreen.slice(fnIndex, fnIndex + 650);
   assert.ok(fnBody.includes('pathname: "/tasks/[id]/post-task-reward", params: { id: task.id, source: "tasksList" }'));
   assert.ok(!fnBody.includes('router.replace("/tasks");'), "must route through the shared reward screen, never bypass it with the old direct navigation");
 });
