@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 
 import {
+  ACT_NOW_BODY_LANGUAGE_OPTIONS,
   advanceActNowSession,
   answerAcceptanceChoice,
   answerCompetingUrgeCheck,
@@ -38,6 +39,7 @@ import {
   incrementSavedArcExerciseUsage,
   resolvePreferredSavedArcExercise,
   savedArcExercisesForTask,
+  setSavedArcExerciseLiked,
   upsertSavedArcExerciseInList,
 } from "../arc/savedArcExercise.ts";
 import type { SavedArcExercise } from "../arc/savedArcExercise.ts";
@@ -66,6 +68,13 @@ import type { PurposeManifest } from "../arc/purposeManifest.ts";
 // module (arc/arcEnjoyPreferences.ts), category "manifest_behavior".
 import { incrementPreference, isLiked, pickWeightedBehavior, sortByPreferenceBoost, toggleLike } from "../arc/arcEnjoyPreferences.ts";
 import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
+// Likes Stage 4: the per-TASK-IDENTITY counterpart of the plain
+// sortByPreferenceBoost/incrementPreference pair above -- a body-
+// language option/positive feeling/whole-exercise like now
+// accumulates independently per real-world task, via
+// arc/taskComponentPreferences.ts's own composite-id wrapper, never a
+// second, parallel like-storage mechanism.
+import { incrementTaskPreference, isTaskPreferenceLiked, resolveTaskPreferenceLikeCount, sortTaskScopedByPreferenceBoost } from "../arc/taskComponentPreferences.ts";
 import { resolveBodyLanguageInstructionLines } from "../arc/bodyLanguageSecondPersonCopy.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
 import {
@@ -147,6 +156,7 @@ import ActNowDwellStepRenderer from "./components/ActNowDwellStepRenderer.tsx";
 type ScreenPhase =
   | "loading"
   | "flow"
+  | "feedback"
   | "arc_manifest_choice"
   | "arc_manifest_picker"
   | "arc_manifest_pages"
@@ -225,6 +235,26 @@ export default function ActNowFlowScreen({
    * after mount, e.g. when resuming an existing small-action timer run).
    */
   const [exerciseLikePrefs, setExerciseLikePrefs] = useState<ArcEnjoyPreference[]>([]);
+  /**
+   * Likes Stage 4: the "feedback" phase's own state. `skipManifestAfterFeedback`
+   * remembers finishFlow's own `skipManifest` argument across the
+   * feedback phase, since the ARC-Manifest-eligibility check/tail is
+   * now reached only once the trainee presses "continue" there, never
+   * immediately inside finishFlow itself any more.
+   * `feedbackLikedComponentKeys` is PURELY local, per-mount session
+   * state ("body_language:<id>"/"positive_feeling:<key>"/"exercise_session"),
+   * never persisted itself -- it only gates each like button to at
+   * most one real increment per practice (spec requirement: "one like
+   * per component per practice; repeated taps must not double count").
+   * `pendingWholeExerciseLikePromotion` is consumed once, by
+   * startSmallActionTimer below, the moment this run's own
+   * SavedArcExercise is actually created/updated.
+   */
+  const [skipManifestAfterFeedback, setSkipManifestAfterFeedback] = useState(false);
+  const [feedbackLikedComponentKeys, setFeedbackLikedComponentKeys] = useState<Set<string>>(new Set());
+  const [pendingWholeExerciseLikePromotion, setPendingWholeExerciseLikePromotion] = useState(false);
+  /** Likes Stage 4: loaded once the trainee actually reaches the feedback phase -- feeds isTaskPreferenceLiked/incrementTaskPreference for every row on that screen. */
+  const [taskComponentPrefs, setTaskComponentPrefs] = useState<ArcEnjoyPreference[]>([]);
   const [shortActionMinutes, setShortActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   const [dwellDurationMinutes, setDwellDurationMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   const [now, setNow] = useState(() => Date.now());
@@ -361,9 +391,22 @@ export default function ActNowFlowScreen({
     };
   }, [session?.currentStep]);
 
-  /** ARC Enjoy task, section 1/6: loaded only once the trainee actually reaches this step -- never speculatively on mount, same convention as unpleasant_feeling_name's own effect above. Feeds renderChooseBodyLanguage's own sortByPreferenceBoost wrap. */
+  /**
+   * ARC Enjoy task, section 1/6: loaded only once the trainee actually
+   * reaches one of these two steps -- never speculatively on mount,
+   * same convention as unpleasant_feeling_name's own effect above.
+   * Feeds renderChooseBodyLanguage's own sortByPreferenceBoost wrap
+   * AND (Likes Stage 4) renderGoalFeeling's own task-scoped
+   * sortTaskScopedByPreferenceBoost -- the same one flat preference
+   * list backs both the plain, global "body_language" category and
+   * the new per-identity "task_body_language"/"task_positive_feeling"
+   * categories, so one load covers every consumer; reloaded fresh
+   * every time either step is (re-)entered, so a like recorded on the
+   * feedback phase of an EARLIER practice this session is already
+   * reflected next time.
+   */
   useEffect(() => {
-    if (!session || session.currentStep !== "choose_body_language") return;
+    if (!session || (session.currentStep !== "choose_body_language" && session.currentStep !== "goal_feeling")) return;
     let cancelled = false;
     void loadArcEnjoyPreferences().then((loaded) => {
       if (!cancelled) setBodyLanguagePrefs(loaded);
@@ -477,18 +520,75 @@ export default function ActNowFlowScreen({
       return;
     }
 
+    // Likes Stage 4 (Persistent Task Identity task, spec section 8):
+    // a short, always-shown "מה עזר לך בתרגיל?" feedback phase, reached
+    // on every ordinary completion path (both the natural end of
+    // encoding, and the two "ready for action" early exits above --
+    // neither of which set `returnTo`) but NEVER on the two `returnTo`
+    // hand-off branches above, which both already returned before this
+    // point. `skipManifest` is remembered so continuePastFeedback below
+    // (reached once the trainee presses "continue" there) still skips
+    // ARC Manifest for an early exit, exactly as this function itself
+    // used to decide immediately.
+    setSkipManifestAfterFeedback(skipManifest);
+    setFeedbackLikedComponentKeys(new Set());
+    setPendingWholeExerciseLikePromotion(false);
+    setTaskComponentPrefs(await loadArcEnjoyPreferences());
+    setPhase("feedback");
+  }
+
+  /**
+   * Likes Stage 4: the one shared handler for every "like" row on the
+   * feedback phase -- body-language chips, the positive feeling used,
+   * and the whole-exercise like (componentId "need_arc", same fixed id
+   * the now-removed small_action_timer toggle used to use, so a
+   * pre-Stage-4 preference entry under the OLD, non-task-scoped
+   * "exercise_session"/"need_arc" pair is simply never read again,
+   * never migrated -- a fresh per-identity count starts at 0, which is
+   * the correct, harmless "no preference signal yet" state). Gated by
+   * `feedbackLikedComponentKeys` so a repeated tap on the SAME
+   * component, within this one practice, never double-increments --
+   * "one like per component per practice."
+   */
+  async function handleFeedbackLike(category: "task_body_language" | "task_positive_feeling" | "task_exercise_session", componentId: string) {
+    const key = `${category}:${componentId}`;
+    if (feedbackLikedComponentKeys.has(key) || !taskIdentityId) return;
+    const nowIso = new Date().toISOString();
+    const updated = incrementTaskPreference(taskComponentPrefs, category, taskIdentityId, componentId, nowIso);
+    setTaskComponentPrefs(updated);
+    await saveArcEnjoyPreferences(updated);
+    setFeedbackLikedComponentKeys((prev) => new Set(prev).add(key));
+    if (category === "task_exercise_session" && resolveTaskPreferenceLikeCount(updated, category, taskIdentityId, componentId) === 2) {
+      // "a SECOND like (on a repeat of the same exercise) = promote to
+      // 'preferred exercise'" -- no SavedArcExercise exists yet for
+      // THIS run at feedback time (startSmallActionTimer below is the
+      // one place that creates/updates it), so this only sets a flag;
+      // startSmallActionTimer consumes it the moment that record
+      // actually exists.
+      setPendingWholeExerciseLikePromotion(true);
+    }
+  }
+
+  function continuePastFeedback() {
+    void continuePastFeedbackAsync();
+  }
+
+  /**
+   * The ARC-Manifest-eligibility check/tail finishFlow itself used to
+   * run immediately -- now reached only once the trainee presses
+   * "continue" on the feedback phase, per `skipManifestAfterFeedback`.
+   */
+  async function continuePastFeedbackAsync() {
     // ARC Manifest step task: ARC Manifest is specifically a precursor
     // to the SHORT ACTION ("קידוד ← בחירה אם לבצע ARC Manifest ← מניפסט
     // ← ביצוע הפעולה הקצרה"), never a precursor to an ARC Focus/ARC
-    // Behaviour hand-off -- neither of which ever performs a short
-    // action at all. Both returnTo branches above already returned, so
-    // this eligibility check only ever runs on the ordinary completion
-    // path that's actually heading toward the short-action timer.
+    // Behaviour hand-off -- neither of which ever reaches the feedback
+    // phase at all (both already returned inside finishFlow above).
     // Need ARC: Adaptive Habit Preparation & Task Support task: never
     // offered on a "ready for action" early exit either (skipManifest)
     // -- Manifest is only ever a post-encoding precursor, which an
     // early exit by definition never reaches.
-    const manifests = skipManifest ? [] : await loadPurposeManifests();
+    const manifests = skipManifestAfterFeedback ? [] : await loadPurposeManifests();
     const eligible = resolveEligiblePurposeManifests(manifests);
     if (eligible.length > 0) {
       // ARC Enjoy task, section 5: loaded once here, right alongside
@@ -599,6 +699,17 @@ export default function ActNowFlowScreen({
       updated = { ...refreshed, liked: prefillSource.liked, usageCount: prefillSource.usageCount, createdAt: prefillSource.createdAt };
     } else {
       updated = createSavedArcExerciseFromSession(session, generateSavedArcExerciseId(), "need_arc", nowIso, { taskId: taskIdentityId ?? taskId });
+    }
+    // Likes Stage 4: the feedback phase's own whole-exercise like,
+    // reaching exactly 2 for this task identity, promotes THIS run's
+    // own resulting SavedArcExercise (the `updated` record just
+    // computed above, the earliest point one actually exists) to
+    // "preferred" -- the "2nd like -> saved as preferred exercise"
+    // requirement. Never re-reads taskComponentPrefs itself; the flag
+    // alone is the trigger, set once at feedback time.
+    if (pendingWholeExerciseLikePromotion) {
+      updated = setSavedArcExerciseLiked(updated, true, nowIso);
+      setPendingWholeExerciseLikePromotion(false);
     }
     await saveSavedArcExercises(upsertSavedArcExerciseInList(allExercises, updated));
 
@@ -778,11 +889,68 @@ export default function ActNowFlowScreen({
               </Pressable>
             </View>
           )}
-          {/* ARC Enjoy task, section 1/7: a generic, session-level like for the WHOLE Need ARC exercise -- independent of any per-step signal, never gating/altering the buttons above. */}
-          <Pressable style={styles.secondaryButton} onPress={() => void toggleExerciseSessionLike("need_arc")}>
-            <Text style={styles.secondaryButtonText}>{isLiked(exerciseLikePrefs, "exercise_session", "need_arc") ? "♥ אהבתי את Need ARC" : "♡ אהבתי את Need ARC"}</Text>
-          </Pressable>
         </View>
+      </SafeAreaView>
+    );
+  }
+
+  // Likes Stage 4: the short "מה עזר לך בתרגיל?" feedback phase --
+  // reached once per ordinary completion (see finishFlow's own doc),
+  // before the (unchanged) ARC-Manifest/short-action-timer tail.
+  // Renders ONLY the rows for components actually used this practice
+  // (never a like button for one that wasn't), and the whole-exercise
+  // like unconditionally -- "short," and the action is always
+  // reachable without giving any likes at all (continuePastFeedback
+  // never checks any like state).
+  if (phase === "feedback" && session) {
+    const usedBodyLanguageOptions = ACT_NOW_BODY_LANGUAGE_OPTIONS.filter((option) => session.selectedBodyLanguageOptionIds.includes(option.id));
+    const usedFeelingLabel = session.selectedFeeling
+      ? SUPPORTIVE_FEELINGS.find((entry) => entry.key === session.selectedFeeling)?.label ?? session.selectedFeeling
+      : session.customFeelingText;
+    const usedFeelingComponentId = session.selectedFeeling ?? session.customFeelingText;
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          <Text style={styles.title}>מה עזר לך בתרגיל?</Text>
+          {usedBodyLanguageOptions.length > 0 && (
+            <View style={styles.stepBlock}>
+              <Text style={styles.hint}>שפת גוף</Text>
+              <View style={styles.chipRow}>
+                {usedBodyLanguageOptions.map((option) => (
+                  <Pressable key={option.id} style={styles.secondaryButton} onPress={() => void handleFeedbackLike("task_body_language", option.id)}>
+                    <Text style={styles.secondaryButtonText}>
+                      {taskIdentityId && isTaskPreferenceLiked(taskComponentPrefs, "task_body_language", taskIdentityId, option.id) ? "♥ " : "♡ "}
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          )}
+          {!!usedFeelingComponentId && (
+            <View style={styles.stepBlock}>
+              <Text style={styles.hint}>רגש חיובי</Text>
+              <Pressable style={styles.secondaryButton} onPress={() => void handleFeedbackLike("task_positive_feeling", usedFeelingComponentId)}>
+                <Text style={styles.secondaryButtonText}>
+                  {taskIdentityId && isTaskPreferenceLiked(taskComponentPrefs, "task_positive_feeling", taskIdentityId, usedFeelingComponentId) ? "♥ " : "♡ "}
+                  {usedFeelingLabel}
+                </Text>
+              </Pressable>
+            </View>
+          )}
+          <View style={styles.stepBlock}>
+            <Pressable style={styles.secondaryButton} onPress={() => void handleFeedbackLike("task_exercise_session", "need_arc")}>
+              <Text style={styles.secondaryButtonText}>
+                {taskIdentityId && isTaskPreferenceLiked(taskComponentPrefs, "task_exercise_session", taskIdentityId, "need_arc")
+                  ? "♥ אהבתי את התרגיל כולו"
+                  : "♡ אהבתי את התרגיל כולו"}
+              </Text>
+            </Pressable>
+          </View>
+          <Pressable style={styles.primaryButton} onPress={continuePastFeedback}>
+            <Text style={styles.primaryButtonText}>המשך</Text>
+          </Pressable>
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -904,11 +1072,19 @@ export default function ActNowFlowScreen({
   const copy = ACT_NOW_STEP_COPY[session.currentStep];
 
   function renderGoalFeeling() {
+    // Likes Stage 4: net new -- feelings were never boosted before
+    // this stage. Task-scoped (per this task identity's own
+    // "task_positive_feeling" likes) whenever a real taskIdentityId is
+    // known; the plain, unboosted catalog order otherwise (the task-
+    // less standalone entry point).
+    const orderedFeelings = taskIdentityId
+      ? sortTaskScopedByPreferenceBoost(SUPPORTIVE_FEELINGS, bodyLanguagePrefs, "task_positive_feeling", taskIdentityId, (entry) => entry.key)
+      : SUPPORTIVE_FEELINGS;
     return (
       <View style={styles.stepBlock}>
         <Text style={styles.prompt}>{copy.question}</Text>
         <View style={styles.chipRow}>
-          {SUPPORTIVE_FEELINGS.map((entry) => {
+          {orderedFeelings.map((entry) => {
             const selected = session!.selectedFeeling === entry.key;
             return (
               <Pressable key={entry.key} style={[styles.chip, selected && styles.chipSelected]} onPress={() => updateSession((current) => setFeelingSelection(current, entry.key, null))}>
@@ -1049,12 +1225,19 @@ export default function ActNowFlowScreen({
   }
 
   function renderChooseBodyLanguage() {
-    // ARC Enjoy task, section 1/6: a STABLE boost, never a filter --
-    // resolveEligibleBodyLanguageOptions' own eligibility filtering
-    // happens first and is completely unaffected; sortByPreferenceBoost
-    // only ever reorders what's already eligible, never drops/adds an
-    // entry, so every option (liked or not) stays available to try.
-    const eligible = sortByPreferenceBoost(resolveEligibleBodyLanguageOptions(session!.contractionRegions), bodyLanguagePrefs, "body_language");
+    // ARC Enjoy task, section 1/6 / Likes Stage 4: a STABLE boost,
+    // never a filter -- resolveEligibleBodyLanguageOptions' own
+    // eligibility filtering happens first and is completely
+    // unaffected; the boost below only ever reorders what's already
+    // eligible, never drops/adds an entry, so every option (liked or
+    // not) stays available to try. Task-scoped (per this task
+    // identity's own "task_body_language" likes) whenever a real
+    // taskIdentityId is known -- falls back to the plain, global
+    // "body_language" boost for the task-less (standalone) entry point.
+    const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);
+    const eligible = taskIdentityId
+      ? sortTaskScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", taskIdentityId, (option) => option.id)
+      : sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language");
     function handleToggle(optionId: BodyLanguageOptionId) {
       updateSession((current) => toggleBodyLanguageOption(current, optionId));
     }

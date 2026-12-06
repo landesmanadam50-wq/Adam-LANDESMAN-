@@ -17,7 +17,34 @@
  * module; the caller loads/saves the whole list via data/storage.ts.
  */
 
-export type ArcEnjoyPreferenceCategory = "body_language" | "manifest_behavior" | "exercise_session" | "task";
+export type ArcEnjoyPreferenceCategory =
+  | "body_language"
+  | "manifest_behavior"
+  | "exercise_session"
+  | "task"
+  /**
+   * Likes Stage 4 (Persistent Task Identity task, spec section 6/7/9):
+   * the SAME accumulating-weight usage as "body_language"/
+   * "manifest_behavior" above, but scoped PER TASK IDENTITY -- a body-
+   * language option or positive feeling that helps for one task
+   * identity isn't necessarily the one that helps for another. Never
+   * iterated "all entries of a category" blind -- every consumer
+   * always goes through arc/taskComponentPreferences.ts's own
+   * composite-id wrapper functions, which pass an explicit, already-
+   * scoped id, so these entries never collide with the global,
+   * non-task-scoped "body_language" entries above despite sharing this
+   * one flat list.
+   */
+  | "task_body_language"
+  | "task_positive_feeling"
+  /**
+   * The per-task-identity whole-exercise like (arc/taskComponentPreferences.ts),
+   * superseding the former global, fixed-id "exercise_session" Need ARC
+   * toggle -- reaching exactly 2 likes for a task identity promotes
+   * that run's SavedArcExercise to "preferred" (live/ActNowFlowScreen.tsx's
+   * own startSmallActionTimer).
+   */
+  | "task_exercise_session";
 
 export interface ArcEnjoyPreference {
   category: ArcEnjoyPreferenceCategory;

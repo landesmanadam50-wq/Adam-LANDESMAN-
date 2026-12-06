@@ -176,7 +176,7 @@ test("widen_field/sound_awareness render a purely decorative, screen-level arrow
   assert.ok(nearby.includes('pointerEvents="none"'));
 });
 
-test("finishFlow completes the session and, once neither ARC Focus/Behaviour hand-off nor ARC Manifest applies, proceeds to the duration stepper -- the actual snapshot-capture/small-action-timer-creation tail lives in the separate startSmallActionTimer function, parameterized by the trainee's own chosen duration, never a hardcoded constant", () => {
+test("finishFlow completes the session and, once neither ARC Focus/Behaviour hand-off applies, proceeds to the new 'feedback' phase (Likes Stage 4) -- never a hardcoded duration constant", () => {
   // Need ARC: Adaptive Habit Preparation & Task Support task:
   // finishFlowAndStartTimer is renamed to finishFlow and now takes a
   // { skipManifest, sessionOverride? } argument -- the two "ready for
@@ -185,19 +185,33 @@ test("finishFlow completes the session and, once neither ARC Focus/Behaviour han
   // it with skipManifest: false, matching this function's own former
   // unconditional behavior.
   const fnIndex = screen.indexOf("async function finishFlow(");
-  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  async function proceedPastArcManifest", fnIndex));
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  function continuePastFeedback", fnIndex));
   assert.ok(fnBody.includes("const current = sessionOverride ?? session;"));
   assert.ok(fnBody.includes("completeActNowSession(current, nowIso)"));
-  // ARC Enjoy task, section 5: the no-eligible-manifest fallthrough now
-  // calls the ONE shared proceedPastArcManifest() (which itself lands
-  // on "short_action_duration" for every task with no active enjoy
-  // stage) rather than inlining setPhase("short_action_duration")
-  // directly -- see the dedicated proceedPastArcManifest test below.
-  assert.ok(fnBody.includes("await proceedPastArcManifest();"));
+  // Likes Stage 4: the no-eligible-manifest/ARC-Manifest-tail logic
+  // moved out of finishFlow itself into continuePastFeedbackAsync,
+  // reached only once the trainee presses "continue" on the new
+  // feedback phase -- finishFlow itself now ends by setting that
+  // phase, remembering skipManifest for continuePastFeedbackAsync to
+  // use later.
+  assert.ok(fnBody.includes("setSkipManifestAfterFeedback(skipManifest);"));
+  assert.ok(fnBody.includes('setPhase("feedback");'));
+  assert.ok(!fnBody.includes("await proceedPastArcManifest();"), "finishFlow itself must no longer call the ARC-Manifest tail directly");
   assert.ok(!fnBody.includes("SMALL_ACTION_DURATION_MINUTES"), "the old hardcoded duration constant must be gone");
+});
 
+test("continuePastFeedbackAsync (reached from the feedback phase's own 'המשך' button) carries the ARC-Manifest-eligibility check/tail finishFlow itself used to run immediately, honoring skipManifestAfterFeedback", () => {
+  const fnIndex = screen.indexOf("async function continuePastFeedbackAsync()");
+  const fnEnd = screen.indexOf("\n  /**\n   * ARC Enjoy task, section 5: the ONE shared", fnIndex);
+  const fnBody = screen.slice(fnIndex, fnEnd);
+  assert.ok(fnBody.includes("const manifests = skipManifestAfterFeedback ? [] : await loadPurposeManifests();"));
+  assert.ok(fnBody.includes('setPhase("arc_manifest_choice");'));
+  assert.ok(fnBody.includes("await proceedPastArcManifest();"));
+});
+
+test("the actual snapshot-capture/small-action-timer-creation tail lives in the separate startSmallActionTimer function, parameterized by the trainee's own chosen duration, never a hardcoded constant", () => {
   const tailIndex = screen.indexOf("async function startSmallActionTimer(durationMinutes: number)");
-  const tailBody = screen.slice(tailIndex, tailIndex + 3600);
+  const tailBody = screen.slice(tailIndex, tailIndex + 4300);
   // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
   // the legacy ActNowSnapshot/Task.savedActNowExerciseId read-write is
   // gone, replaced by the shared, multi-entry SavedArcExercise store.
@@ -210,6 +224,12 @@ test("finishFlow completes the session and, once neither ARC Focus/Behaviour han
   assert.ok(tailBody.includes("createActNowSmallActionTimerRun(taskId, durationMinutes, nowIso, session.firstActionText)"));
   assert.ok(tailBody.includes("saveActNowSmallActionTimerRun(run)"));
   assert.ok(!tailBody.includes("TaskTimerRun"), "must never touch the main task timer");
+  // Likes Stage 4: the pending whole-exercise-like promotion (set on
+  // the feedback phase, reaching exactly 2 likes for this task
+  // identity) is consumed here, the earliest point `updated` (this
+  // run's own resulting SavedArcExercise) actually exists.
+  assert.ok(tailBody.includes("if (pendingWholeExerciseLikePromotion) {"));
+  assert.ok(tailBody.includes("updated = setSavedArcExerciseLiked(updated, true, nowIso);"));
 });
 
 test("bug fix: editing an exercise mid-session preserves its ORIGINAL source/triggerText/reactionText/componentStepIds when refreshing it -- now that prefillSource can be arc_behaviour-sourced too (not just need_arc), hardcoding \"need_arc\" here would have silently reclassified an edited ARC-Behaviour-saved exercise and wiped its trigger/reaction/step-subset, breaking ARC Behaviour's own later re-practice of that same record", () => {
@@ -289,13 +309,14 @@ test("finishing the flow also captures and saves the one shared SupportiveExperi
 
 test("the small-action timer run is created with the session's own firstActionText, carried on the run itself (never only in React state, so it survives a cold resume)", () => {
   const fnIndex = screen.indexOf("async function startSmallActionTimer(durationMinutes: number)");
-  // Window widened (1200 -> 3300 -> 3500): ARC Behaviour / Need ARC
-  // Shared Exercise Templates task, Stage 6's own comparableFields/
+  // Window widened (1200 -> 3300 -> 3500 -> 3900): ARC Behaviour / Need
+  // ARC Shared Exercise Templates task, Stage 6's own comparableFields/
   // unedited/SavedArcExercise upsert logic, inserted before this call,
   // pushed the anchor further from fnIndex -- widened again after a
   // later request's own source-preserving refresh fix added more text
-  // before it.
-  const fnBody = screen.slice(fnIndex, fnIndex + 3500);
+  // before it, then again for Likes Stage 4's own pending-whole-
+  // exercise-like-promotion block.
+  const fnBody = screen.slice(fnIndex, fnIndex + 4300);
   assert.ok(fnBody.includes("createActNowSmallActionTimerRun(taskId, durationMinutes, nowIso, session.firstActionText)"));
 });
 
@@ -555,15 +576,17 @@ test("the title/restart-button strings are fully renamed to 'Need ARC' -- no lef
 
 // --- ARC Enjoy task, section 1/6: body-language preference priority ---
 
-test("renderChooseBodyLanguage wraps the already-eligible options with sortByPreferenceBoost -- a STABLE boost applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering, never changing which options are eligible, only their order", () => {
+test("renderChooseBodyLanguage wraps the already-eligible options with a preference boost -- a STABLE boost applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering, never changing which options are eligible, only their order; task-scoped (Likes Stage 4) whenever a real taskIdentityId is known, falling back to the plain, global boost for the task-less standalone entry point", () => {
   const fnIndex = screen.indexOf("function renderChooseBodyLanguage() {");
-  const fnBody = screen.slice(fnIndex, fnIndex + 650);
+  const fnBody = screen.slice(fnIndex, fnIndex + 1100);
+  assert.ok(fnBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);"));
   assert.ok(
     fnBody.includes(
-      'const eligible = sortByPreferenceBoost(resolveEligibleBodyLanguageOptions(session!.contractionRegions), bodyLanguagePrefs, "body_language");'
+      'sortTaskScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", taskIdentityId, (option) => option.id)'
     ),
-    "sortByPreferenceBoost must wrap resolveEligibleBodyLanguageOptions' own result, never replace or precede its own eligibility filtering"
+    "the task-scoped boost must wrap eligibleOptions, never replace or precede its own eligibility filtering"
   );
+  assert.ok(fnBody.includes('sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language")'), "the plain, global boost must remain as the fallback for a null taskIdentityId");
 });
 
 test("bodyLanguagePrefs is loaded only once the trainee actually reaches choose_body_language -- never speculatively on mount, same convention as goal_first_action's own effect", () => {
@@ -597,14 +620,46 @@ test("the picker's own like state never affects onToggle's selection callback, n
 
 // --- ARC Enjoy task, section 1/7: the generic "I liked this exercise" toggle ---
 
-test("Need ARC's small_action_timer finished block has a session-level like toggle (category exercise_session, fixed id need_arc), never gating/altering the existing 'המשך למשימה'/'Need ARC' buttons", () => {
+test("Likes Stage 4: the small_action_timer finished block's OLD global, fixed-id 'need_arc' session-level like toggle is fully removed -- never gating/altering the existing 'המשך למשימה'/'Need ARC' buttons, which stay unchanged", () => {
   assert.ok(screen.includes('import { incrementPreference, isLiked, pickWeightedBehavior, sortByPreferenceBoost, toggleLike } from "../arc/arcEnjoyPreferences.ts";'));
   const phaseIndex = screen.indexOf('if (phase === "small_action_timer" && timerRun) {');
   const phaseBody = screen.slice(phaseIndex, screen.indexOf('if (!session) return null;', phaseIndex));
-  assert.ok(phaseBody.includes('toggleExerciseSessionLike("need_arc")'));
-  assert.ok(phaseBody.includes('isLiked(exerciseLikePrefs, "exercise_session", "need_arc")'));
+  assert.ok(!phaseBody.includes('toggleExerciseSessionLike("need_arc")'), "the old global whole-exercise like must be gone from this screen -- superseded by the feedback phase's own per-identity 'task_exercise_session' like");
+  assert.ok(!phaseBody.includes('isLiked(exerciseLikePrefs, "exercise_session", "need_arc")'));
   assert.ok(phaseBody.includes("onPress={returnToTaskOrBack}"), "the existing 'המשך למשימה' button must be unchanged");
   assert.ok(phaseBody.includes("onPress={() => void restartFlow()}"), "the existing 'Need ARC' restart button must be unchanged");
+});
+
+// --- Likes Stage 4: the "feedback" phase ("מה עזר לך בתרגיל?") ---
+
+test("the feedback phase renders only the rows for components actually used this practice -- body-language chips gated on selectedBodyLanguageOptionIds.length, the feeling row gated on a selected/custom feeling -- plus the whole-exercise like UNCONDITIONALLY, and a 'המשך' button that is never gated on any like state", () => {
+  const phaseIndex = screen.indexOf('if (phase === "feedback" && session) {');
+  assert.ok(phaseIndex !== -1);
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 2900);
+  assert.ok(phaseBody.includes("usedBodyLanguageOptions.length > 0 && ("));
+  assert.ok(phaseBody.includes("!!usedFeelingComponentId && ("));
+  assert.ok(phaseBody.includes('handleFeedbackLike("task_body_language", option.id)'));
+  assert.ok(phaseBody.includes('handleFeedbackLike("task_positive_feeling", usedFeelingComponentId)'));
+  assert.ok(phaseBody.includes('handleFeedbackLike("task_exercise_session", "need_arc")'));
+  assert.ok(phaseBody.includes("onPress={continuePastFeedback}"));
+  assert.ok(!phaseBody.includes("disabled"), "the continue button and every like row must never be disabled by like state");
+});
+
+test("handleFeedbackLike increments the per-identity preference at most once per component per practice (gated by feedbackLikedComponentKeys), and sets pendingWholeExerciseLikePromotion only once the whole-exercise like reaches exactly 2 for this identity", () => {
+  const fnIndex = screen.indexOf('async function handleFeedbackLike(');
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  function continuePastFeedback", fnIndex));
+  assert.ok(fnBody.includes("if (feedbackLikedComponentKeys.has(key) || !taskIdentityId) return;"), "a repeated tap on the SAME component this practice must be a no-op -- never a double count");
+  assert.ok(fnBody.includes("incrementTaskPreference(taskComponentPrefs, category, taskIdentityId, componentId, nowIso)"));
+  assert.ok(fnBody.includes('setFeedbackLikedComponentKeys((prev) => new Set(prev).add(key));'));
+  assert.ok(fnBody.includes('resolveTaskPreferenceLikeCount(updated, category, taskIdentityId, componentId) === 2'));
+  assert.ok(fnBody.includes("setPendingWholeExerciseLikePromotion(true);"));
+});
+
+test("finishFlow resets the feedback phase's own per-practice state fresh every time -- never carrying a stale liked-this-practice set or promotion flag from an earlier run", () => {
+  const fnIndex = screen.indexOf("async function finishFlow(");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  function continuePastFeedback", fnIndex));
+  assert.ok(fnBody.includes("setFeedbackLikedComponentKeys(new Set());"));
+  assert.ok(fnBody.includes("setPendingWholeExerciseLikePromotion(false);"));
 });
 
 test("ARC Manifest's pages render THREE distinguishable buttons -- return-to-task (Stage 5), per-behavior like (Stage 5, category manifest_behavior), and this stage's own exercise-level like (category exercise_session, fixed id arc_manifest) -- each a separate, independent signal", () => {
