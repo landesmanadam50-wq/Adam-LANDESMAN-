@@ -117,6 +117,7 @@ import { handleFreeTimeWindowNotificationEvent, recomputeFreeTimeWindowNotificat
 import { handleDynamicPlanningAlarmFired, handleDynamicPlanningNotificationEvent } from "./dynamicPlanningNotification.ts";
 import { handleProactiveSupportNotificationEvent } from "./proactiveSupportNotification.ts";
 import { handleTaskMemoryReminderAlarmFired, handleTaskMemoryReminderNotificationEvent } from "./taskActionReminderNotification.ts";
+import { handleNeedArcPreTaskAlarmFired, handleNeedArcPreTaskAlertEvent } from "./needArcPreTaskNotification.ts";
 import { handleMorningAlarmAction, turnOffMorningAlarm } from "./morningAlarm.ts";
 import { resolveLatestReflectionForTask, resolveTaskAlarmNotificationContent } from "../arc/taskReflection.ts";
 
@@ -337,6 +338,13 @@ export function registerTaskAlarmForegroundService(): void {
         const isTaskMemoryReminderArm = notification.data?.kind === "taskMemoryReminderArm";
         const taskMemoryReminderTaskId = typeof notification.data?.taskId === "string" ? notification.data.taskId : null;
 
+        // Need ARC: Adaptive Habit Preparation & Task Support task: the
+        // scheduled pre-task Need ARC practice's own silent arm
+        // placeholder -- exactly the isTaskMemoryReminderArm pattern
+        // above.
+        const isNeedArcPreTaskAlertArm = notification.data?.kind === "needArcPreTaskAlertArm";
+        const needArcPreTaskAlertTaskId = typeof notification.data?.taskId === "string" ? notification.data.taskId : null;
+
         // ARCHI -- Dynamic Time Planning & Free-Window Utilization task,
         // section 1: the free-time-window notification's own silent arm
         // placeholder -- exactly the isTaskNotStartedArm pattern above.
@@ -405,6 +413,14 @@ export function registerTaskAlarmForegroundService(): void {
 
         if (isTaskMemoryReminderArm && taskMemoryReminderTaskId) {
           handleTaskMemoryReminderAlarmFired(taskMemoryReminderTaskId, new Date()).then(async () => {
+            if (notificationId) await notifee.cancelNotification(notificationId).catch(() => {});
+            stop();
+          });
+          return;
+        }
+
+        if (isNeedArcPreTaskAlertArm && needArcPreTaskAlertTaskId) {
+          handleNeedArcPreTaskAlarmFired(needArcPreTaskAlertTaskId, new Date()).then(async () => {
             if (notificationId) await notifee.cancelNotification(notificationId).catch(() => {});
             stop();
           });
@@ -1694,6 +1710,16 @@ export async function handleTaskAlarmEvent(event: Event): Promise<void> {
   // onBackgroundEvent/onForegroundEvent registration.
   if (data.kind === "taskMemoryReminder") {
     await handleTaskMemoryReminderNotificationEvent(event);
+    return;
+  }
+
+  // Need ARC: Adaptive Habit Preparation & Task Support task: the
+  // scheduled pre-task Need ARC alert's own real, displayed
+  // notification -- a bare tap clears the alert and opens Need ARC
+  // directly, routed through the shared handleNeedArcPreTaskAlertEvent
+  // (data/needArcPreTaskNotification.ts).
+  if (data.kind === "needArcPreTaskAlert") {
+    await handleNeedArcPreTaskAlertEvent(event);
     return;
   }
 

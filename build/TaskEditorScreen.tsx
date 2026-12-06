@@ -52,6 +52,7 @@ import type { FeelingActionLink, InternalAction, SupportiveFeeling, TaskFeelingL
 import MonthlyCalendar from "../live/components/MonthlyCalendar.tsx";
 import TaskLinkedActionPicker from "../live/components/TaskLinkedActionPicker.tsx";
 import { recomputeTaskMemoryReminderNotification } from "../data/taskActionReminderNotification.ts";
+import { recomputeNeedArcPreTaskAlert } from "../data/needArcPreTaskNotification.ts";
 import { recomputeAllScheduleDependentNotifications } from "../data/scheduleDependentNotifications.ts";
 
 const RECURRENCE_DAY_LABELS = ["יום א׳", "יום ב׳", "יום ג׳", "יום ד׳", "יום ה׳", "יום ו׳", "שבת"];
@@ -327,6 +328,10 @@ export default function TaskEditorScreen({
     // deleted/canceled" -- archiving a task with linked ARC-Memory
     // exercises must retire its own armed reminder immediately too.
     await recomputeTaskMemoryReminderNotification(new Date());
+    // Need ARC: Adaptive Habit Preparation & Task Support task: same
+    // "cancel if deleted/canceled" requirement for a scheduled pre-task
+    // Need ARC alert.
+    await recomputeNeedArcPreTaskAlert(new Date());
     setConfirmArchive(false);
     router.replace("/tasks");
   }

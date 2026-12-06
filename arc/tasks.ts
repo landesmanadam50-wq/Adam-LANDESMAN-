@@ -168,6 +168,19 @@ export interface Task {
    */
   arcWindowMinutesBefore: number | null;
   /**
+   * Need ARC: Adaptive Habit Preparation & Task Support task: an
+   * OPTIONAL, explicitly-set number of minutes before this task's own
+   * scheduled start time at which a Need ARC practice is due -- set by
+   * ArcBehaviourLiveScreen.tsx's own post-practice prompt, every time
+   * the "Need ARC" choice is completed (never "מעולה", which clears
+   * this field back to null instead). null (the default) means no
+   * scheduled pre-task practice at all. Mirrors arcWindowMinutesBefore's
+   * own "N minutes before this task" precedent, but drives a
+   * completely independent mechanism (data/needArcPreTaskNotification.ts),
+   * never the old ARC-window/PlannedArc alarm machinery.
+   */
+  needArcPreTaskMinutesBefore: number | null;
+  /**
    * Automatic Routine Builder: set only for a task generated from a
    * RoutineTaskTemplate (see arc/dailyRoutine.ts) -- links this Task
    * back to the template entry it was materialized from, so editing or
@@ -487,6 +500,7 @@ export function createEmptyTask(id: string, title: string, firstAction: string, 
     taskKind: "standard",
     manifestProfile: null,
     arcWindowMinutesBefore: null,
+    needArcPreTaskMinutesBefore: null,
     routineTaskTemplateId: null,
     routinePeriodId: null,
     breakAfter: null,
@@ -560,6 +574,7 @@ export function normalizeTask(task: Task): Task {
     taskKind: task.taskKind ?? "standard",
     manifestProfile: task.manifestProfile ?? null,
     arcWindowMinutesBefore: task.arcWindowMinutesBefore ?? null,
+    needArcPreTaskMinutesBefore: task.needArcPreTaskMinutesBefore ?? null,
     routineTaskTemplateId: task.routineTaskTemplateId ?? null,
     routinePeriodId: task.routinePeriodId ?? null,
     breakAfter: task.breakAfter ?? null,

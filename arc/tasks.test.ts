@@ -395,6 +395,28 @@ test("normalizeTask preserves an already-set arcWindowMinutesBefore", () => {
   assert.equal(normalizeTask(task).arcWindowMinutesBefore, 5);
 });
 
+// Need ARC: Adaptive Habit Preparation & Task Support task:
+// needArcPreTaskMinutesBefore is purely additive -- never required,
+// never auto-set, set only by ArcBehaviourLiveScreen.tsx's own
+// post-practice prompt.
+
+test("createEmptyTask defaults needArcPreTaskMinutesBefore to null -- no scheduled pre-task Need ARC practice unless explicitly set", () => {
+  const task = createEmptyTask("t1", "כותרת", "פעולה", "2026-01-01T00:00:00.000Z");
+  assert.equal(task.needArcPreTaskMinutesBefore, null);
+});
+
+test("normalizeTask backfills needArcPreTaskMinutesBefore to null for a record saved before this field existed, never inventing a value", () => {
+  const legacy = { ...createEmptyTask("t1", "כותרת", "פעולה", "2026-01-01T00:00:00.000Z") } as Task;
+  delete (legacy as Partial<Task>).needArcPreTaskMinutesBefore;
+  const normalized = normalizeTask(legacy);
+  assert.equal(normalized.needArcPreTaskMinutesBefore, null);
+});
+
+test("normalizeTask preserves an already-set needArcPreTaskMinutesBefore", () => {
+  const task = { ...createEmptyTask("t1", "כותרת", "פעולה", "2026-01-01T00:00:00.000Z"), needArcPreTaskMinutesBefore: 5 };
+  assert.equal(normalizeTask(task).needArcPreTaskMinutesBefore, 5);
+});
+
 // Manifest Goals & Automatic Task Scheduling task: purposeManifestId/
 // purposeManifestGoalId/purposeManifestTaskOrder are purely additive --
 // never required, never auto-set, and completely unrelated to the

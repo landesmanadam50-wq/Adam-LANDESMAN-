@@ -133,6 +133,7 @@ import { loadArcFocusSettings, saveArcFocusSession } from "../data/storage.ts";
 import type { TaskLinkedAction } from "../arc/taskLinkedAction.ts";
 import { resolveLinkedActionStaticRoute } from "../arc/taskLinkedAction.ts";
 import { recomputeTaskMemoryReminderNotification } from "../data/taskActionReminderNotification.ts";
+import { recomputeNeedArcPreTaskAlert } from "../data/needArcPreTaskNotification.ts";
 import { addPendingContinuousRoutineSmiles, takePendingContinuousRoutineSmiles } from "../data/continuousRoutineGroup.ts";
 import { createTaskActionStage, hasConfiguredActionStages, resolveFirstActionStage, resolveNextActionStage, sumActionStageDurations } from "../arc/taskStage.ts";
 import type { TaskActionStage } from "../arc/taskStage.ts";
@@ -1962,6 +1963,7 @@ export default function ActiveTaskScreen({
     await recomputeFreeTimeWindowNotification();
     await recomputeReplanTimeNotification();
     await recomputeDynamicPlanningNotification();
+    await recomputeNeedArcPreTaskAlert();
   }
 
   /**
@@ -2000,6 +2002,7 @@ export default function ActiveTaskScreen({
     await recomputeFreeTimeWindowNotification();
     await recomputeReplanTimeNotification();
     await recomputeDynamicPlanningNotification();
+    await recomputeNeedArcPreTaskAlert();
   }
 
   /**

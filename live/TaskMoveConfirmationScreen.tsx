@@ -14,6 +14,7 @@ import { loadTaskOccurrenceOverrides, upsertTask, upsertTaskOccurrenceOverrideEn
 import { recomputeTaskNotStartedNotification } from "../data/taskNotStartedNotification.ts";
 import { recomputeReplanTimeNotification } from "../data/replanTimeNotification.ts";
 import { recomputeTaskMemoryReminderNotification } from "../data/taskActionReminderNotification.ts";
+import { recomputeNeedArcPreTaskAlert } from "../data/needArcPreTaskNotification.ts";
 import { recomputeDynamicPlanningNotification } from "../data/dynamicPlanningNotification.ts";
 
 /**
@@ -96,6 +97,7 @@ export default function TaskMoveConfirmationScreen({ taskId }: { taskId: string 
     await recomputeTaskNotStartedNotification(now);
     await recomputeReplanTimeNotification(now);
     await recomputeTaskMemoryReminderNotification(now);
+    await recomputeNeedArcPreTaskAlert(now);
     // The window just filled must stop being offered elsewhere.
     await recomputeFreeTimeWindowNotification(now);
     await recomputeDynamicPlanningNotification(now);

@@ -18,6 +18,7 @@
  */
 import { recomputeDynamicPlanningNotification } from "./dynamicPlanningNotification.ts";
 import { recomputeFreeTimeWindowNotification } from "./freeTimeWindowNotification.ts";
+import { recomputeNeedArcPreTaskAlert } from "./needArcPreTaskNotification.ts";
 import { recomputeReplanTimeNotification } from "./replanTimeNotification.ts";
 import { recomputeTaskMemoryReminderNotification } from "./taskActionReminderNotification.ts";
 import { recomputeTaskNotStartedNotification } from "./taskNotStartedNotification.ts";
@@ -28,6 +29,7 @@ export async function recomputeAllScheduleDependentNotifications(now: Date = new
   await recomputeTaskNotStartedNotification(now);
   await recomputeReplanTimeNotification(now);
   await recomputeTaskMemoryReminderNotification(now);
+  await recomputeNeedArcPreTaskAlert(now);
   await recomputeFreeTimeWindowNotification(now);
   await recomputeDynamicPlanningNotification(now);
 }

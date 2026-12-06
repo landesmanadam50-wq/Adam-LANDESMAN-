@@ -38,6 +38,7 @@ import { reconcileTaskAlarms } from "../data/taskAlarm.ts";
 import { recomputeTaskNotStartedNotification } from "../data/taskNotStartedNotification.ts";
 import { recomputeReplanTimeNotification } from "../data/replanTimeNotification.ts";
 import { recomputeTaskMemoryReminderNotification } from "../data/taskActionReminderNotification.ts";
+import { recomputeNeedArcPreTaskAlert } from "../data/needArcPreTaskNotification.ts";
 import { recomputeFreeTimeWindowNotification } from "../data/freeTimeWindowNotification.ts";
 import { recomputeDynamicPlanningNotification } from "../data/dynamicPlanningNotification.ts";
 import { isDailyVisualizationCompletedNow } from "../data/dailyVisualization.ts";
@@ -319,6 +320,7 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
       void recomputeReplanTimeNotification();
       void recomputeFreeTimeWindowNotification();
       void recomputeTaskMemoryReminderNotification();
+      void recomputeNeedArcPreTaskAlert();
       void recomputeDynamicPlanningNotification();
     }
   }, [dateLocal, weekday, isTodayMode]);
@@ -738,6 +740,7 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
             await recomputeTaskNotStartedNotification();
             await recomputeReplanTimeNotification();
             await recomputeTaskMemoryReminderNotification();
+            await recomputeNeedArcPreTaskAlert();
             await recomputeFreeTimeWindowNotification();
             await recomputeDynamicPlanningNotification();
             reload();
