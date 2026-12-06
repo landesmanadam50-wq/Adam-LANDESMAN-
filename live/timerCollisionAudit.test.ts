@@ -39,6 +39,7 @@ test("every concurrent timer kind's own AsyncStorage key is a distinct literal",
     'const ACT_NOW_SMALL_ACTION_TIMER_KEY = "archi.actNowSmallActionTimer.v1";',
     'const ACT_NOW_DWELL_TIMER_KEY = "archi.actNowDwellTimerRun.v1";',
     'const ARC_BEHAVIOUR_IMAGERY_TIMER_KEY = "archi.arcBehaviourImageryTimerRun.v1";',
+    'const FEEL_SUPPORTIVE_ACTION_TIMER_KEY = "archi.feelSupportiveActionTimerRun.v1";',
   ];
   for (const line of keys) {
     assert.ok(storage.includes(line), `expected to find exactly this key declaration: ${line}`);

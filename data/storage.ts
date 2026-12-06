@@ -132,6 +132,7 @@ import type { TaskContinuationLoopState } from "../arc/taskContinuationLoop.ts";
 import type { ArcDecisionSession } from "../arc/arcDecision.ts";
 import type { ActNowSmallActionTimerRun } from "../arc/actNowSmallActionTimer.ts";
 import type { ActNowDwellTimerRun } from "../arc/actNowDwellTimer.ts";
+import type { FeelSupportiveActionTimerRun } from "../arc/feelSupportiveActionTimer.ts";
 import type { ActNowSnapshot } from "../arc/actNowSaving.ts";
 import { upsertActNowSnapshotInList, deleteActNowSnapshotFromList, migrateLegacySelectedBodyLanguageOptionIds } from "../arc/actNowSaving.ts";
 import { normalizeSavedArcExercise, fromLegacyActNowSnapshot } from "../arc/savedArcExercise.ts";
@@ -4757,6 +4758,37 @@ export async function saveActNowDwellTimerRun(run: ActNowDwellTimerRun): Promise
 
 export async function clearActNowDwellTimerRun(): Promise<void> {
   await AsyncStorage.removeItem(ACT_NOW_DWELL_TIMER_KEY);
+}
+
+// ---------------------------------------------------------------------------
+// Automatic Preference Learning task: persistence for
+// arc/feelSupportiveActionTimer.ts (ARC Feel's own pause/resume-capable
+// supportive-action timer) -- same pure-module/single-slot convention
+// as ACT_NOW_DWELL_TIMER_KEY above. Its own key, never shared with
+// Need ARC's pause-free small-action timer (ACT_NOW_SMALL_ACTION_TIMER_KEY)
+// or dwell timer: this timer belongs to ARC Feel's own tail, which
+// Need ARC never reaches.
+// ---------------------------------------------------------------------------
+
+const FEEL_SUPPORTIVE_ACTION_TIMER_KEY = "archi.feelSupportiveActionTimerRun.v1";
+
+export async function loadFeelSupportiveActionTimerRun(): Promise<FeelSupportiveActionTimerRun | null> {
+  const raw = await AsyncStorage.getItem(FEEL_SUPPORTIVE_ACTION_TIMER_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as FeelSupportiveActionTimerRun;
+  } catch (error) {
+    console.warn("[storage] Stored FeelSupportiveActionTimerRun is not valid JSON -- treating as no run in flight rather than crashing.", error);
+    return null;
+  }
+}
+
+export async function saveFeelSupportiveActionTimerRun(run: FeelSupportiveActionTimerRun): Promise<void> {
+  await AsyncStorage.setItem(FEEL_SUPPORTIVE_ACTION_TIMER_KEY, JSON.stringify(run));
+}
+
+export async function clearFeelSupportiveActionTimerRun(): Promise<void> {
+  await AsyncStorage.removeItem(FEEL_SUPPORTIVE_ACTION_TIMER_KEY);
 }
 
 const ACT_NOW_SNAPSHOTS_KEY = "archi.actNowSnapshots.v1";
