@@ -17,11 +17,13 @@ import {
   resolveEncodingFeelingImageryMantra,
   resolveEncodingImageryMantra,
   resolveNextStepForSession,
+  skipNeedAnsweringActionChoice,
   setDesiredSuccessText,
   setFeelingSelection,
   setFirstActionText,
   setHeardSoundText,
   setIdentifiedNeed,
+  setNeedAnsweringActionChoice,
   setOpeningRegion,
   setPersonalMantra,
   setPresenceRating,
@@ -385,6 +387,26 @@ test("setIdentifiedNeed sets both fields, trims custom text to null when blank, 
 
   const blanked = setIdentifiedNeed(customChosen, null, "   ");
   assert.equal(blanked.customNeedText, null, "blank custom text trims to null, same as every other free-text setter in this module");
+});
+
+test("setNeedAnsweringActionChoice sets all 3 fields together and clears any prior skip -- selection only, never bumps usage/starts anything", () => {
+  const skippedFirst = skipNeedAnsweringActionChoice(createActNowSession(null, NOW, "arc_urge_capability"));
+  assert.equal(skippedFirst.needAnsweringActionSkipped, true);
+
+  const chosen = setNeedAnsweringActionChoice(skippedFirst, "need-answering-action-1", "ללכת להליכה קצרה", 10);
+  assert.equal(chosen.needAnsweringActionId, "need-answering-action-1");
+  assert.equal(chosen.needAnsweringActionText, "ללכת להליכה קצרה");
+  assert.equal(chosen.needAnsweringActionDurationMinutes, 10);
+  assert.equal(chosen.needAnsweringActionSkipped, false, "confirming a real choice must clear any prior skip");
+});
+
+test("skipNeedAnsweringActionChoice clears all 3 selection fields and sets the skip flag -- Part C step 4's own documented exception, never forcing a between-tasks pick", () => {
+  const chosen = setNeedAnsweringActionChoice(createActNowSession(null, NOW, "arc_urge_capability"), "need-answering-action-1", "ללכת להליכה קצרה", 10);
+  const skipped = skipNeedAnsweringActionChoice(chosen);
+  assert.equal(skipped.needAnsweringActionId, null);
+  assert.equal(skipped.needAnsweringActionText, null);
+  assert.equal(skipped.needAnsweringActionDurationMinutes, null);
+  assert.equal(skipped.needAnsweringActionSkipped, true);
 });
 
 test("setFirstActionText / setDesiredSuccessText / setHeardSoundText set only their own field", () => {

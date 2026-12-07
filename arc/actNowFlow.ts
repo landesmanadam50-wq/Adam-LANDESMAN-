@@ -488,6 +488,29 @@ export function setIdentifiedNeed(session: ActNowSessionState, identifiedNeedKey
   return { ...session, identifiedNeedKey, customNeedText: customNeedText?.trim() || null };
 }
 
+/**
+ * Step `need_answering_action_choice` (capability track, between_tasks
+ * only): confirms an existing-or-newly-created
+ * arc/needAnsweringAction.ts record for later imagery/execution.
+ * SELECTION ONLY, per Part C step 4's own explicit requirement -- never
+ * starts anything, never bumps usageCount (that happens only once the
+ * action is actually performed, at the post-encoding tail added in a
+ * later stage). Clears any prior skip.
+ */
+export function setNeedAnsweringActionChoice(session: ActNowSessionState, actionId: string, actionText: string, durationMinutes: number): ActNowSessionState {
+  return { ...session, needAnsweringActionId: actionId, needAnsweringActionText: actionText, needAnsweringActionDurationMinutes: durationMinutes, needAnsweringActionSkipped: false };
+}
+
+/**
+ * The explicit "I don't want to perform anything else right now" skip
+ * -- Part C step 4's one documented exception ("between tasks, if the
+ * user skips choosing a need-answering action, they are not forced to
+ * pick one for imagery purposes"). Clears any prior selection.
+ */
+export function skipNeedAnsweringActionChoice(session: ActNowSessionState): ActNowSessionState {
+  return { ...session, needAnsweringActionId: null, needAnsweringActionText: null, needAnsweringActionDurationMinutes: null, needAnsweringActionSkipped: true };
+}
+
 /** Sets the action text shown throughout the flow (mantras, imagery) -- in the new flow this is set exactly once, automatically, from the linked task's own title (live/ActNowFlowScreen.tsx's mount effect), never typed in by the trainee. Kept as a plain setter (rather than folded into createActNowSession) so it stays a pure, synchronous function while the task lookup that feeds it stays in the screen layer. */
 export function setFirstActionText(session: ActNowSessionState, firstActionText: string): ActNowSessionState {
   return { ...session, firstActionText };

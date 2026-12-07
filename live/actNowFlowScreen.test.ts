@@ -1000,11 +1000,36 @@ test("renderNeedSelection exists, is wired to session.currentStep === \"need_sel
   assert.ok(urgeBodyMarkIndex < needSelectionIndex && needSelectionIndex < goalFeelingIndex, "the mount point must sit between urge_body_mark and goal_feeling, matching the step graph's own need_selection routing");
 
   const fnIndex = screen.indexOf("function renderNeedSelection()");
-  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderGoalFeeling()", fnIndex));
+  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderNeedAnsweringActionChoice()", fnIndex));
   assert.ok(fnBody.includes("NEED_CATALOG.map((entry)"), "catalog chips come from arc/needCatalog.ts's own NEED_CATALOG, never a second need list");
   assert.ok(fnBody.includes("setIdentifiedNeed(current, entry.key, null)"), "picking a catalog chip must clear any previously-typed custom text");
   assert.ok(fnBody.includes("customNeeds.map((label)"), "the trainee's own previously-added custom need labels render as their own chip row, same convention as customUnpleasantFeelings");
   assert.ok(fnBody.includes("setIdentifiedNeed(current, null, label)"), "picking a history chip must clear any previously-chosen catalog key");
   assert.ok(fnBody.includes("addCustomNeed(label)") && fnBody.includes("setCustomNeeds(updatedList)"), "the add button must both select AND persist the new label for future sessions");
   assert.ok(!fnBody.includes("disabled={!session!") && !fnBody.includes("primaryButtonDisabled} onPress={() => updateSession((current) => advanceActNowSession"), "identification is optional (NEED_GENERAL_KEY's own fallback exists for exactly the no-selection case) -- continue is never gated, unlike goal_feeling's own mantra-gated button");
+});
+
+test("renderNeedAnsweringActionChoice exists, is wired to session.currentStep === \"need_answering_action_choice\" in the main render chain between need_selection and goal_feeling, offers history chips + a free-text draft + its own local (non-TimerDurationStepper) duration row, confirms only via confirmNeedAnsweringActionChoice (never a timer/usage call), and lets the trainee skip without being forced to choose", () => {
+  assert.ok(screen.includes("function renderNeedAnsweringActionChoice()"));
+  assert.ok(screen.includes('{session.currentStep === "need_answering_action_choice" && renderNeedAnsweringActionChoice()}'));
+  const needSelectionIndex = screen.indexOf('{session.currentStep === "need_selection" && renderNeedSelection()}');
+  const needAnsweringIndex = screen.indexOf('{session.currentStep === "need_answering_action_choice" && renderNeedAnsweringActionChoice()}');
+  const goalFeelingIndex = screen.indexOf('{session.currentStep === "goal_feeling" && renderGoalFeeling()}');
+  assert.ok(needSelectionIndex < needAnsweringIndex && needAnsweringIndex < goalFeelingIndex, "the mount point must sit between need_selection and goal_feeling, matching the step graph's own need_answering_action_choice routing");
+
+  const fnIndex = screen.indexOf("function renderNeedAnsweringActionChoice()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderGoalFeeling()", fnIndex));
+  assert.ok(fnBody.includes("needAnsweringActions.map((action)"), "history chips come from this identified need's own saved actions, never a second list");
+  assert.ok(fnBody.includes("selectExistingNeedAnsweringAction(action)"));
+  assert.ok(!fnBody.includes("<TimerDurationStepper"), "TimerDurationStepper bundles its own 'התחל' (start) button -- this step is selection only, so it must never be reused here");
+  assert.ok(fnBody.includes("decrementAdjustableTimerMinutes") && fnBody.includes("incrementAdjustableTimerMinutes"), "the duration row is a plain local +/- stepper, reusing only the shared increment/decrement helpers, never a bundled start button");
+  assert.ok(fnBody.includes("onPress={() => void confirmNeedAnsweringActionChoice()}"), "confirming routes through confirmNeedAnsweringActionChoice, never a direct advanceActNowSession call that would skip persistence");
+  assert.ok(fnBody.includes("skipNeedAnsweringActionChoice(current)"), "the skip button must be reachable -- Part C step 4's own documented exception, never forcing a between-tasks pick");
+
+  const confirmIndex = screen.indexOf("async function confirmNeedAnsweringActionChoice()");
+  assert.ok(confirmIndex !== -1 && confirmIndex < fnIndex, "confirmNeedAnsweringActionChoice is a top-level handler, not nested inside the render function");
+  const confirmBody = screen.slice(confirmIndex, screen.indexOf("function renderNeedAnsweringActionChoice()"));
+  assert.ok(!confirmBody.includes("incrementNeedAnsweringActionUsage"), "selection must never bump usageCount -- that happens only once the action is actually performed, at a later stage's post-encoding tail");
+  assert.ok(confirmBody.includes("upsertNeedAnsweringActionInList") && confirmBody.includes("saveNeedAnsweringActions"), "a brand-new action must still be persisted immediately, in context of the chosen need, per spec -- even though it isn't performed yet");
+  assert.ok(confirmBody.includes("setNeedAnsweringActionChoice("), "confirming must only ever set the session's own selection fields, never start a timer");
 });
