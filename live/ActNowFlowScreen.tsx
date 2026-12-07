@@ -39,6 +39,8 @@ import { ACT_NOW_STEP_COPY } from "../arc/actNowCopy.ts";
 import { SUPPORTIVE_FEELINGS } from "../arc/supportiveFeelingCatalog.ts";
 import { UNPLEASANT_FEELINGS } from "../arc/unpleasantFeelingCatalog.ts";
 import { CAPABILITY_FEELINGS } from "../arc/capabilityFeelingCatalog.ts";
+import { SELF_CRITICISM_FEELINGS } from "../arc/selfCriticismFeelingCatalog.ts";
+import { SELF_ACCEPTANCE_FEELINGS } from "../arc/selfAcceptanceFeelingCatalog.ts";
 import { NEED_CATALOG, resolveNeedKey } from "../arc/needCatalog.ts";
 import {
   createNeedAnsweringAction,
@@ -2426,14 +2428,15 @@ export default function ActNowFlowScreen({
   }
 
   function renderGoalFeeling() {
-    // Contextual Learning + ARC Urge task, Part C step 5: each track
-    // offers (and ranks) its own distinct feeling catalog -- the
-    // capability track's own arc/capabilityFeelingCatalog.ts
-    // (ARC Urge self-acceptance's own catalog is wired in once it
-    // exists, a later stage); every other mode keeps SUPPORTIVE_FEELINGS
-    // unchanged. setFeelingSelection (arc/actNowFlow.ts) already
-    // resolves mantras against this same mode split.
-    const feelingCatalog = mode === "arc_urge_capability" ? CAPABILITY_FEELINGS : SUPPORTIVE_FEELINGS;
+    // Contextual Learning + ARC Urge task, Part C step 5 / Part D step
+    // 4: each track offers (and ranks) its own distinct feeling
+    // catalog -- the capability track's own
+    // arc/capabilityFeelingCatalog.ts, the self-acceptance track's own
+    // arc/selfAcceptanceFeelingCatalog.ts; every other mode keeps
+    // SUPPORTIVE_FEELINGS unchanged. setFeelingSelection
+    // (arc/actNowFlow.ts) already resolves mantras against this same
+    // mode split.
+    const feelingCatalog = mode === "arc_urge_capability" ? CAPABILITY_FEELINGS : mode === "arc_urge_acceptance" ? SELF_ACCEPTANCE_FEELINGS : SUPPORTIVE_FEELINGS;
     // Likes Stage 4: net new -- feelings were never boosted before
     // this stage. Task-scoped (per this task identity's own
     // "task_positive_feeling" likes) whenever a real taskIdentityId is
@@ -2536,13 +2539,15 @@ export default function ActNowFlowScreen({
             onPress={() => {
               const updated = answerUnpleasantFeelingCheck(session!, "ready_for_action");
               // Contextual Learning + ARC Urge task, Part B: mode
-              // "task" now continues to regulation/encoding instead of
-              // ending the flow here -- action imagery is mandatory,
-              // independent of reinforcing a positive feeling. ARC
-              // Feel (mode === "feel") keeps today's behavior exactly:
-              // it has no action to imagine, so this is still its real
-              // end-of-flow exit via finishFlow.
-              if (mode === "feel") {
+              // "task"/"arc_urge_capability" now continues to
+              // regulation/encoding instead of ending the flow here --
+              // action imagery is mandatory, independent of
+              // reinforcing a positive feeling. ARC Feel and ARC Urge
+              // self-acceptance (mode === "feel" / "arc_urge_acceptance")
+              // keep today's behavior exactly: neither has an action to
+              // imagine, so this is still their real end-of-flow exit
+              // via finishFlow.
+              if (mode === "feel" || mode === "arc_urge_acceptance") {
                 setSession(updated);
                 void finishFlow({ skipManifest: true, sessionOverride: updated });
               } else {
@@ -2550,8 +2555,8 @@ export default function ActNowFlowScreen({
               }
             }}
           >
-            {/* ARC Feel task: this early-exit choice means "I want to finish" here, never "I'm ready to act" (ARC Feel has no action to be ready for) -- same underlying "ready_for_action" value/transition either way, label only. */}
-            <Text style={styles.secondaryButtonText}>{mode === "feel" ? "אני רוצה לסיים" : "אני מוכן לפעולה"}</Text>
+            {/* ARC Feel/ARC Urge self-acceptance tasks: this early-exit choice means "I want to finish" here, never "I'm ready to act" (neither has an action to be ready for) -- same underlying "ready_for_action" value/transition either way, label only. */}
+            <Text style={styles.secondaryButtonText}>{mode === "feel" || mode === "arc_urge_acceptance" ? "אני רוצה לסיים" : "אני מוכן לפעולה"}</Text>
           </Pressable>
         </View>
       </View>
@@ -2560,7 +2565,17 @@ export default function ActNowFlowScreen({
 
   /** Naming is always optional -- a fixed starter catalog + the trainee's own previously-added labels + "לא יודע" (explicitly moves on with no name) + a free-text "add your own" input that both selects AND persists the new label for future sessions. */
   function renderUnpleasantFeelingName() {
-    const allLabels = [...UNPLEASANT_FEELINGS.map((entry) => entry.label), ...customUnpleasantFeelings];
+    // Contextual Learning + ARC Urge task, Part D step 3: the
+    // acceptance track's own SELF_CRITICISM_FEELINGS catalog replaces
+    // UNPLEASANT_FEELINGS -- and, per that catalog's own "must stay
+    // fully independent from Need ARC/ARC Feel's own unpleasant-
+    // feeling context" doc, a custom addition here is session-local
+    // only, never persisted into the shared customUnpleasantFeelings
+    // list below.
+    const isSelfAcceptance = mode === "arc_urge_acceptance";
+    const allLabels = isSelfAcceptance
+      ? SELF_CRITICISM_FEELINGS.map((entry) => entry.label)
+      : [...UNPLEASANT_FEELINGS.map((entry) => entry.label), ...customUnpleasantFeelings];
     return (
       <View style={styles.stepBlock}>
         <Text style={styles.prompt}>{copy.question}</Text>
@@ -2585,7 +2600,7 @@ export default function ActNowFlowScreen({
             disabled={!unpleasantFeelingDraftText.trim()}
             onPress={() => {
               const label = unpleasantFeelingDraftText.trim();
-              void addCustomUnpleasantFeeling(label).then((updatedList) => setCustomUnpleasantFeelings(updatedList));
+              if (!isSelfAcceptance) void addCustomUnpleasantFeeling(label).then((updatedList) => setCustomUnpleasantFeelings(updatedList));
               updateSession((current) => setUnpleasantFeelingName(current, label));
               setUnpleasantFeelingDraftText("");
             }}
@@ -2619,10 +2634,10 @@ export default function ActNowFlowScreen({
             style={styles.primaryButton}
             onPress={() => {
               const updated = answerAcceptanceChoice(session!, "ready_for_action");
-              // Contextual Learning + ARC Urge task, Part B: same
+              // Contextual Learning + ARC Urge task, Part B/D: same
               // mandatory-imagery mode split as renderUnpleasantFeelingCheck's
               // own early-exit button above.
-              if (mode === "feel") {
+              if (mode === "feel" || mode === "arc_urge_acceptance") {
                 setSession(updated);
                 void finishFlow({ skipManifest: true, sessionOverride: updated });
               } else {
@@ -2630,8 +2645,8 @@ export default function ActNowFlowScreen({
               }
             }}
           >
-            {/* ARC Feel task: same label-only distinction as renderUnpleasantFeelingCheck's own early-exit button. */}
-            <Text style={styles.primaryButtonText}>{mode === "feel" ? "אני רוצה לסיים" : "אני מוכן לפעולה"}</Text>
+            {/* ARC Feel/ARC Urge self-acceptance tasks: same label-only distinction as renderUnpleasantFeelingCheck's own early-exit button. */}
+            <Text style={styles.primaryButtonText}>{mode === "feel" || mode === "arc_urge_acceptance" ? "אני רוצה לסיים" : "אני מוכן לפעולה"}</Text>
           </Pressable>
           <Pressable style={styles.secondaryButton} onPress={() => updateSession((current) => answerAcceptanceChoice(current, "strengthen_positive"))}>
             <Text style={styles.secondaryButtonText}>אני רוצה לחזק רגש חיובי</Text>

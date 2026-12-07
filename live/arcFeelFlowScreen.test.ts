@@ -46,21 +46,24 @@ test("the mount effect's mode === \"feel\" branch is checked and returns BEFORE 
   assert.ok(feelBranchBody.includes("return;"));
 });
 
-test("the two 'ready_for_action' early-exit buttons (unpleasant_feeling_check's and acceptance_choice's own) relabel to 'אני רוצה לסיים' for mode === \"feel\", 'אני מוכן לפעולה' otherwise -- the SAME underlying session transition either way, label only", () => {
-  const occurrences = [...screen.matchAll(/\{mode === "feel" \? "אני רוצה לסיים" : "אני מוכן לפעולה"\}/g)];
+test("the two 'ready_for_action' early-exit buttons (unpleasant_feeling_check's and acceptance_choice's own) relabel to 'אני רוצה לסיים' for mode === \"feel\"/\"arc_urge_acceptance\", 'אני מוכן לפעולה' otherwise -- the SAME underlying session transition either way, label only", () => {
+  // Contextual Learning + ARC Urge task, Part D step 4: widened to also
+  // match the self-acceptance track, which keeps this same early-exit
+  // label (neither mode has an action to be ready for).
+  const occurrences = [...screen.matchAll(/\{mode === "feel" \|\| mode === "arc_urge_acceptance" \? "אני רוצה לסיים" : "אני מוכן לפעולה"\}/g)];
   assert.equal(occurrences.length, 2, "exactly the two early-exit buttons must carry this ternary -- never a third, never fewer");
 });
 
-test("Contextual Learning + ARC Urge task, Part B: the two 'ready_for_action' early-exit buttons keep calling finishFlow directly ONLY for mode === \"feel\" -- for every other mode they now advance the session instead (regulation, then encoding), never ending the flow here", () => {
+test("Contextual Learning + ARC Urge task, Part B/D: the two 'ready_for_action' early-exit buttons keep calling finishFlow directly ONLY for mode === \"feel\"/\"arc_urge_acceptance\" -- for every other mode they now advance the session instead (regulation, then encoding), never ending the flow here", () => {
   const checkFnIndex = screen.indexOf("function renderUnpleasantFeelingCheck()");
   const checkFnBody = screen.slice(checkFnIndex, screen.indexOf("function renderUnpleasantFeelingName", checkFnIndex));
   assert.ok(checkFnBody.includes("const updated = answerUnpleasantFeelingCheck(session!, \"ready_for_action\");"));
-  assert.ok(checkFnBody.includes('if (mode === "feel") {\n                setSession(updated);\n                void finishFlow({ skipManifest: true, sessionOverride: updated });\n              } else {\n                setSession(advanceActNowSession(updated));\n              }'));
+  assert.ok(checkFnBody.includes('if (mode === "feel" || mode === "arc_urge_acceptance") {\n                setSession(updated);\n                void finishFlow({ skipManifest: true, sessionOverride: updated });\n              } else {\n                setSession(advanceActNowSession(updated));\n              }'));
 
   const choiceFnIndex = screen.indexOf("function renderAcceptanceChoice()");
   const choiceFnBody = screen.slice(choiceFnIndex, screen.indexOf("function renderChooseBodyLanguage", choiceFnIndex));
   assert.ok(choiceFnBody.includes("const updated = answerAcceptanceChoice(session!, \"ready_for_action\");"));
-  assert.ok(choiceFnBody.includes('if (mode === "feel") {\n                setSession(updated);\n                void finishFlow({ skipManifest: true, sessionOverride: updated });\n              } else {\n                setSession(advanceActNowSession(updated));\n              }'));
+  assert.ok(choiceFnBody.includes('if (mode === "feel" || mode === "arc_urge_acceptance") {\n                setSession(updated);\n                void finishFlow({ skipManifest: true, sessionOverride: updated });\n              } else {\n                setSession(advanceActNowSession(updated));\n              }'));
 });
 
 test("unpleasant_feeling_check's 'strengthen_positive' button resolves feelingKey (via resolveArcFeelKeyAndPrefill) for mode === \"feel\" -- the ONLY point this path ever learns its scoping key, since it never visits unpleasant_feeling_name at all", () => {
@@ -94,18 +97,45 @@ test("resolveArcFeelKeyAndPrefill resolves the scoping key via resolveArcFeelKey
 
 test("renderGoalFeeling's preference-boost sort prioritizes the capability track's own flat tier first, then the feeling-scoped boost (mode === \"feel\" && feelingKey), then the task-scoped one, falling back further to the plain catalog order for neither -- each against feelingCatalog, never the plain SUPPORTIVE_FEELINGS literal, so the mode-aware catalog swap is never bypassed", () => {
   const fnIndex = screen.indexOf("function renderGoalFeeling()");
-  // Contextual Learning + ARC Urge task, Part C step 5: widened
-  // (1100 -> 2100) for the new mode-aware feelingCatalog resolution +
-  // the capability track's own flat boost tier, both inserted before
-  // the feeling-scoped tier this test originally anchored on.
-  const fnBody = screen.slice(fnIndex, fnIndex + 2100);
-  assert.ok(fnBody.includes('const feelingCatalog = mode === "arc_urge_capability" ? CAPABILITY_FEELINGS : SUPPORTIVE_FEELINGS;'));
+  // Contextual Learning + ARC Urge task, Part C step 5 / Part D step 4:
+  // widened (1100 -> 2100 -> 2300) for the new mode-aware
+  // feelingCatalog resolution (now a 3-way ternary incl.
+  // SELF_ACCEPTANCE_FEELINGS) + the capability track's own flat boost
+  // tier, both inserted before the feeling-scoped tier this test
+  // originally anchored on.
+  const fnBody = screen.slice(fnIndex, fnIndex + 2300);
+  assert.ok(
+    fnBody.includes(
+      'const feelingCatalog = mode === "arc_urge_capability" ? CAPABILITY_FEELINGS : mode === "arc_urge_acceptance" ? SELF_ACCEPTANCE_FEELINGS : SUPPORTIVE_FEELINGS;'
+    )
+  );
   assert.ok(fnBody.includes('sortByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "urge_capability_positive_feeling", (entry) => entry.key)'));
   assert.ok(fnBody.includes('mode === "feel" && feelingKey'));
   assert.ok(fnBody.includes('sortFeelingScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "feel_positive_feeling", feelingKey, (entry) => entry.key)'));
   assert.ok(fnBody.includes("taskIdentityId"));
   assert.ok(fnBody.includes('sortTaskScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "task_positive_feeling", taskIdentityId, (entry) => entry.key)'));
   assert.ok(fnBody.includes(": feelingCatalog;"));
+});
+
+// --- ARC Urge self-acceptance track, Part D step 4: mode-aware copy ---
+
+test("renderUnpleasantFeelingName swaps in SELF_CRITICISM_FEELINGS for mode === \"arc_urge_acceptance\", never UNPLEASANT_FEELINGS/customUnpleasantFeelings -- and a custom addition in this mode is never persisted via addCustomUnpleasantFeeling, keeping the two catalogs' own contexts fully independent", () => {
+  const fnIndex = screen.indexOf("function renderUnpleasantFeelingName()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderAcceptanceChoice", fnIndex));
+  assert.ok(fnBody.includes('const isSelfAcceptance = mode === "arc_urge_acceptance";'));
+  assert.ok(
+    fnBody.includes(
+      "const allLabels = isSelfAcceptance\n      ? SELF_CRITICISM_FEELINGS.map((entry) => entry.label)\n      : [...UNPLEASANT_FEELINGS.map((entry) => entry.label), ...customUnpleasantFeelings];"
+    )
+  );
+  assert.ok(fnBody.includes("if (!isSelfAcceptance) void addCustomUnpleasantFeeling(label).then((updatedList) => setCustomUnpleasantFeelings(updatedList));"));
+});
+
+test("the two 'ready_for_action' early-exit buttons resolve feelingKey ONLY for mode === \"feel\", never for mode === \"arc_urge_acceptance\" -- the acceptance track's own scoping key (Stage 25) isn't wired through resolveArcFeelKeyAndPrefill, so this stays a plain setSession for that mode", () => {
+  const fnIndex = screen.indexOf("function renderUnpleasantFeelingCheck()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderUnpleasantFeelingName", fnIndex));
+  assert.ok(fnBody.includes('if (mode === "feel") void resolveArcFeelKeyAndPrefill(updated);'));
+  assert.ok(fnBody.includes("else setSession(updated);"));
 });
 
 test("renderChooseBodyLanguage's preference-boost sort has the identical priority (positive-feeling-scoped > feeling-scoped > task-scoped > plain global), applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering -- never changing which options are eligible, only their order", () => {
