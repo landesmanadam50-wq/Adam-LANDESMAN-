@@ -27,6 +27,8 @@ import {
   setUnpleasantFeelingName,
   toggleBodyLanguageOption,
   toggleContractionRegion,
+  toggleUrgeBodyMark,
+  toggleUrgeBodyMarkRegion,
 } from "./actNowFlow.ts";
 import type { ActNowSessionState } from "./actNowFlow.ts";
 
@@ -376,6 +378,42 @@ test("toggleContractionRegion toggles one (region, side) slot on then off, match
   assert.equal(session.contractionRegions.length, 1);
   session = toggleContractionRegion(session, "scanShoulders", "left");
   assert.equal(session.contractionRegions.length, 0);
+});
+
+// --- Contextual Learning + ARC Urge task, Part C step 3: urge body marking + the new session fields ---
+
+test("createActNowSession defaults every new ARC Urge field to its documented empty/null state, for every mode", () => {
+  const session = createActNowSession(null, NOW);
+  assert.equal(session.taskPhase, null);
+  assert.deepEqual(session.urgeBodyMarks, []);
+  assert.equal(session.identifiedNeedKey, null);
+  assert.equal(session.customNeedText, null);
+  assert.equal(session.needAnsweringActionId, null);
+  assert.equal(session.needAnsweringActionText, null);
+  assert.equal(session.needAnsweringActionDurationMinutes, null);
+  assert.equal(session.needAnsweringActionSkipped, false);
+});
+
+test("createActNowSession accepts the 2 new mode values, keeping every other field's default behavior unchanged", () => {
+  assert.equal(createActNowSession(null, NOW, "arc_urge_capability").mode, "arc_urge_capability");
+  assert.equal(createActNowSession(null, NOW, "arc_urge_acceptance").mode, "arc_urge_acceptance");
+});
+
+test("toggleUrgeBodyMark toggles one (region, side) slot on then off, a plain, independent array from contractionRegions/openingRegions", () => {
+  let marks = toggleUrgeBodyMark([], "scanShoulders", "left");
+  assert.deepEqual(marks, [{ region: "scanShoulders", side: "left" }]);
+  marks = toggleUrgeBodyMark(marks, "scanShoulders", "left");
+  assert.deepEqual(marks, []);
+});
+
+test("toggleUrgeBodyMarkRegion is a thin session-level wrapper over toggleUrgeBodyMark, never touching contractionRegions/openingRegions", () => {
+  let session = createActNowSession(null, NOW);
+  session = toggleUrgeBodyMarkRegion(session, "scanJaw", null);
+  assert.equal(session.urgeBodyMarks.length, 1);
+  assert.equal(session.contractionRegions.length, 0);
+  assert.equal(session.openingRegions.length, 0);
+  session = toggleUrgeBodyMarkRegion(session, "scanJaw", null);
+  assert.equal(session.urgeBodyMarks.length, 0);
 });
 
 test("setOpeningRegion sets then clears one (region, side) slot's role", () => {

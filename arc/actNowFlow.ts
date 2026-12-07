@@ -109,8 +109,18 @@ export interface ActNowSessionState {
    * persisted to storage (the session itself is plain in-memory screen
    * state, never written to data/storage.ts), so no backfill is ever
    * needed for a value created before this field existed.
+   *
+   * Contextual Learning + ARC Urge task, Part C/D: "arc_urge_capability"
+   * (resisting/bearing an urge, built on Need ARC's own engine --
+   * competing-urge mandatory, no unpleasant-feeling concept, its own
+   * need-identification/need-answering-action steps) and
+   * "arc_urge_acceptance" (processing having acted on an urge, built
+   * on ARC Feel's own engine -- a new pre-presence side-view-imagery
+   * step, self-criticism/self-acceptance catalogs). Both reuse this
+   * SAME 19(+4)-step graph, branching only where explicitly documented
+   * below -- never a second, parallel engine file.
    */
-  mode: "task" | "feel";
+  mode: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance";
   currentStep: ActNowStepId;
   /** Set at `presence_rating` (0-10). null until answered; decides whether the presence steps (cut_thought/widen_field/sound_awareness) are walked (<=5) or skipped (6-10). Never persisted onto a SavedArcExercise -- fresh every session. */
   presenceRating: number | null;
@@ -160,6 +170,30 @@ export interface ActNowSessionState {
    */
   personalMantraId: string | null;
   personalMantraText: string | null;
+  /**
+   * Contextual Learning + ARC Urge task, Part C step 4: which of the 3
+   * states the trainee is in when the ARC Urge capability track
+   * starts -- computed entirely by the CALLER (the ARC Addiction
+   * hand-off screen, Part E), never re-derived inside this engine.
+   * `null` for every other mode. Decides step 6's encoding imagery
+   * (resolveEncodingCapabilityImageryMantra) and step 7's "start the
+   * need-answering-action timer only between tasks" gate -- set once
+   * at session creation, never touched again.
+   */
+  taskPhase: "mid_task" | "before_task" | "between_tasks" | null;
+  /** Step `urge_body_mark` (capability track only): where on the body silhouette the trainee feels the urge to act. A THIRD, independent array type from contractionRegions/openingRegions above -- different semantics (the urge's own location, not an unpleasant-feeling sensation or a chosen body-language opening), same shared BodySilhouetteMap.tsx rendering. */
+  urgeBodyMarks: UrgeBodyMarkSelection[];
+  /** Step `need_selection` (capability track only): a catalog key (arc/needCatalog.ts) or null when only custom text was typed. */
+  identifiedNeedKey: string | null;
+  /** The trainee's own typed need, or null if a catalog entry was chosen/neither was given. Same mutual-exclusivity convention as selectedFeeling/customFeelingText. */
+  customNeedText: string | null;
+  /** Step `need_answering_action_choice` (capability track, between_tasks only): the chosen/newly-created action's own id, or null if skipped (needAnsweringActionSkipped below) or never reached (not between_tasks). Selection only -- never started/timed here (Part C step 4's own explicit "don't perform it yet" requirement). */
+  needAnsweringActionId: string | null;
+  /** Carried alongside needAnsweringActionId purely so later displays (step 6's encoding imagery, the feedback screen) never need a second lookup against the full, possibly-since-changed action list. */
+  needAnsweringActionText: string | null;
+  needAnsweringActionDurationMinutes: number | null;
+  /** True iff the trainee explicitly chose to skip picking a need-answering action (the ONE documented exception, between_tasks only) -- step 6's encoding then skips action imagery specifically, never the rest of encoding; step 7 never starts an action timer. */
+  needAnsweringActionSkipped: boolean;
   startedAt: string;
   completedAt: string | null;
 }
@@ -172,7 +206,11 @@ export function generateActNowSessionId(): string {
   return randomSuffix("act-now-session");
 }
 
-export function createActNowSession(taskId: string | null, now: string, mode: "task" | "feel" = "task"): ActNowSessionState {
+export function createActNowSession(
+  taskId: string | null,
+  now: string,
+  mode: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance" = "task"
+): ActNowSessionState {
   return {
     id: generateActNowSessionId(),
     taskId,
@@ -195,6 +233,14 @@ export function createActNowSession(taskId: string | null, now: string, mode: "t
     selectedBodyLanguageOptionIds: [],
     personalMantraId: null,
     personalMantraText: null,
+    taskPhase: null,
+    urgeBodyMarks: [],
+    identifiedNeedKey: null,
+    customNeedText: null,
+    needAnsweringActionId: null,
+    needAnsweringActionText: null,
+    needAnsweringActionDurationMinutes: null,
+    needAnsweringActionSkipped: false,
     startedAt: now,
     completedAt: null,
   };
@@ -412,6 +458,35 @@ export function toggleContractionRegion(session: ActNowSessionState, region: Bod
  */
 export function setOpeningRegion(session: ActNowSessionState, region: BodyScanRegion, side: BodyScanSide, role: "none" | BodyScanOpeningRole): ActNowSessionState {
   return { ...session, openingRegions: setBodyScanOpeningRole(session.openingRegions, region, side, role) };
+}
+
+// --- Step `urge_body_mark` (ARC Urge capability track only): where on the body the trainee feels the urge to act ---
+
+/**
+ * Contextual Learning + ARC Urge task, Part C step 3: a THIRD,
+ * independent body-marking array type -- deliberately not a reuse of
+ * BodyScanContractionSelection (unpleasant-feeling sensation) or
+ * BodyScanOpeningSelection (a chosen body-language's own opening
+ * region), since this one's semantics are different again (the urge's
+ * own felt location). Same "its own array, shared BodySilhouetteMap.tsx
+ * rendering" precedent already established between Need ARC's own
+ * contraction regions and ARC Addiction's AddictionBodyArea.
+ */
+export interface UrgeBodyMarkSelection {
+  region: BodyScanRegion;
+  side: BodyScanSide;
+}
+
+/** Plain toggle: present -> removed, absent -> added. Same idiom as arc/arcAddiction.ts's own toggleAddictionBodyArea. */
+export function toggleUrgeBodyMark(marks: readonly UrgeBodyMarkSelection[], region: BodyScanRegion, side: BodyScanSide): UrgeBodyMarkSelection[] {
+  const exists = marks.some((mark) => mark.region === region && mark.side === side);
+  if (exists) return marks.filter((mark) => !(mark.region === region && mark.side === side));
+  return [...marks, { region, side }];
+}
+
+/** Thin session-level wrapper over toggleUrgeBodyMark above, mirroring toggleContractionRegion's own exact shape. */
+export function toggleUrgeBodyMarkRegion(session: ActNowSessionState, region: BodyScanRegion, side: BodyScanSide): ActNowSessionState {
+  return { ...session, urgeBodyMarks: toggleUrgeBodyMark(session.urgeBodyMarks, region, side) };
 }
 
 // --- Step "דמיון ובחירת שפת הגוף": the body-language options ---
