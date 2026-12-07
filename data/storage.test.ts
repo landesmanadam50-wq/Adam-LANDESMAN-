@@ -123,6 +123,27 @@ test("saveFeelSupportiveActions is a plain whole-array write, mirroring saveTask
   assert.ok(fnBody.includes("await AsyncStorage.setItem(FEEL_SUPPORTIVE_ACTIONS_KEY, JSON.stringify(actions));"));
 });
 
+// --- Contextual Learning + ARC Urge task, Part C step 4: NeedAnsweringAction's own store ---
+
+test("NeedAnsweringAction has its own dedicated storage key, completely separate from FeelSupportiveAction's own -- a load/save pair following the exact same template", () => {
+  assert.match(storageModule, /const NEED_ANSWERING_ACTIONS_KEY = "archi\.needAnsweringActions\.v1";/);
+  assert.match(storageModule, /export async function loadNeedAnsweringActions\(\): Promise<NeedAnsweringAction\[\]>/);
+  assert.match(storageModule, /export async function saveNeedAnsweringActions\(actions: NeedAnsweringAction\[\]\): Promise<void>/);
+});
+
+test("loadNeedAnsweringActions returns [] when nothing has ever been saved, never throwing, and normalizes every parsed entry via normalizeNeedAnsweringAction, mirroring loadFeelSupportiveActions's own exact shape", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function loadNeedAnsweringActions(): Promise<NeedAnsweringAction[]> {", 600);
+  assert.ok(fnBody.includes("const raw = await AsyncStorage.getItem(NEED_ANSWERING_ACTIONS_KEY);"));
+  assert.ok(fnBody.includes("if (!raw) return [];"));
+  assert.ok(fnBody.includes("return Array.isArray(parsed) ? parsed.map(normalizeNeedAnsweringAction) : [];"));
+  assert.ok(fnBody.includes("console.warn("), "a parse failure must warn and return [] rather than crash");
+});
+
+test("saveNeedAnsweringActions is a plain whole-array write, mirroring saveFeelSupportiveActions's own exact convention", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function saveNeedAnsweringActions(actions: NeedAnsweringAction[]): Promise<void> {", 200);
+  assert.ok(fnBody.includes("await AsyncStorage.setItem(NEED_ANSWERING_ACTIONS_KEY, JSON.stringify(actions));"));
+});
+
 // --- ARC Strategy task: ArcStrategy + ArcStrategyStage's own stores ---
 
 test("ArcStrategy has its own dedicated storage key, a load/save/get/upsert/delete set mirroring loadPersonalDevelopmentPrograms's own exact template", () => {

@@ -86,6 +86,8 @@ import { normalizeTaskEnjoyableAction } from "../arc/taskEnjoyableAction.ts";
 import type { TaskEnjoyableAction } from "../arc/taskEnjoyableAction.ts";
 import { normalizeFeelSupportiveAction } from "../arc/feelSupportiveAction.ts";
 import type { FeelSupportiveAction } from "../arc/feelSupportiveAction.ts";
+import { normalizeNeedAnsweringAction } from "../arc/needAnsweringAction.ts";
+import type { NeedAnsweringAction } from "../arc/needAnsweringAction.ts";
 import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
 import { normalizeTaskStageProgress } from "../arc/taskStageProgress.ts";
 import type { TaskStageProgress } from "../arc/taskStageProgress.ts";
@@ -2261,6 +2263,31 @@ export async function loadFeelSupportiveActions(): Promise<FeelSupportiveAction[
 
 export async function saveFeelSupportiveActions(actions: FeelSupportiveAction[]): Promise<void> {
   await AsyncStorage.setItem(FEEL_SUPPORTIVE_ACTIONS_KEY, JSON.stringify(actions));
+}
+
+/**
+ * Contextual Learning + ARC Urge task, Part C step 4: NeedAnsweringAction's
+ * own store -- same deliberately separate, editable/deletable-in-full
+ * shape as FEEL_SUPPORTIVE_ACTIONS_KEY just above, for the ARC Urge
+ * capability track's own needKey-keyed, duration+likeCount+usage-bearing
+ * action record.
+ */
+const NEED_ANSWERING_ACTIONS_KEY = "archi.needAnsweringActions.v1";
+
+export async function loadNeedAnsweringActions(): Promise<NeedAnsweringAction[]> {
+  const raw = await AsyncStorage.getItem(NEED_ANSWERING_ACTIONS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as NeedAnsweringAction[];
+    return Array.isArray(parsed) ? parsed.map(normalizeNeedAnsweringAction) : [];
+  } catch (error) {
+    console.warn("[storage] Stored need-answering actions are not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+export async function saveNeedAnsweringActions(actions: NeedAnsweringAction[]): Promise<void> {
+  await AsyncStorage.setItem(NEED_ANSWERING_ACTIONS_KEY, JSON.stringify(actions));
 }
 
 /**
