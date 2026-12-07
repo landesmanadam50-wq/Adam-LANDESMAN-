@@ -23,8 +23,10 @@ import {
   setPresenceThoughtText,
   setUnpleasantFeelingName,
   toggleContractionRegion,
+  toggleUrgeBodyMarkRegion,
 } from "../arc/actNowFlow.ts";
 import type { ActNowSessionState, BodyLanguageOptionId } from "../arc/actNowFlow.ts";
+import BodyMapMagnifier from "./components/BodyMapMagnifier.tsx";
 import { resolveOrCreateArcMantra } from "../arc/arcMantra.ts";
 import type { ArcMantra } from "../arc/arcMantra.ts";
 import { createArcFeelSession, resolveArcFeelKey } from "../arc/arcFeel.ts";
@@ -1896,6 +1898,33 @@ export default function ActNowFlowScreen({
 
   const copy = ACT_NOW_STEP_COPY[session.currentStep];
 
+  /**
+   * Contextual Learning + ARC Urge task, Part C step 3 (ARC Urge
+   * capability track only): "mark where you feel the urge to act" --
+   * reuses BodyMapMagnifier (the one shared, preferred interactive
+   * body map, same component dwell_in_sensation's own renderer uses),
+   * against the session's own, independent urgeBodyMarks array
+   * (toggleUrgeBodyMarkRegion, never contractionRegions/openingRegions).
+   * Marking is optional, same "can continue without marking" discipline
+   * as dwell_in_sensation's own hint.
+   */
+  function renderUrgeBodyMark() {
+    return (
+      <View style={styles.stepBlock}>
+        <Text style={styles.prompt}>{copy.question}</Text>
+        <Text style={styles.hint}>אפשר לסמן אזור, או להמשיך בלי לסמן.</Text>
+        <BodyMapMagnifier
+          selectedColor="#D32F2F"
+          isSelected={(region, side) => session!.urgeBodyMarks.some((mark) => mark.region === region && mark.side === side)}
+          onToggle={(region, side) => updateSession((current) => toggleUrgeBodyMarkRegion(current, region, side))}
+        />
+        <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => advanceActNowSession(current))}>
+          <Text style={styles.primaryButtonText}>המשך</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   function renderGoalFeeling() {
     // Likes Stage 4: net new -- feelings were never boosted before
     // this stage. Task-scoped (per this task identity's own
@@ -2303,6 +2332,7 @@ export default function ActNowFlowScreen({
         {session.currentStep === "unpleasant_feeling_check" && renderUnpleasantFeelingCheck()}
         {session.currentStep === "unpleasant_feeling_name" && renderUnpleasantFeelingName()}
         {session.currentStep === "acceptance_choice" && renderAcceptanceChoice()}
+        {session.currentStep === "urge_body_mark" && renderUrgeBodyMark()}
         {session.currentStep === "goal_feeling" && renderGoalFeeling()}
         {session.currentStep === "dwell_in_sensation" && (
           <ActNowDwellStepRenderer

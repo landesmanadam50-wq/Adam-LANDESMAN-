@@ -971,3 +971,22 @@ test("goal_feeling's own auto-select effect tries the feel_positive_feeling tier
   assert.ok(fnBody.includes('negativeFeelingWinner ??'), "the negative-feeling tier must win outright over the task-scoped tier when it has a result, never the other way around");
   assert.ok(fnBody.includes('resolveTaskAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "task_positive_feeling", taskIdentityId, (entry) => entry.key)'), "the existing task-scoped tier must survive as the fallback, unchanged");
 });
+
+// --- Contextual Learning + ARC Urge task, Part C step 14: renderUrgeBodyMark() ---
+
+test("renderUrgeBodyMark exists, is wired to session.currentStep === \"urge_body_mark\" in the main render chain between acceptance_choice and goal_feeling, and renders BodyMapMagnifier against session.urgeBodyMarks/toggleUrgeBodyMarkRegion rather than contractionRegions/openingRegions", () => {
+  assert.ok(screen.includes("function renderUrgeBodyMark()"));
+  assert.ok(screen.includes('{session.currentStep === "urge_body_mark" && renderUrgeBodyMark()}'));
+  const acceptanceChoiceIndex = screen.indexOf('{session.currentStep === "acceptance_choice" && renderAcceptanceChoice()}');
+  const urgeBodyMarkIndex = screen.indexOf('{session.currentStep === "urge_body_mark" && renderUrgeBodyMark()}');
+  const goalFeelingIndex = screen.indexOf('{session.currentStep === "goal_feeling" && renderGoalFeeling()}');
+  assert.ok(acceptanceChoiceIndex < urgeBodyMarkIndex && urgeBodyMarkIndex < goalFeelingIndex, "the mount point must sit between acceptance_choice and goal_feeling, matching the step graph's own urge_body_mark -> need_selection routing");
+
+  const fnIndex = screen.indexOf("function renderUrgeBodyMark()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderGoalFeeling()", fnIndex));
+  assert.ok(fnBody.includes("<BodyMapMagnifier"), "must reuse the shared BodyMapMagnifier, never a second body-map implementation");
+  assert.ok(fnBody.includes("session!.urgeBodyMarks.some((mark) => mark.region === region && mark.side === side)"));
+  assert.ok(fnBody.includes("toggleUrgeBodyMarkRegion(current, region, side)"));
+  assert.ok(!fnBody.includes("contractionRegions") && !fnBody.includes("openingRegions"), "urgeBodyMarks is its own independent third body-marking array, never aliased onto the other two");
+  assert.ok(fnBody.includes("advanceActNowSession(current)"), "marking is optional -- the continue button advances unconditionally, with or without any mark");
+});
