@@ -982,6 +982,20 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
           </Pressable>
         )}
 
+        {/* ARC Strategy task: the one missing piece from Stages 1-12 --
+            every screen/route existed, but nothing on Home ever linked
+            to any of them. Same card convention (and same Replan-screen
+            hiding via hideHomeOnlyCards) as every other ARC route card
+            above; /arc-strategy is the home list (create/view multiple
+            strategies in parallel), from which the calendar/diagram/
+            edit screens are all reachable. */}
+        {isTodayMode && !hideHomeOnlyCards && (
+          <Pressable style={styles.arcStrategyCard} onPress={() => router.push("/arc-strategy")}>
+            <Text style={styles.arcStrategyCardTitle}>🧭 ARC Strategy — תכנון אסטרטגי</Text>
+            <Text style={styles.arcStrategyCardSubtitle}>הגדר מטרות לטווח ארוך, פרק אותן לשלבים, וחבר אותן לתכנון השבועי/יומי.</Text>
+          </Pressable>
+        )}
+
         {/* Nine Functional Improvements task, Improvement 2: a clearly
             visible entry card, additive to (never replacing) the
             check-in/Daily Visualization/ARC GYM cards above and
@@ -1266,6 +1280,9 @@ const styles = StyleSheet.create({
   arcAddictionCard: { backgroundColor: "#2E7D32", borderRadius: 14, padding: 16, marginBottom: 14 },
   arcAddictionTitle: { color: "#fff", fontSize: 16, fontWeight: "700", textAlign: "right" },
   arcAddictionSubtitle: { color: "#DCEFD9", fontSize: 13, textAlign: "right", marginTop: 4 },
+  arcStrategyCard: { backgroundColor: "#4527A0", borderRadius: 14, padding: 16, marginBottom: 14 },
+  arcStrategyCardTitle: { color: "#fff", fontSize: 16, fontWeight: "700", textAlign: "right" },
+  arcStrategyCardSubtitle: { color: "#E0D7F5", fontSize: 13, textAlign: "right", marginTop: 4 },
   overlayToggleButton: { backgroundColor: "#546E7A", borderRadius: 14, padding: 14, marginBottom: 14, alignItems: "center" },
   overlayToggleButtonActive: { backgroundColor: "#37474F" },
   overlayToggleButtonText: { color: "#fff", fontSize: 15, fontWeight: "700" },

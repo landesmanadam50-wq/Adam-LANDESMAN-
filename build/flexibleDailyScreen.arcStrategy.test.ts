@@ -18,6 +18,14 @@ function readSource(relativePath: string): string {
 
 const screen = readSource("build/FlexibleDailyScreen.tsx");
 
+test("Stage 12 fix: Home has an actual entry card linking to /arc-strategy -- the one piece missing from Stages 1-12 (every screen/route existed, but nothing on Home ever linked to any of them)", () => {
+  assert.ok(screen.includes('onPress={() => router.push("/arc-strategy")}'));
+  assert.ok(screen.includes("ARC Strategy"));
+  const cardIndex = screen.indexOf('onPress={() => router.push("/arc-strategy")}');
+  const cardBody = screen.slice(cardIndex - 200, cardIndex + 50);
+  assert.ok(cardBody.includes("isTodayMode && !hideHomeOnlyCards"), "same visibility gating as every other ARC route card on this screen");
+});
+
 test("reload() loads the 3 new ARC Strategy collections alongside the existing ones, into their own state slots", () => {
   assert.match(screen, /const \[arcStrategies, setArcStrategies\] = useState<ArcStrategy\[\]>\(\[\]\);/);
   assert.match(screen, /const \[arcStrategyStages, setArcStrategyStages\] = useState<ArcStrategyStage\[\]>\(\[\]\);/);
