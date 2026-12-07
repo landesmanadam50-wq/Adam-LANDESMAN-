@@ -66,28 +66,29 @@ test("Contextual Learning + ARC Urge task, Part B/D: the two 'ready_for_action' 
   assert.ok(choiceFnBody.includes('if (mode === "feel" || mode === "arc_urge_acceptance") {\n                setSession(updated);\n                void finishFlow({ skipManifest: true, sessionOverride: updated });\n              } else {\n                setSession(advanceActNowSession(updated));\n              }'));
 });
 
-test("unpleasant_feeling_check's 'strengthen_positive' button resolves feelingKey (via resolveArcFeelKeyAndPrefill) for mode === \"feel\" -- the ONLY point this path ever learns its scoping key, since it never visits unpleasant_feeling_name at all", () => {
+test("unpleasant_feeling_check's 'strengthen_positive' button resolves feelingKey (via resolveArcFeelKeyAndPrefill) for mode === \"feel\"/\"arc_urge_acceptance\" -- the ONLY point either path ever learns its scoping key, since it never visits unpleasant_feeling_name at all", () => {
   const fnIndex = screen.indexOf("function renderUnpleasantFeelingCheck()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("function renderUnpleasantFeelingName", fnIndex));
   assert.ok(fnBody.includes('answerUnpleasantFeelingCheck(session!, "strengthen_positive")'));
-  assert.ok(fnBody.includes('if (mode === "feel") void resolveArcFeelKeyAndPrefill(updated);'));
+  assert.ok(fnBody.includes('if (mode === "feel" || mode === "arc_urge_acceptance") void resolveArcFeelKeyAndPrefill(updated);'));
   assert.ok(fnBody.includes("else setSession(updated);"));
 });
 
-test("unpleasant_feeling_name's own 'continue' button resolves feelingKey (via resolveArcFeelKeyAndPrefill) for mode === \"feel\" -- the other point a feel-mode session can first learn its scoping key, from whatever name was given or the general-bucket skip", () => {
+test("unpleasant_feeling_name's own 'continue' button resolves feelingKey (via resolveArcFeelKeyAndPrefill) for mode === \"feel\"/\"arc_urge_acceptance\" -- the other point either track's session can first learn its scoping key, from whatever name was given or the general-bucket skip", () => {
   const fnIndex = screen.indexOf("function renderUnpleasantFeelingName()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("function renderAcceptanceChoice", fnIndex));
   assert.ok(fnBody.includes("const advanced = advanceActNowSession(session!);"));
-  assert.ok(fnBody.includes('if (mode === "feel") void resolveArcFeelKeyAndPrefill(advanced);'));
+  assert.ok(fnBody.includes('if (mode === "feel" || mode === "arc_urge_acceptance") void resolveArcFeelKeyAndPrefill(advanced);'));
   assert.ok(fnBody.includes("else setSession(advanced);"));
 });
 
-test("resolveArcFeelKeyAndPrefill resolves the scoping key via resolveArcFeelKey, looks up the preferred feeling-scoped SavedArcExercise via savedArcExercisesForFeeling, and applies it onto the session when one exists -- mirroring the mount effect's own task-mode prefill, just triggered reactively", () => {
+test("resolveArcFeelKeyAndPrefill resolves the scoping key via resolveArcFeelKey for EVERY mode that calls it (feel/arc_urge_acceptance), but only continues into the whole-exercise SavedArcExercise prefill (savedArcExercisesForFeeling) for mode === \"feel\" -- mirroring the mount effect's own task-mode prefill, just triggered reactively, and never creating an 'arc_feel'-sourced saved exercise under the acceptance track's own feelingKey", () => {
   const fnIndex = screen.indexOf("async function resolveArcFeelKeyAndPrefill(");
   assert.ok(fnIndex !== -1);
-  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex + 10));
   assert.ok(fnBody.includes("const key = resolveArcFeelKey(advanced.unpleasantFeelingName);"));
   assert.ok(fnBody.includes("setFeelingKey(key);"));
+  assert.ok(fnBody.includes('if (mode !== "feel") {\n      setSession(advanced);\n      return;\n    }'));
   assert.ok(fnBody.includes("const allExercises = await loadSavedArcExercises();"));
   assert.ok(fnBody.includes("const preferred = resolvePreferredSavedArcExercise(savedArcExercisesForFeeling(allExercises, key));"));
   assert.ok(fnBody.includes("setSession(applySavedArcExerciseToSession(advanced, preferred));"));
@@ -97,19 +98,22 @@ test("resolveArcFeelKeyAndPrefill resolves the scoping key via resolveArcFeelKey
 
 test("renderGoalFeeling's preference-boost sort prioritizes the capability track's own flat tier first, then the feeling-scoped boost (mode === \"feel\" && feelingKey), then the task-scoped one, falling back further to the plain catalog order for neither -- each against feelingCatalog, never the plain SUPPORTIVE_FEELINGS literal, so the mode-aware catalog swap is never bypassed", () => {
   const fnIndex = screen.indexOf("function renderGoalFeeling()");
-  // Contextual Learning + ARC Urge task, Part C step 5 / Part D step 4:
-  // widened (1100 -> 2100 -> 2300) for the new mode-aware
-  // feelingCatalog resolution (now a 3-way ternary incl.
+  // Contextual Learning + ARC Urge task, Part C step 5 / Part D step 4
+  // / Part D step 5: widened (1100 -> 2100 -> 2300 -> 2400) for the new
+  // mode-aware feelingCatalog resolution (now a 3-way ternary incl.
   // SELF_ACCEPTANCE_FEELINGS) + the capability track's own flat boost
-  // tier, both inserted before the feeling-scoped tier this test
-  // originally anchored on.
-  const fnBody = screen.slice(fnIndex, fnIndex + 2300);
+  // tier + the acceptance track's own feeling-scoped boost tier
+  // (urge_acceptance_positive_feeling), all inserted before the
+  // feel-mode feeling-scoped tier this test originally anchored on.
+  const fnBody = screen.slice(fnIndex, fnIndex + 2400);
   assert.ok(
     fnBody.includes(
       'const feelingCatalog = mode === "arc_urge_capability" ? CAPABILITY_FEELINGS : mode === "arc_urge_acceptance" ? SELF_ACCEPTANCE_FEELINGS : SUPPORTIVE_FEELINGS;'
     )
   );
   assert.ok(fnBody.includes('sortByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "urge_capability_positive_feeling", (entry) => entry.key)'));
+  assert.ok(fnBody.includes('mode === "arc_urge_acceptance" && feelingKey'));
+  assert.ok(fnBody.includes('sortFeelingScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "urge_acceptance_positive_feeling", feelingKey, (entry) => entry.key)'));
   assert.ok(fnBody.includes('mode === "feel" && feelingKey'));
   assert.ok(fnBody.includes('sortFeelingScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "feel_positive_feeling", feelingKey, (entry) => entry.key)'));
   assert.ok(fnBody.includes("taskIdentityId"));
@@ -131,11 +135,51 @@ test("renderUnpleasantFeelingName swaps in SELF_CRITICISM_FEELINGS for mode === 
   assert.ok(fnBody.includes("if (!isSelfAcceptance) void addCustomUnpleasantFeeling(label).then((updatedList) => setCustomUnpleasantFeelings(updatedList));"));
 });
 
-test("the two 'ready_for_action' early-exit buttons resolve feelingKey ONLY for mode === \"feel\", never for mode === \"arc_urge_acceptance\" -- the acceptance track's own scoping key (Stage 25) isn't wired through resolveArcFeelKeyAndPrefill, so this stays a plain setSession for that mode", () => {
-  const fnIndex = screen.indexOf("function renderUnpleasantFeelingCheck()");
-  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderUnpleasantFeelingName", fnIndex));
-  assert.ok(fnBody.includes('if (mode === "feel") void resolveArcFeelKeyAndPrefill(updated);'));
-  assert.ok(fnBody.includes("else setSession(updated);"));
+// --- ARC Urge self-acceptance track, Part D step 5: supportive-action + positive-feeling wiring ---
+
+test("the goal_feeling auto-select effect's new arc_urge_acceptance branch tries ONLY urge_acceptance_positive_feeling (scoped by feelingKey) against SELF_ACCEPTANCE_FEELINGS, with no further fallback tier, and is a sibling of (never inside) the capability track's own flat branch", () => {
+  const effectIndex = screen.indexOf('if (enteringStep === "goal_feeling" && !autoSelectedFeelingAppliedRef.current) {');
+  const effectBody = screen.slice(effectIndex, screen.indexOf('if (enteringStep === "choose_body_language"', effectIndex));
+  assert.ok(effectBody.includes('} else if (mode === "arc_urge_acceptance") {'));
+  const acceptanceBranchIndex = effectBody.indexOf('} else if (mode === "arc_urge_acceptance") {');
+  const acceptanceBranchBody = effectBody.slice(acceptanceBranchIndex, effectBody.indexOf("} else {", acceptanceBranchIndex));
+  assert.ok(
+    acceptanceBranchBody.includes(
+      'resolveFeelingAutoSelectedByPreference(SELF_ACCEPTANCE_FEELINGS, loaded, "urge_acceptance_positive_feeling", feelingKey, (entry) => entry.key)'
+    )
+  );
+  assert.ok(acceptanceBranchBody.includes("const winner = feelingKey"));
+  assert.ok(acceptanceBranchBody.includes("if (winner) updateSession((current) => setFeelingSelection(current, winner.key, null));"));
+});
+
+test("finishArcUrgeAcceptanceFlow exists, mirrors finishArcUrgeCapabilityFlow's own exit shape (resetPerPracticeState + router.back(), no ARC Manifest, no SavedArcExercise save/prefill), and is wired as the feedback screen's own continue handler for mode arc_urge_acceptance", () => {
+  const fnIndex = screen.indexOf("function finishArcUrgeAcceptanceFlow()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("resetPerPracticeState();"));
+  assert.ok(fnBody.includes("router.back();"));
+  assert.ok(!fnBody.includes("SavedArcExercise"), "this track never saves/prefills a whole-exercise SavedArcExercise, unlike finishArcFeelFlow");
+  assert.ok(screen.includes("finishArcUrgeAcceptanceFlow"));
+});
+
+test("the feedback screen's usedFeelingLabel is now a 3-way mode-aware resolver (capability/acceptance/default), fixing a latent gap where a capability- or acceptance-track feeling key previously always looked up SUPPORTIVE_FEELINGS and silently fell back to the raw internal key", () => {
+  const phaseIndex = screen.indexOf('if (phase === "feedback" && session) {');
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 1400);
+  assert.ok(
+    phaseBody.includes(
+      'const usedFeelingLabel =\n      mode === "arc_urge_capability"\n        ? resolveCapabilityFeelingLabel(session.selectedFeeling, session.customFeelingText)\n        : mode === "arc_urge_acceptance"\n        ? resolveSelfAcceptanceFeelingLabel(session.selectedFeeling, session.customFeelingText)\n        : resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText);'
+    )
+  );
+});
+
+test("isAcceptancePositiveFeelingLiked reads the urge_acceptance_positive_feeling category scoped by feelingKey via isFeelingPreferenceLiked, guarded on a non-null feelingKey -- mirrors isCapabilityPositiveFeelingLiked's own shape but feeling-scoped instead of flat", () => {
+  const phaseIndex = screen.indexOf('if (phase === "feedback" && session) {');
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 5500);
+  assert.ok(
+    phaseBody.includes(
+      'const isAcceptancePositiveFeelingLiked = (componentId: string) => !!feelingKey && isFeelingPreferenceLiked(taskComponentPrefs, "urge_acceptance_positive_feeling", feelingKey, componentId);'
+    )
+  );
 });
 
 test("renderChooseBodyLanguage's preference-boost sort has the identical priority (positive-feeling-scoped > feeling-scoped > task-scoped > plain global), applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering -- never changing which options are eligible, only their order", () => {

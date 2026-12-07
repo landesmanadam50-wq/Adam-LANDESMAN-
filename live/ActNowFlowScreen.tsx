@@ -36,11 +36,11 @@ import { createArcFeelSession, resolveArcFeelKey } from "../arc/arcFeel.ts";
 import { createArcUrgeCapabilitySession } from "../arc/arcUrgeCapability.ts";
 import type { ArcUrgeTaskPhase } from "../arc/arcUrgeCapability.ts";
 import { ACT_NOW_STEP_COPY } from "../arc/actNowCopy.ts";
-import { SUPPORTIVE_FEELINGS } from "../arc/supportiveFeelingCatalog.ts";
+import { SUPPORTIVE_FEELINGS, resolveSupportiveFeelingLabel } from "../arc/supportiveFeelingCatalog.ts";
 import { UNPLEASANT_FEELINGS } from "../arc/unpleasantFeelingCatalog.ts";
-import { CAPABILITY_FEELINGS } from "../arc/capabilityFeelingCatalog.ts";
+import { CAPABILITY_FEELINGS, resolveCapabilityFeelingLabel } from "../arc/capabilityFeelingCatalog.ts";
 import { SELF_CRITICISM_FEELINGS } from "../arc/selfCriticismFeelingCatalog.ts";
-import { SELF_ACCEPTANCE_FEELINGS } from "../arc/selfAcceptanceFeelingCatalog.ts";
+import { SELF_ACCEPTANCE_FEELINGS, resolveSelfAcceptanceFeelingLabel } from "../arc/selfAcceptanceFeelingCatalog.ts";
 import { NEED_CATALOG, resolveNeedKey } from "../arc/needCatalog.ts";
 import {
   createNeedAnsweringAction,
@@ -864,6 +864,19 @@ export default function ActNowFlowScreen({
           // split.
           const winner = resolveAutoSelectedByPreference(CAPABILITY_FEELINGS, loaded, "urge_capability_positive_feeling", (entry) => entry.key);
           if (winner) updateSession((current) => setFeelingSelection(current, winner.key, null));
+        } else if (mode === "arc_urge_acceptance") {
+          // Contextual Learning + ARC Urge task, Part D step 5: the
+          // acceptance track's own single scoped tier --
+          // urge_acceptance_positive_feeling, scoped by this session's
+          // own self-criticism feelingKey (always resolved by the time
+          // goal_feeling is reachable -- both paths that reach it pass
+          // through resolveArcFeelKeyAndPrefill first, same as ARC
+          // Feel's own feelingKey). No further fallback tier (spec: "if
+          // there's no ranking either, leave it to the user").
+          const winner = feelingKey
+            ? resolveFeelingAutoSelectedByPreference(SELF_ACCEPTANCE_FEELINGS, loaded, "urge_acceptance_positive_feeling", feelingKey, (entry) => entry.key)
+            : null;
+          if (winner) updateSession((current) => setFeelingSelection(current, winner.key, null));
         } else {
           // Likes > ARC Behaviour's own saved initial preference (an
           // existing SavedArcExercise mount-time prefill may already have
@@ -1067,6 +1080,19 @@ export default function ActNowFlowScreen({
   async function resolveArcFeelKeyAndPrefill(advanced: ActNowSessionState) {
     const key = resolveArcFeelKey(advanced.unpleasantFeelingName);
     setFeelingKey(key);
+    // Contextual Learning + ARC Urge task, Part D step 5: the
+    // self-acceptance track shares this exact same feelingKey
+    // resolution (its own self-criticism feeling label, via the
+    // identical resolveArcFeelKey) -- needed so supportive_action_choice's
+    // own loading effect and the goal_feeling auto-select/sort tiers
+    // below have a key to scope by. The whole-exercise SavedArcExercise
+    // prefill below stays ARC-Feel-only -- never mentioned for this
+    // track, and reusing it would create "arc_feel"-sourced saved
+    // exercises under a track that never offers one.
+    if (mode !== "feel") {
+      setSession(advanced);
+      return;
+    }
     const allExercises = await loadSavedArcExercises();
     const preferred = resolvePreferredSavedArcExercise(savedArcExercisesForFeeling(allExercises, key));
     if (preferred) {
@@ -1246,8 +1272,11 @@ export default function ActNowFlowScreen({
     // mode === "task" (Need ARC's own short_action_duration/
     // small_action_timer/ARC-Manifest tail is completely unaffected by
     // this branch and is reached from a different button entirely, on
-    // the feedback screen itself).
-    setPhase(mode === "feel" ? "supportive_action_choice" : "feedback");
+    // the feedback screen itself). Contextual Learning + ARC Urge task,
+    // Part D step 5: the self-acceptance track shares this exact same
+    // tail -- "standard ARC Feel structure" per spec -- reusing
+    // feelSupportiveAction.ts's own mechanism unchanged.
+    setPhase(mode === "feel" || mode === "arc_urge_acceptance" ? "supportive_action_choice" : "feedback");
   }
 
   /**
@@ -1390,6 +1419,22 @@ export default function ActNowFlowScreen({
    */
   function finishArcUrgeCapabilityFlow() {
     void syncFloatingTertiaryTimer(null);
+    resetPerPracticeState();
+    router.back();
+  }
+
+  /**
+   * Contextual Learning + ARC Urge task, Part D step 5: the
+   * self-acceptance track's own counterpart of finishArcFeelFlow --
+   * reached from the feedback screen's own continue button. No ARC
+   * Manifest, no SavedArcExercise save/prefill (that whole-exercise
+   * mechanism is ARC-Feel-only, never mentioned for this track) --
+   * otherwise the exact same tail shape, since this track shares
+   * finishArcFeelFlow's own supportive_action_choice/_timer mechanism
+   * unchanged, and that tail already clears its own floating sync
+   * before ever reaching feedback.
+   */
+  function finishArcUrgeAcceptanceFlow() {
     resetPerPracticeState();
     router.back();
   }
@@ -2019,9 +2064,18 @@ export default function ActNowFlowScreen({
   // never checks any like state).
   if (phase === "feedback" && session) {
     const usedBodyLanguageOptions = ACT_NOW_BODY_LANGUAGE_OPTIONS.filter((option) => session.selectedBodyLanguageOptionIds.includes(option.id));
-    const usedFeelingLabel = session.selectedFeeling
-      ? SUPPORTIVE_FEELINGS.find((entry) => entry.key === session.selectedFeeling)?.label ?? session.selectedFeeling
-      : session.customFeelingText;
+    // Contextual Learning + ARC Urge task, Part C step 8 / Part D step
+    // 5: mode-aware, same 3-way catalog split renderGoalFeeling/
+    // ActNowCircleStepRenderer's own feelingLabel already use -- fixes
+    // a latent gap (this previously always looked up SUPPORTIVE_FEELINGS,
+    // so a capability/acceptance-track key silently fell back to the
+    // raw internal key instead of its real label).
+    const usedFeelingLabel =
+      mode === "arc_urge_capability"
+        ? resolveCapabilityFeelingLabel(session.selectedFeeling, session.customFeelingText)
+        : mode === "arc_urge_acceptance"
+        ? resolveSelfAcceptanceFeelingLabel(session.selectedFeeling, session.customFeelingText)
+        : resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText);
     const usedFeelingComponentId = session.selectedFeeling ?? session.customFeelingText;
     // Presence/Encoding Upgrade task, Part C: mantras are shared between
     // Need ARC and ARC Feel, so this reads the plain, unscoped session
@@ -2050,7 +2104,9 @@ export default function ActNowFlowScreen({
     // generic ArcEnjoyPreference entry, per arc/feelSupportiveAction.ts's
     // own doc.
     const supportiveAction =
-      mode === "feel" && supportiveActionTimerRun ? feelSupportiveActions.find((action) => action.id === supportiveActionTimerRun.actionId) ?? null : null;
+      (mode === "feel" || mode === "arc_urge_acceptance") && supportiveActionTimerRun
+        ? feelSupportiveActions.find((action) => action.id === supportiveActionTimerRun.actionId) ?? null
+        : null;
     // Contextual Learning + ARC Urge task, Part C step 8: this track's
     // own body-language/positive-feeling likes are scoped differently
     // from task/feel mode's own task_*/feel_* categories -- body
@@ -2065,6 +2121,17 @@ export default function ActNowFlowScreen({
     const capabilityPositiveFeelingKey = resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText);
     const isCapabilityBodyLanguageLiked = (componentId: string) => isPositiveFeelingPreferenceLiked(taskComponentPrefs, "posfeel_body_language", capabilityPositiveFeelingKey, componentId);
     const isCapabilityPositiveFeelingLiked = (componentId: string) => isLiked(taskComponentPrefs, "urge_capability_positive_feeling", componentId);
+    // Contextual Learning + ARC Urge task, Part D step 5: the
+    // acceptance track's own body-language like reuses the SAME
+    // posfeel_body_language tier as capability's above (uniform across
+    // all 4 modes, per arc/arcEnjoyPreferences.ts's own doc); its
+    // positive-feeling like uses its own urge_acceptance_positive_feeling
+    // category instead, scoped by this session's own feelingKey (the
+    // self-criticism feeling named at unpleasant_feeling_name) -- never
+    // bodyLanguageCategory/positiveFeelingCategory above, which would
+    // otherwise silently fall to the task_* branch with a null
+    // taskIdentityId scope key.
+    const isAcceptancePositiveFeelingLiked = (componentId: string) => !!feelingKey && isFeelingPreferenceLiked(taskComponentPrefs, "urge_acceptance_positive_feeling", feelingKey, componentId);
     // The need-answering action's own like row -- shown only once it's
     // actually been performed this practice (needAnsweringActionTimerRun
     // !== null), per step 8's own "the action's like is given only
@@ -2084,12 +2151,13 @@ export default function ActNowFlowScreen({
               <Text style={styles.hint}>שפת גוף</Text>
               <View style={styles.chipRow}>
                 {usedBodyLanguageOptions.map((option) => {
-                  const liked = mode === "arc_urge_capability" ? isCapabilityBodyLanguageLiked(option.id) : isLikedForScope(bodyLanguageCategory, option.id);
+                  const isUrgeMode = mode === "arc_urge_capability" || mode === "arc_urge_acceptance";
+                  const liked = isUrgeMode ? isCapabilityBodyLanguageLiked(option.id) : isLikedForScope(bodyLanguageCategory, option.id);
                   return (
                     <Pressable
                       key={option.id}
                       style={styles.secondaryButton}
-                      onPress={() => void handleFeedbackLike(mode === "arc_urge_capability" ? "posfeel_body_language" : bodyLanguageCategory, option.id)}
+                      onPress={() => void handleFeedbackLike(isUrgeMode ? "posfeel_body_language" : bodyLanguageCategory, option.id)}
                     >
                       <Text style={styles.secondaryButtonText}>
                         {liked ? "♥ " : "♡ "}
@@ -2106,10 +2174,23 @@ export default function ActNowFlowScreen({
               <Text style={styles.hint}>רגש חיובי</Text>
               <Pressable
                 style={styles.secondaryButton}
-                onPress={() => void handleFeedbackLike(mode === "arc_urge_capability" ? "urge_capability_positive_feeling" : positiveFeelingCategory, usedFeelingComponentId)}
+                onPress={() =>
+                  void handleFeedbackLike(
+                    mode === "arc_urge_capability"
+                      ? "urge_capability_positive_feeling"
+                      : mode === "arc_urge_acceptance"
+                      ? "urge_acceptance_positive_feeling"
+                      : positiveFeelingCategory,
+                    usedFeelingComponentId
+                  )
+                }
               >
                 <Text style={styles.secondaryButtonText}>
-                  {(mode === "arc_urge_capability" ? isCapabilityPositiveFeelingLiked(usedFeelingComponentId) : isLikedForScope(positiveFeelingCategory, usedFeelingComponentId))
+                  {(mode === "arc_urge_capability"
+                    ? isCapabilityPositiveFeelingLiked(usedFeelingComponentId)
+                    : mode === "arc_urge_acceptance"
+                    ? isAcceptancePositiveFeelingLiked(usedFeelingComponentId)
+                    : isLikedForScope(positiveFeelingCategory, usedFeelingComponentId))
                     ? "♥ "
                     : "♡ "}
                   {usedFeelingLabel}
@@ -2117,7 +2198,8 @@ export default function ActNowFlowScreen({
               </Pressable>
             </View>
           )}
-          {mode !== "arc_urge_capability" && (
+          {/* Contextual Learning + ARC Urge task, Part D step 5: no whole-exercise like for the acceptance track either -- same reasoning as the capability track's own exclusion above (arc/arcEnjoyPreferences.ts has no urge_acceptance_exercise_session category, and reusing feel_exercise_session/task_exercise_session here would silently mix this track's own exercise-session ranking into Need ARC's or ARC Feel's). */}
+          {mode !== "arc_urge_capability" && mode !== "arc_urge_acceptance" && (
             <View style={styles.stepBlock}>
               <Pressable style={styles.secondaryButton} onPress={() => void handleFeedbackLike(exerciseSessionCategory, mode === "feel" ? "arc_feel" : "need_arc")}>
                 <Text style={styles.secondaryButtonText}>
@@ -2126,7 +2208,7 @@ export default function ActNowFlowScreen({
               </Pressable>
             </View>
           )}
-          {mode === "feel" && supportiveActionPerformed && supportiveActionTimerRun && (
+          {(mode === "feel" || mode === "arc_urge_acceptance") && supportiveActionPerformed && supportiveActionTimerRun && (
             <View style={styles.stepBlock}>
               <Text style={styles.hint}>פעולה תומכת</Text>
               <Pressable style={styles.secondaryButton} onPress={() => void handleSupportiveActionLike()}>
@@ -2161,9 +2243,17 @@ export default function ActNowFlowScreen({
           )}
           <Pressable
             style={styles.primaryButton}
-            onPress={mode === "feel" ? () => void finishArcFeelFlow() : mode === "arc_urge_capability" ? finishArcUrgeCapabilityFlow : continuePastFeedback}
+            onPress={
+              mode === "feel"
+                ? () => void finishArcFeelFlow()
+                : mode === "arc_urge_capability"
+                ? finishArcUrgeCapabilityFlow
+                : mode === "arc_urge_acceptance"
+                ? finishArcUrgeAcceptanceFlow
+                : continuePastFeedback
+            }
           >
-            <Text style={styles.primaryButtonText}>{mode === "feel" || mode === "arc_urge_capability" ? "סיום" : "המשך"}</Text>
+            <Text style={styles.primaryButtonText}>{mode === "feel" || mode === "arc_urge_capability" || mode === "arc_urge_acceptance" ? "סיום" : "המשך"}</Text>
           </Pressable>
         </ScrollView>
       </SafeAreaView>
@@ -2453,6 +2543,8 @@ export default function ActNowFlowScreen({
     const orderedFeelings =
       mode === "arc_urge_capability"
         ? sortByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "urge_capability_positive_feeling", (entry) => entry.key)
+        : mode === "arc_urge_acceptance" && feelingKey
+        ? sortFeelingScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "urge_acceptance_positive_feeling", feelingKey, (entry) => entry.key)
         : mode === "feel" && feelingKey
         ? sortFeelingScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "feel_positive_feeling", feelingKey, (entry) => entry.key)
         : taskIdentityId
@@ -2523,12 +2615,12 @@ export default function ActNowFlowScreen({
             style={styles.secondaryButton}
             onPress={() => {
               const updated = answerUnpleasantFeelingCheck(session!, "strengthen_positive");
-              // ARC Feel task: chosen directly from this question, never
-              // visiting unpleasant_feeling_name at all -- so this is
-              // the ONLY point this path ever learns its scoping key,
-              // and it always lands on the general bucket (no name was
-              // ever given).
-              if (mode === "feel") void resolveArcFeelKeyAndPrefill(updated);
+              // ARC Feel/ARC Urge self-acceptance tasks: chosen directly
+              // from this question, never visiting unpleasant_feeling_name
+              // at all -- so this is the ONLY point this path ever
+              // learns its scoping key, and it always lands on the
+              // general bucket (no name was ever given).
+              if (mode === "feel" || mode === "arc_urge_acceptance") void resolveArcFeelKeyAndPrefill(updated);
               else setSession(updated);
             }}
           >
@@ -2612,10 +2704,11 @@ export default function ActNowFlowScreen({
           style={styles.primaryButton}
           onPress={() => {
             const advanced = advanceActNowSession(session!);
-            // ARC Feel task: the other point a feel-mode session can
-            // first learn its scoping key (whatever name was just
-            // chosen, or the general bucket via "לא יודע"/skip).
-            if (mode === "feel") void resolveArcFeelKeyAndPrefill(advanced);
+            // ARC Feel/ARC Urge self-acceptance tasks: the other point
+            // either track's session can first learn its scoping key
+            // (whatever name was just chosen, or the general bucket via
+            // "לא יודע"/skip).
+            if (mode === "feel" || mode === "arc_urge_acceptance") void resolveArcFeelKeyAndPrefill(advanced);
             else setSession(advanced);
           }}
         >

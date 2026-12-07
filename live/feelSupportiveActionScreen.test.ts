@@ -34,7 +34,7 @@ test("the new ScreenPhase values exist, documented as ARC-Feel-only, inserted be
 test("finishFlow routes mode === \"feel\" to supportive_action_choice, and every OTHER mode keeps going straight to feedback, completely unchanged", () => {
   const fnIndex = screen.indexOf("async function finishFlow(");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
-  assert.ok(fnBody.includes('setPhase(mode === "feel" ? "supportive_action_choice" : "feedback");'));
+  assert.ok(fnBody.includes('setPhase(mode === "feel" || mode === "arc_urge_acceptance" ? "supportive_action_choice" : "feedback");'));
 });
 
 test("the supportive-action-loading effect fires only once reaching supportive_action_choice, with a real feelingKey resolved, and pre-selects (never pre-starts) the learned winner's id + duration -- the screen itself always still has to be shown and confirmed", () => {
@@ -136,13 +136,13 @@ test("handleSupportiveActionLike increments arc/feelSupportiveAction.ts's own li
   assert.ok(!fnBody.includes("incrementFeelingPreference"), "must never route through the generic feeling-scoped preference system");
 });
 
-test("the feedback screen's own 4th like row is gated on mode === \"feel\" && supportiveActionPerformed && supportiveActionTimerRun -- never shown for Need ARC, never shown when the supportive action was skipped/never started", () => {
+test("the feedback screen's own 4th like row is gated on (mode === \"feel\" || mode === \"arc_urge_acceptance\") && supportiveActionPerformed && supportiveActionTimerRun -- never shown for Need ARC/the capability track, never shown when the supportive action was skipped/never started", () => {
   const phaseIndex = screen.indexOf('if (phase === "feedback" && session) {');
-  // Contextual Learning + ARC Urge task, Part C step 8: widened
-  // (5300 -> 9200), same reason as live/actNowFlowScreen.test.ts's own
-  // matching feedback-phase window.
-  const phaseBody = screen.slice(phaseIndex, phaseIndex + 9200);
-  assert.ok(phaseBody.includes('mode === "feel" && supportiveActionPerformed && supportiveActionTimerRun && ('));
+  // Contextual Learning + ARC Urge task, Part C step 8 / Part D step 5:
+  // widened (5300 -> 9200 -> 12000), same reason as
+  // live/actNowFlowScreen.test.ts's own matching feedback-phase window.
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 12000);
+  assert.ok(phaseBody.includes('(mode === "feel" || mode === "arc_urge_acceptance") && supportiveActionPerformed && supportiveActionTimerRun && ('));
   assert.ok(phaseBody.includes("onPress={() => void handleSupportiveActionLike()}"));
   assert.ok(phaseBody.includes("{(supportiveAction?.likeCount ?? 0) > 0"));
 });

@@ -375,8 +375,10 @@ test("finishFlow completes the session and, once neither ARC Focus/Behaviour han
   // Automatic Preference Learning task: for mode === "feel", finishFlow
   // now goes to the new supportive_action_choice phase first, never
   // straight to "feedback" -- Need ARC's own task-mode behavior is
-  // completely unchanged (still "feedback" directly).
-  assert.ok(fnBody.includes('setPhase(mode === "feel" ? "supportive_action_choice" : "feedback");'));
+  // completely unchanged (still "feedback" directly). Contextual
+  // Learning + ARC Urge task, Part D step 5: the acceptance track
+  // shares this exact same tail.
+  assert.ok(fnBody.includes('setPhase(mode === "feel" || mode === "arc_urge_acceptance" ? "supportive_action_choice" : "feedback");'));
   assert.ok(!fnBody.includes("await proceedPastArcManifest();"), "finishFlow itself must no longer call the ARC-Manifest tail directly");
   assert.ok(!fnBody.includes("SMALL_ACTION_DURATION_MINUTES"), "the old hardcoded duration constant must be gone");
 });
@@ -847,8 +849,12 @@ test("the feedback phase renders only the rows for components actually used this
   // mode-aware body-language/positive-feeling like branches, the
   // conditionally-rendered whole-exercise row, and the new
   // need-answering-action like row, all inserted before this phase's
-  // final continue button.
-  const phaseBody = screen.slice(phaseIndex, phaseIndex + 9200);
+  // final continue button. Part D step 5: widened again (9200 -> 12000,
+  // the entire feedback phase block) for the acceptance track's own
+  // usedFeelingLabel 3-way resolver, isAcceptancePositiveFeelingLiked
+  // helper, and the matching 3-way ternaries at the body-language/
+  // positive-feeling call sites.
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 12000);
   assert.ok(phaseBody.includes("usedBodyLanguageOptions.length > 0 && ("));
   assert.ok(phaseBody.includes("!!usedFeelingComponentId && ("));
   // ARC Feel task: the category literal is now resolved into a local
@@ -858,17 +864,25 @@ test("the feedback phase renders only the rows for components actually used this
   assert.ok(phaseBody.includes('const bodyLanguageCategory = mode === "feel" ? "feel_body_language" : "task_body_language";'));
   assert.ok(phaseBody.includes('const positiveFeelingCategory = mode === "feel" ? "feel_positive_feeling" : "task_positive_feeling";'));
   assert.ok(phaseBody.includes('const exerciseSessionCategory = mode === "feel" ? "feel_exercise_session" : "task_exercise_session";'));
-  // Contextual Learning + ARC Urge task, Part C step 8: body-language/
-  // positive-feeling likes branch to the capability track's own
-  // posfeel_body_language/urge_capability_positive_feeling categories
-  // for mode === "arc_urge_capability", the original task/feel-scoped
-  // categories for every other mode -- both calls are now 3-way
-  // ternaries at the call site, never the plain 2-arg call this test
-  // used to check.
-  assert.ok(phaseBody.includes('handleFeedbackLike(mode === "arc_urge_capability" ? "posfeel_body_language" : bodyLanguageCategory, option.id)'));
-  assert.ok(phaseBody.includes('handleFeedbackLike(mode === "arc_urge_capability" ? "urge_capability_positive_feeling" : positiveFeelingCategory, usedFeelingComponentId)'));
+  // Contextual Learning + ARC Urge task, Part C step 8 / Part D step 5:
+  // body-language likes branch to the SAME posfeel_body_language tier
+  // for BOTH urge tracks (isUrgeMode); positive-feeling likes branch to
+  // each track's own distinct category (urge_capability_positive_feeling
+  // flat, urge_acceptance_positive_feeling feeling-scoped) -- the
+  // original task/feel-scoped categories stay the fallback for every
+  // other mode.
+  assert.ok(phaseBody.includes('const isUrgeMode = mode === "arc_urge_capability" || mode === "arc_urge_acceptance";'));
+  assert.ok(phaseBody.includes('handleFeedbackLike(isUrgeMode ? "posfeel_body_language" : bodyLanguageCategory, option.id)'));
+  assert.ok(
+    phaseBody.includes(
+      'mode === "arc_urge_capability"\n                      ? "urge_capability_positive_feeling"\n                      : mode === "arc_urge_acceptance"\n                      ? "urge_acceptance_positive_feeling"\n                      : positiveFeelingCategory,'
+    )
+  );
   assert.ok(phaseBody.includes('handleFeedbackLike(exerciseSessionCategory, mode === "feel" ? "arc_feel" : "need_arc")'));
-  assert.ok(phaseBody.includes('{mode !== "arc_urge_capability" && ('), "the whole-exercise like must be skipped entirely for the capability track -- not one of Part C step 8's own 4 enumerated like links");
+  assert.ok(
+    phaseBody.includes('{mode !== "arc_urge_capability" && mode !== "arc_urge_acceptance" && ('),
+    "the whole-exercise like must be skipped entirely for both urge tracks -- not one of either track's own enumerated like links"
+  );
   // Contextual Learning + ARC Urge task, Part C step 8: the need-
   // answering action's own like row, gated on needAnsweringActionTimerRun
   // (only ever set once the action was actually performed) -- same
@@ -876,8 +890,12 @@ test("the feedback phase renders only the rows for components actually used this
   // action row above.
   assert.ok(phaseBody.includes('mode === "arc_urge_capability" && needAnsweringActionTimerRun && ('));
   assert.ok(phaseBody.includes("onPress={() => void handleNeedAnsweringActionLike()}"));
-  // "continue" becomes "finish" for mode "feel"/"arc_urge_capability" -- neither ever offers ARC Manifest/the short-action timer.
-  assert.ok(phaseBody.includes('onPress={mode === "feel" ? () => void finishArcFeelFlow() : mode === "arc_urge_capability" ? finishArcUrgeCapabilityFlow : continuePastFeedback}'));
+  // "continue" becomes "finish" for mode "feel"/"arc_urge_capability"/"arc_urge_acceptance" -- none of the three ever offers ARC Manifest/the short-action timer.
+  assert.ok(
+    phaseBody.includes(
+      'mode === "feel"\n                ? () => void finishArcFeelFlow()\n                : mode === "arc_urge_capability"\n                ? finishArcUrgeCapabilityFlow\n                : mode === "arc_urge_acceptance"\n                ? finishArcUrgeAcceptanceFlow\n                : continuePastFeedback'
+    )
+  );
   assert.ok(!phaseBody.includes("disabled"), "the continue button and every like row must never be disabled by like state");
 });
 
@@ -885,7 +903,7 @@ test("the feedback phase renders only the rows for components actually used this
 
 test("the feedback phase's mantra row is gated on session.personalMantraId, shows the question text and the mantra's own text, and likes through the plain unscoped isLiked/handleFeedbackLike('mantra', ...) -- never a task/feeling-scoped helper", () => {
   const phaseIndex = screen.indexOf('if (phase === "feedback" && session) {');
-  const phaseBody = screen.slice(phaseIndex, phaseIndex + 9200);
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 12000);
   assert.ok(phaseBody.includes("const personalMantraId = session.personalMantraId;"));
   assert.ok(phaseBody.includes("const personalMantraText = session.personalMantraText;"));
   assert.ok(phaseBody.includes("{!!personalMantraId && ("));
@@ -1148,7 +1166,7 @@ test("finishFlow's capability-track branch is checked AFTER the returnTo===arc_f
   const behaviourBranchIndex = screen.indexOf('if (returnTo === "arc_behaviour" && taskId) {', fnIndex);
   const capabilityBranchIndex = screen.indexOf('if (mode === "arc_urge_capability") {', fnIndex);
   assert.ok(behaviourBranchIndex !== -1 && behaviourBranchIndex < capabilityBranchIndex, "the capability branch must be checked after the existing returnTo branches, never before");
-  const tailIndex = screen.indexOf('setPhase(mode === "feel" ? "supportive_action_choice" : "feedback");', fnIndex);
+  const tailIndex = screen.indexOf('setPhase(mode === "feel" || mode === "arc_urge_acceptance" ? "supportive_action_choice" : "feedback");', fnIndex);
   assert.ok(capabilityBranchIndex < tailIndex, "the capability branch must be checked before the task/feel tail");
 
   const capabilityBranchBody = screen.slice(capabilityBranchIndex, screen.indexOf("// Likes Stage 4 (Persistent Task Identity task", capabilityBranchIndex));
