@@ -58,7 +58,18 @@ export type ActNowStepId =
   | "acceptance_choice"
   | "goal_feeling"
   | "regulation"
-  | "encoding";
+  | "encoding"
+  /**
+   * Contextual Learning + ARC Urge task, Part C steps 2/3: ARC Urge
+   * capability-track-only steps, reached from `sound_awareness` instead
+   * of `unpleasant_feeling_check` (this track has no unpleasant-feeling
+   * concept at all) -- marking where the urge is felt, then
+   * identifying the need behind it, then (between tasks only)
+   * choosing an action that answers it.
+   */
+  | "urge_body_mark"
+  | "need_selection"
+  | "need_answering_action_choice";
 
 /**
  * The step ids' own fixed display/lookup order -- used wherever a step
@@ -79,6 +90,9 @@ export const ACT_NOW_STEP_ORDER: readonly ActNowStepId[] = [
   "presence_attention_transfer",
   "widen_field",
   "sound_awareness",
+  "urge_body_mark",
+  "need_selection",
+  "need_answering_action_choice",
   "unpleasant_feeling_check",
   "unpleasant_feeling_name",
   "dwell_in_sensation",
@@ -306,7 +320,20 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
     case "widen_field":
       return "sound_awareness";
     case "sound_awareness":
-      return "unpleasant_feeling_check";
+      // Contextual Learning + ARC Urge task, Part C steps 2/3: the ARC
+      // Urge capability track has no unpleasant-feeling concept at all
+      // -- it diverts here to urge_body_mark instead, never visiting
+      // unpleasant_feeling_check/name/dwell_in_sensation.
+      return session.mode === "arc_urge_capability" ? "urge_body_mark" : "unpleasant_feeling_check";
+    case "urge_body_mark":
+      return "need_selection";
+    case "need_selection":
+      // Only "between tasks" ever asks which action answers the need --
+      // mid-task/before-task already know what they're imagining
+      // (continuing/starting the task itself), per Part C step 4.
+      return session.taskPhase === "between_tasks" ? "need_answering_action_choice" : "acceptance_choice";
+    case "need_answering_action_choice":
+      return "acceptance_choice";
     case "unpleasant_feeling_check":
       if (session.unpleasantFeelingChoice === "has_feeling") return "unpleasant_feeling_name";
       if (session.unpleasantFeelingChoice === "strengthen_positive") return "goal_feeling";
@@ -314,10 +341,15 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       // "ready for action" early exit no longer ends the flow outright
       // -- it now continues to regulation/encoding, so action imagery
       // ALWAYS happens, independent of whether a positive feeling was
-      // ever reinforced. ARC Feel (mode === "feel") keeps today's
-      // behavior unchanged -- it has no action to imagine, so this
-      // remains its real end-of-flow exit.
-      return session.mode === "task" ? "regulation" : null;
+      // ever reinforced. The ARC Urge capability track shares this
+      // same mandatory-imagery requirement (Part C step 6), though it
+      // never actually reaches this exact case (diverted away at
+      // sound_awareness above) -- included here only for defensive
+      // consistency. ARC Feel/ARC Urge self-acceptance (mode === "feel"
+      // / "arc_urge_acceptance") keep today's behavior unchanged --
+      // neither has an action to imagine, so this remains their real
+      // end-of-flow exit.
+      return session.mode === "task" || session.mode === "arc_urge_capability" ? "regulation" : null;
     case "unpleasant_feeling_name":
       return "dwell_in_sensation";
     case "dwell_in_sensation":
@@ -328,11 +360,15 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       return "acceptance_choice";
     case "acceptance_choice":
       if (session.acceptanceChoice === "strengthen_positive") return "goal_feeling";
-      // Contextual Learning + ARC Urge task, Part B: same mandatory-
+      // Contextual Learning + ARC Urge task, Part B/C: same mandatory-
       // imagery fix as unpleasant_feeling_check's own early exit above
-      // -- Need ARC's "ready for action" choice here continues to
-      // regulation/encoding instead of ending the flow.
-      return session.mode === "task" ? "regulation" : null;
+      // -- Need ARC's AND the ARC Urge capability track's own "ready
+      // for action"/unanswered choice here continues to
+      // regulation/encoding instead of ending the flow. This IS the
+      // real path the capability track reaches this case through
+      // (never via acceptance, since unpleasantFeelingChoice stays
+      // null throughout that track).
+      return session.mode === "task" || session.mode === "arc_urge_capability" ? "regulation" : null;
     case "goal_feeling":
       return session.selectedBodyLanguageOptionIds.length > 0 ? "regulation" : "choose_body_language";
     case "regulation":
@@ -688,6 +724,35 @@ export function resolveEncodingFeelingImageryMantra(feelingLabel: string): strin
   const feeling = feelingLabel.trim();
   if (!feeling) return "";
   return `אתה מדמיין ומרגיש את ה${feeling} ממלא את כל הגוף שלך, ביחד עם תנוחת הגוף והמנטרה התומכת`;
+}
+
+/**
+ * Contextual Learning + ARC Urge task, Part C steps 4/6: the ARC Urge
+ * capability track's own encoding imagery, adapted to the trainee's
+ * taskPhase -- "mid_task" imagines CONTINUING the current task,
+ * "before_task" imagines STARTING it, "between_tasks" imagines
+ * PERFORMING the chosen need-answering action (or, the one documented
+ * exception, returns "" when none was chosen -- this skips ONLY the
+ * action-imagery line, never the rest of encoding, exactly like every
+ * other resolver here already degrades gracefully for empty input).
+ * null taskPhase (defensive -- should never happen for a real
+ * capability-track session) falls through to the same "" result.
+ */
+export function resolveEncodingCapabilityImageryMantra(
+  taskPhase: "mid_task" | "before_task" | "between_tasks" | null,
+  firstActionText: string,
+  needAnsweringActionText: string | null
+): string {
+  if (taskPhase === "mid_task") {
+    const action = firstActionText.trim();
+    return action ? `אתה מדמיין את עצמך ממשיך ${action}` : "";
+  }
+  if (taskPhase === "before_task") {
+    const action = firstActionText.trim();
+    return action ? `אתה מדמיין את עצמך מתחיל ${action}` : "";
+  }
+  const action = needAnsweringActionText?.trim();
+  return action ? `אתה מדמיין את עצמך ${action}` : "";
 }
 
 export function completeActNowSession(session: ActNowSessionState, now: string): ActNowSessionState {

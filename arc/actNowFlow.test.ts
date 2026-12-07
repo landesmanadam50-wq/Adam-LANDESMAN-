@@ -13,6 +13,7 @@ import {
   resolveBodyLanguageArousalMode,
   resolveBodyLanguageOptionRegionKeys,
   resolveEligibleBodyLanguageOptions,
+  resolveEncodingCapabilityImageryMantra,
   resolveEncodingFeelingImageryMantra,
   resolveEncodingImageryMantra,
   resolveNextStepForSession,
@@ -31,12 +32,13 @@ import {
   toggleUrgeBodyMarkRegion,
 } from "./actNowFlow.ts";
 import type { ActNowSessionState } from "./actNowFlow.ts";
+import { createArcUrgeCapabilitySession } from "./arcUrgeCapability.ts";
 
 const NOW = "2026-11-10T08:00:00.000Z";
 
-test("ACT_NOW_STEP_ORDER has exactly the 19 steps (goal_first_action/goal_desired_success removed, presence_rating/unpleasant_feeling_check/unpleasant_feeling_name/acceptance_choice/presence_dual_attention/presence_attention_transfer added), in the display/lookup order, with no duplicates", () => {
-  assert.equal(ACT_NOW_STEP_ORDER.length, 19);
-  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 19);
+test("ACT_NOW_STEP_ORDER has exactly 22 steps (the original 19, plus Contextual Learning + ARC Urge task's own urge_body_mark/need_selection/need_answering_action_choice), in the display/lookup order, with no duplicates", () => {
+  assert.equal(ACT_NOW_STEP_ORDER.length, 22);
+  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 22);
   assert.deepEqual(ACT_NOW_STEP_ORDER, [
     "competing_urge_check",
     "competing_urge_stop",
@@ -48,6 +50,9 @@ test("ACT_NOW_STEP_ORDER has exactly the 19 steps (goal_first_action/goal_desire
     "presence_attention_transfer",
     "widen_field",
     "sound_awareness",
+    "urge_body_mark",
+    "need_selection",
+    "need_answering_action_choice",
     "unpleasant_feeling_check",
     "unpleasant_feeling_name",
     "dwell_in_sensation",
@@ -571,4 +576,74 @@ test("completeActNowSession sets completedAt once and is idempotent", () => {
   assert.equal(completed.completedAt, "2026-11-10T08:30:00.000Z");
   const completedAgain = completeActNowSession(completed, "2026-11-10T09:00:00.000Z");
   assert.equal(completedAgain.completedAt, "2026-11-10T08:30:00.000Z", "already-completed completedAt must never be overwritten");
+});
+
+// --- Contextual Learning + ARC Urge task, Part C: the ARC Urge capability track's own branching ---
+
+test("sound_awareness diverts to urge_body_mark for mode \"arc_urge_capability\" (no unpleasant-feeling concept at all on this track), but still goes to unpleasant_feeling_check for every other mode, unchanged", () => {
+  assert.equal(resolveNextStepForSession(atStep("sound_awareness", { mode: "arc_urge_capability" })), "urge_body_mark");
+  assert.equal(resolveNextStepForSession(atStep("sound_awareness")), "unpleasant_feeling_check");
+  assert.equal(resolveNextStepForSession(atStep("sound_awareness", { mode: "feel" })), "unpleasant_feeling_check");
+});
+
+test("urge_body_mark always proceeds to need_selection", () => {
+  assert.equal(resolveNextStepForSession(atStep("urge_body_mark", { mode: "arc_urge_capability" })), "need_selection");
+});
+
+test("need_selection branches on taskPhase: only \"between_tasks\" asks which action answers the need -- mid_task/before_task/null all skip straight to acceptance_choice (Part C step 4: they already know what they're imagining)", () => {
+  assert.equal(resolveNextStepForSession(atStep("need_selection", { mode: "arc_urge_capability", taskPhase: "between_tasks" })), "need_answering_action_choice");
+  assert.equal(resolveNextStepForSession(atStep("need_selection", { mode: "arc_urge_capability", taskPhase: "mid_task" })), "acceptance_choice");
+  assert.equal(resolveNextStepForSession(atStep("need_selection", { mode: "arc_urge_capability", taskPhase: "before_task" })), "acceptance_choice");
+  assert.equal(resolveNextStepForSession(atStep("need_selection", { mode: "arc_urge_capability", taskPhase: null })), "acceptance_choice");
+});
+
+test("need_answering_action_choice always proceeds to acceptance_choice -- selection only, never starting/timing the action here", () => {
+  assert.equal(resolveNextStepForSession(atStep("need_answering_action_choice", { mode: "arc_urge_capability" })), "acceptance_choice");
+});
+
+test("acceptance_choice's mandatory-imagery routing now ALSO covers mode \"arc_urge_capability\" (Part C step 6), alongside mode \"task\" -- this is the capability track's real path through this case, since unpleasantFeelingChoice stays null throughout that track", () => {
+  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { mode: "arc_urge_capability", acceptanceChoice: "ready_for_action" })), "regulation");
+  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { mode: "arc_urge_capability", acceptanceChoice: null })), "regulation");
+  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { mode: "arc_urge_capability", acceptanceChoice: "strengthen_positive" })), "goal_feeling");
+});
+
+test("choose_body_language reached directly in capability mode (unpleasantFeelingChoice stays null throughout) continues straight to regulation, exactly like Need ARC's own 'strengthen_positive, no prior branch' path", () => {
+  assert.equal(resolveNextStepForSession(atStep("choose_body_language", { mode: "arc_urge_capability", unpleasantFeelingChoice: null })), "regulation");
+});
+
+test("createArcUrgeCapabilitySession forces the competing-urge gate's 'yes' branch unconditionally (currentStep starts at competing_urge_stop, never competing_urge_check), sets mode and taskPhase, and is task-less (taskId null)", () => {
+  const session = createArcUrgeCapabilitySession(NOW, "mid_task");
+  assert.equal(session.mode, "arc_urge_capability");
+  assert.equal(session.currentStep, "competing_urge_stop");
+  assert.equal(session.taskPhase, "mid_task");
+  assert.equal(session.taskId, null);
+});
+
+test("createArcUrgeCapabilitySession carries each of the 3 taskPhase values through verbatim", () => {
+  assert.equal(createArcUrgeCapabilitySession(NOW, "mid_task").taskPhase, "mid_task");
+  assert.equal(createArcUrgeCapabilitySession(NOW, "before_task").taskPhase, "before_task");
+  assert.equal(createArcUrgeCapabilitySession(NOW, "between_tasks").taskPhase, "between_tasks");
+});
+
+test("the capability track's opening gate walks the full mandatory competing-urge sequence (never skippable), then the full presence block, exactly like Need ARC's own 'yes' path", () => {
+  let session = createArcUrgeCapabilitySession(NOW, "mid_task");
+  assert.equal(session.currentStep, "competing_urge_stop");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "competing_urge_awareness");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "competing_urge_outside_view");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "presence_rating");
+  session = setPresenceRating(session, 2);
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "cut_thought");
+});
+
+test("resolveEncodingCapabilityImageryMantra: mid_task imagines CONTINUING the action, before_task imagines STARTING it, between_tasks imagines PERFORMING the chosen need-answering action -- or '' when none was chosen (the one documented skip-imagery exception, never invented text)", () => {
+  assert.equal(resolveEncodingCapabilityImageryMantra("mid_task", "לכתוב דוח", null), "אתה מדמיין את עצמך ממשיך לכתוב דוח");
+  assert.equal(resolveEncodingCapabilityImageryMantra("before_task", "לכתוב דוח", null), "אתה מדמיין את עצמך מתחיל לכתוב דוח");
+  assert.equal(resolveEncodingCapabilityImageryMantra("between_tasks", "", "לצאת להליכה"), "אתה מדמיין את עצמך לצאת להליכה");
+  assert.equal(resolveEncodingCapabilityImageryMantra("between_tasks", "", null), "", "the one documented exception -- between tasks, no action chosen, skip imagery only");
+  assert.equal(resolveEncodingCapabilityImageryMantra("mid_task", "", null), "", "never invented text for an empty action");
+  assert.equal(resolveEncodingCapabilityImageryMantra(null, "לכתוב דוח", null), "", "defensive: a null taskPhase should never happen for a real session, but must never invent text either");
 });

@@ -45,6 +45,11 @@ export const ACT_NOW_STEP_COPY: Record<ActNowStepId, ActNowStepCopy> = {
   goal_feeling: { instruction: "בחר רגש שתרצה לחזק", question: "איזה רגש אתה רוצה לחזק כדי לפעול?" },
   regulation: { instruction: "המשך להעמיק בעדינות את הפתיחה" },
   encoding: { instruction: "פתח את התנועה עד הסוף, בטווח שנוח לך" },
+  // Contextual Learning + ARC Urge task, Part C steps 2/3: ARC Urge
+  // capability-track-only steps.
+  urge_body_mark: { instruction: "", question: "סמן בסימולציית הגוף את האזור שבו אתה מרגיש את הרצון לפעול על פי הדחף." },
+  need_selection: { instruction: "", question: "על איזה צורך הדחף שלך מנסה לענות?" },
+  need_answering_action_choice: { instruction: "", question: "איזו פעולה אחרת יכולה לענות על הצורך שלך?" },
 };
 
 /**
