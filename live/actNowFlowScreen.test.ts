@@ -711,7 +711,9 @@ test("ActNowFlowScreen accepts enjoyActionText, defaulting to null, and seeds th
   // Contextual Learning + ARC Urge task, Part C: widened again
   // (1600 -> 1900) for the widened mode-prop JSDoc + the new taskPhase
   // destructured param/JSDoc inserted after supportiveActionCommand.
-  const sigBody = screen.slice(sigIndex, sigIndex + 1900);
+  // Part E: widened again (1900 -> 2200) for the new returnTo JSDoc
+  // comment.
+  const sigBody = screen.slice(sigIndex, sigIndex + 2200);
   assert.ok(sigBody.includes("enjoyActionText = null,"));
   assert.ok(sigBody.includes("enjoyActionText?: string | null;"));
 

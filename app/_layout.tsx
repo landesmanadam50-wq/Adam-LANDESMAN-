@@ -210,6 +210,8 @@ export default function RootLayout() {
         <Stack.Screen name="arc-addiction/index" options={{ title: "ARC Addiction" }} />
         <Stack.Screen name="arc-addiction/profile/[id]" options={{ title: "פרופיל התנהגות" }} />
         <Stack.Screen name="arc-addiction/session" options={{ title: "ARC Addiction" }} />
+        <Stack.Screen name="arc-addiction/urge-capability" options={{ title: "ARC Urge" }} />
+        <Stack.Screen name="arc-addiction/urge-acceptance" options={{ title: "ARC Urge" }} />
         <Stack.Screen name="arc-addiction/progress/[id]" options={{ title: "התקדמות" }} />
         <Stack.Screen name="thought-arcs/index" options={{ title: "בניית ARC Thought" }} />
         <Stack.Screen name="thought-arcs/[id]" options={{ title: "עריכת ARC Thought" }} />

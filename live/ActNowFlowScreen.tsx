@@ -341,7 +341,15 @@ export default function ActNowFlowScreen({
    */
   mode?: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance";
   taskId?: string | null;
-  returnTo?: "arc_focus" | "arc_behaviour" | null;
+  /**
+   * Part E: "arc_addiction" is the ARC Addiction hand-off's own value
+   * -- read only by finishArcUrgeCapabilityFlow/finishArcUrgeAcceptanceFlow
+   * (the only two functions that ever reach it, since
+   * app/arc-addiction/urge-capability.tsx/urge-acceptance.tsx are the
+   * only callers that ever pass it), never by the existing
+   * arc_focus/arc_behaviour branches above.
+   */
+  returnTo?: "arc_focus" | "arc_behaviour" | "arc_addiction" | null;
   arcFocusPracticeId?: string | null;
   /** ARC Enjoy task, section 5: the active ARC-Enjoy enjoy-stage's own chosen action text, passed through by live/ActiveTaskScreen.tsx's "Need ARC" button -- seeds a genuinely fresh session's own firstActionText (never the resumed-snapshot/already-running-timer branches), so the encoding step imagines performing THIS action. null for every task with no active enjoy stage, which behaves exactly as before. */
   enjoyActionText?: string | null;
