@@ -21,6 +21,7 @@ import {
   setFirstActionText,
   setHeardSoundText,
   setOpeningRegion,
+  setPersonalMantra,
   setPresenceRating,
   setPresenceThoughtText,
   setUnpleasantFeelingName,
@@ -66,6 +67,8 @@ test("createActNowSession starts at the first step (the competing-urge check), w
   assert.equal(session.presenceRating, null);
   assert.equal(session.presenceThoughtPresent, null);
   assert.equal(session.presenceThoughtText, null);
+  assert.equal(session.personalMantraId, null);
+  assert.equal(session.personalMantraText, null);
   assert.equal(session.unpleasantFeelingChoice, null);
   assert.equal(session.unpleasantFeelingName, null);
   assert.equal(session.acceptanceChoice, null);
@@ -161,6 +164,13 @@ test("setPresenceThoughtText trims and collapses blank/whitespace-only input to 
   assert.equal(setPresenceThoughtText(session, "  המחשבה שלי  ").presenceThoughtText, "המחשבה שלי");
   assert.equal(setPresenceThoughtText(session, "   ").presenceThoughtText, null, "whitespace-only input is the same as skipping ('עבור')");
   assert.equal(setPresenceThoughtText(session, null).presenceThoughtText, null);
+});
+
+test("setPersonalMantra sets both personalMantraId/personalMantraText together, exactly once -- encoding's own mantra_selection confirm", () => {
+  const session = atStep("encoding");
+  const updated = setPersonalMantra(session, "arc-mantra-1", "אני שלם עם עצמי");
+  assert.equal(updated.personalMantraId, "arc-mantra-1");
+  assert.equal(updated.personalMantraText, "אני שלם עם עצמי");
 });
 
 test("unpleasant_feeling_check branches on the 3-way choice: has_feeling -> unpleasant_feeling_name, strengthen_positive -> goal_feeling, ready_for_action -> null (the screen's own early exit)", () => {

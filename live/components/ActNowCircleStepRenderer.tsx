@@ -5,6 +5,7 @@ import { resolveBodyLanguageArousalMode, resolveEncodingFeelingImageryMantra, re
 import type { ActNowStepCopy } from "../../arc/actNowCopy.ts";
 import { CUT_THOUGHT_NO_THOUGHT_MESSAGE, CUT_THOUGHT_WRITE_THOUGHT_PLACEHOLDER } from "../../arc/actNowCopy.ts";
 import { resolveEncodingSpreadMantra, resolveSupportiveFeelingLabel } from "../../arc/supportiveFeelingCatalog.ts";
+import type { ArcMantra } from "../../arc/arcMantra.ts";
 import ArcBodyMantraCircle from "./ArcBodyMantraCircle.tsx";
 
 /** No-op onAdvance -- passed to ArcBodyMantraCircle whenever a tap on the circle must NOT advance (see this file's own cut_thought "question" phase doc below). */
@@ -43,8 +44,20 @@ function noop(): void {}
  * The real transition happens only via the Yes/No buttons rendered as
  * JSX siblings below (same "sibling of the Pressable, never inside it"
  * pattern sound_awareness's own TextInput already uses).
+ *
+ * Presence/Encoding Upgrade task, Part B: encoding gains a NEW first
+ * phase, "mantra_selection" -- the SAME parent-owned pattern as
+ * cut_thought above (this component only renders the current phase;
+ * the parent screen owns the mantra list/draft/selection state AND the
+ * actual resolveOrCreateArcMantra/upsertArcMantra writes, mirroring
+ * how it already owns presenceThoughtPresent's writes). No auto-advance
+ * timer here (unlike the EXISTING spreading -> imagery transition,
+ * untouched below) -- only the explicit confirm button moves on, and
+ * the circle's own onAdvance is neutered during this phase for the
+ * exact same "a stray tap must never skip a not-yet-made choice"
+ * reason as cut_thought's own "question" phase.
  */
-export type EncodingPhase = "spreading" | "imagery";
+export type EncodingPhase = "mantra_selection" | "spreading" | "imagery";
 export type CutThoughtPhase = "question" | "no_message" | "write_thought";
 
 export interface ActNowCircleStepRendererProps {
@@ -76,6 +89,14 @@ export interface ActNowCircleStepRendererProps {
   onThoughtTextChange: (text: string) => void;
   /** The explicit "עבור" skip button -- clears any typed text AND advances in one action, distinct from merely tapping the circle with an empty field (which also works, via onCutThoughtAdvance). */
   onSkipThoughtWrite: () => void;
+  /** Presence/Encoding Upgrade task, Part B: encoding's own "mantra_selection" phase -- the parent-loaded mantra list, already sorted by like count descending (arc/arcEnjoyPreferences.ts's own sortByPreferenceBoost), for the chip row below. */
+  mantraOptions: ArcMantra[];
+  mantraDraftText: string;
+  selectedMantraId: string | null;
+  onMantraDraftTextChange: (text: string) => void;
+  onSelectExistingMantra: (mantra: ArcMantra) => void;
+  /** Confirms the mantra (write-new or picked-from-history), persists it, and transitions the local phase to "spreading" -- all owned by the parent, same as every other confirm/advance in this component. */
+  onConfirmMantra: () => void;
 }
 
 export default function ActNowCircleStepRenderer({
@@ -91,10 +112,69 @@ export default function ActNowCircleStepRenderer({
   onCutThoughtAdvance,
   onThoughtTextChange,
   onSkipThoughtWrite,
+  mantraOptions,
+  mantraDraftText,
+  selectedMantraId,
+  onMantraDraftTextChange,
+  onSelectExistingMantra,
+  onConfirmMantra,
 }: ActNowCircleStepRendererProps) {
   const feelingLabel = resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText);
   if (session.currentStep === "encoding") {
-    const mantra =
+    // Presence/Encoding Upgrade task, Part B: the NEW first phase --
+    // "איזו מנטרה אתה רוצה לחזק?" -- rendered on the SAME continuously-
+    // mounted circle, never a separate screen. The circle's own
+    // onAdvance is neutered here for the same reason as cut_thought's
+    // own "question" phase: a stray tap must never silently skip an
+    // not-yet-made choice.
+    if (encodingPhase === "mantra_selection") {
+      const canConfirmMantra = !!selectedMantraId || mantraDraftText.trim().length > 0;
+      return (
+        <View style={styles.circleWrap}>
+          <ArcBodyMantraCircle
+            stage="encoding"
+            mantra=""
+            presenceColor="#00B0FF"
+            contractionRegions={[]}
+            closureRegions={[]}
+            openingRegions={session.openingRegions}
+            arousalMode={resolveBodyLanguageArousalMode(session.selectedBodyLanguageOptionIds)}
+            onAdvance={noop}
+          />
+          <Text style={styles.mantraQuestionText}>איזו מנטרה אתה רוצה לחזק?</Text>
+          {mantraOptions.length > 0 && (
+            <View style={styles.chipRow}>
+              {mantraOptions.map((option) => {
+                const selected = selectedMantraId === option.id;
+                return (
+                  <Pressable key={option.id} style={[styles.chip, selected && styles.chipSelected]} onPress={() => onSelectExistingMantra(option)}>
+                    <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{option.text}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+          <TextInput
+            style={styles.mantraDraftInput}
+            placeholder="כתוב מנטרה חדשה"
+            value={selectedMantraId ? "" : mantraDraftText}
+            onChangeText={onMantraDraftTextChange}
+            textAlign="right"
+          />
+          <Pressable style={[styles.cutThoughtButton, !canConfirmMantra && styles.mantraConfirmButtonDisabled]} disabled={!canConfirmMantra} onPress={onConfirmMantra}>
+            <Text style={styles.cutThoughtButtonText}>אישור</Text>
+          </Pressable>
+        </View>
+      );
+    }
+    // Presence/Encoding Upgrade task, Part B: this is the EXISTING
+    // body-sensation-spreading/imagery text -- unchanged computation,
+    // just moved out of the `mantra` prop (now the personal mantra's
+    // own slot, below) into `belowCircleLines`, additively alongside
+    // the body-language movement instructions ArcBodyMantraCircle
+    // already renders unconditionally for stage="encoding" (never
+    // touched here).
+    const existingEncodingText =
       encodingPhase === "spreading"
         ? resolveEncodingSpreadMantra(feelingLabel)
         : mode === "feel"
@@ -104,7 +184,8 @@ export default function ActNowCircleStepRenderer({
       <View style={styles.circleWrap}>
         <ArcBodyMantraCircle
           stage="encoding"
-          mantra={mantra}
+          mantra={session.personalMantraText ?? ""}
+          belowCircleLines={existingEncodingText ? [existingEncodingText] : []}
           presenceColor="#00B0FF"
           contractionRegions={[]}
           closureRegions={[]}
@@ -223,4 +304,12 @@ const styles = StyleSheet.create({
   cutThoughtWriteInput: { flex: 1, borderWidth: 1, borderColor: "#ccc", borderRadius: 10, padding: 12, fontSize: 15 },
   cutThoughtSkipButton: { borderWidth: 1, borderColor: "#00B0FF", borderRadius: 10, paddingVertical: 10, paddingHorizontal: 16 },
   cutThoughtSkipButtonText: { color: "#00B0FF", fontWeight: "600", fontSize: 14 },
+  mantraQuestionText: { fontSize: 17, fontWeight: "600", textAlign: "center" },
+  chipRow: { width: "100%", flexDirection: "row-reverse", flexWrap: "wrap", gap: 8, justifyContent: "center" },
+  chip: { borderWidth: 1, borderColor: "#00B0FF", borderRadius: 16, paddingVertical: 8, paddingHorizontal: 14 },
+  chipSelected: { backgroundColor: "#00B0FF" },
+  chipText: { color: "#00B0FF", fontSize: 14 },
+  chipTextSelected: { color: "#fff" },
+  mantraDraftInput: { width: "100%", borderWidth: 1, borderColor: "#ccc", borderRadius: 10, padding: 12, fontSize: 15 },
+  mantraConfirmButtonDisabled: { opacity: 0.5 },
 });

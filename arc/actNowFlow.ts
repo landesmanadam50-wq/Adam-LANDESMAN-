@@ -144,6 +144,22 @@ export interface ActNowSessionState {
   openingRegions: BodyScanOpeningSelection[];
   /** Explicit "which chip(s) are checked" state -- a plain array since `choose_body_language` is multi-select. */
   selectedBodyLanguageOptionIds: BodyLanguageOptionId[];
+  /**
+   * Presence/Encoding Upgrade task, Part B: the personal mantra chosen
+   * once, at the very start of `encoding`'s own "mantra_selection"
+   * phase (arc/arcMantra.ts) -- null until then, set exactly once per
+   * session and never touched again (no step downstream of
+   * mantra_selection ever re-resolves or changes it). `personalMantraId`
+   * is the stable id used for liking (arc/arcEnjoyPreferences.ts's own
+   * "mantra" category) and for the feedback screen's own display;
+   * `personalMantraText` is carried alongside purely so every later
+   * display (encoding itself, the feedback screen) never needs a
+   * second lookup against the full, possibly-since-changed mantra
+   * list. Never persisted onto a SavedArcExercise -- fresh every
+   * session, same as every other adaptive field above.
+   */
+  personalMantraId: string | null;
+  personalMantraText: string | null;
   startedAt: string;
   completedAt: string | null;
 }
@@ -177,6 +193,8 @@ export function createActNowSession(taskId: string | null, now: string, mode: "t
     contractionRegions: [],
     openingRegions: [],
     selectedBodyLanguageOptionIds: [],
+    personalMantraId: null,
+    personalMantraText: null,
     startedAt: now,
     completedAt: null,
   };
@@ -355,6 +373,11 @@ export function setDesiredSuccessText(session: ActNowSessionState, desiredSucces
 
 export function setHeardSoundText(session: ActNowSessionState, heardSoundText: string | null): ActNowSessionState {
   return { ...session, heardSoundText: heardSoundText?.trim() || null };
+}
+
+/** Encoding's own "mantra_selection" phase confirm -- sets BOTH fields together exactly once per session (the caller already resolved/created the real arc/arcMantra.ts record via resolveOrCreateArcMantra before calling this). Never called again afterward; nothing downstream of mantra_selection re-resolves or changes either field. */
+export function setPersonalMantra(session: ActNowSessionState, personalMantraId: string, personalMantraText: string): ActNowSessionState {
+  return { ...session, personalMantraId, personalMantraText };
 }
 
 /** Step "שהייה בתחושה"'s own contraction marking -- a thin wrapper over arc/bodyScanSelection.ts's existing toggle, never a second, parallel contraction-array implementation. */

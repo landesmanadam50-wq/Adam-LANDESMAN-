@@ -204,8 +204,62 @@ test("handleSkipThoughtWrite clears presenceThoughtText to null AND advances in 
 test("restartFlow resets cutThoughtPhase back to \"question\", alongside the existing encodingPhase reset -- a fresh session must never open mid-phase on a stale sub-UI", () => {
   const fnIndex = screen.indexOf("async function restartFlow() {");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
-  assert.ok(fnBody.includes('setEncodingPhase("spreading");'));
+  assert.ok(fnBody.includes('setEncodingPhase("mantra_selection");'), "a restart must re-open encoding's own NEW first phase, not skip straight to spreading");
   assert.ok(fnBody.includes('setCutThoughtPhase("question");'));
+});
+
+test("Presence/Encoding Upgrade task, Part B: encodingPhase's own initial useState default is \"mantra_selection\", not \"spreading\" -- the FIRST encoding entry of a session must also show the mantra question, not just restarts", () => {
+  assert.ok(screen.includes('const [encodingPhase, setEncodingPhase] = useState<EncodingPhase>("mantra_selection");'));
+});
+
+test("the mantra history + preference list are loaded fresh every time 'encoding' is (re-)entered, same per-step-load convention as bodyLanguagePrefs/feelSupportiveActions elsewhere in this screen", () => {
+  const fnIndex = screen.indexOf('if (!session || session.currentStep !== "encoding") return;');
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, fnIndex + 400);
+  assert.ok(fnBody.includes("Promise.all([loadArcMantras(), loadArcEnjoyPreferences()])"));
+  assert.ok(fnBody.includes("setArcMantras(mantras);"));
+  assert.ok(fnBody.includes("setMantraPrefs(prefs);"));
+});
+
+test("selectExistingMantra/updateMantraDraftText are mutually exclusive -- picking a chip clears the draft, typing a new one clears the selection, same convention as selectExistingSupportiveAction/updateSupportiveActionDraftText", () => {
+  const selectFnIndex = screen.indexOf("function selectExistingMantra(mantra: ArcMantra) {");
+  const selectFnBody = screen.slice(selectFnIndex, screen.indexOf("\n  }\n", selectFnIndex));
+  assert.ok(selectFnBody.includes("setSelectedMantraId(mantra.id);"));
+  assert.ok(selectFnBody.includes('setMantraDraftText("");'));
+
+  const draftFnIndex = screen.indexOf("function updateMantraDraftText(text: string) {");
+  const draftFnBody = screen.slice(draftFnIndex, screen.indexOf("\n  }\n", draftFnIndex));
+  assert.ok(draftFnBody.includes("setMantraDraftText(text);"));
+  assert.ok(draftFnBody.includes("setSelectedMantraId(null);"));
+});
+
+test("handleConfirmMantra resolves-or-creates the mantra (never a true duplicate), persists it via upsertArcMantra, stores BOTH personalMantraId/personalMantraText onto the session via setPersonalMantra, then transitions to \"spreading\" -- resuming the EXISTING, untouched auto-advance timer", () => {
+  const fnIndex = screen.indexOf("async function handleConfirmMantra() {");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
+  assert.ok(fnBody.includes("if (!existing && !trimmedDraft) return;"), "confirming with neither a selection nor typed text must be a no-op");
+  assert.ok(fnBody.includes("resolveOrCreateArcMantra(arcMantras, trimmedDraft, new Date().toISOString())"));
+  assert.ok(fnBody.includes("await upsertArcMantra(mantra);"));
+  assert.ok(fnBody.includes("setPersonalMantra(current, mantra.id, mantra.text)"));
+  assert.ok(fnBody.includes('setEncodingPhase("spreading");'));
+});
+
+test("the mantraOptions passed to ActNowCircleStepRenderer are ranked via the EXISTING generic sortByPreferenceBoost, under the new \"mantra\" category -- never a bespoke ranking function", () => {
+  assert.ok(screen.includes('mantraOptions={sortByPreferenceBoost(arcMantras, mantraPrefs, "mantra")}'));
+});
+
+test("ActNowCircleStepRenderer's own 'mantra_selection' branch neuters the circle's onAdvance (a stray tap must never skip a not-yet-made mantra choice), renders the chip row + draft TextInput + confirm button, and gates the confirm button on canConfirmMantra", () => {
+  const fnIndex = circleStepRenderer.indexOf('if (encodingPhase === "mantra_selection") {');
+  assert.ok(fnIndex !== -1);
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 1800);
+  assert.ok(fnBody.includes("const canConfirmMantra = !!selectedMantraId || mantraDraftText.trim().length > 0;"));
+  assert.ok(fnBody.includes('onAdvance={noop}'));
+  assert.ok(fnBody.includes("איזו מנטרה אתה רוצה לחזק?"));
+  assert.ok(fnBody.includes("mantraOptions.map((option) => {"));
+  assert.ok(fnBody.includes("onPress={() => onSelectExistingMantra(option)}"));
+  assert.ok(fnBody.includes("onChangeText={onMantraDraftTextChange}"));
+  assert.ok(fnBody.includes("disabled={!canConfirmMantra}"));
+  assert.ok(fnBody.includes("onPress={onConfirmMantra}"));
 });
 
 test("the mantra shown inside the circle is the trainee's own resolved supportive-feeling mantra, consistent across every mantra step (Stage 3's own documented simplification) -- the step's own distinct framing renders separately, as belowCircleLines", () => {
@@ -224,8 +278,11 @@ test("regulation passes an EMPTY contractionRegions array -- red must be fully g
 test("encoding is a two-sub-phase local flow (spreading -> imagery -> finish), never a 12th ActNowStepId -- the spreading mantra and the imagery mantra are each resolved from the existing pure catalog/flow functions, never hand-written here", () => {
   const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "encoding") {');
   assert.ok(fnIndex !== -1);
-  // ARC Feel task: widened (700 -> 900) for the mantra ternary's new 3rd branch.
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 900);
+  // Presence/Encoding Upgrade task, Part B: widened (900 -> 3000 ->
+  // 3600) -- a whole new "mantra_selection" sub-phase branch (its own
+  // ArcBodyMantraCircle call, chip row, TextInput, and confirm button)
+  // was inserted before this ternary, plus a doc comment above it.
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 3600);
   // ARC Feel task: the plain single-line ternary became a 3-way,
   // multi-line one once mode === "feel" gained its own
   // resolveEncodingFeelingImageryMantra branch between the spreading
@@ -242,6 +299,14 @@ test("encoding is a two-sub-phase local flow (spreading -> imagery -> finish), n
   const handlerBody = screen.slice(handlerIndex, handlerIndex + 400);
   assert.ok(handlerBody.includes('setEncodingPhase("imagery")'));
   assert.ok(handlerBody.includes("finishFlow({ skipManifest: false })"));
+});
+
+test("Presence/Encoding Upgrade task, Part B: on the spreading/imagery phases, the circle's own `mantra` prop is the PERSONAL mantra, and the existing spreading/imagery text moves to belowCircleLines -- swapping which of the two already-existing slots each text occupies, never a new display slot, and never touching the already-working body-language movement instructions", () => {
+  const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "encoding") {');
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 3600);
+  assert.ok(fnBody.includes("mantra={session.personalMantraText ?? \"\"}"));
+  assert.ok(fnBody.includes("belowCircleLines={existingEncodingText ? [existingEncodingText] : []}"));
+  assert.ok(!fnBody.includes("mantra={mantra}"), "the old variable name/prop wiring must be gone, not left as dead code alongside the new one");
 });
 
 test("widen_field/sound_awareness render a purely decorative, screen-level arrows layer (pointerEvents none) -- never a new prop added to the shared ArcBodyMantraCircle component", () => {
@@ -620,8 +685,10 @@ test("ActNowFlowScreen accepts enjoyActionText, defaulting to null, and seeds th
   assert.ok(mountEffectBody.includes("void clearSupportiveExperienceContext();"));
 
   // restartFlow re-derives from the task alone -- it never reads enjoyActionText (a restart happens well after the initial route params mattered).
+  // Presence/Encoding Upgrade task: widened (800 -> 900) for the new
+  // mantraDraftText/selectedMantraId resets inserted earlier in this function.
   const restartIndex = screen.indexOf("async function restartFlow()");
-  const restartBody = screen.slice(restartIndex, restartIndex + 800);
+  const restartBody = screen.slice(restartIndex, restartIndex + 900);
   assert.ok(!restartBody.includes("enjoyActionText"));
   assert.ok(restartBody.includes("if (task) fresh = setFirstActionText(fresh, task.title);"));
 });
@@ -708,7 +775,7 @@ test("the picker's own like state never affects onToggle's selection callback, n
 // --- ARC Enjoy task, section 1/7: the generic "I liked this exercise" toggle ---
 
 test("Likes Stage 4: the small_action_timer finished block's OLD global, fixed-id 'need_arc' session-level like toggle is fully removed -- never gating/altering the existing 'המשך למשימה'/'Need ARC' buttons, which stay unchanged", () => {
-  assert.ok(screen.includes('import { incrementPreference, isLiked, pickWeightedBehavior, resolveAutoSelectedByPreference, sortByPreferenceBoost, toggleLike } from "../arc/arcEnjoyPreferences.ts";'));
+  assert.ok(screen.includes('import { incrementPreference, isLiked, pickWeightedBehavior, resolveAutoSelectedByPreference, resolvePreference, sortByPreferenceBoost, toggleLike } from "../arc/arcEnjoyPreferences.ts";'));
   const phaseIndex = screen.indexOf('if (phase === "small_action_timer" && timerRun) {');
   const phaseBody = screen.slice(phaseIndex, screen.indexOf('if (!session) return null;', phaseIndex));
   assert.ok(!phaseBody.includes('toggleExerciseSessionLike("need_arc")'), "the old global whole-exercise like must be gone from this screen -- superseded by the feedback phase's own per-identity 'task_exercise_session' like");
@@ -727,7 +794,11 @@ test("the feedback phase renders only the rows for components actually used this
   // supportiveAction resolution + the feedback phase's own 4th
   // ("פעולה תומכת") like row inserted before this phase's final
   // continue button, pushing it further from the anchor.
-  const phaseBody = screen.slice(phaseIndex, phaseIndex + 5300);
+  // Presence/Encoding Upgrade task, Part C: widened again (5300 -> 6100)
+  // for the new personalMantraId/personalMantraText locals + the 5th
+  // ("האם המנטרה עזרה לך?") like row, both inserted before this phase's
+  // final continue button.
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 6100);
   assert.ok(phaseBody.includes("usedBodyLanguageOptions.length > 0 && ("));
   assert.ok(phaseBody.includes("!!usedFeelingComponentId && ("));
   // ARC Feel task: the category literal is now resolved into a local
@@ -745,6 +816,20 @@ test("the feedback phase renders only the rows for components actually used this
   assert.ok(!phaseBody.includes("disabled"), "the continue button and every like row must never be disabled by like state");
 });
 
+// --- Presence/Encoding Upgrade task, Part C: the feedback phase's own personal-mantra like row ---
+
+test("the feedback phase's mantra row is gated on session.personalMantraId, shows the question text and the mantra's own text, and likes through the plain unscoped isLiked/handleFeedbackLike('mantra', ...) -- never a task/feeling-scoped helper", () => {
+  const phaseIndex = screen.indexOf('if (phase === "feedback" && session) {');
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 6100);
+  assert.ok(phaseBody.includes("const personalMantraId = session.personalMantraId;"));
+  assert.ok(phaseBody.includes("const personalMantraText = session.personalMantraText;"));
+  assert.ok(phaseBody.includes("{!!personalMantraId && ("));
+  assert.ok(phaseBody.includes("האם המנטרה עזרה לך?"));
+  assert.ok(phaseBody.includes('onPress={() => void handleFeedbackLike("mantra", personalMantraId)}'));
+  assert.ok(phaseBody.includes('isLiked(taskComponentPrefs, "mantra", personalMantraId)'), "the mantra row's heart state must read the plain, unscoped isLiked -- never isLikedForScope, since mantras aren't task/feeling-scoped");
+  assert.ok(phaseBody.includes("{personalMantraText}"));
+});
+
 test("handleFeedbackLike increments the per-identity/per-feeling preference at most once per component per practice (gated by feedbackLikedComponentKeys), and sets pendingWholeExerciseLikePromotion only once the whole-exercise like reaches exactly 2 for its scope", () => {
   const fnIndex = screen.indexOf('async function handleFeedbackLike(');
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  function continuePastFeedback", fnIndex));
@@ -758,6 +843,14 @@ test("handleFeedbackLike increments the per-identity/per-feeling preference at m
   assert.ok(fnBody.includes("likeCount = resolveTaskPreferenceLikeCount(updated, category, taskIdentityId, componentId);"));
   assert.ok(fnBody.includes('setFeedbackLikedComponentKeys((prev) => new Set(prev).add(key));'));
   assert.ok(fnBody.includes('(category === "task_exercise_session" || category === "feel_exercise_session") && likeCount === 2'));
+  // Presence/Encoding Upgrade task, Part C: mantras are shared, unscoped
+  // records -- this branch calls the plain incrementPreference/resolvePreference
+  // directly, never incrementFeelingPreference/incrementTaskPreference (which
+  // always add a feelingKey/taskIdentityId scoping prefix), and is reached
+  // before the feel_*/task_* branching above, same feedbackLikedComponentKeys guard.
+  assert.ok(fnBody.includes('if (category === "mantra") {'));
+  assert.ok(fnBody.includes('updated = incrementPreference(taskComponentPrefs, "mantra", componentId, nowIso);'));
+  assert.ok(fnBody.includes('likeCount = resolvePreference(updated, "mantra", componentId)?.likeCount ?? 0;'));
   assert.ok(fnBody.includes("setPendingWholeExerciseLikePromotion(true);"));
 });
 

@@ -18,12 +18,15 @@ import {
   setFeelingSelection,
   setFirstActionText,
   setHeardSoundText,
+  setPersonalMantra,
   setPresenceRating,
   setPresenceThoughtText,
   setUnpleasantFeelingName,
   toggleContractionRegion,
 } from "../arc/actNowFlow.ts";
 import type { ActNowSessionState, BodyLanguageOptionId } from "../arc/actNowFlow.ts";
+import { resolveOrCreateArcMantra } from "../arc/arcMantra.ts";
+import type { ArcMantra } from "../arc/arcMantra.ts";
 import { createArcFeelSession, resolveArcFeelKey } from "../arc/arcFeel.ts";
 import { ACT_NOW_STEP_COPY } from "../arc/actNowCopy.ts";
 import { SUPPORTIVE_FEELINGS } from "../arc/supportiveFeelingCatalog.ts";
@@ -89,7 +92,7 @@ import type { PurposeManifest } from "../arc/purposeManifest.ts";
 // ARC Enjoy task, section 5: the weighted (never exclusive) behavior
 // draw + the per-behavior like signal -- the ONE shared preference
 // module (arc/arcEnjoyPreferences.ts), category "manifest_behavior".
-import { incrementPreference, isLiked, pickWeightedBehavior, resolveAutoSelectedByPreference, sortByPreferenceBoost, toggleLike } from "../arc/arcEnjoyPreferences.ts";
+import { incrementPreference, isLiked, pickWeightedBehavior, resolveAutoSelectedByPreference, resolvePreference, sortByPreferenceBoost, toggleLike } from "../arc/arcEnjoyPreferences.ts";
 import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
 // Likes Stage 4: the per-TASK-IDENTITY counterpart of the plain
 // sortByPreferenceBoost/incrementPreference pair above -- a body-
@@ -126,6 +129,8 @@ import {
   clearSupportiveExperienceContext,
   loadArcEnjoyPreferences,
   saveArcEnjoyPreferences,
+  loadArcMantras,
+  upsertArcMantra,
   loadArcBehaviourSession,
   loadCustomUnpleasantFeelings,
   loadPurposeManifests,
@@ -315,9 +320,14 @@ export default function ActNowFlowScreen({
    * null for a genuinely fresh session with no matching saved exercise.
    */
   const [prefillSource, setPrefillSource] = useState<SavedArcExercise | null>(null);
-  const [encodingPhase, setEncodingPhase] = useState<EncodingPhase>("spreading");
+  const [encodingPhase, setEncodingPhase] = useState<EncodingPhase>("mantra_selection");
   /** Presence/Encoding Upgrade task, Part A: cut_thought's own local phase -- same "not a session field, not a new ActNowStepId" convention as encodingPhase above. */
   const [cutThoughtPhase, setCutThoughtPhase] = useState<CutThoughtPhase>("question");
+  /** Presence/Encoding Upgrade task, Part B: encoding's own "mantra_selection" phase state -- loaded fresh every time "encoding" is (re-)entered, same per-step-load convention as bodyLanguagePrefs/feelSupportiveActions elsewhere in this screen. */
+  const [arcMantras, setArcMantras] = useState<ArcMantra[]>([]);
+  const [mantraPrefs, setMantraPrefs] = useState<ArcEnjoyPreference[]>([]);
+  const [mantraDraftText, setMantraDraftText] = useState("");
+  const [selectedMantraId, setSelectedMantraId] = useState<string | null>(null);
   const [timerRun, setTimerRun] = useState<ActNowSmallActionTimerRun | null>(null);
   const [dwellTimerRun, setDwellTimerRun] = useState<ActNowDwellTimerRun | null>(null);
   const [eligibleManifests, setEligibleManifests] = useState<PurposeManifest[]>([]);
@@ -664,6 +674,30 @@ export default function ActNowFlowScreen({
   }, [session?.currentStep]);
 
   /**
+   * Presence/Encoding Upgrade task, Part B: loaded once reaching
+   * `encoding` -- the shared, UNSCOPED mantra history (arc/arcMantra.ts)
+   * plus the full preference list, same per-step-load convention as
+   * bodyLanguagePrefs above (reloaded fresh every time, so a like
+   * recorded on an earlier practice this session is already reflected
+   * in this encoding's own ranking). "mantra_selection" is always the
+   * FIRST sub-phase of "encoding" (see encodingPhase's own default and
+   * restartFlow's reset), so loading on currentStep alone is enough --
+   * no separate encodingPhase dependency needed.
+   */
+  useEffect(() => {
+    if (!session || session.currentStep !== "encoding") return;
+    let cancelled = false;
+    Promise.all([loadArcMantras(), loadArcEnjoyPreferences()]).then(([mantras, prefs]) => {
+      if (cancelled) return;
+      setArcMantras(mantras);
+      setMantraPrefs(prefs);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.currentStep]);
+
+  /**
    * Automatic Preference Learning task: loaded once reaching
    * supportive_action_choice -- this feeling's own saved supportive
    * actions, with the learned winner (if any) pre-selected (never
@@ -888,7 +922,14 @@ export default function ActNowFlowScreen({
    * never a second storage mechanism.
    */
   async function handleFeedbackLike(
-    category: "task_body_language" | "task_positive_feeling" | "task_exercise_session" | "feel_body_language" | "feel_positive_feeling" | "feel_exercise_session",
+    category:
+      | "task_body_language"
+      | "task_positive_feeling"
+      | "task_exercise_session"
+      | "feel_body_language"
+      | "feel_positive_feeling"
+      | "feel_exercise_session"
+      | "mantra",
     componentId: string
   ) {
     const key = `${category}:${componentId}`;
@@ -896,7 +937,16 @@ export default function ActNowFlowScreen({
     const nowIso = new Date().toISOString();
     let updated: ArcEnjoyPreference[];
     let likeCount: number;
-    if (category === "feel_body_language" || category === "feel_positive_feeling" || category === "feel_exercise_session") {
+    if (category === "mantra") {
+      // Presence/Encoding Upgrade task, Part C: mantras are shared
+      // between Need ARC and ARC Feel -- never task/feeling-scoped like
+      // every other category here -- so this calls the plain, unscoped
+      // incrementPreference directly (taskComponentPrefs already holds
+      // the full, unscoped ArcEnjoyPreference[] list at the React-state
+      // level; only the WRAPPER functions below add a scoping prefix).
+      updated = incrementPreference(taskComponentPrefs, "mantra", componentId, nowIso);
+      likeCount = resolvePreference(updated, "mantra", componentId)?.likeCount ?? 0;
+    } else if (category === "feel_body_language" || category === "feel_positive_feeling" || category === "feel_exercise_session") {
       if (!feelingKey) return;
       updated = incrementFeelingPreference(taskComponentPrefs, category, feelingKey, componentId, nowIso);
       likeCount = resolveFeelingPreferenceLikeCount(updated, category, feelingKey, componentId);
@@ -1341,11 +1391,13 @@ export default function ActNowFlowScreen({
   async function restartFlow() {
     void syncFloatingTertiaryTimer(null);
     void clearSupportiveExperienceContext();
-    setEncodingPhase("spreading");
+    setEncodingPhase("mantra_selection");
     setCutThoughtPhase("question");
     resetPerPracticeState();
     setPrefillSource(null);
     setUnpleasantFeelingDraftText("");
+    setMantraDraftText("");
+    setSelectedMantraId(null);
     // Re-derives the action text from the task, same as the mount
     // effect -- a restart (the small-action-timer's own finished
     // "Need ARC" button) creates a brand-new session directly, so it
@@ -1488,6 +1540,11 @@ export default function ActNowFlowScreen({
       ? SUPPORTIVE_FEELINGS.find((entry) => entry.key === session.selectedFeeling)?.label ?? session.selectedFeeling
       : session.customFeelingText;
     const usedFeelingComponentId = session.selectedFeeling ?? session.customFeelingText;
+    // Presence/Encoding Upgrade task, Part C: mantras are shared between
+    // Need ARC and ARC Feel, so this reads the plain, unscoped session
+    // fields set once at encoding -- never scopeKey/taskIdentityId/feelingKey.
+    const personalMantraId = session.personalMantraId;
+    const personalMantraText = session.personalMantraText;
     // ARC Feel task: the exact same feedback screen, every row/rule
     // unchanged -- only the underlying preference category/scoping key
     // (feelingKey instead of taskIdentityId) and the final button
@@ -1555,6 +1612,17 @@ export default function ActNowFlowScreen({
                 <Text style={styles.secondaryButtonText}>
                   {(supportiveAction?.likeCount ?? 0) > 0 ? "♥ " : "♡ "}
                   {supportiveActionTimerRun.actionText}
+                </Text>
+              </Pressable>
+            </View>
+          )}
+          {!!personalMantraId && (
+            <View style={styles.stepBlock}>
+              <Text style={styles.hint}>האם המנטרה עזרה לך?</Text>
+              <Pressable style={styles.secondaryButton} onPress={() => void handleFeedbackLike("mantra", personalMantraId)}>
+                <Text style={styles.secondaryButtonText}>
+                  {isLiked(taskComponentPrefs, "mantra", personalMantraId) ? "♥ " : "♡ "}
+                  {personalMantraText}
                 </Text>
               </Pressable>
             </View>
@@ -1983,6 +2051,46 @@ export default function ActNowFlowScreen({
     void finishFlow({ skipManifest: false });
   }
 
+  /** Picking an existing mantra from the chip row clears the draft text -- mutual exclusivity with typing a new one, same pattern as selectExistingSupportiveAction/updateSupportiveActionDraftText below. */
+  function selectExistingMantra(mantra: ArcMantra) {
+    setSelectedMantraId(mantra.id);
+    setMantraDraftText("");
+  }
+
+  function updateMantraDraftText(text: string) {
+    setMantraDraftText(text);
+    setSelectedMantraId(null);
+  }
+
+  /**
+   * Presence/Encoding Upgrade task, Part B: confirms the mantra
+   * (write-new or picked-from-history), persists it via
+   * resolveOrCreateArcMantra + upsertArcMantra (never creating a true
+   * duplicate), stores both personalMantraId/personalMantraText onto
+   * the session exactly once, then transitions to "spreading" --
+   * resuming the EXISTING, untouched auto-advance timer from there
+   * (handleEncodingAdvance above, completely unaware this new phase
+   * ever existed).
+   */
+  async function handleConfirmMantra() {
+    const existing = selectedMantraId ? arcMantras.find((candidate) => candidate.id === selectedMantraId) ?? null : null;
+    const trimmedDraft = mantraDraftText.trim();
+    if (!existing && !trimmedDraft) return;
+    let mantra: ArcMantra;
+    if (existing) {
+      mantra = existing;
+    } else {
+      const result = resolveOrCreateArcMantra(arcMantras, trimmedDraft, new Date().toISOString());
+      mantra = result.mantra;
+      setArcMantras(result.mantras);
+      await upsertArcMantra(mantra);
+    }
+    updateSession((current) => setPersonalMantra(current, mantra.id, mantra.text));
+    setMantraDraftText("");
+    setSelectedMantraId(null);
+    setEncodingPhase("spreading");
+  }
+
   /**
    * Presence/Encoding Upgrade task, Part A: answering cut_thought's own
    * yes/no question only ever sets the field (answerPresenceThoughtCheck
@@ -2061,6 +2169,12 @@ export default function ActNowFlowScreen({
             onCutThoughtAdvance={handleCutThoughtAdvance}
             onThoughtTextChange={(text) => updateSession((current) => setPresenceThoughtText(current, text))}
             onSkipThoughtWrite={handleSkipThoughtWrite}
+            mantraOptions={sortByPreferenceBoost(arcMantras, mantraPrefs, "mantra")}
+            mantraDraftText={mantraDraftText}
+            selectedMantraId={selectedMantraId}
+            onMantraDraftTextChange={updateMantraDraftText}
+            onSelectExistingMantra={selectExistingMantra}
+            onConfirmMantra={() => void handleConfirmMantra()}
           />
         )}
       </ScrollView>
