@@ -233,7 +233,13 @@ export default function ActNowCircleStepRenderer({
         <ArcBodyMantraCircle
           stage="center_attention"
           mantra={session.resolvedFeelingMantra}
-          belowCircleLines={cutThoughtPhase === "no_message" ? [CUT_THOUGHT_NO_THOUGHT_MESSAGE] : []}
+          // Need ARC Choice Algorithm/Presence task, Part C: the
+          // free-breathing instruction is shown SIMULTANEOUSLY with the
+          // thought-present question, on this same "question" phase --
+          // never a separate step/screen, never a paced breathing timer.
+          // "no_message"/"write_thought" keep their own distinct text,
+          // completely unchanged.
+          belowCircleLines={cutThoughtPhase === "question" ? (copy.instruction ? [copy.instruction] : []) : cutThoughtPhase === "no_message" ? [CUT_THOUGHT_NO_THOUGHT_MESSAGE] : []}
           presenceColor="#00B0FF"
           contractionRegions={[]}
           closureRegions={[]}
