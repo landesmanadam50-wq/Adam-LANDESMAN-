@@ -20,9 +20,10 @@ import { router, useFocusEffect } from "expo-router";
 
 import type { AddictionProfile } from "../arc/arcAddiction.ts";
 import { BEHAVIOR_DURATION_QUICK_PICKS, resolveIntensityChoices, resolveIntensityRoute } from "../arc/arcAddiction.ts";
-import type { AddictionArcState } from "../arc/arcAddictionArc.ts";
+import { createAddictionArcState, setArcRating } from "../arc/arcAddictionArc.ts";
 import type { AddictionSession, AddictionSessionEvent } from "../arc/arcAddictionFlow.ts";
 import { getActiveWaitRound, getCurrentWaitRound, getWaitRemainingSeconds, shouldShowGentleStopHint } from "../arc/arcAddictionFlow.ts";
+import type { ArcUrgeTaskPhase } from "../arc/arcUrgeCapability.ts";
 import {
   ACCEPTANCE_ARC_INTRO,
   ARC_ADDICTION_ANSWER_NO,
@@ -44,42 +45,59 @@ import {
   PROGRESS_NOT_RESET_NOTE,
 } from "../arc/arcAddictionCopy.ts";
 import { formatRemainingTime } from "../arc/actionTimer.ts";
-import { resolveFocusColorHex } from "../arc/focusColorPalette.ts";
-import { DEFAULT_ARC_APPEARANCE_SETTINGS } from "../arc/arcAppearanceSettings.ts";
-import type { ArcAppearanceSettings } from "../arc/arcAppearanceSettings.ts";
 import { getAddictionProfile } from "../data/arcAddictionStorage.ts";
 import { dispatchAddictionEvent, loadCurrentAddictionSession, subscribeAddictionSession } from "../data/arcAddictionSession.ts";
-import { loadArcAppearanceSettings } from "../data/storage.ts";
-import ArcAddictionArcRunner from "./components/ArcAddictionArcRunner.tsx";
+import { loadTaskTimerRun } from "../data/storage.ts";
+import { clearArcAddictionUrgeHandoff, loadArcAddictionUrgeHandoff } from "../data/arcAddictionUrgeHandoff.ts";
+import type { AddictionUrgeHandoff } from "../data/arcAddictionUrgeHandoff.ts";
 import ArcAddictionRatingRow from "./components/ArcAddictionRatingRow.tsx";
-import ArcAddictionSuccessMemoryControls, { useAddictionSuccessMemory } from "./components/ArcAddictionSuccessMemory.tsx";
+import ArcAddictionSuccessMemoryControls from "./components/ArcAddictionSuccessMemory.tsx";
 import { arcAddictionStyles as styles } from "./components/arcAddictionStyles.ts";
 
-const ARC_PERSIST_DEBOUNCE_MS = 600;
+/**
+ * Part E: returnToTaskId === null -> this episode is task-less
+ * ("between_tasks" for the capability track's own 3-way taskPhase);
+ * otherwise an active TaskTimerRun for THAT task means the trainee is
+ * mid-task ("mid_task"), anything else ("before_task") -- mirrors the
+ * plan's own "computed by the caller, never inside the engine" design.
+ */
+async function resolveUrgeTaskPhase(returnToTaskId: string | null): Promise<ArcUrgeTaskPhase> {
+  if (!returnToTaskId) return "between_tasks";
+  const activeRun = await loadTaskTimerRun();
+  return activeRun && activeRun.taskId === returnToTaskId ? "mid_task" : "before_task";
+}
 
 export default function ArcAddictionSessionScreen() {
   const [session, setSession] = useState<AddictionSession | null | undefined>(undefined);
   const [profile, setProfile] = useState<AddictionProfile | null>(null);
-  const [appearance, setAppearance] = useState<ArcAppearanceSettings>(DEFAULT_ARC_APPEARANCE_SETTINGS);
   const [now, setNow] = useState(() => Date.now());
   const [introIntensity, setIntroIntensity] = useState<number | null>(null);
   const [customDuration, setCustomDuration] = useState("");
-  const [localArc, setLocalArc] = useState<AddictionArcState | null>(null);
   const busyRef = useRef(false);
-  const arcPersistTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** The ARC state waiting for its debounced save – flushed (not dropped) when the screen unmounts. */
-  const pendingArcRef = useRef<AddictionArcState | null>(null);
   const elapsedDispatchedFor = useRef<string | null>(null);
+  /**
+   * Part E: the capability/acceptance sub-exercise now runs entirely on
+   * live/ActNowFlowScreen.tsx via app/arc-addiction/urge-capability.tsx/
+   * urge-acceptance.tsx -- this screen only pushes to it, then (once
+   * the hand-off slot is read back) shows one small bridging rating
+   * before synthesizing the completed AddictionArcState for
+   * ARC_COMPLETE. urgeHandoff is the consumed-but-not-yet-acted-on
+   * hand-off; urgeRatingDraft is the efficacyRating (capability) or
+   * acceptanceAfter (acceptance) rating being entered on return;
+   * acceptanceBeforeDraft is the acceptance track's own "before" rating,
+   * captured before ever pushing away; urgeRoutePushedKey guards
+   * against pushing twice for the same arc (`${kind}:${startedAt}`).
+   * All four reset together whenever session.arc.startedAt changes to
+   * a genuinely new value (see the effect below).
+   */
+  const [urgeHandoff, setUrgeHandoff] = useState<AddictionUrgeHandoff | null>(null);
+  const [urgeRatingDraft, setUrgeRatingDraft] = useState<number | null>(null);
+  const [acceptanceBeforeDraft, setAcceptanceBeforeDraft] = useState<number | null>(null);
+  const [urgeRoutePushedKey, setUrgeRoutePushedKey] = useState<string | null>(null);
+  const arcStartedAtRef = useRef<string | null>(null);
 
   const applySession = useCallback((next: AddictionSession | null) => {
     setSession(next);
-    // While the SAME ARC is running, the screen's local copy is the source of truth (it may hold text typed
-    // after the last debounced save) – a stored echo must never roll it back. A new/ended ARC replaces it.
-    setLocalArc((previous) => {
-      const incoming = next?.arc ?? null;
-      if (previous && incoming && previous.kind === incoming.kind && previous.startedAt === incoming.startedAt) return previous;
-      return incoming;
-    });
   }, []);
 
   const reload = useCallback(() => {
@@ -97,7 +115,13 @@ export default function ArcAddictionSessionScreen() {
   useFocusEffect(
     useCallback(() => {
       reload();
-      loadArcAppearanceSettings().then(setAppearance).catch(() => undefined);
+      // Part E: regaining focus is exactly the moment app/arc-addiction/urge-capability.tsx/
+      // urge-acceptance.tsx may have just written a hand-off -- read (and clear) it once per return.
+      void loadArcAddictionUrgeHandoff().then(async (handoff) => {
+        if (!handoff) return;
+        await clearArcAddictionUrgeHandoff();
+        setUrgeHandoff(handoff);
+      });
       return subscribeAddictionSession((next) => applySession(next));
     }, [reload, applySession])
   );
@@ -118,8 +142,6 @@ export default function ArcAddictionSessionScreen() {
     void send({ type: "WAIT_ELAPSED" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now, activeWait]);
-
-  const successMemory = useAddictionSuccessMemory(session?.episode.profileId ?? null, session?.stage === "efficacy_arc");
 
   async function send(event: AddictionSessionEvent): Promise<AddictionSession | null> {
     // WAIT_ELAPSED is idempotent in the reducer, so it is never dropped by the busy guard (a dropped one left the timer at 00:00).
@@ -145,35 +167,54 @@ export default function ArcAddictionSessionScreen() {
     else router.replace("/arc-addiction");
   }
 
-  function updateArc(arc: AddictionArcState) {
-    const stepChanged = arc.stepIndex !== localArc?.stepIndex;
-    setLocalArc(arc);
-    if (arcPersistTimer.current) clearTimeout(arcPersistTimer.current);
-    if (stepChanged) {
-      pendingArcRef.current = null;
-      void dispatchAddictionEvent({ type: "ARC_UPDATE", arc });
+  // Part E: whenever a genuinely NEW arc begins (including the very first one, or "extra_arc"'s own fresh round), every piece of this screen's own bridging state starts over -- never carried forward from a previous round.
+  useEffect(() => {
+    const startedAt = session?.arc?.startedAt ?? null;
+    if (startedAt === arcStartedAtRef.current) return;
+    arcStartedAtRef.current = startedAt;
+    setUrgeHandoff(null);
+    setUrgeRatingDraft(null);
+    setAcceptanceBeforeDraft(null);
+    setUrgeRoutePushedKey(null);
+  }, [session?.arc?.startedAt]);
+
+  // Part E: the capability track's own sub-exercise is never shown an interstitial first -- it pushes the moment its arc exists, exactly once per arc. The setUrgeRoutePushedKey call is deferred one microtask (same react-hooks/set-state-in-effect convention as live/NewArcLiveScreen.tsx's own effects) so it never runs synchronously inside this effect's own commit pass.
+  useEffect(() => {
+    if (!session || session.stage !== "efficacy_arc" || !session.arc || urgeHandoff) return;
+    const key = `efficacy:${session.arc.startedAt}`;
+    if (urgeRoutePushedKey === key) return;
+    queueMicrotask(() => {
+      setUrgeRoutePushedKey(key);
+      void resolveUrgeTaskPhase(session.returnToTaskId).then((taskPhase) => {
+        router.push({ pathname: "/arc-addiction/urge-capability", params: { taskPhase } });
+      });
+    });
+  }, [session, urgeHandoff, urgeRoutePushedKey]);
+
+  // Part E: a skipped hand-off needs no rating at all -- dispatch ARC_SKIP the moment it's read back, same as the old Runner's own "skip" never asking for one.
+  useEffect(() => {
+    if (!urgeHandoff?.skipped) return;
+    queueMicrotask(() => {
+      setUrgeHandoff(null);
+      void send({ type: "ARC_SKIP" });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urgeHandoff]);
+
+  // Part E: the one small bridging rating confirmed -- synthesizes the completed AddictionArcState (createAddictionArcState + setArcRating, never a hand-built object literal) and dispatches ARC_COMPLETE.
+  async function completeUrgeHandoff() {
+    if (!urgeHandoff || !session?.arc || !profile) return;
+    let completedArc = createAddictionArcState(session.arc.kind, profile, session.arc.startedAt);
+    if (session.arc.kind === "efficacy") {
+      completedArc = setArcRating(completedArc, "efficacyRating", urgeRatingDraft);
     } else {
-      pendingArcRef.current = arc;
-      arcPersistTimer.current = setTimeout(() => {
-        pendingArcRef.current = null;
-        void dispatchAddictionEvent({ type: "ARC_UPDATE", arc });
-      }, ARC_PERSIST_DEBOUNCE_MS);
+      completedArc = setArcRating(completedArc, "acceptanceBefore", acceptanceBeforeDraft);
+      completedArc = setArcRating(completedArc, "acceptanceAfter", urgeRatingDraft);
+      completedArc = { ...completedArc, reactions: urgeHandoff.reaction ? [urgeHandoff.reaction] : [] };
     }
+    setUrgeHandoff(null);
+    await send({ type: "ARC_COMPLETE", arc: completedArc });
   }
-
-  function cancelPendingArcSave() {
-    if (arcPersistTimer.current) clearTimeout(arcPersistTimer.current);
-    pendingArcRef.current = null;
-  }
-
-  useEffect(
-    () => () => {
-      // Leaving the screen: save the last edits instead of dropping them.
-      if (arcPersistTimer.current) clearTimeout(arcPersistTimer.current);
-      if (pendingArcRef.current) void dispatchAddictionEvent({ type: "ARC_UPDATE", arc: pendingArcRef.current });
-    },
-    []
-  );
 
   if (session === undefined) {
     return <SafeAreaView style={styles.safeArea} />;
@@ -193,8 +234,6 @@ export default function ArcAddictionSessionScreen() {
     );
   }
 
-  const presenceColor = resolveFocusColorHex(appearance.pointColor);
-  const circleColor = resolveFocusColorHex(appearance.circleColor ?? appearance.pointColor);
   const stage = session.stage;
   const canReportActed = stage === "intro" || stage === "efficacy_arc" || stage === "wait" || stage === "decision" || stage === "intensity";
 
@@ -217,31 +256,71 @@ export default function ArcAddictionSessionScreen() {
         );
 
       case "efficacy_arc":
-      case "acceptance_arc":
-        if (!localArc) return null;
+        if (!session!.arc) return null;
+        // Part E: pushed to app/arc-addiction/urge-capability.tsx the moment this stage/arc is entered (the effect above) -- nothing to show here but a brief transition, UNLESS the trainee has just returned with a real (non-skipped) completion, which needs exactly one bridging rating before ARC_COMPLETE.
+        if (urgeHandoff && urgeHandoff.kind === "capability" && !urgeHandoff.skipped) {
+          return (
+            <View>
+              <Text style={styles.title}>תחושת מסוגלות</Text>
+              <Text style={styles.body}>כמה אתה מרגיש מסוגל לשאת את התחושה עכשיו?</Text>
+              <Text style={styles.muted}>0 = בכלל לא · 10 = מסוגל לגמרי. אפשר לדלג.</Text>
+              <ArcAddictionRatingRow label="מסוגלות" value={urgeRatingDraft} onChange={setUrgeRatingDraft} />
+              <Pressable style={styles.button} onPress={() => void completeUrgeHandoff()}>
+                <Text style={styles.buttonText}>סיום התרגיל</Text>
+              </Pressable>
+            </View>
+          );
+        }
         return (
           <View>
-            {stage === "acceptance_arc" && localArc.stepIndex === 0 && <Text style={[styles.noticeCard, styles.body]}>{ACCEPTANCE_ARC_INTRO}</Text>}
-            <ArcAddictionArcRunner
-              key={`${localArc.kind}:${localArc.startedAt}`}
-              arc={localArc}
-              profile={profile!}
-              successMemory={localArc.kind === "efficacy" ? successMemory.memory : null}
-              onAnotherSuccessMemory={successMemory.memory ? successMemory.another : undefined}
-              presenceColor={presenceColor}
-              circleColor={circleColor}
-              onChange={updateArc}
-              onComplete={(arc) => {
-                cancelPendingArcSave();
-                void send({ type: "ARC_COMPLETE", arc });
-              }}
-              onSkip={() => {
-                cancelPendingArcSave();
-                void send({ type: "ARC_SKIP" });
-              }}
-            />
+            <Text style={styles.title}>ARC למסוגלות</Text>
+            <Text style={styles.subtitle}>ממשיכים לתרגיל...</Text>
           </View>
         );
+
+      case "acceptance_arc": {
+        if (!session!.arc) return null;
+        if (urgeHandoff && urgeHandoff.kind === "acceptance" && !urgeHandoff.skipped) {
+          return (
+            <View>
+              <Text style={styles.title}>קבלה עצמית</Text>
+              <Text style={styles.body}>וכמה אתה מקבל את עצמך עכשיו?</Text>
+              <Text style={styles.muted}>אפשר לדלג.</Text>
+              <ArcAddictionRatingRow label="קבלה עצמית" value={urgeRatingDraft} onChange={setUrgeRatingDraft} />
+              <Pressable style={styles.button} onPress={() => void completeUrgeHandoff()}>
+                <Text style={styles.buttonText}>סיום התרגיל</Text>
+              </Pressable>
+            </View>
+          );
+        }
+        // Part E: the acceptance track's own "before" rating is asked HERE, before ever pushing away -- mirrors intro's own pre-exercise rating -- never auto-pushed the way the capability track is.
+        if (urgeRoutePushedKey === `acceptance:${session!.arc.startedAt}`) {
+          return (
+            <View>
+              <Text style={styles.title}>ARC לקבלה עצמית</Text>
+              <Text style={styles.subtitle}>ממשיכים לתרגיל...</Text>
+            </View>
+          );
+        }
+        return (
+          <View>
+            <Text style={styles.title}>קבלה עצמית</Text>
+            <Text style={[styles.noticeCard, styles.body]}>{ACCEPTANCE_ARC_INTRO}</Text>
+            <Text style={styles.body}>כמה אתה מקבל את עצמך כרגע?</Text>
+            <Text style={styles.muted}>0 = בכלל לא · 10 = לגמרי. אפשר לדלג.</Text>
+            <ArcAddictionRatingRow label="קבלה עצמית" value={acceptanceBeforeDraft} onChange={setAcceptanceBeforeDraft} />
+            <Pressable
+              style={styles.button}
+              onPress={() => {
+                setUrgeRoutePushedKey(`acceptance:${session!.arc!.startedAt}`);
+                router.push("/arc-addiction/urge-acceptance");
+              }}
+            >
+              <Text style={styles.buttonText}>המשך ל־ARC לקבלה עצמית</Text>
+            </Pressable>
+          </View>
+        );
+      }
 
       case "wait": {
         const round = activeWait ?? getCurrentWaitRound(session!);

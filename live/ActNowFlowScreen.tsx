@@ -216,10 +216,9 @@ import ActNowDwellStepRenderer from "./components/ActNowDwellStepRenderer.tsx";
  *    encoding) -- the SAME component ARC Addiction/BeliefArc/ThoughtArc
  *    already use, completely untouched.
  *  - live/components/BodyMapMagnifier.tsx for dwell_in_sensation's own
- *    contraction marking -- the same marking surface
- *    ArcAddictionArcRunner.tsx's own "body_mark" step already uses, as
- *    its own standalone (non-circle) step, same convention as that
- *    runner's own circle/non-circle step split.
+ *    contraction marking -- the same marking surface used for
+ *    body-region marking elsewhere in this app, as its own standalone
+ *    (non-circle) step.
  *  - live/components/ActNowBodyLanguagePicker.tsx for choose_body_language
  *    (a genuine SELECTION screen, never a circle stage, same convention
  *    the old engine's own "focus_color" step already used).

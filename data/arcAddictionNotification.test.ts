@@ -126,5 +126,4 @@ test("review fix: profile edits outside a session are serialized and applied to 
   const editor = read("build/ArcAddictionProfileEditorScreen.tsx");
   assert.match(editor, /mutateAddictionProfile\(profile\.id, \(fresh\) => updateAddictionProfile\(fresh, changes, nowIso\)\)/);
   assert.match(read("live/ArcAddictionProgressScreen.tsx"), /mutateAddictionProfile\(profile!\.id, change\)/);
-  assert.match(read("live/components/ArcAddictionArcRunner.tsx"), /mutateAddictionProfile\(profile\.id, \(fresh\) => mergeHelpfulSupportiveSensation\(fresh/);
 });

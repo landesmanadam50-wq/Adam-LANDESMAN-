@@ -40,9 +40,9 @@ import { loadArcEnjoyPreferences, saveArcEnjoyPreferences } from "../../data/sto
  * resolveOpeningRegionsForBodyLanguageOptions, the SAME union logic
  * `toggleBodyLanguageOption` itself uses, never a second,
  * independently-reimplemented union. Reuses the existing
- * BodyMapMagnifier (the same component ArcAddictionArcRunner already
- * uses for body-region marking) as a read-only preview, never a
- * second, independently-drawn body map.
+ * BodyMapMagnifier (the same component used for body-region marking
+ * elsewhere in this app) as a read-only preview, never a second,
+ * independently-drawn body map.
  */
 export interface ActNowBodyLanguagePickerProps {
   eligibleOptions: readonly BodyLanguageOption[];

@@ -16,7 +16,6 @@ function read(rel: string): string {
 
 const layout = read("app/_layout.tsx");
 const session = read("live/ArcAddictionSessionScreen.tsx");
-const runner = read("live/components/ArcAddictionArcRunner.tsx");
 const home = read("build/ArcAddictionHomeScreen.tsx");
 const editor = read("build/ArcAddictionProfileEditorScreen.tsx");
 const progress = read("live/ArcAddictionProgressScreen.tsx");
@@ -24,12 +23,27 @@ const memory = read("live/components/ArcAddictionSuccessMemory.tsx");
 const flexibleDaily = read("build/FlexibleDailyScreen.tsx");
 
 test("routes exist and are registered in the root Stack", () => {
-  for (const file of ["app/arc-addiction/index.tsx", "app/arc-addiction/session.tsx", "app/arc-addiction/profile/[id].tsx", "app/arc-addiction/progress/[id].tsx"]) {
+  for (const file of [
+    "app/arc-addiction/index.tsx",
+    "app/arc-addiction/session.tsx",
+    "app/arc-addiction/profile/[id].tsx",
+    "app/arc-addiction/progress/[id].tsx",
+    "app/arc-addiction/urge-capability.tsx",
+    "app/arc-addiction/urge-acceptance.tsx",
+  ]) {
     assert.ok(existsSync(path(file)), file);
   }
-  for (const name of ["arc-addiction/index", "arc-addiction/profile/[id]", "arc-addiction/session", "arc-addiction/progress/[id]"]) {
+  for (const name of [
+    "arc-addiction/index",
+    "arc-addiction/profile/[id]",
+    "arc-addiction/session",
+    "arc-addiction/progress/[id]",
+    "arc-addiction/urge-capability",
+    "arc-addiction/urge-acceptance",
+  ]) {
     assert.ok(layout.includes(`<Stack.Screen name="${name}"`), name);
   }
+  assert.ok(!existsSync(path("live/components/ArcAddictionArcRunner.tsx")), "Part E: the old step-engine runner must be gone, replaced by the shared Need ARC / ARC Feel engine");
 });
 
 test("ARC Addiction is listed among the ARC route cards on the home screen", () => {
@@ -75,8 +89,7 @@ test("session screen: skip / end early / acted / end practice are always reachab
   assert.match(session, /type: "ACTED"/);
   assert.match(session, /type: "END_SESSION"/);
   assert.match(session, /type: "SKIP_TO_WAIT"/);
-  assert.match(runner, /דלג על התרגיל/);
-  assert.match(session, /onSkip=\{\(\) => \{/);
+  assert.match(session, /type: "ARC_SKIP"/);
 });
 
 test("session screen: the wait is wall-clock based and reaching zero advances once", () => {
@@ -105,25 +118,10 @@ test("Task LIVE: a session started from a task returns to it; the wait screen ca
   assert.match(session, /חזרה למשימה \(הטיימר ממשיך\)/);
 });
 
-test("ARC runner reuses the existing ARC components and the supportive-sensation bank", () => {
-  assert.match(runner, /import ArcBodyMantraCircle from "\.\/ArcBodyMantraCircle\.tsx"/);
-  assert.match(runner, /import BodyMapMagnifier from "\.\/BodyMapMagnifier\.tsx"/);
-  assert.match(runner, /resolveSuggestedBodySensations\(\[contextKey\], usages, 4\)/);
-  assert.match(runner, /recordBodySensationDiscovery\(/);
-  assert.match(runner, /recordBodySensationRating\(/);
-  assert.match(runner, /mergeHelpfulSupportiveSensation\(/);
-  assert.match(runner, /SUPPORTIVE_SENSATION_OPTIONS/);
-});
-
-test("ARC runner: double completion is guarded", () => {
-  assert.match(runner, /if \(completingRef\.current\) return;/);
-});
-
-test("success memory: saved once (ref guard), and offered in later efficacy ARCs via the shared selection history", () => {
+test("success memory: saved once (ref guard), and offered in later efficacy ARCs via the shared selection history -- the closing-stage 'save a success moment' usage stays completely untouched by Part E", () => {
   assert.match(memory, /if \(savingRef\.current\) return;/);
   assert.match(memory, /upsertPositiveMemoryEntry\(memory\)/);
   assert.match(memory, /recordPositiveMemorySelection\(history, picked\.id, "arc_addiction", profileId/);
-  assert.match(session, /useAddictionSuccessMemory\(session\?\.episode\.profileId \?\? null, session\?\.stage === "efficacy_arc"\)/);
 });
 
 test("progress screen: every requested metric and pace control", () => {
@@ -135,37 +133,93 @@ test("progress screen: every requested metric and pace control", () => {
   assert.match(progress, /PROGRESS_NOT_RESET_NOTE/);
 });
 
-test("session screen: a stored echo of the running ARC never rolls back the local (possibly newer) copy", () => {
-  const apply = session.slice(session.indexOf("const applySession = useCallback"), session.indexOf("const reload = useCallback"));
-  assert.match(apply, /previous\.kind === incoming\.kind && previous\.startedAt === incoming\.startedAt\) return previous;/);
-});
-
-test("review fix: WAIT_ELAPSED is never dropped by the busy guard; pending ARC edits are flushed on unmount", () => {
+test("review fix: WAIT_ELAPSED is never dropped by the busy guard", () => {
   assert.match(session, /event\.type !== "ARC_UPDATE" && event\.type !== "WAIT_ELAPSED"/);
-  assert.match(session, /if \(pendingArcRef\.current\) void dispatchAddictionEvent\(\{ type: "ARC_UPDATE", arc: pendingArcRef\.current \}\);/);
 });
 
-// --- ARC Enjoy task, section 1/7: the generic "I liked this exercise" toggle ---
+// --- Part E: the efficacy_arc/acceptance_arc stages now hand off to the shared Need ARC / ARC Feel engine ---
 
-test("ArcAddictionArcRunner.tsx has one shared exercise-level like toggle (category exercise_session, fixed id arc_addiction), rendered at both final rating steps (efficacy_rating, acceptance_rating_after -- never acceptance_rating_before)", () => {
-  assert.ok(runner.includes('import { isLiked, toggleLike } from "../../arc/arcEnjoyPreferences.ts";'));
-  const toggleFnIndex = runner.indexOf("async function toggleArcAddictionExerciseLike()");
-  const toggleFnBody = runner.slice(toggleFnIndex, toggleFnIndex + 400);
-  assert.ok(toggleFnBody.includes('toggleLike(exerciseLikePrefs, "exercise_session", "arc_addiction", nextLiked, new Date().toISOString())'));
-
-  const efficacyIndex = runner.indexOf('case "efficacy_rating":');
-  const efficacyBody = runner.slice(efficacyIndex, runner.indexOf('case "acceptance_rating_before"', efficacyIndex));
-  assert.ok(efficacyBody.includes("renderArcAddictionExerciseLikeToggle()"));
-
-  const acceptanceIndex = runner.indexOf('case "acceptance_rating_before"');
-  const acceptanceBody = runner.slice(acceptanceIndex, runner.indexOf('case "name_reaction"', acceptanceIndex));
-  assert.ok(acceptanceBody.includes('step === "acceptance_rating_after" && renderArcAddictionExerciseLikeToggle()'));
+test("the old successMemory/Runner wiring is fully gone -- no ArcAddictionArcRunner import, no useAddictionSuccessMemory call, no ARC_UPDATE-persist debounce machinery at this call site", () => {
+  assert.ok(!session.includes("ArcAddictionArcRunner"));
+  assert.ok(!session.includes("useAddictionSuccessMemory"));
+  assert.ok(!session.includes("ARC_PERSIST_DEBOUNCE_MS"));
+  assert.ok(!session.includes("pendingArcRef"));
 });
 
-test("the exercise-level like toggle never alters leave()'s own navigation, nor any existing rating row's onChange", () => {
-  const leaveIndex = session.indexOf("function leave() {");
-  const leaveBody = session.slice(leaveIndex, leaveIndex + 200);
-  assert.ok(leaveBody.includes('router.replace({ pathname: "/tasks/[id]", params: { id: taskId } });'));
-  assert.ok(leaveBody.includes('router.replace("/arc-addiction");'));
-  assert.ok(runner.includes('onChange={(value) => onChange(setArcRating(arc, "efficacyRating", value))}'));
+test("resolveUrgeTaskPhase resolves between_tasks for a task-less episode (returnToTaskId null), mid_task when the active TaskTimerRun matches returnToTaskId, before_task otherwise -- computed by the caller, never inside the shared engine, per the plan's own design", () => {
+  const fnIndex = session.indexOf("async function resolveUrgeTaskPhase(returnToTaskId: string | null)");
+  assert.ok(fnIndex !== -1);
+  const fnBody = session.slice(fnIndex, session.indexOf("\n}", fnIndex));
+  assert.ok(fnBody.includes('if (!returnToTaskId) return "between_tasks";'));
+  assert.ok(fnBody.includes("const activeRun = await loadTaskTimerRun();"));
+  assert.ok(fnBody.includes('return activeRun && activeRun.taskId === returnToTaskId ? "mid_task" : "before_task";'));
+});
+
+test("the hand-off slot is read (and cleared) once per regained focus, in the SAME useFocusEffect as reload() -- exactly the moment the capability/acceptance route may have just written one", () => {
+  const focusEffectIndex = session.indexOf("useFocusEffect(");
+  const focusEffectBody = session.slice(focusEffectIndex, session.indexOf("return subscribeAddictionSession", focusEffectIndex));
+  assert.ok(focusEffectBody.includes("reload();"));
+  assert.ok(focusEffectBody.includes("void loadArcAddictionUrgeHandoff().then(async (handoff) => {"));
+  assert.ok(focusEffectBody.includes("await clearArcAddictionUrgeHandoff();"));
+  assert.ok(focusEffectBody.includes("setUrgeHandoff(handoff);"));
+});
+
+test("every bridging-state piece resets together whenever session.arc.startedAt changes to a genuinely new value -- never carried forward from a previous round (e.g. a fresh 'extra_arc' efficacy round after a prior one already completed)", () => {
+  const effectIndex = session.indexOf("const startedAt = session?.arc?.startedAt ?? null;");
+  const effectBody = session.slice(effectIndex, effectIndex + 400);
+  assert.ok(effectBody.includes("if (startedAt === arcStartedAtRef.current) return;"));
+  assert.ok(effectBody.includes("arcStartedAtRef.current = startedAt;"));
+  assert.ok(effectBody.includes("setUrgeHandoff(null);"));
+  assert.ok(effectBody.includes("setUrgeRatingDraft(null);"));
+  assert.ok(effectBody.includes("setAcceptanceBeforeDraft(null);"));
+  assert.ok(effectBody.includes("setUrgeRoutePushedKey(null);"));
+});
+
+test("entering efficacy_arc auto-pushes to app/arc-addiction/urge-capability.tsx exactly once per arc (guarded by urgeRoutePushedKey), passing the resolved taskPhase as a param, and never pushes again while a handoff is already pending", () => {
+  const effectIndex = session.indexOf('if (!session || session.stage !== "efficacy_arc" || !session.arc || urgeHandoff) return;');
+  const effectBody = session.slice(effectIndex, effectIndex + 500);
+  assert.ok(effectBody.includes("const key = `efficacy:${session.arc.startedAt}`;"));
+  assert.ok(effectBody.includes("if (urgeRoutePushedKey === key) return;"));
+  assert.ok(effectBody.includes("setUrgeRoutePushedKey(key);"));
+  assert.ok(effectBody.includes("void resolveUrgeTaskPhase(session.returnToTaskId).then((taskPhase) => {"));
+  assert.ok(effectBody.includes('router.push({ pathname: "/arc-addiction/urge-capability", params: { taskPhase } });'));
+});
+
+test("a skipped hand-off dispatches ARC_SKIP immediately, with no rating asked at all -- mirrors the old Runner's own skip, which never asked for one either", () => {
+  const effectIndex = session.indexOf("if (!urgeHandoff?.skipped) return;");
+  const effectBody = session.slice(effectIndex, effectIndex + 150);
+  assert.ok(effectBody.includes("setUrgeHandoff(null);"));
+  assert.ok(effectBody.includes('void send({ type: "ARC_SKIP" });'));
+});
+
+test("completeUrgeHandoff synthesizes the completed AddictionArcState via createAddictionArcState + setArcRating (never a hand-built object literal), efficacyRating for the capability track, acceptanceBefore+acceptanceAfter+reactions for the acceptance track, then dispatches ARC_COMPLETE", () => {
+  const fnIndex = session.indexOf("async function completeUrgeHandoff()");
+  const fnBody = session.slice(fnIndex, session.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes('let completedArc = createAddictionArcState(session.arc.kind, profile, session.arc.startedAt);'));
+  assert.ok(fnBody.includes('if (session.arc.kind === "efficacy") {'));
+  assert.ok(fnBody.includes('completedArc = setArcRating(completedArc, "efficacyRating", urgeRatingDraft);'));
+  assert.ok(fnBody.includes('completedArc = setArcRating(completedArc, "acceptanceBefore", acceptanceBeforeDraft);'));
+  assert.ok(fnBody.includes('completedArc = setArcRating(completedArc, "acceptanceAfter", urgeRatingDraft);'));
+  assert.ok(fnBody.includes("completedArc = { ...completedArc, reactions: urgeHandoff.reaction ? [urgeHandoff.reaction] : [] };"));
+  assert.ok(fnBody.includes('await send({ type: "ARC_COMPLETE", arc: completedArc });'));
+});
+
+test("efficacy_arc renders the bridging efficacyRating interstitial once a real (non-skipped) capability hand-off is read back, otherwise a brief transition placeholder while the push resolves -- reusing ArcAddictionRatingRow, never a hand-rolled rating control", () => {
+  const caseIndex = session.indexOf('case "efficacy_arc":');
+  const caseBody = session.slice(caseIndex, session.indexOf('case "acceptance_arc"', caseIndex));
+  assert.ok(caseBody.includes('if (urgeHandoff && urgeHandoff.kind === "capability" && !urgeHandoff.skipped) {'));
+  assert.ok(caseBody.includes('<ArcAddictionRatingRow label="מסוגלות" value={urgeRatingDraft} onChange={setUrgeRatingDraft} />'));
+  assert.ok(caseBody.includes("onPress={() => void completeUrgeHandoff()}"));
+  assert.ok(caseBody.includes("ממשיכים לתרגיל..."));
+});
+
+test("acceptance_arc shows a 'before' rating interstitial BEFORE ever pushing to app/arc-addiction/urge-acceptance.tsx (mirroring intro's own pre-exercise rating), the 'after' rating interstitial once a real hand-off returns, and the ACCEPTANCE_ARC_INTRO notice only on the 'before' screen", () => {
+  const caseIndex = session.indexOf('case "acceptance_arc"');
+  const caseBody = session.slice(caseIndex, session.indexOf("\n      }\n", caseIndex + 10));
+  assert.ok(caseBody.includes('if (urgeHandoff && urgeHandoff.kind === "acceptance" && !urgeHandoff.skipped) {'));
+  assert.ok(caseBody.includes('<ArcAddictionRatingRow label="קבלה עצמית" value={urgeRatingDraft} onChange={setUrgeRatingDraft} />'));
+  assert.ok(caseBody.includes("{ACCEPTANCE_ARC_INTRO}"));
+  assert.ok(caseBody.includes('<ArcAddictionRatingRow label="קבלה עצמית" value={acceptanceBeforeDraft} onChange={setAcceptanceBeforeDraft} />'));
+  assert.ok(caseBody.includes('setUrgeRoutePushedKey(`acceptance:${session!.arc!.startedAt}`);'));
+  assert.ok(caseBody.includes('router.push("/arc-addiction/urge-acceptance");'));
 });

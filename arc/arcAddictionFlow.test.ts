@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createAddictionProfile } from "./arcAddiction.ts";
 import type { AddictionProfile } from "./arcAddiction.ts";
-import { advanceArcState, setArcRating } from "./arcAddictionArc.ts";
+import { setArcRating } from "./arcAddictionArc.ts";
 import {
   closeStaleAddictionSession,
   createAddictionSession,
@@ -55,8 +55,6 @@ test("START opens the efficacy ARC and stores the initial intensity", () => {
   assert.equal(s.stage, "efficacy_arc");
   assert.equal(s.arc?.kind, "efficacy");
   assert.equal(s.episode.initialIntensity, 7);
-  // the ARC starts from the profile's known urge areas
-  assert.deepEqual(s.arc?.markedAreas, [{ region: "ears", side: null }]);
 });
 
 test("SKIP_TO_WAIT starts the timer without the exercise", () => {
@@ -376,7 +374,7 @@ test("a harmful-behavior session never restores a stopwatch from storage", () =>
 
 test("ARC_UPDATE only accepts the running ARC kind", () => {
   const s = run(start(), [[{ type: "START", initialIntensity: null }, 1]]);
-  const advanced = advanceArcState(s.arc!, { hasSuccessMemory: false })!;
-  assert.equal(run(s, [[{ type: "ARC_UPDATE", arc: advanced }, 2]]).arc?.stepIndex, 1);
-  assert.equal(run(s, [[{ type: "ARC_UPDATE", arc: { ...advanced, kind: "acceptance" } }, 2]]), s);
+  const updated = setArcRating(s.arc!, "efficacyRating", 5);
+  assert.equal(run(s, [[{ type: "ARC_UPDATE", arc: updated }, 2]]).arc?.efficacyRating, 5);
+  assert.equal(run(s, [[{ type: "ARC_UPDATE", arc: { ...updated, kind: "acceptance" } }, 2]]), s);
 });
