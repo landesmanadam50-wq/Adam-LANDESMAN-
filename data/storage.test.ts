@@ -85,6 +85,23 @@ test("addCustomUnpleasantFeeling trims, skips a blank label without writing, and
   assert.ok(fnBody.includes("await saveCustomUnpleasantFeelings(updated);"));
 });
 
+// --- Contextual Learning + ARC Urge task, Part C step 3: the "which need is the urge trying to answer?" step's own trainee-grown vocabulary ---
+
+test("custom needs have their own dedicated storage key, a plain load/save pair, and an append-and-dedupe helper, mirroring custom unpleasant feelings' exact convention", () => {
+  assert.match(storageModule, /const CUSTOM_NEEDS_KEY = "archi\.customNeeds\.v1";/);
+  assert.match(storageModule, /export async function loadCustomNeeds\(\): Promise<string\[\]>/);
+  assert.match(storageModule, /export async function saveCustomNeeds\(labels: string\[\]\): Promise<void>/);
+  assert.match(storageModule, /export async function addCustomNeed\(label: string\): Promise<string\[\]>/);
+});
+
+test("addCustomNeed trims, skips a blank label without writing, and dedupes case-insensitively against the existing list rather than always appending", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function addCustomNeed(label: string): Promise<string[]> {", 600);
+  assert.ok(fnBody.includes("const trimmed = label.trim();"));
+  assert.ok(fnBody.includes("if (!trimmed) return loadCustomNeeds();"));
+  assert.ok(fnBody.includes('if (existing.some((entry) => entry.toLowerCase() === trimmed.toLowerCase())) return existing;'));
+  assert.ok(fnBody.includes("await saveCustomNeeds(updated);"));
+});
+
 // --- Automatic Preference Learning task: FeelSupportiveAction's own store ---
 
 test("FeelSupportiveAction has its own dedicated storage key, completely separate from TaskEnjoyableAction's own -- a load/save pair following the exact same template", () => {

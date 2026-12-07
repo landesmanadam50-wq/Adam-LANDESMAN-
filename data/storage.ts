@@ -5197,6 +5197,45 @@ export async function addCustomUnpleasantFeeling(label: string): Promise<string[
 }
 
 // ---------------------------------------------------------------------------
+// Contextual Learning + ARC Urge task, Part C step 3: the ARC Urge
+// capability track's "which need is the urge trying to answer?" step's
+// own trainee-grown vocabulary -- a flat, deduped list of custom labels
+// typed in via the "add your own" input, alongside arc/needCatalog.ts's
+// fixed starter list. Byte-for-byte the same shape/convention as the
+// custom-unpleasant-feelings list immediately above (grows only, no
+// per-entry edit/delete UI).
+// ---------------------------------------------------------------------------
+
+const CUSTOM_NEEDS_KEY = "archi.customNeeds.v1";
+
+export async function loadCustomNeeds(): Promise<string[]> {
+  const raw = await AsyncStorage.getItem(CUSTOM_NEEDS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as string[];
+    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === "string") : [];
+  } catch (error) {
+    console.warn("[storage] Stored custom needs are not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+export async function saveCustomNeeds(labels: string[]): Promise<void> {
+  await AsyncStorage.setItem(CUSTOM_NEEDS_KEY, JSON.stringify(labels));
+}
+
+/** Appends `label` if it's genuinely new (case-insensitive, trimmed compare), and returns the resulting list either way -- callers use the return value directly rather than reloading. */
+export async function addCustomNeed(label: string): Promise<string[]> {
+  const trimmed = label.trim();
+  if (!trimmed) return loadCustomNeeds();
+  const existing = await loadCustomNeeds();
+  if (existing.some((entry) => entry.toLowerCase() === trimmed.toLowerCase())) return existing;
+  const updated = [...existing, trimmed];
+  await saveCustomNeeds(updated);
+  return updated;
+}
+
+// ---------------------------------------------------------------------------
 // Need ARC: Adaptive Habit Preparation & Task Support task: the scheduled
 // pre-task Need ARC practice's own persisted "owed" state -- single slot,
 // same convention as every other silent-arm-backed alert in this file.
