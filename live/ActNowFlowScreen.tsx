@@ -43,11 +43,15 @@ import { NEED_CATALOG, resolveNeedKey } from "../arc/needCatalog.ts";
 import {
   createNeedAnsweringAction,
   generateNeedAnsweringActionId,
+  incrementNeedAnsweringActionLike,
+  incrementNeedAnsweringActionUsage,
   needAnsweringActionsForNeed,
   resolveAutoSelectedNeedAnsweringAction,
   upsertNeedAnsweringActionInList,
 } from "../arc/needAnsweringAction.ts";
 import type { NeedAnsweringAction } from "../arc/needAnsweringAction.ts";
+import { createNeedAnsweringActionTimerRun, finishNeedAnsweringActionTimerRunEarly, getNeedAnsweringActionTimerStatus } from "../arc/needAnsweringActionTimer.ts";
+import type { NeedAnsweringActionTimerRun } from "../arc/needAnsweringActionTimer.ts";
 import ArcAddictionRatingRow from "./components/ArcAddictionRatingRow.tsx";
 // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
 // arc/actNowSaving.ts's own ActNowSnapshot mechanism (single-value-per-
@@ -139,6 +143,7 @@ import {
 // both delegate to the same generic functions/storage.
 import {
   incrementPositiveFeelingPreference,
+  isPositiveFeelingPreferenceLiked,
   resolvePositiveFeelingAutoSelectedByPreference,
   resolvePositiveFeelingKey,
   resolvePositiveFeelingPreferenceLikeCount,
@@ -166,6 +171,8 @@ import {
   loadCustomUnpleasantFeelings,
   loadNeedAnsweringActions,
   saveNeedAnsweringActions,
+  clearNeedAnsweringActionTimerRun,
+  saveNeedAnsweringActionTimerRun,
   loadPurposeManifests,
   loadSavedArcExercises,
   saveSavedArcExercises,
@@ -253,7 +260,21 @@ type ScreenPhase =
    * only after the trainee actually starts it.
    */
   | "supportive_action_choice"
-  | "supportive_action_timer";
+  | "supportive_action_timer"
+  /**
+   * Contextual Learning + ARC Urge task, Part C step 7: the ARC Urge
+   * capability track's own tail, inserted between finishFlow's own
+   * completion and "feedback" -- same "reached before feedback, never
+   * after" ordering as supportive_action_timer above (so the action's
+   * own like row can appear on that same feedback screen, per step 8's
+   * "the action's like is given only after it's actually performed").
+   * Reached only when taskPhase === "between_tasks" and a real action
+   * was chosen at need_answering_action_choice (never skipped) --
+   * there is no separate "choice" sub-phase here, since that selection
+   * already happened at that step; finishFlow starts the timer
+   * directly.
+   */
+  | "need_answering_action_timer";
 
 /**
  * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
@@ -396,6 +417,8 @@ export default function ActNowFlowScreen({
   const [selectedNeedAnsweringActionId, setSelectedNeedAnsweringActionId] = useState<string | null>(null);
   const [needAnsweringActionDraftText, setNeedAnsweringActionDraftText] = useState("");
   const [needAnsweringActionDraftMinutes, setNeedAnsweringActionDraftMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+  /** Contextual Learning + ARC Urge task, Part C step 7: set only by finishFlow's own capability-track branch, once encoding finishes AND the trainee is actually between tasks with a real (non-skipped) chosen action -- never set any other way. Its presence (rather than a separate boolean, unlike supportiveActionPerformed) is itself the "was the action actually performed this practice?" signal the feedback screen's own like row reads. */
+  const [needAnsweringActionTimerRun, setNeedAnsweringActionTimerRun] = useState<NeedAnsweringActionTimerRun | null>(null);
   /**
    * ARC Enjoy task, section 1/7: the generic, session-level "I liked
    * this exercise" signal -- category "exercise_session", a fixed
@@ -1142,6 +1165,50 @@ export default function ActNowFlowScreen({
       return;
     }
 
+    // Contextual Learning + ARC Urge task, Part C step 7: this track's
+    // own post-encoding tail -- no ARC Manifest, no Need ARC's own
+    // first-action timer. Only when the trainee is genuinely between
+    // tasks AND actually chose (never skipped) a need-answering action
+    // at need_answering_action_choice does anything more get performed;
+    // the timer starts immediately (that step was selection-only, so
+    // there's nothing left to ask) and is reached BEFORE feedback --
+    // same ordering as ARC Feel's own supportive_action_choice/_timer
+    // tail above, so the action's own like row can appear on the SAME
+    // feedback screen once it's actually been performed, per step 8's
+    // own "the action's like is given only after it's actually
+    // performed." Mid-task/before-task, or a between-tasks skip, have
+    // nothing left to perform -- straight to feedback, same as every
+    // other mode's default tail.
+    if (mode === "arc_urge_capability") {
+      if (completed.taskPhase === "between_tasks" && completed.needAnsweringActionId && !completed.needAnsweringActionSkipped) {
+        const allActions = await loadNeedAnsweringActions();
+        const target = allActions.find((action) => action.id === completed.needAnsweringActionId);
+        if (target) {
+          const used = incrementNeedAnsweringActionUsage(target, nowIso);
+          await saveNeedAnsweringActions(upsertNeedAnsweringActionInList(allActions, used));
+        }
+        const run = createNeedAnsweringActionTimerRun(
+          completed.needAnsweringActionId,
+          completed.needAnsweringActionDurationMinutes ?? ADJUSTABLE_TIMER_DEFAULT_MINUTES,
+          nowIso,
+          completed.needAnsweringActionText ?? ""
+        );
+        await saveNeedAnsweringActionTimerRun(run);
+        setNeedAnsweringActionTimerRun(run);
+        setPhase("need_answering_action_timer");
+        void syncFloatingTertiaryTimer({
+          label: run.actionText,
+          endsAtMs: new Date(run.startedAt).getTime() + run.durationMinutes * 60000,
+        });
+        return;
+      }
+      setFeedbackLikedComponentKeys(new Set());
+      setPendingWholeExerciseLikePromotion(false);
+      setTaskComponentPrefs(await loadArcEnjoyPreferences());
+      setPhase("feedback");
+      return;
+    }
+
     // Likes Stage 4 (Persistent Task Identity task, spec section 8):
     // a short, always-shown "מה עזר לך בתרגיל?" feedback phase, reached
     // on every ordinary completion path (both the natural end of
@@ -1293,6 +1360,67 @@ export default function ActNowFlowScreen({
     }
     resetPerPracticeState();
     router.back();
+  }
+
+  /**
+   * Contextual Learning + ARC Urge task, Part C step 7: the capability
+   * track's own counterpart of finishArcFeelFlow -- reached from the
+   * feedback screen's own continue button. No ARC Manifest, no
+   * SavedArcExercise (this track's own reusable-template mechanism is
+   * ARC Addiction's existing episode log, a later stage's wiring, never
+   * this screen's own store); simply resets and navigates away.
+   */
+  function finishArcUrgeCapabilityFlow() {
+    void syncFloatingTertiaryTimer(null);
+    resetPerPracticeState();
+    router.back();
+  }
+
+  /** "סיימתי" on the need-answering-action timer phase -- pause-free, same convention as finishSmallActionTimerEarly. */
+  async function finishNeedAnsweringActionTimerEarly() {
+    if (!needAnsweringActionTimerRun) return;
+    const finished = finishNeedAnsweringActionTimerRunEarly(needAnsweringActionTimerRun, new Date().toISOString());
+    setNeedAnsweringActionTimerRun(finished);
+    await clearNeedAnsweringActionTimerRun();
+    void syncFloatingTertiaryTimer(null);
+  }
+
+  /**
+   * "המשך למשוב" once the need-answering-action timer finishes --
+   * reached BEFORE feedback, same ordering as
+   * continueFromSupportiveActionTimerToFeedback above, so the action's
+   * own like row (gated on needAnsweringActionTimerRun !== null) can
+   * appear on that same feedback screen.
+   */
+  async function continueFromNeedAnsweringActionTimerToFeedback() {
+    void syncFloatingTertiaryTimer(null);
+    setFeedbackLikedComponentKeys(new Set());
+    setPendingWholeExerciseLikePromotion(false);
+    setTaskComponentPrefs(await loadArcEnjoyPreferences());
+    setPhase("feedback");
+  }
+
+  /**
+   * The feedback screen's own 4th-ish like row, ARC-Urge-capability-
+   * only: liking the need-answering action increments
+   * arc/needAnsweringAction.ts's own likeCount/lastLikedAt directly
+   * (never the generic ArcEnjoyPreference system -- same reasoning as
+   * handleSupportiveActionLike above), gated by the SAME
+   * feedbackLikedComponentKeys guard every other like row already
+   * uses, and granted only once the action has actually been
+   * performed this practice (needAnsweringActionTimerRun !== null),
+   * per Part C step 8's own explicit requirement.
+   */
+  async function handleNeedAnsweringActionLike() {
+    if (!needAnsweringActionTimerRun || !needAnsweringActionTimerRun.needAnsweringActionId) return;
+    const key = `need_answering_action:${needAnsweringActionTimerRun.needAnsweringActionId}`;
+    if (feedbackLikedComponentKeys.has(key)) return;
+    const allActions = await loadNeedAnsweringActions();
+    const target = allActions.find((action) => action.id === needAnsweringActionTimerRun.needAnsweringActionId);
+    if (!target) return;
+    const liked = incrementNeedAnsweringActionLike(target, new Date().toISOString());
+    await saveNeedAnsweringActions(upsertNeedAnsweringActionInList(allActions, liked));
+    setFeedbackLikedComponentKeys((prev) => new Set(prev).add(key));
   }
 
   /**
@@ -1830,6 +1958,39 @@ export default function ActNowFlowScreen({
     );
   }
 
+  /**
+   * Contextual Learning + ARC Urge task, Part C step 7: pause-free,
+   * exact mirror of the small_action_timer phase's own layout (never
+   * supportive_action_timer's pause/resume one -- this track's own
+   * timer is deliberately pause-free, same design choice as
+   * arc/actNowSmallActionTimer.ts/arc/needAnsweringActionTimer.ts's own
+   * doc). Reached only from finishFlow's own capability-track branch,
+   * BEFORE feedback.
+   */
+  if (phase === "need_answering_action_timer" && needAnsweringActionTimerRun) {
+    const status = getNeedAnsweringActionTimerStatus(needAnsweringActionTimerRun, now);
+    const finished = needAnsweringActionTimerRun.completedAt !== null || status.complete;
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.centered}>
+          <Text style={styles.title}>פעולה מענה לצורך</Text>
+          {!!needAnsweringActionTimerRun.actionText && <Text style={styles.prompt}>{needAnsweringActionTimerRun.actionText}</Text>}
+          {!finished && <Text style={styles.hint}>{`נותרו ${Math.max(0, Math.ceil(status.remainingSeconds / 60))} דקות`}</Text>}
+          {!finished && (
+            <Pressable style={styles.primaryButton} onPress={() => void finishNeedAnsweringActionTimerEarly()}>
+              <Text style={styles.primaryButtonText}>סיימתי</Text>
+            </Pressable>
+          )}
+          {finished && (
+            <Pressable style={styles.primaryButton} onPress={() => void continueFromNeedAnsweringActionTimerToFeedback()}>
+              <Text style={styles.primaryButtonText}>המשך למשוב</Text>
+            </Pressable>
+          )}
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   // Likes Stage 4: the short "מה עזר לך בתרגיל?" feedback phase --
   // reached once per ordinary completion (see finishFlow's own doc),
   // before the (unchanged) ARC-Manifest/short-action-timer tail.
@@ -1872,6 +2033,30 @@ export default function ActNowFlowScreen({
     // own doc.
     const supportiveAction =
       mode === "feel" && supportiveActionTimerRun ? feelSupportiveActions.find((action) => action.id === supportiveActionTimerRun.actionId) ?? null : null;
+    // Contextual Learning + ARC Urge task, Part C step 8: this track's
+    // own body-language/positive-feeling likes are scoped differently
+    // from task/feel mode's own task_*/feel_* categories -- body
+    // language by the chosen POSITIVE feeling (posfeel_body_language,
+    // same category/key the auto-select tier already reads), positive
+    // feeling by this track's own flat, unscoped
+    // urge_capability_positive_feeling. No whole-exercise like for this
+    // track -- not one of the 4 links spec step 8 actually enumerates
+    // (emotional context -> positive feeling; positive feeling -> body
+    // language; positive feeling -> mantra; need -> need-answering
+    // action).
+    const capabilityPositiveFeelingKey = resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText);
+    const isCapabilityBodyLanguageLiked = (componentId: string) => isPositiveFeelingPreferenceLiked(taskComponentPrefs, "posfeel_body_language", capabilityPositiveFeelingKey, componentId);
+    const isCapabilityPositiveFeelingLiked = (componentId: string) => isLiked(taskComponentPrefs, "urge_capability_positive_feeling", componentId);
+    // The need-answering action's own like row -- shown only once it's
+    // actually been performed this practice (needAnsweringActionTimerRun
+    // !== null), per step 8's own "the action's like is given only
+    // after it's actually performed." Reads its current likeCount from
+    // needAnsweringActions directly, never through the generic
+    // ArcEnjoyPreference system, same reasoning as supportiveAction above.
+    const needAnsweringAction =
+      mode === "arc_urge_capability" && needAnsweringActionTimerRun
+        ? needAnsweringActions.find((action) => action.id === needAnsweringActionTimerRun.needAnsweringActionId) ?? null
+        : null;
     return (
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -1880,35 +2065,49 @@ export default function ActNowFlowScreen({
             <View style={styles.stepBlock}>
               <Text style={styles.hint}>שפת גוף</Text>
               <View style={styles.chipRow}>
-                {usedBodyLanguageOptions.map((option) => (
-                  <Pressable key={option.id} style={styles.secondaryButton} onPress={() => void handleFeedbackLike(bodyLanguageCategory, option.id)}>
-                    <Text style={styles.secondaryButtonText}>
-                      {isLikedForScope(bodyLanguageCategory, option.id) ? "♥ " : "♡ "}
-                      {option.label}
-                    </Text>
-                  </Pressable>
-                ))}
+                {usedBodyLanguageOptions.map((option) => {
+                  const liked = mode === "arc_urge_capability" ? isCapabilityBodyLanguageLiked(option.id) : isLikedForScope(bodyLanguageCategory, option.id);
+                  return (
+                    <Pressable
+                      key={option.id}
+                      style={styles.secondaryButton}
+                      onPress={() => void handleFeedbackLike(mode === "arc_urge_capability" ? "posfeel_body_language" : bodyLanguageCategory, option.id)}
+                    >
+                      <Text style={styles.secondaryButtonText}>
+                        {liked ? "♥ " : "♡ "}
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
           )}
           {!!usedFeelingComponentId && (
             <View style={styles.stepBlock}>
               <Text style={styles.hint}>רגש חיובי</Text>
-              <Pressable style={styles.secondaryButton} onPress={() => void handleFeedbackLike(positiveFeelingCategory, usedFeelingComponentId)}>
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => void handleFeedbackLike(mode === "arc_urge_capability" ? "urge_capability_positive_feeling" : positiveFeelingCategory, usedFeelingComponentId)}
+              >
                 <Text style={styles.secondaryButtonText}>
-                  {isLikedForScope(positiveFeelingCategory, usedFeelingComponentId) ? "♥ " : "♡ "}
+                  {(mode === "arc_urge_capability" ? isCapabilityPositiveFeelingLiked(usedFeelingComponentId) : isLikedForScope(positiveFeelingCategory, usedFeelingComponentId))
+                    ? "♥ "
+                    : "♡ "}
                   {usedFeelingLabel}
                 </Text>
               </Pressable>
             </View>
           )}
-          <View style={styles.stepBlock}>
-            <Pressable style={styles.secondaryButton} onPress={() => void handleFeedbackLike(exerciseSessionCategory, mode === "feel" ? "arc_feel" : "need_arc")}>
-              <Text style={styles.secondaryButtonText}>
-                {isLikedForScope(exerciseSessionCategory, mode === "feel" ? "arc_feel" : "need_arc") ? "♥ אהבתי את התרגיל כולו" : "♡ אהבתי את התרגיל כולו"}
-              </Text>
-            </Pressable>
-          </View>
+          {mode !== "arc_urge_capability" && (
+            <View style={styles.stepBlock}>
+              <Pressable style={styles.secondaryButton} onPress={() => void handleFeedbackLike(exerciseSessionCategory, mode === "feel" ? "arc_feel" : "need_arc")}>
+                <Text style={styles.secondaryButtonText}>
+                  {isLikedForScope(exerciseSessionCategory, mode === "feel" ? "arc_feel" : "need_arc") ? "♥ אהבתי את התרגיל כולו" : "♡ אהבתי את התרגיל כולו"}
+                </Text>
+              </Pressable>
+            </View>
+          )}
           {mode === "feel" && supportiveActionPerformed && supportiveActionTimerRun && (
             <View style={styles.stepBlock}>
               <Text style={styles.hint}>פעולה תומכת</Text>
@@ -1916,6 +2115,17 @@ export default function ActNowFlowScreen({
                 <Text style={styles.secondaryButtonText}>
                   {(supportiveAction?.likeCount ?? 0) > 0 ? "♥ " : "♡ "}
                   {supportiveActionTimerRun.actionText}
+                </Text>
+              </Pressable>
+            </View>
+          )}
+          {mode === "arc_urge_capability" && needAnsweringActionTimerRun && (
+            <View style={styles.stepBlock}>
+              <Text style={styles.hint}>פעולה מענה לצורך</Text>
+              <Pressable style={styles.secondaryButton} onPress={() => void handleNeedAnsweringActionLike()}>
+                <Text style={styles.secondaryButtonText}>
+                  {(needAnsweringAction?.likeCount ?? 0) > 0 ? "♥ " : "♡ "}
+                  {needAnsweringActionTimerRun.actionText}
                 </Text>
               </Pressable>
             </View>
@@ -1931,8 +2141,11 @@ export default function ActNowFlowScreen({
               </Pressable>
             </View>
           )}
-          <Pressable style={styles.primaryButton} onPress={mode === "feel" ? () => void finishArcFeelFlow() : continuePastFeedback}>
-            <Text style={styles.primaryButtonText}>{mode === "feel" ? "סיום" : "המשך"}</Text>
+          <Pressable
+            style={styles.primaryButton}
+            onPress={mode === "feel" ? () => void finishArcFeelFlow() : mode === "arc_urge_capability" ? finishArcUrgeCapabilityFlow : continuePastFeedback}
+          >
+            <Text style={styles.primaryButtonText}>{mode === "feel" || mode === "arc_urge_capability" ? "סיום" : "המשך"}</Text>
           </Pressable>
         </ScrollView>
       </SafeAreaView>

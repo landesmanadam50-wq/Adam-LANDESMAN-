@@ -23,9 +23,12 @@ const screen = readSource("live/ActNowFlowScreen.tsx");
 
 test("the new ScreenPhase values exist, documented as ARC-Feel-only, inserted between finishFlow's completion and feedback", () => {
   const typeIndex = screen.indexOf("type ScreenPhase =");
-  const typeBody = screen.slice(typeIndex, screen.indexOf('| "supportive_action_timer";', typeIndex) + 30);
+  // Contextual Learning + ARC Urge task, Part C step 7: supportive_action_timer
+  // is no longer the type's own last member -- need_answering_action_timer
+  // was added after it -- so this no longer anchors on a trailing ";".
+  const typeBody = screen.slice(typeIndex, screen.indexOf('| "supportive_action_timer"', typeIndex) + 30);
   assert.ok(typeBody.includes('| "supportive_action_choice"'));
-  assert.ok(typeBody.includes('| "supportive_action_timer";'));
+  assert.ok(typeBody.includes('| "supportive_action_timer"'));
 });
 
 test("finishFlow routes mode === \"feel\" to supportive_action_choice, and every OTHER mode keeps going straight to feedback, completely unchanged", () => {
@@ -135,7 +138,10 @@ test("handleSupportiveActionLike increments arc/feelSupportiveAction.ts's own li
 
 test("the feedback screen's own 4th like row is gated on mode === \"feel\" && supportiveActionPerformed && supportiveActionTimerRun -- never shown for Need ARC, never shown when the supportive action was skipped/never started", () => {
   const phaseIndex = screen.indexOf('if (phase === "feedback" && session) {');
-  const phaseBody = screen.slice(phaseIndex, phaseIndex + 5300);
+  // Contextual Learning + ARC Urge task, Part C step 8: widened
+  // (5300 -> 9200), same reason as live/actNowFlowScreen.test.ts's own
+  // matching feedback-phase window.
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 9200);
   assert.ok(phaseBody.includes('mode === "feel" && supportiveActionPerformed && supportiveActionTimerRun && ('));
   assert.ok(phaseBody.includes("onPress={() => void handleSupportiveActionLike()}"));
   assert.ok(phaseBody.includes("{(supportiveAction?.likeCount ?? 0) > 0"));

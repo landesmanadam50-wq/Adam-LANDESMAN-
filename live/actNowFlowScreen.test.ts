@@ -812,7 +812,7 @@ test("Likes Stage 4: the small_action_timer finished block's OLD global, fixed-i
 
 // --- Likes Stage 4: the "feedback" phase ("מה עזר לך בתרגיל?") ---
 
-test("the feedback phase renders only the rows for components actually used this practice -- body-language chips gated on selectedBodyLanguageOptionIds.length, the feeling row gated on a selected/custom feeling -- plus the whole-exercise like UNCONDITIONALLY, and a 'המשך' button that is never gated on any like state", () => {
+test("the feedback phase renders only the rows for components actually used this practice -- body-language chips gated on selectedBodyLanguageOptionIds.length, the feeling row gated on a selected/custom feeling -- plus the whole-exercise like for every mode EXCEPT arc_urge_capability (not one of that track's own enumerated like links), and a 'המשך' button that is never gated on any like state", () => {
   const phaseIndex = screen.indexOf('if (phase === "feedback" && session) {');
   assert.ok(phaseIndex !== -1);
   // ARC Feel task: widened (2900 -> 4100). Automatic Preference
@@ -823,8 +823,13 @@ test("the feedback phase renders only the rows for components actually used this
   // Presence/Encoding Upgrade task, Part C: widened again (5300 -> 6100)
   // for the new personalMantraId/personalMantraText locals + the 5th
   // ("האם המנטרה עזרה לך?") like row, both inserted before this phase's
+  // final continue button. Contextual Learning + ARC Urge task, Part C
+  // step 8: widened again (6100 -> 9200) for the capability track's own
+  // mode-aware body-language/positive-feeling like branches, the
+  // conditionally-rendered whole-exercise row, and the new
+  // need-answering-action like row, all inserted before this phase's
   // final continue button.
-  const phaseBody = screen.slice(phaseIndex, phaseIndex + 6100);
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 9200);
   assert.ok(phaseBody.includes("usedBodyLanguageOptions.length > 0 && ("));
   assert.ok(phaseBody.includes("!!usedFeelingComponentId && ("));
   // ARC Feel task: the category literal is now resolved into a local
@@ -834,11 +839,26 @@ test("the feedback phase renders only the rows for components actually used this
   assert.ok(phaseBody.includes('const bodyLanguageCategory = mode === "feel" ? "feel_body_language" : "task_body_language";'));
   assert.ok(phaseBody.includes('const positiveFeelingCategory = mode === "feel" ? "feel_positive_feeling" : "task_positive_feeling";'));
   assert.ok(phaseBody.includes('const exerciseSessionCategory = mode === "feel" ? "feel_exercise_session" : "task_exercise_session";'));
-  assert.ok(phaseBody.includes("handleFeedbackLike(bodyLanguageCategory, option.id)"));
-  assert.ok(phaseBody.includes("handleFeedbackLike(positiveFeelingCategory, usedFeelingComponentId)"));
+  // Contextual Learning + ARC Urge task, Part C step 8: body-language/
+  // positive-feeling likes branch to the capability track's own
+  // posfeel_body_language/urge_capability_positive_feeling categories
+  // for mode === "arc_urge_capability", the original task/feel-scoped
+  // categories for every other mode -- both calls are now 3-way
+  // ternaries at the call site, never the plain 2-arg call this test
+  // used to check.
+  assert.ok(phaseBody.includes('handleFeedbackLike(mode === "arc_urge_capability" ? "posfeel_body_language" : bodyLanguageCategory, option.id)'));
+  assert.ok(phaseBody.includes('handleFeedbackLike(mode === "arc_urge_capability" ? "urge_capability_positive_feeling" : positiveFeelingCategory, usedFeelingComponentId)'));
   assert.ok(phaseBody.includes('handleFeedbackLike(exerciseSessionCategory, mode === "feel" ? "arc_feel" : "need_arc")'));
-  // ARC Feel task: "continue" becomes "finish" for this mode -- never offers ARC Manifest/the short-action timer.
-  assert.ok(phaseBody.includes('onPress={mode === "feel" ? () => void finishArcFeelFlow() : continuePastFeedback}'));
+  assert.ok(phaseBody.includes('{mode !== "arc_urge_capability" && ('), "the whole-exercise like must be skipped entirely for the capability track -- not one of Part C step 8's own 4 enumerated like links");
+  // Contextual Learning + ARC Urge task, Part C step 8: the need-
+  // answering action's own like row, gated on needAnsweringActionTimerRun
+  // (only ever set once the action was actually performed) -- same
+  // "like granted only after performance" discipline as the supportive-
+  // action row above.
+  assert.ok(phaseBody.includes('mode === "arc_urge_capability" && needAnsweringActionTimerRun && ('));
+  assert.ok(phaseBody.includes("onPress={() => void handleNeedAnsweringActionLike()}"));
+  // "continue" becomes "finish" for mode "feel"/"arc_urge_capability" -- neither ever offers ARC Manifest/the short-action timer.
+  assert.ok(phaseBody.includes('onPress={mode === "feel" ? () => void finishArcFeelFlow() : mode === "arc_urge_capability" ? finishArcUrgeCapabilityFlow : continuePastFeedback}'));
   assert.ok(!phaseBody.includes("disabled"), "the continue button and every like row must never be disabled by like state");
 });
 
@@ -846,7 +866,7 @@ test("the feedback phase renders only the rows for components actually used this
 
 test("the feedback phase's mantra row is gated on session.personalMantraId, shows the question text and the mantra's own text, and likes through the plain unscoped isLiked/handleFeedbackLike('mantra', ...) -- never a task/feeling-scoped helper", () => {
   const phaseIndex = screen.indexOf('if (phase === "feedback" && session) {');
-  const phaseBody = screen.slice(phaseIndex, phaseIndex + 6100);
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 9200);
   assert.ok(phaseBody.includes("const personalMantraId = session.personalMantraId;"));
   assert.ok(phaseBody.includes("const personalMantraText = session.personalMantraText;"));
   assert.ok(phaseBody.includes("{!!personalMantraId && ("));
@@ -1044,7 +1064,12 @@ test("renderNeedAnsweringActionChoice exists, is wired to session.currentStep ==
 
   const confirmIndex = screen.indexOf("async function confirmNeedAnsweringActionChoice()");
   assert.ok(confirmIndex !== -1 && confirmIndex < fnIndex, "confirmNeedAnsweringActionChoice is a top-level handler, not nested inside the render function");
-  const confirmBody = screen.slice(confirmIndex, screen.indexOf("function renderNeedAnsweringActionChoice()"));
+  // Sliced to this function's OWN closing brace (never all the way to
+  // renderNeedAnsweringActionChoice() -- that wider span now also
+  // contains finishFlow's own capability-track branch, a later stage,
+  // which legitimately DOES call incrementNeedAnsweringActionUsage,
+  // just once the action is actually performed, not at selection time).
+  const confirmBody = screen.slice(confirmIndex, screen.indexOf("\n  }", confirmIndex));
   assert.ok(!confirmBody.includes("incrementNeedAnsweringActionUsage"), "selection must never bump usageCount -- that happens only once the action is actually performed, at a later stage's post-encoding tail");
   assert.ok(confirmBody.includes("upsertNeedAnsweringActionInList") && confirmBody.includes("saveNeedAnsweringActions"), "a brand-new action must still be persisted immediately, in context of the chosen need, per spec -- even though it isn't performed yet");
   assert.ok(confirmBody.includes("setNeedAnsweringActionChoice("), "confirming must only ever set the session's own selection fields, never start a timer");
@@ -1071,4 +1096,80 @@ test("ActNowFlowScreen's own mode prop is widened to include both new ARC Urge t
   assert.ok(sigBody.includes('mode?: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance";'));
   assert.ok(sigBody.includes("taskPhase = null,"));
   assert.ok(sigBody.includes("taskPhase?: ArcUrgeTaskPhase | null;"));
+});
+
+// --- Contextual Learning + ARC Urge task, Part C step 7: finishFlow's own capability-track post-encoding tail ---
+
+test("finishFlow's capability-track branch is checked AFTER the returnTo===arc_focus/arc_behaviour branches (both unreachable for this task-less mode anyway) but BEFORE the task/feel tail below -- when taskPhase is between_tasks with a real, non-skipped chosen action, it bumps that action's own usageCount, persists it, creates+persists a NeedAnsweringActionTimerRun, syncs the floating overlay, and sets phase need_answering_action_timer -- never reaching the task/feel tail's own setPhase line", () => {
+  const fnIndex = screen.indexOf("async function finishFlow(");
+  const behaviourBranchIndex = screen.indexOf('if (returnTo === "arc_behaviour" && taskId) {', fnIndex);
+  const capabilityBranchIndex = screen.indexOf('if (mode === "arc_urge_capability") {', fnIndex);
+  assert.ok(behaviourBranchIndex !== -1 && behaviourBranchIndex < capabilityBranchIndex, "the capability branch must be checked after the existing returnTo branches, never before");
+  const tailIndex = screen.indexOf('setPhase(mode === "feel" ? "supportive_action_choice" : "feedback");', fnIndex);
+  assert.ok(capabilityBranchIndex < tailIndex, "the capability branch must be checked before the task/feel tail");
+
+  const capabilityBranchBody = screen.slice(capabilityBranchIndex, screen.indexOf("// Likes Stage 4 (Persistent Task Identity task", capabilityBranchIndex));
+  assert.ok(capabilityBranchBody.includes('completed.taskPhase === "between_tasks" && completed.needAnsweringActionId && !completed.needAnsweringActionSkipped'));
+  assert.ok(capabilityBranchBody.includes("incrementNeedAnsweringActionUsage(target, nowIso)"));
+  assert.ok(capabilityBranchBody.includes("await saveNeedAnsweringActions(upsertNeedAnsweringActionInList(allActions, used));"), "the bumped usage must be persisted immediately, same discipline as every other usage increment in this codebase");
+  assert.ok(capabilityBranchBody.includes("createNeedAnsweringActionTimerRun("));
+  assert.ok(capabilityBranchBody.includes("completed.needAnsweringActionDurationMinutes ?? ADJUSTABLE_TIMER_DEFAULT_MINUTES"));
+  assert.ok(capabilityBranchBody.includes("await saveNeedAnsweringActionTimerRun(run);"));
+  assert.ok(capabilityBranchBody.includes("setNeedAnsweringActionTimerRun(run);"));
+  assert.ok(capabilityBranchBody.includes('setPhase("need_answering_action_timer");'));
+  assert.ok(capabilityBranchBody.includes("void syncFloatingTertiaryTimer({"));
+  // The not-eligible fallback (mid_task/before_task, or a between-tasks skip) -- straight to feedback, same tail shape as every other mode's default, but never reaching ARC-Manifest-eligibility logic (that's continuePastFeedback's own job, never called for this mode).
+  assert.ok(capabilityBranchBody.includes('setPhase("feedback");'));
+  assert.ok(!capabilityBranchBody.includes("setSkipManifestAfterFeedback"), "the capability branch must never set skipManifestAfterFeedback -- continuePastFeedback (the only reader) is never called for this mode");
+});
+
+test("finishArcUrgeCapabilityFlow (the feedback screen's own continue handler for mode arc_urge_capability) clears the floating timer, resets per-practice state, and navigates back -- no ARC Manifest, no SavedArcExercise, mirroring finishArcFeelFlow's own exit shape but without that function's own exercise-saving logic", () => {
+  const fnIndex = screen.indexOf("function finishArcUrgeCapabilityFlow()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("void syncFloatingTertiaryTimer(null);"));
+  assert.ok(fnBody.includes("resetPerPracticeState();"));
+  assert.ok(fnBody.includes("router.back();"));
+  assert.ok(!fnBody.includes("SavedArcExercise"), "this track's own reusable-template mechanism is ARC Addiction's existing episode log, never this screen's own SavedArcExercise store");
+});
+
+test("the need_answering_action_timer phase is pause-free (mirrors small_action_timer's own layout, never supportive_action_timer's pause/resume one), and is reached only with a non-null needAnsweringActionTimerRun", () => {
+  assert.ok(screen.includes('if (phase === "need_answering_action_timer" && needAnsweringActionTimerRun) {'));
+  const phaseIndex = screen.indexOf('if (phase === "need_answering_action_timer" && needAnsweringActionTimerRun) {');
+  const phaseBody = screen.slice(phaseIndex, screen.indexOf("// Likes Stage 4: the short", phaseIndex));
+  assert.ok(phaseBody.includes("getNeedAnsweringActionTimerStatus(needAnsweringActionTimerRun, now)"));
+  assert.ok(!phaseBody.includes("פעולה תומכת"), "must render this track's own title, never ARC Feel's supportive-action one");
+  assert.ok(phaseBody.includes("onPress={() => void finishNeedAnsweringActionTimerEarly()}"));
+  assert.ok(!phaseBody.includes("השהה"), "pause-free, unlike supportive_action_timer -- no pause/resume button at all");
+  assert.ok(phaseBody.includes("onPress={() => void continueFromNeedAnsweringActionTimerToFeedback()}"));
+});
+
+test("finishNeedAnsweringActionTimerEarly/continueFromNeedAnsweringActionTimerToFeedback mirror finishSmallActionTimerEarly/continueFromSupportiveActionTimerToFeedback's own exact shape -- idempotent-safe early finish, then reload prefs + reset feedback-dedup state before reaching the feedback phase", () => {
+  const earlyFnIndex = screen.indexOf("async function finishNeedAnsweringActionTimerEarly()");
+  const earlyFnBody = screen.slice(earlyFnIndex, screen.indexOf("\n  }", earlyFnIndex));
+  assert.ok(earlyFnBody.includes("if (!needAnsweringActionTimerRun) return;"));
+  assert.ok(earlyFnBody.includes("finishNeedAnsweringActionTimerRunEarly(needAnsweringActionTimerRun, new Date().toISOString())"));
+  assert.ok(earlyFnBody.includes("await clearNeedAnsweringActionTimerRun();"));
+  assert.ok(earlyFnBody.includes("void syncFloatingTertiaryTimer(null);"));
+
+  const continueFnIndex = screen.indexOf("async function continueFromNeedAnsweringActionTimerToFeedback()");
+  const continueFnBody = screen.slice(continueFnIndex, screen.indexOf("\n  }", continueFnIndex));
+  assert.ok(continueFnBody.includes("void syncFloatingTertiaryTimer(null);"));
+  assert.ok(continueFnBody.includes("setFeedbackLikedComponentKeys(new Set());"));
+  assert.ok(continueFnBody.includes("setPendingWholeExerciseLikePromotion(false);"));
+  assert.ok(continueFnBody.includes("setTaskComponentPrefs(await loadArcEnjoyPreferences());"));
+  assert.ok(continueFnBody.includes('setPhase("feedback");'));
+});
+
+test("handleNeedAnsweringActionLike increments arc/needAnsweringAction.ts's own likeCount directly (never the generic ArcEnjoyPreference system), gated by the same feedbackLikedComponentKeys dedup guard every other like row uses, mirroring handleSupportiveActionLike's own exact shape", () => {
+  const fnIndex = screen.indexOf("async function handleNeedAnsweringActionLike()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("if (!needAnsweringActionTimerRun || !needAnsweringActionTimerRun.needAnsweringActionId) return;"));
+  assert.ok(fnBody.includes("const key = `need_answering_action:${needAnsweringActionTimerRun.needAnsweringActionId}`;"));
+  assert.ok(fnBody.includes("if (feedbackLikedComponentKeys.has(key)) return;"));
+  assert.ok(fnBody.includes("const liked = incrementNeedAnsweringActionLike(target, new Date().toISOString());"));
+  assert.ok(fnBody.includes("await saveNeedAnsweringActions(upsertNeedAnsweringActionInList(allActions, liked));"));
+  assert.ok(fnBody.includes("setFeedbackLikedComponentKeys((prev) => new Set(prev).add(key));"));
+  assert.ok(!fnBody.includes("incrementPreference("), "must never route through the generic unscoped preference system either");
 });
