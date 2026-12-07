@@ -151,6 +151,47 @@ test("the 'yes' competing-urge path walks intensity then all 3 steps in order be
   assert.equal(session.currentStep, "presence_rating");
 });
 
+// --- Need ARC Choice Algorithm/Presence task, Part C/E: all 3 presence paths, end to end ---
+
+test("presence path 1 of 3 -- no thought present: presence_rating(<=5) -> cut_thought -> (answer no) -> widen_field DIRECTLY, never visiting presence_dual_attention/presence_attention_transfer", () => {
+  let session = atStep("presence_rating", { presenceRating: 4 });
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "cut_thought");
+  session = answerPresenceThoughtCheck(session, false);
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "widen_field");
+});
+
+test("presence path 2 of 3 -- thought present AND written: cut_thought -> (yes, text written) -> presence_dual_attention -> presence_attention_transfer -> widen_field, with the written text preserved throughout", () => {
+  let session = atStep("cut_thought");
+  session = answerPresenceThoughtCheck(session, true);
+  session = setPresenceThoughtText(session, "אני לא בטוח שאני מספיק טוב");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "presence_dual_attention");
+  assert.equal(session.presenceThoughtText, "אני לא בטוח שאני מספיק טוב", "writing a thought and then advancing must never clear it");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "presence_attention_transfer");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "widen_field");
+});
+
+test("presence path 3 of 3 -- thought present but writing SKIPPED ('עבור'): cut_thought -> (yes, then skip) -> the SAME presence_dual_attention -> presence_attention_transfer -> widen_field path as path 2, just with presenceThoughtText left null", () => {
+  let session = atStep("cut_thought");
+  session = answerPresenceThoughtCheck(session, true);
+  // Skipping never sets presenceThoughtText -- same effective state as
+  // setPresenceThoughtText(session, null), which handleSkipThoughtWrite
+  // calls in the real screen before advancing (live/ActNowFlowScreen.tsx's
+  // own handleSkipThoughtWrite).
+  session = setPresenceThoughtText(session, null);
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "presence_dual_attention", "skipping the write-up must still continue to the SAME 2 intermediate steps as actually writing one -- only the text itself differs");
+  assert.equal(session.presenceThoughtText, null);
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "presence_attention_transfer");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "widen_field");
+});
+
 // --- Need ARC: Adaptive Habit Preparation & Task Support task: the branching step graph ---
 
 function atStep(step: ActNowSessionState["currentStep"], overrides: Partial<ActNowSessionState> = {}): ActNowSessionState {

@@ -203,6 +203,26 @@ test("the screen passes presence_dual_attention/presence_attention_transfer thro
   assert.ok(includesBody.includes('"presence_attention_transfer",'));
 });
 
+test("Part E: the dot and circle stay continuously mounted across the ENTIRE presence sequence -- exactly ONE <ActNowCircleStepRenderer> element in the whole file (never a per-step duplicate), gated by a single array-membership check covering cut_thought/presence_dual_attention/presence_attention_transfer/widen_field together with sound_awareness/acceptance/regulation/encoding, with no `key` prop that could force a remount on step change", () => {
+  const matches = screen.match(/<ActNowCircleStepRenderer/g) ?? [];
+  assert.equal(matches.length, 1, "there must be exactly one call site rendering this component -- never a second, step-specific instance");
+  const callIndex = screen.indexOf("<ActNowCircleStepRenderer");
+  const callBody = screen.slice(callIndex, screen.indexOf("/>", callIndex));
+  assert.ok(!callBody.includes("key="), "no key prop -- changing currentStep must never force React to remount this component");
+  const guardIndex = screen.lastIndexOf('"cut_thought",', callIndex);
+  const guardBody = screen.slice(guardIndex, callIndex);
+  for (const step of ["presence_dual_attention", "presence_attention_transfer", "widen_field"]) {
+    assert.ok(guardBody.includes(`"${step}",`), `${step} must be included in the SAME array-membership guard as cut_thought, not a separate conditional`);
+  }
+});
+
+test("Part E: the shared presence sequence (cut_thought's own branch + the generic stageMap entries for presence_dual_attention/presence_attention_transfer/widen_field) has ZERO `mode` branching inside ActNowCircleStepRenderer -- so Part C's free-breathing change, already proven for mode-agnostic copy, automatically applies identically to all 4 tracks (task/feel/arc_urge_capability/arc_urge_acceptance) with no further per-mode wiring needed", () => {
+  const cutThoughtIndex = circleStepRenderer.indexOf('if (session.currentStep === "cut_thought") {');
+  const stageMapIndex = circleStepRenderer.indexOf("const stageMap:");
+  const presenceSequenceBody = circleStepRenderer.slice(cutThoughtIndex, circleStepRenderer.indexOf("\n  }", stageMapIndex));
+  assert.ok(!presenceSequenceBody.includes('mode === "'), "the presence sequence's own rendering must never branch on mode -- only the encoding step (outside this range) does");
+});
+
 test("handleAnswerThoughtPresent only ever sets the session field and the local phase -- it never itself advances the session (both answers still have their own sub-phase UI to show first)", () => {
   const fnIndex = screen.indexOf("function handleAnswerThoughtPresent(thoughtPresent: boolean) {");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
