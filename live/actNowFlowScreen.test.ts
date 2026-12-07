@@ -244,8 +244,13 @@ test("handleConfirmMantra resolves-or-creates the mantra (never a true duplicate
   assert.ok(fnBody.includes('setEncodingPhase("spreading");'));
 });
 
-test("the mantraOptions passed to ActNowCircleStepRenderer are ranked via the EXISTING generic sortByPreferenceBoost, under the new \"mantra\" category -- never a bespoke ranking function", () => {
-  assert.ok(screen.includes('mantraOptions={sortByPreferenceBoost(arcMantras, mantraPrefs, "mantra")}'));
+test("the mantraOptions passed to ActNowCircleStepRenderer are ranked via the EXISTING generic sortByPreferenceBoost, under the plain \"mantra\" category when no positive feeling is known this session, else the new positive-feeling-scoped posfeel_mantra boost -- never a bespoke ranking function", () => {
+  const fnIndex = screen.indexOf("mantraOptions={");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("mantraDraftText={", fnIndex));
+  assert.ok(fnBody.includes('session.selectedFeeling || session.customFeelingText?.trim()'));
+  assert.ok(fnBody.includes('sortPositiveFeelingScopedByPreferenceBoost(\n                    arcMantras,\n                    mantraPrefs,\n                    "posfeel_mantra",'));
+  assert.ok(fnBody.includes('resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText)'));
+  assert.ok(fnBody.includes('sortByPreferenceBoost(arcMantras, mantraPrefs, "mantra")'));
 });
 
 test("ActNowCircleStepRenderer's own 'mantra_selection' branch neuters the circle's onAdvance (a stray tap must never skip a not-yet-made mantra choice), renders the chip row + draft TextInput + confirm button, and gates the confirm button on canConfirmMantra", () => {
@@ -730,10 +735,15 @@ test("the title/restart-button strings are fully renamed to 'Need ARC' -- no lef
 
 test("renderChooseBodyLanguage wraps the already-eligible options with a preference boost -- a STABLE boost applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering, never changing which options are eligible, only their order; task-scoped (Likes Stage 4) whenever a real taskIdentityId is known, falling back to the plain, global boost for the task-less standalone entry point", () => {
   const fnIndex = screen.indexOf("function renderChooseBodyLanguage() {");
-  // ARC Feel task: widened (1100 -> 1700) for the new feeling-scoped
-  // branch inserted before the task-scoped one in this same ternary.
-  const fnBody = screen.slice(fnIndex, fnIndex + 1700);
+  // ARC Feel task: widened (1100 -> 1700). Contextual Learning + ARC
+  // Urge task: widened again (1700 -> 2200) for the new
+  // posfeel_body_language tier inserted before the feeling-scoped one.
+  const fnBody = screen.slice(fnIndex, fnIndex + 2200);
   assert.ok(fnBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);"));
+  assert.ok(
+    fnBody.includes('sortPositiveFeelingScopedByPreferenceBoost(\n          eligibleOptions,\n          bodyLanguagePrefs,\n          "posfeel_body_language",'),
+    "the new positive-feeling-scoped tier must wrap eligibleOptions too, tried first"
+  );
   assert.ok(
     fnBody.includes(
       'sortTaskScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", taskIdentityId, (option) => option.id)'

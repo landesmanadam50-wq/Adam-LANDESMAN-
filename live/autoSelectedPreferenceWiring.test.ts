@@ -91,3 +91,22 @@ test("renderGoalFeeling/renderChooseBodyLanguage themselves are completely untou
   assert.ok(bodyLanguageFnBody.includes("<ActNowBodyLanguagePicker eligibleOptions={eligible} selectedOptionIds={session!.selectedBodyLanguageOptionIds} onToggle={handleToggle} />"));
   assert.ok(!bodyLanguageFnBody.includes("שנה בחירה"));
 });
+
+// --- Contextual Learning + ARC Urge task, Part A item 2: mantra's own, previously-missing auto-select ---
+
+test("a third ref, autoSelectedMantraAppliedRef, guards encoding's own mantra auto-select with the same once-per-practice lifetime as the feeling/body-language refs, reset in resetPerPracticeState() too", () => {
+  assert.ok(screen.includes("const autoSelectedMantraAppliedRef = useRef(false);"));
+  const fnIndex = screen.indexOf("function resetPerPracticeState()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("autoSelectedMantraAppliedRef.current = false;"));
+});
+
+test("the mantra-loading effect's own .then() callback pre-selects (via setSelectedMantraId, never skipping the picker) using the SAME two-tier shape as feeling/body-language: positive-feeling-scoped posfeel_mantra first (only when a positive feeling is already known this session), falling back to the existing plain, unscoped \"mantra\" category", () => {
+  const effectIndex = screen.indexOf('if (!session || session.currentStep !== "encoding") return;');
+  const effectBody = screen.slice(effectIndex, screen.indexOf("}, [session?.currentStep]);", effectIndex));
+  assert.ok(effectBody.includes("if (!autoSelectedMantraAppliedRef.current) {"));
+  assert.ok(effectBody.includes("const hasPositiveFeeling = !!(session.selectedFeeling || session.customFeelingText?.trim());"));
+  assert.ok(effectBody.includes('resolvePositiveFeelingAutoSelectedByPreference(\n              mantras,\n              prefs,\n              "posfeel_mantra",'));
+  assert.ok(effectBody.includes("resolveAutoSelectedByPreference(mantras, prefs, \"mantra\", (mantra) => mantra.id)"));
+  assert.ok(effectBody.includes("if (winner) setSelectedMantraId(winner.id);"));
+});

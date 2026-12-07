@@ -88,10 +88,13 @@ test("renderGoalFeeling's preference-boost sort prioritizes the feeling-scoped b
   assert.ok(fnBody.includes(": SUPPORTIVE_FEELINGS;"));
 });
 
-test("renderChooseBodyLanguage's preference-boost sort has the identical 3-way priority (feeling-scoped > task-scoped > plain global), applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering -- never changing which options are eligible, only their order", () => {
+test("renderChooseBodyLanguage's preference-boost sort has the identical priority (positive-feeling-scoped > feeling-scoped > task-scoped > plain global), applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering -- never changing which options are eligible, only their order", () => {
   const fnIndex = screen.indexOf("function renderChooseBodyLanguage()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 1700);
+  // Contextual Learning + ARC Urge task: widened (1700 -> 2200) for the
+  // new posfeel_body_language tier inserted before the feeling-scoped one.
+  const fnBody = screen.slice(fnIndex, fnIndex + 2200);
   assert.ok(fnBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);"));
+  assert.ok(fnBody.includes('sortPositiveFeelingScopedByPreferenceBoost(\n          eligibleOptions,\n          bodyLanguagePrefs,\n          "posfeel_body_language",'));
   assert.ok(fnBody.includes('mode === "feel" && feelingKey'));
   assert.ok(fnBody.includes('sortFeelingScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", feelingKey, (option) => option.id)'));
   assert.ok(fnBody.includes('sortTaskScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", taskIdentityId, (option) => option.id)'));

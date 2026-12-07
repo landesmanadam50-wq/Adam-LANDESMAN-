@@ -115,6 +115,12 @@ import {
   resolveFeelingPreferenceLikeCount,
   sortFeelingScopedByPreferenceBoost,
 } from "../arc/feelingComponentPreferences.ts";
+// Contextual Learning + ARC Urge task, Part A item 2: the exact per-
+// POSITIVE-FEELING counterpart of the per-negative-feeling wrapper
+// above, deliberately a separate module (see
+// arc/positiveFeelingComponentPreferences.ts's own doc) even though
+// both delegate to the same generic functions/storage.
+import { resolvePositiveFeelingAutoSelectedByPreference, resolvePositiveFeelingKey, sortPositiveFeelingScopedByPreferenceBoost } from "../arc/positiveFeelingComponentPreferences.ts";
 import { resolveBodyLanguageInstructionLines } from "../arc/bodyLanguageSecondPersonCopy.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
 import {
@@ -418,6 +424,14 @@ export default function ActNowFlowScreen({
   const autoSelectedFeelingAppliedRef = useRef(false);
   const autoSelectedBodyLanguageAppliedRef = useRef(false);
   /**
+   * Contextual Learning + ARC Urge task, Part A item 2: same per-
+   * practice guard as the two refs above, for encoding's own mantra
+   * auto-select (previously missing entirely -- mantra only had a
+   * sort, never an auto-select). Reset in resetPerPracticeState()
+   * alongside the other two.
+   */
+  const autoSelectedMantraAppliedRef = useRef(false);
+  /**
    * Automatic Preference Learning task: remembers the last
    * supportiveActionCommand value already applied, so a command-
    * watching effect keyed on [supportiveActionCommand, supportiveActionTimerRun]
@@ -670,12 +684,30 @@ export default function ActNowFlowScreen({
           // existing selection (e.g. one already made during dwelling).
           if (current.selectedBodyLanguageOptionIds.length > 0) return current;
           const eligibleOptions = resolveEligibleBodyLanguageOptions(current.contractionRegions);
+          // Contextual Learning + ARC Urge task, Part A item 2: the
+          // positive-feeling tier is tried FIRST, ahead of the existing
+          // feel/task/plain chain -- only when a positive feeling is
+          // already known this session (naturally absent on Need ARC's
+          // "has_feeling" path, where body language is chosen BEFORE
+          // any positive feeling exists, so this simply falls through
+          // with no special-casing needed).
+          const hasPositiveFeeling = !!(current.selectedFeeling || current.customFeelingText?.trim());
+          const positiveFeelingWinner = hasPositiveFeeling
+            ? resolvePositiveFeelingAutoSelectedByPreference(
+                eligibleOptions,
+                loaded,
+                "posfeel_body_language",
+                resolvePositiveFeelingKey(current.selectedFeeling, current.customFeelingText),
+                (option) => option.id
+              )
+            : null;
           const winner =
-            mode === "feel" && feelingKey
+            positiveFeelingWinner ??
+            (mode === "feel" && feelingKey
               ? resolveFeelingAutoSelectedByPreference(eligibleOptions, loaded, "feel_body_language", feelingKey, (option) => option.id)
               : taskIdentityId
               ? resolveTaskAutoSelectedByPreference(eligibleOptions, loaded, "task_body_language", taskIdentityId, (option) => option.id)
-              : resolveAutoSelectedByPreference(eligibleOptions, loaded, "body_language", (option) => option.id);
+              : resolveAutoSelectedByPreference(eligibleOptions, loaded, "body_language", (option) => option.id));
           return winner ? toggleBodyLanguageOption(current, winner.id) : current;
         });
       }
@@ -703,6 +735,31 @@ export default function ActNowFlowScreen({
       if (cancelled) return;
       setArcMantras(mantras);
       setMantraPrefs(prefs);
+      // Contextual Learning + ARC Urge task, Part A item 2: mantra
+      // previously only had a SORT (sortByPreferenceBoost below), never
+      // an auto-select -- this fixes that asymmetry with
+      // feeling/body-language, which both already pre-select. Tier 1
+      // (posfeel_mantra, keyed by the positive feeling actually chosen
+      // this session) is tried ONLY when that feeling is already known
+      // -- naturally absent on Need ARC's "has_feeling" path reached
+      // without ever choosing to strengthen a positive feeling, which
+      // simply falls through to tier 2 (the existing plain, unscoped
+      // "mantra" category) with no special-casing needed.
+      if (!autoSelectedMantraAppliedRef.current) {
+        autoSelectedMantraAppliedRef.current = true;
+        const hasPositiveFeeling = !!(session.selectedFeeling || session.customFeelingText?.trim());
+        const positiveFeelingWinner = hasPositiveFeeling
+          ? resolvePositiveFeelingAutoSelectedByPreference(
+              mantras,
+              prefs,
+              "posfeel_mantra",
+              resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText),
+              (mantra) => mantra.id
+            )
+          : null;
+        const winner = positiveFeelingWinner ?? resolveAutoSelectedByPreference(mantras, prefs, "mantra", (mantra) => mantra.id);
+        if (winner) setSelectedMantraId(winner.id);
+      }
     });
     return () => {
       cancelled = true;
@@ -799,6 +856,7 @@ export default function ActNowFlowScreen({
     setDwellDurationMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
     autoSelectedFeelingAppliedRef.current = false;
     autoSelectedBodyLanguageAppliedRef.current = false;
+    autoSelectedMantraAppliedRef.current = false;
     setSelectedSupportiveActionId(null);
     setSupportiveActionDraftText("");
     setSupportiveActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
@@ -1958,17 +2016,29 @@ export default function ActNowFlowScreen({
     // taskIdentityId is known -- falls back to the plain, global
     // "body_language" boost for the task-less (standalone) entry point.
     const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);
+    // Contextual Learning + ARC Urge task, Part A item 2: when a
+    // positive feeling is already known this session, its own
+    // posfeel_body_language boost takes priority over every other
+    // tier -- same ordering as the matching auto-select effect above.
+    const hasPositiveFeeling = !!(session!.selectedFeeling || session!.customFeelingText?.trim());
     // ARC Feel task: feeling-scoped boost takes priority over the
     // task-scoped one (the two are mutually exclusive by mode anyway --
     // feelingKey is only ever set for mode === "feel"), falling back to
     // the plain, global boost for a task-less, non-ARC-Feel standalone
     // Need ARC session.
-    const eligible =
-      mode === "feel" && feelingKey
-        ? sortFeelingScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", feelingKey, (option) => option.id)
-        : taskIdentityId
-        ? sortTaskScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", taskIdentityId, (option) => option.id)
-        : sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language");
+    const eligible = hasPositiveFeeling
+      ? sortPositiveFeelingScopedByPreferenceBoost(
+          eligibleOptions,
+          bodyLanguagePrefs,
+          "posfeel_body_language",
+          resolvePositiveFeelingKey(session!.selectedFeeling, session!.customFeelingText),
+          (option) => option.id
+        )
+      : mode === "feel" && feelingKey
+      ? sortFeelingScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", feelingKey, (option) => option.id)
+      : taskIdentityId
+      ? sortTaskScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", taskIdentityId, (option) => option.id)
+      : sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language");
     function handleToggle(optionId: BodyLanguageOptionId) {
       updateSession((current) => toggleBodyLanguageOption(current, optionId));
     }
@@ -2181,7 +2251,17 @@ export default function ActNowFlowScreen({
             onCutThoughtAdvance={handleCutThoughtAdvance}
             onThoughtTextChange={(text) => updateSession((current) => setPresenceThoughtText(current, text))}
             onSkipThoughtWrite={handleSkipThoughtWrite}
-            mantraOptions={sortByPreferenceBoost(arcMantras, mantraPrefs, "mantra")}
+            mantraOptions={
+              session.selectedFeeling || session.customFeelingText?.trim()
+                ? sortPositiveFeelingScopedByPreferenceBoost(
+                    arcMantras,
+                    mantraPrefs,
+                    "posfeel_mantra",
+                    resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText),
+                    (mantra) => mantra.id
+                  )
+                : sortByPreferenceBoost(arcMantras, mantraPrefs, "mantra")
+            }
             mantraDraftText={mantraDraftText}
             selectedMantraId={selectedMantraId}
             onMantraDraftTextChange={updateMantraDraftText}
