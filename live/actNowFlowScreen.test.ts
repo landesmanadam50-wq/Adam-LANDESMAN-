@@ -858,9 +858,24 @@ test("handleFeedbackLike increments the per-identity/per-feeling preference at m
   // directly, never incrementFeelingPreference/incrementTaskPreference (which
   // always add a feelingKey/taskIdentityId scoping prefix), and is reached
   // before the feel_*/task_* branching above, same feedbackLikedComponentKeys guard.
-  assert.ok(fnBody.includes('if (category === "mantra") {'));
-  assert.ok(fnBody.includes('updated = incrementPreference(taskComponentPrefs, "mantra", componentId, nowIso);'));
-  assert.ok(fnBody.includes('likeCount = resolvePreference(updated, "mantra", componentId)?.likeCount ?? 0;'));
+  // Contextual Learning + ARC Urge task, Part A: the capability
+  // track's own emotional-context like joins mantra in this SAME
+  // unscoped branch.
+  assert.ok(fnBody.includes('if (category === "mantra" || category === "urge_capability_positive_feeling") {'));
+  assert.ok(fnBody.includes('updated = incrementPreference(taskComponentPrefs, category, componentId, nowIso);'));
+  assert.ok(fnBody.includes('likeCount = resolvePreference(updated, category, componentId)?.likeCount ?? 0;'));
+  // Contextual Learning + ARC Urge task, Part A item 2: the
+  // positive-feeling-scoped branch (body language + mantra, keyed by
+  // the chosen positive feeling) is a genuinely new scope dimension,
+  // never collapsed into the feel_*/task_* branches above.
+  assert.ok(fnBody.includes('} else if (category === "posfeel_body_language" || category === "posfeel_mantra") {'));
+  assert.ok(fnBody.includes("const positiveFeelingKey = resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText);"));
+  assert.ok(fnBody.includes("updated = incrementPositiveFeelingPreference(taskComponentPrefs, category, positiveFeelingKey, componentId, nowIso);"));
+  assert.ok(fnBody.includes("likeCount = resolvePositiveFeelingPreferenceLikeCount(updated, category, positiveFeelingKey, componentId);"));
+  // ARC Urge self-acceptance's own positive-feeling like reuses the
+  // SAME negative-feeling-scoped wrapper feel_* already uses, just a
+  // separate category added to this branch's own condition.
+  assert.ok(fnBody.includes('category === "urge_acceptance_positive_feeling"'));
   assert.ok(fnBody.includes("setPendingWholeExerciseLikePromotion(true);"));
 });
 

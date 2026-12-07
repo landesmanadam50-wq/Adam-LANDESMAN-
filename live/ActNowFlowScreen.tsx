@@ -120,7 +120,13 @@ import {
 // above, deliberately a separate module (see
 // arc/positiveFeelingComponentPreferences.ts's own doc) even though
 // both delegate to the same generic functions/storage.
-import { resolvePositiveFeelingAutoSelectedByPreference, resolvePositiveFeelingKey, sortPositiveFeelingScopedByPreferenceBoost } from "../arc/positiveFeelingComponentPreferences.ts";
+import {
+  incrementPositiveFeelingPreference,
+  resolvePositiveFeelingAutoSelectedByPreference,
+  resolvePositiveFeelingKey,
+  resolvePositiveFeelingPreferenceLikeCount,
+  sortPositiveFeelingScopedByPreferenceBoost,
+} from "../arc/positiveFeelingComponentPreferences.ts";
 import { resolveBodyLanguageInstructionLines } from "../arc/bodyLanguageSecondPersonCopy.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
 import {
@@ -1026,7 +1032,11 @@ export default function ActNowFlowScreen({
       | "feel_body_language"
       | "feel_positive_feeling"
       | "feel_exercise_session"
-      | "mantra",
+      | "mantra"
+      | "posfeel_body_language"
+      | "posfeel_mantra"
+      | "urge_capability_positive_feeling"
+      | "urge_acceptance_positive_feeling",
     componentId: string
   ) {
     const key = `${category}:${componentId}`;
@@ -1034,16 +1044,37 @@ export default function ActNowFlowScreen({
     const nowIso = new Date().toISOString();
     let updated: ArcEnjoyPreference[];
     let likeCount: number;
-    if (category === "mantra") {
-      // Presence/Encoding Upgrade task, Part C: mantras are shared
-      // between Need ARC and ARC Feel -- never task/feeling-scoped like
-      // every other category here -- so this calls the plain, unscoped
-      // incrementPreference directly (taskComponentPrefs already holds
-      // the full, unscoped ArcEnjoyPreference[] list at the React-state
-      // level; only the WRAPPER functions below add a scoping prefix).
-      updated = incrementPreference(taskComponentPrefs, "mantra", componentId, nowIso);
-      likeCount = resolvePreference(updated, "mantra", componentId)?.likeCount ?? 0;
-    } else if (category === "feel_body_language" || category === "feel_positive_feeling" || category === "feel_exercise_session") {
+    if (category === "mantra" || category === "urge_capability_positive_feeling") {
+      // Presence/Encoding Upgrade task, Part C / Contextual Learning +
+      // ARC Urge task, Part A: both mantra and the capability track's
+      // own emotional-context like are deliberately UNSCOPED (never
+      // task/feeling-scoped like the categories below) -- the plain,
+      // unscoped incrementPreference directly (taskComponentPrefs
+      // already holds the full, unscoped ArcEnjoyPreference[] list at
+      // the React-state level; only the WRAPPER functions below add a
+      // scoping prefix).
+      updated = incrementPreference(taskComponentPrefs, category, componentId, nowIso);
+      likeCount = resolvePreference(updated, category, componentId)?.likeCount ?? 0;
+    } else if (category === "posfeel_body_language" || category === "posfeel_mantra") {
+      // Contextual Learning + ARC Urge task, Part A item 2: scoped by
+      // the POSITIVE feeling actually chosen this session -- a
+      // different key dimension from feel_*/task_* below, via the new
+      // sibling wrapper module.
+      if (!session) return;
+      const positiveFeelingKey = resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText);
+      updated = incrementPositiveFeelingPreference(taskComponentPrefs, category, positiveFeelingKey, componentId, nowIso);
+      likeCount = resolvePositiveFeelingPreferenceLikeCount(updated, category, positiveFeelingKey, componentId);
+    } else if (
+      category === "feel_body_language" ||
+      category === "feel_positive_feeling" ||
+      category === "feel_exercise_session" ||
+      category === "urge_acceptance_positive_feeling"
+    ) {
+      // ARC Urge self-acceptance's own positive-feeling like reuses
+      // this exact wrapper too, scoped by that track's own
+      // negative/self-criticism feeling key -- same resolveArcFeelKey
+      // convention as ARC Feel's feelingKey, just a separate category
+      // so the two tracks' rankings never mix.
       if (!feelingKey) return;
       updated = incrementFeelingPreference(taskComponentPrefs, category, feelingKey, componentId, nowIso);
       likeCount = resolveFeelingPreferenceLikeCount(updated, category, feelingKey, componentId);
