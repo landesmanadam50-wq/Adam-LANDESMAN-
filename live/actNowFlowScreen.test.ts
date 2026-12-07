@@ -1186,14 +1186,47 @@ test("finishFlow's capability-track branch is checked AFTER the returnTo===arc_f
   assert.ok(!capabilityBranchBody.includes("setSkipManifestAfterFeedback"), "the capability branch must never set skipManifestAfterFeedback -- continuePastFeedback (the only reader) is never called for this mode");
 });
 
-test("finishArcUrgeCapabilityFlow (the feedback screen's own continue handler for mode arc_urge_capability) clears the floating timer, resets per-practice state, and navigates back -- no ARC Manifest, no SavedArcExercise, mirroring finishArcFeelFlow's own exit shape but without that function's own exercise-saving logic", () => {
+test("finishArcUrgeCapabilityFlow (the feedback screen's own continue handler for mode arc_urge_capability) clears the floating timer, resets per-practice state, and navigates back -- no ARC Manifest, no SavedArcExercise, mirroring finishArcFeelFlow's own exit shape but without that function's own exercise-saving logic; for returnTo === arc_addiction it exits via exitToArcAddiction instead of a plain router.back()", () => {
   const fnIndex = screen.indexOf("function finishArcUrgeCapabilityFlow()");
   assert.ok(fnIndex !== -1);
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes('if (returnTo === "arc_addiction") {\n      void exitToArcAddiction(false);\n      return;\n    }'));
   assert.ok(fnBody.includes("void syncFloatingTertiaryTimer(null);"));
   assert.ok(fnBody.includes("resetPerPracticeState();"));
   assert.ok(fnBody.includes("router.back();"));
   assert.ok(!fnBody.includes("SavedArcExercise"), "this track's own reusable-template mechanism is ARC Addiction's existing episode log, never this screen's own SavedArcExercise store");
+});
+
+// --- Part E: the ARC Addiction hand-off exit ---
+
+test("exitToArcAddiction writes the single-slot AddictionUrgeHandoff (kind derived from mode, skipped as passed in, reaction only for arc_urge_acceptance), then clears the tertiary timer, resets per-practice state, and REPLACES (never pushes back onto) the route with /arc-addiction/session", () => {
+  const fnIndex = screen.indexOf("async function exitToArcAddiction(skipped: boolean)");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes('kind: mode === "arc_urge_capability" ? "capability" : "acceptance",'));
+  assert.ok(fnBody.includes("skipped,"));
+  assert.ok(fnBody.includes('reaction: mode === "arc_urge_acceptance" ? session?.unpleasantFeelingName ?? null : null,'));
+  assert.ok(fnBody.includes("await saveArcAddictionUrgeHandoff({"));
+  assert.ok(fnBody.includes("void syncFloatingTertiaryTimer(null);"));
+  assert.ok(fnBody.includes("resetPerPracticeState();"));
+  assert.ok(fnBody.includes('router.replace("/arc-addiction/session");'));
+});
+
+test("finishArcUrgeAcceptanceFlow likewise exits via exitToArcAddiction for returnTo === arc_addiction, same shape as finishArcUrgeCapabilityFlow's own branch", () => {
+  const fnIndex = screen.indexOf("function finishArcUrgeAcceptanceFlow()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes('if (returnTo === "arc_addiction") {\n      void exitToArcAddiction(false);\n      return;\n    }'));
+  assert.ok(fnBody.includes("resetPerPracticeState();"));
+  assert.ok(fnBody.includes("router.back();"));
+});
+
+test("the 'exit anytime' link is rendered for both urge tracks whenever returnTo === arc_addiction (never for any other mode/returnTo combination), dispatching exitToArcAddiction(true) -- a skipped exit, distinct from the normal exitToArcAddiction(false) completion path", () => {
+  assert.ok(
+    screen.includes(
+      '{(mode === "arc_urge_capability" || mode === "arc_urge_acceptance") && returnTo === "arc_addiction" && (\n          <Pressable style={styles.linkButton} onPress={() => void exitToArcAddiction(true)}>'
+    )
+  );
 });
 
 test("the need_answering_action_timer phase is pause-free (mirrors small_action_timer's own layout, never supportive_action_timer's pause/resume one), and is reached only with a non-null needAnsweringActionTimerRun", () => {

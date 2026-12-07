@@ -187,6 +187,7 @@ import {
   saveFeelSupportiveActionTimerRun,
   clearFeelSupportiveActionTimerRun,
 } from "../data/storage.ts";
+import { saveArcAddictionUrgeHandoff } from "../data/arcAddictionUrgeHandoff.ts";
 import ArcBodyMantraCircle from "./components/ArcBodyMantraCircle.tsx";
 import ActNowBodyLanguagePicker from "./components/ActNowBodyLanguagePicker.tsx";
 import TimerDurationStepper from "./components/TimerDurationStepper.tsx";
@@ -1418,14 +1419,46 @@ export default function ActNowFlowScreen({
   }
 
   /**
+   * Part E: writes the single-slot AddictionUrgeHandoff record
+   * live/ArcAddictionSessionScreen.tsx reads once it regains focus,
+   * then replaces (never pushes back onto) this route with
+   * "/arc-addiction/session" -- the one exit point both
+   * finishArcUrgeCapabilityFlow/finishArcUrgeAcceptanceFlow (a normal
+   * completion) AND the "exit anytime" affordance below (an early
+   * abandon, skipped: true) funnel into whenever returnTo ===
+   * "arc_addiction". `reaction` carries the acceptance track's own
+   * self-criticism naming forward (null for the capability track,
+   * which has no equivalent concept) -- the closest bridge to the old
+   * mini-ARC's own "name_reaction" step this structurally different
+   * engine can offer.
+   */
+  async function exitToArcAddiction(skipped: boolean) {
+    await saveArcAddictionUrgeHandoff({
+      kind: mode === "arc_urge_capability" ? "capability" : "acceptance",
+      skipped,
+      reaction: mode === "arc_urge_acceptance" ? session?.unpleasantFeelingName ?? null : null,
+      completedAt: new Date().toISOString(),
+    });
+    void syncFloatingTertiaryTimer(null);
+    resetPerPracticeState();
+    router.replace("/arc-addiction/session");
+  }
+
+  /**
    * Contextual Learning + ARC Urge task, Part C step 7: the capability
    * track's own counterpart of finishArcFeelFlow -- reached from the
    * feedback screen's own continue button. No ARC Manifest, no
    * SavedArcExercise (this track's own reusable-template mechanism is
-   * ARC Addiction's existing episode log, a later stage's wiring, never
-   * this screen's own store); simply resets and navigates away.
+   * ARC Addiction's existing episode log, this stage's own wiring,
+   * never this screen's own store). Part E: returnTo === "arc_addiction"
+   * is the ONLY caller that ever sets it for this mode -- exits via the
+   * hand-off above instead of a plain router.back().
    */
   function finishArcUrgeCapabilityFlow() {
+    if (returnTo === "arc_addiction") {
+      void exitToArcAddiction(false);
+      return;
+    }
     void syncFloatingTertiaryTimer(null);
     resetPerPracticeState();
     router.back();
@@ -1440,9 +1473,14 @@ export default function ActNowFlowScreen({
    * otherwise the exact same tail shape, since this track shares
    * finishArcFeelFlow's own supportive_action_choice/_timer mechanism
    * unchanged, and that tail already clears its own floating sync
-   * before ever reaching feedback.
+   * before ever reaching feedback. Part E: same returnTo === "arc_addiction"
+   * exit as finishArcUrgeCapabilityFlow above.
    */
   function finishArcUrgeAcceptanceFlow() {
+    if (returnTo === "arc_addiction") {
+      void exitToArcAddiction(false);
+      return;
+    }
     resetPerPracticeState();
     router.back();
   }
@@ -3051,6 +3089,12 @@ export default function ActNowFlowScreen({
             onSelectExistingMantra={selectExistingMantra}
             onConfirmMantra={() => void handleConfirmMantra()}
           />
+        )}
+        {/* Part E: "exit anytime" -- available throughout the capability/acceptance step graph above, never just at feedback, mirroring ArcAddictionSessionScreen's own existing ARC_SKIP/END_SESSION affordances staying reachable throughout its own stages. Writes skipped: true so ArcAddictionSessionScreen dispatches ARC_SKIP rather than ARC_COMPLETE for this run. */}
+        {(mode === "arc_urge_capability" || mode === "arc_urge_acceptance") && returnTo === "arc_addiction" && (
+          <Pressable style={styles.linkButton} onPress={() => void exitToArcAddiction(true)}>
+            <Text style={styles.linkButtonText}>יציאה מהתרגיל (חזרה ל־ARC Addiction)</Text>
+          </Pressable>
         )}
       </ScrollView>
     </SafeAreaView>
