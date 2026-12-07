@@ -26,9 +26,11 @@ const layout = readSource("app/_layout.tsx");
 
 test("ActNowFlowScreen accepts an optional mode prop defaulting to \"task\" -- every existing caller (which never passes it) is completely unaffected", () => {
   const sigIndex = screen.indexOf("export default function ActNowFlowScreen({");
-  const sigBody = screen.slice(sigIndex, sigIndex + 1600);
+  // Contextual Learning + ARC Urge task, Part C: widened (1600 -> 1900)
+  // for the mode prop's own widened JSDoc comment.
+  const sigBody = screen.slice(sigIndex, sigIndex + 1900);
   assert.ok(sigBody.includes("mode = \"task\","));
-  assert.ok(sigBody.includes('mode?: "task" | "feel";'));
+  assert.ok(sigBody.includes('mode?: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance";'));
 });
 
 test("the mount effect's mode === \"feel\" branch is checked and returns BEFORE any task-mode logic (resume check, task lookup, SavedArcExercise pre-fill) -- always a genuinely fresh, task-less session via createArcFeelSession, never resuming an existing short-action-timer run", () => {
@@ -90,14 +92,20 @@ test("resolveArcFeelKeyAndPrefill resolves the scoping key via resolveArcFeelKey
   assert.ok(fnBody.includes("setSession(advanced);"), "falls back to the plain advanced session when no preferred exercise exists for this key yet");
 });
 
-test("renderGoalFeeling's preference-boost sort prioritizes the feeling-scoped boost (mode === \"feel\" && feelingKey) over the task-scoped one, which stays the fallback for mode === \"task\", falling back further to the plain catalog order for neither", () => {
+test("renderGoalFeeling's preference-boost sort prioritizes the capability track's own flat tier first, then the feeling-scoped boost (mode === \"feel\" && feelingKey), then the task-scoped one, falling back further to the plain catalog order for neither -- each against feelingCatalog, never the plain SUPPORTIVE_FEELINGS literal, so the mode-aware catalog swap is never bypassed", () => {
   const fnIndex = screen.indexOf("function renderGoalFeeling()");
-  const fnBody = screen.slice(fnIndex, fnIndex + 1100);
+  // Contextual Learning + ARC Urge task, Part C step 5: widened
+  // (1100 -> 2100) for the new mode-aware feelingCatalog resolution +
+  // the capability track's own flat boost tier, both inserted before
+  // the feeling-scoped tier this test originally anchored on.
+  const fnBody = screen.slice(fnIndex, fnIndex + 2100);
+  assert.ok(fnBody.includes('const feelingCatalog = mode === "arc_urge_capability" ? CAPABILITY_FEELINGS : SUPPORTIVE_FEELINGS;'));
+  assert.ok(fnBody.includes('sortByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "urge_capability_positive_feeling", (entry) => entry.key)'));
   assert.ok(fnBody.includes('mode === "feel" && feelingKey'));
-  assert.ok(fnBody.includes('sortFeelingScopedByPreferenceBoost(SUPPORTIVE_FEELINGS, bodyLanguagePrefs, "feel_positive_feeling", feelingKey, (entry) => entry.key)'));
+  assert.ok(fnBody.includes('sortFeelingScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "feel_positive_feeling", feelingKey, (entry) => entry.key)'));
   assert.ok(fnBody.includes("taskIdentityId"));
-  assert.ok(fnBody.includes('sortTaskScopedByPreferenceBoost(SUPPORTIVE_FEELINGS, bodyLanguagePrefs, "task_positive_feeling", taskIdentityId, (entry) => entry.key)'));
-  assert.ok(fnBody.includes(": SUPPORTIVE_FEELINGS;"));
+  assert.ok(fnBody.includes('sortTaskScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "task_positive_feeling", taskIdentityId, (entry) => entry.key)'));
+  assert.ok(fnBody.includes(": feelingCatalog;"));
 });
 
 test("renderChooseBodyLanguage's preference-boost sort has the identical priority (positive-feeling-scoped > feeling-scoped > task-scoped > plain global), applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering -- never changing which options are eligible, only their order", () => {
@@ -114,7 +122,7 @@ test("renderChooseBodyLanguage's preference-boost sort has the identical priorit
 });
 
 test("ActNowCircleStepRenderer accepts an optional mode prop defaulting to \"task\" -- every existing caller (ARC Behaviour's own reuse included) is unaffected, and ActNowFlowScreen passes its own mode through to it", () => {
-  assert.ok(circleStepRenderer.includes('mode?: "task" | "feel";'));
+  assert.ok(circleStepRenderer.includes('mode?: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance";'));
   assert.ok(circleStepRenderer.includes('mode = "task",'));
   const callIndex = screen.indexOf("<ActNowCircleStepRenderer");
   const callBody = screen.slice(callIndex, screen.indexOf("/>", callIndex));

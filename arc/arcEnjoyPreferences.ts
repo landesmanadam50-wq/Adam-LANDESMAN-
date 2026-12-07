@@ -180,10 +180,24 @@ export function incrementPreference(prefs: ArcEnjoyPreference[], category: ArcEn
  * "keep allowing new options to be tried"). Never drops, duplicates, or
  * invents an entry -- the returned array is always a permutation of
  * `options` itself.
+ *
+ * Contextual Learning + ARC Urge task, Part C step 5: `idOf` is
+ * optional, defaulting to the original `.id`-field read, so every
+ * pre-existing call site (BodyLanguageOption/ArcMantra, both genuinely
+ * `.id`-bearing) is untouched -- only a `.key`-keyed catalog like
+ * arc/capabilityFeelingCatalog.ts's own CAPABILITY_FEELINGS needs to
+ * pass one explicitly, same idOf convention as
+ * resolveAutoSelectedByPreference/sortFeelingScopedByPreferenceBoost/
+ * sortTaskScopedByPreferenceBoost below/in the sibling modules.
  */
-export function sortByPreferenceBoost<T extends { id: string }>(options: readonly T[], prefs: ArcEnjoyPreference[], category: ArcEnjoyPreferenceCategory): T[] {
+export function sortByPreferenceBoost<T>(
+  options: readonly T[],
+  prefs: ArcEnjoyPreference[],
+  category: ArcEnjoyPreferenceCategory,
+  idOf: (option: T) => string = (option) => (option as { id: string }).id
+): T[] {
   return options
-    .map((option, index) => ({ option, index, likeCount: resolvePreference(prefs, category, option.id)?.likeCount ?? 0 }))
+    .map((option, index) => ({ option, index, likeCount: resolvePreference(prefs, category, idOf(option))?.likeCount ?? 0 }))
     .sort((a, b) => (b.likeCount !== a.likeCount ? b.likeCount - a.likeCount : a.index - b.index))
     .map((entry) => entry.option);
 }

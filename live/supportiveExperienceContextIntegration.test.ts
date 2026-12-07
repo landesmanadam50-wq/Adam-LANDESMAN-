@@ -44,7 +44,7 @@ test("every one of the 4 entry screens imports clearSupportiveExperienceContext 
   }
 });
 
-test("live/ActNowFlowScreen.tsx clears the context on every fresh ActNowSessionState creation path (the mount effect's own single unconditional clear call, covering both its saved-exercise pre-fill branch and its genuinely-fresh fallback branch, plus restartFlow, plus ARC Feel task's own mode === \"feel\" early-return branch) -- never inside finishFlow's own capture/retag logic, which must stay the sole WRITE path", () => {
+test("live/ActNowFlowScreen.tsx clears the context on every fresh ActNowSessionState creation path (the mount effect's own single unconditional clear call, covering both its saved-exercise pre-fill branch and its genuinely-fresh fallback branch, plus restartFlow, plus ARC Feel task's own mode === \"feel\" early-return branch, plus the ARC Urge capability track's own mode === \"arc_urge_capability\" early-return branch) -- never inside finishFlow's own capture/retag logic, which must stay the sole WRITE path", () => {
   // Need ARC: Adaptive Habit Preparation & Task Support task: the mount
   // effect's own task-mode clear call runs ONCE, unconditionally, before it
   // even checks for a preferred saved exercise -- so it already covers
@@ -54,12 +54,17 @@ test("live/ActNowFlowScreen.tsx clears the context on every fresh ActNowSessionS
   // the mount effect's own NEW mode === "feel" early-return branch
   // (checked and returned BEFORE any of the task-mode logic above is
   // ever reached) needs the exact same cleanup for its own always-fresh
-  // session, via its own third call -- 3 total now.
+  // session, via its own third call -- 3 total. Contextual Learning +
+  // ARC Urge task, Part C: the mount effect's own NEWEST mode ===
+  // "arc_urge_capability" early-return branch (checked and returned
+  // even BEFORE the "feel" branch) needs the exact same cleanup for
+  // its own always-fresh, task-less session, via a 4th call -- 4 total
+  // now.
   const clearCount = (actNowFlowScreen.match(/void clearSupportiveExperienceContext\(\)/g) ?? []).length;
   assert.equal(
     clearCount,
-    3,
-    "expected the mount effect's task-mode unconditional clear call (shared by both its pre-fill and fresh-fallback branches), restartFlow's own call, and the mount effect's own separate ARC-Feel-mode clear call"
+    4,
+    "expected the mount effect's task-mode unconditional clear call (shared by both its pre-fill and fresh-fallback branches), restartFlow's own call, the mount effect's own separate ARC-Feel-mode clear call, and the mount effect's own separate ARC-Urge-capability-mode clear call"
   );
 
   const finishFnIndex = actNowFlowScreen.indexOf("async function finishFlow(");

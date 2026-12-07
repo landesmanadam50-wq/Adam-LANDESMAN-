@@ -67,6 +67,17 @@ test("goal_feeling's own auto-select: the negative-feeling tier (feel_positive_f
   assert.ok(!effectBody.includes("current.selectedFeeling"));
 });
 
+test("Contextual Learning + ARC Urge task, Part C step 5: goal_feeling's own auto-select tries the capability track's own flat urge_capability_positive_feeling tier (against CAPABILITY_FEELINGS, never SUPPORTIVE_FEELINGS) for mode === \"arc_urge_capability\", BEFORE ever reaching the negative-feeling/task-scoped tiers below -- this track has no unpleasant-feeling concept, so those two tiers would never fire for it anyway", () => {
+  const effectIndex = screen.indexOf('if (enteringStep === "goal_feeling" && !autoSelectedFeelingAppliedRef.current) {');
+  const effectBody = screen.slice(effectIndex, screen.indexOf('if (enteringStep === "choose_body_language"', effectIndex));
+  assert.ok(effectBody.includes('if (mode === "arc_urge_capability") {'));
+  assert.ok(effectBody.includes('resolveAutoSelectedByPreference(CAPABILITY_FEELINGS, loaded, "urge_capability_positive_feeling", (entry) => entry.key)'));
+  const capabilityBranchIndex = effectBody.indexOf('if (mode === "arc_urge_capability") {');
+  const capabilityBranchBody = effectBody.slice(capabilityBranchIndex, effectBody.indexOf("} else {", capabilityBranchIndex));
+  assert.ok(capabilityBranchBody.includes("if (winner) updateSession((current) => setFeelingSelection(current, winner.key, null));"));
+  assert.ok(!capabilityBranchBody.includes("negativeFeelingKey"), "the capability branch must never read the negative-feeling tier at all, not just skip acting on it");
+});
+
 test("choose_body_language's own auto-select applies ONLY when selectedBodyLanguageOptionIds is still empty -- never overriding a selection already made during dwelling or an earlier visit, per the ARC Feel algorithm's own 'only if not already chosen' wording -- and falls back to the plain, global 'body_language' category for the truly-standalone (no task, not ARC Feel) case, exactly mirroring renderChooseBodyLanguage's own 3-way reordering ternary", () => {
   const effectIndex = screen.indexOf('if (enteringStep === "choose_body_language" && !autoSelectedBodyLanguageAppliedRef.current) {');
   const effectBody = screen.slice(effectIndex, screen.indexOf("\n      }\n    });", effectIndex));

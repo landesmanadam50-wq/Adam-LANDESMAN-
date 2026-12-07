@@ -33,9 +33,12 @@ import BodyMapMagnifier from "./components/BodyMapMagnifier.tsx";
 import { resolveOrCreateArcMantra } from "../arc/arcMantra.ts";
 import type { ArcMantra } from "../arc/arcMantra.ts";
 import { createArcFeelSession, resolveArcFeelKey } from "../arc/arcFeel.ts";
+import { createArcUrgeCapabilitySession } from "../arc/arcUrgeCapability.ts";
+import type { ArcUrgeTaskPhase } from "../arc/arcUrgeCapability.ts";
 import { ACT_NOW_STEP_COPY } from "../arc/actNowCopy.ts";
 import { SUPPORTIVE_FEELINGS } from "../arc/supportiveFeelingCatalog.ts";
 import { UNPLEASANT_FEELINGS } from "../arc/unpleasantFeelingCatalog.ts";
+import { CAPABILITY_FEELINGS } from "../arc/capabilityFeelingCatalog.ts";
 import { NEED_CATALOG, resolveNeedKey } from "../arc/needCatalog.ts";
 import {
   createNeedAnsweringAction,
@@ -294,6 +297,7 @@ export default function ActNowFlowScreen({
   arcFocusPracticeId = null,
   enjoyActionText = null,
   supportiveActionCommand = null,
+  taskPhase = null,
 }: {
   /**
    * ARC Feel task: "task" (the default) is Need ARC's own existing
@@ -305,8 +309,14 @@ export default function ActNowFlowScreen({
    * preferred-exercise lookups by the chosen feeling instead of a task
    * identity, and never reaches the ARC-Manifest/short-action-timer
    * tail past the feedback phase.
+   *
+   * Contextual Learning + ARC Urge task, Part C/D: "arc_urge_capability"
+   * and "arc_urge_acceptance" are the two new ARC Urge tracks, each its
+   * own task-less session (mirroring "feel"'s own task-less
+   * construction) -- the ARC Addiction routes (a later stage) are the
+   * only callers that ever pass either.
    */
-  mode?: "task" | "feel";
+  mode?: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance";
   taskId?: string | null;
   returnTo?: "arc_focus" | "arc_behaviour" | null;
   arcFocusPracticeId?: string | null;
@@ -323,6 +333,15 @@ export default function ActNowFlowScreen({
    * for every other entry point, which is completely unaffected.
    */
   supportiveActionCommand?: "pause" | "resume" | "finish" | null;
+  /**
+   * Contextual Learning + ARC Urge task, Part C step 4/design decision
+   * 3: computed by the CALLER (the ARC Addiction hand-off screen, a
+   * later stage), never inside this screen or the engine --
+   * createArcUrgeCapabilitySession's own second argument. Read only
+   * when mode === "arc_urge_capability"; null for every other mode,
+   * which is completely unaffected.
+   */
+  taskPhase?: ArcUrgeTaskPhase | null;
 }) {
   const [phase, setPhase] = useState<ScreenPhase>("loading");
   const [session, setSession] = useState<ActNowSessionState | null>(null);
@@ -512,6 +531,22 @@ export default function ActNowFlowScreen({
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      // Contextual Learning + ARC Urge task, Part C: always a
+      // genuinely fresh, task-less session, same "no resumable run,
+      // no task lookup, no SavedArcExercise" discipline as ARC Feel's
+      // own branch below -- this track's one resumable mechanism is
+      // ARC Addiction's own existing waiting-timer shell (a later
+      // stage), never this screen's small-action-timer run. The
+      // competing-urge gate is forced on by construction
+      // (createArcUrgeCapabilitySession itself), never skippable here.
+      if (mode === "arc_urge_capability") {
+        void clearSupportiveExperienceContext();
+        if (!cancelled) {
+          setSession(createArcUrgeCapabilitySession(new Date().toISOString(), taskPhase ?? "between_tasks"));
+          setPhase("flow");
+        }
+        return;
+      }
       // ARC Feel task: always a genuinely fresh, task-less session --
       // never resumes an existing short-action-timer run (ARC Feel
       // never creates one at all: the manifest/short-action tail is
@@ -777,30 +812,43 @@ export default function ActNowFlowScreen({
       // is never overridden back to the auto-pick.
       if (enteringStep === "goal_feeling" && !autoSelectedFeelingAppliedRef.current) {
         autoSelectedFeelingAppliedRef.current = true;
-        // Likes > ARC Behaviour's own saved initial preference (an
-        // existing SavedArcExercise mount-time prefill may already have
-        // set selectedFeeling) > nothing -- likes are stronger, more
-        // specific evidence, so a winner here always overrides whatever
-        // the prefill left, exactly per spec's own fallback order.
-        //
-        // Contextual Learning + ARC Urge task, Part A item 1: the
-        // negative-feeling -> positive-feeling tier is now the FIRST
-        // tier tried for Need ARC too, not just ARC Feel -- Need ARC
-        // already sets session.unpleasantFeelingName on the
-        // "has_feeling" path (via unpleasant_feeling_name), it was just
-        // never read for this purpose before. feelingKey (feel mode) is
-        // resolved once ahead of time by resolveArcFeelKeyAndPrefill;
-        // for task mode there is no such state, so the key is derived
-        // directly from the session's own field, falling back to the
-        // general bucket exactly like ARC Feel's own "strengthen
-        // positive, no name ever given" path already does.
-        const negativeFeelingKey = mode === "feel" ? feelingKey : resolveArcFeelKey(session.unpleasantFeelingName);
-        const negativeFeelingWinner = negativeFeelingKey
-          ? resolveFeelingAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "feel_positive_feeling", negativeFeelingKey, (entry) => entry.key)
-          : null;
-        const winner =
-          negativeFeelingWinner ?? (taskIdentityId ? resolveTaskAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "task_positive_feeling", taskIdentityId, (entry) => entry.key) : null);
-        if (winner) updateSession((current) => setFeelingSelection(current, winner.key, null));
+        if (mode === "arc_urge_capability") {
+          // Contextual Learning + ARC Urge task, Part C step 5: the
+          // capability track's own flat/unscoped tier, against its own
+          // CAPABILITY_FEELINGS catalog -- this track has no
+          // unpleasant-feeling concept at all, so neither the negative-
+          // feeling nor the task-identity tier below is ever reachable
+          // for it (session.unpleasantFeelingName/taskIdentityId stay
+          // null throughout), same as renderGoalFeeling's own mode
+          // split.
+          const winner = resolveAutoSelectedByPreference(CAPABILITY_FEELINGS, loaded, "urge_capability_positive_feeling", (entry) => entry.key);
+          if (winner) updateSession((current) => setFeelingSelection(current, winner.key, null));
+        } else {
+          // Likes > ARC Behaviour's own saved initial preference (an
+          // existing SavedArcExercise mount-time prefill may already have
+          // set selectedFeeling) > nothing -- likes are stronger, more
+          // specific evidence, so a winner here always overrides whatever
+          // the prefill left, exactly per spec's own fallback order.
+          //
+          // Contextual Learning + ARC Urge task, Part A item 1: the
+          // negative-feeling -> positive-feeling tier is now the FIRST
+          // tier tried for Need ARC too, not just ARC Feel -- Need ARC
+          // already sets session.unpleasantFeelingName on the
+          // "has_feeling" path (via unpleasant_feeling_name), it was just
+          // never read for this purpose before. feelingKey (feel mode) is
+          // resolved once ahead of time by resolveArcFeelKeyAndPrefill;
+          // for task mode there is no such state, so the key is derived
+          // directly from the session's own field, falling back to the
+          // general bucket exactly like ARC Feel's own "strengthen
+          // positive, no name ever given" path already does.
+          const negativeFeelingKey = mode === "feel" ? feelingKey : resolveArcFeelKey(session.unpleasantFeelingName);
+          const negativeFeelingWinner = negativeFeelingKey
+            ? resolveFeelingAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "feel_positive_feeling", negativeFeelingKey, (entry) => entry.key)
+            : null;
+          const winner =
+            negativeFeelingWinner ?? (taskIdentityId ? resolveTaskAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "task_positive_feeling", taskIdentityId, (entry) => entry.key) : null);
+          if (winner) updateSession((current) => setFeelingSelection(current, winner.key, null));
+        }
       }
       if (enteringStep === "choose_body_language" && !autoSelectedBodyLanguageAppliedRef.current) {
         autoSelectedBodyLanguageAppliedRef.current = true;
@@ -2149,6 +2197,14 @@ export default function ActNowFlowScreen({
   }
 
   function renderGoalFeeling() {
+    // Contextual Learning + ARC Urge task, Part C step 5: each track
+    // offers (and ranks) its own distinct feeling catalog -- the
+    // capability track's own arc/capabilityFeelingCatalog.ts
+    // (ARC Urge self-acceptance's own catalog is wired in once it
+    // exists, a later stage); every other mode keeps SUPPORTIVE_FEELINGS
+    // unchanged. setFeelingSelection (arc/actNowFlow.ts) already
+    // resolves mantras against this same mode split.
+    const feelingCatalog = mode === "arc_urge_capability" ? CAPABILITY_FEELINGS : SUPPORTIVE_FEELINGS;
     // Likes Stage 4: net new -- feelings were never boosted before
     // this stage. Task-scoped (per this task identity's own
     // "task_positive_feeling" likes) whenever a real taskIdentityId is
@@ -2157,13 +2213,19 @@ export default function ActNowFlowScreen({
     // feelingKey's own "feel_positive_feeling" likes) instead, once
     // resolved -- always resolved by the time this step is reachable
     // in feel mode (both paths that reach goal_feeling pass through
-    // resolveArcFeelKeyAndPrefill first).
+    // resolveArcFeelKeyAndPrefill first). Contextual Learning + ARC
+    // Urge task, Part C step 5: the capability track's own flat/
+    // unscoped "urge_capability_positive_feeling" tier takes priority
+    // over both -- the two are mutually exclusive by mode anyway,
+    // same reasoning as feelingKey/taskIdentityId never coexisting.
     const orderedFeelings =
-      mode === "feel" && feelingKey
-        ? sortFeelingScopedByPreferenceBoost(SUPPORTIVE_FEELINGS, bodyLanguagePrefs, "feel_positive_feeling", feelingKey, (entry) => entry.key)
+      mode === "arc_urge_capability"
+        ? sortByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "urge_capability_positive_feeling", (entry) => entry.key)
+        : mode === "feel" && feelingKey
+        ? sortFeelingScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "feel_positive_feeling", feelingKey, (entry) => entry.key)
         : taskIdentityId
-        ? sortTaskScopedByPreferenceBoost(SUPPORTIVE_FEELINGS, bodyLanguagePrefs, "task_positive_feeling", taskIdentityId, (entry) => entry.key)
-        : SUPPORTIVE_FEELINGS;
+        ? sortTaskScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "task_positive_feeling", taskIdentityId, (entry) => entry.key)
+        : feelingCatalog;
     return (
       <View style={styles.stepBlock}>
         <Text style={styles.prompt}>{copy.question}</Text>

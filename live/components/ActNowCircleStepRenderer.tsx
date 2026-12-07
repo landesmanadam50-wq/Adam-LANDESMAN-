@@ -1,7 +1,7 @@
 import { Pressable, Text, TextInput, View, StyleSheet } from "react-native";
 
 import type { ActNowSessionState } from "../../arc/actNowFlow.ts";
-import { resolveBodyLanguageArousalMode, resolveEncodingFeelingImageryMantra, resolveEncodingImageryMantra } from "../../arc/actNowFlow.ts";
+import { resolveBodyLanguageArousalMode, resolveEncodingCapabilityImageryMantra, resolveEncodingFeelingImageryMantra, resolveEncodingImageryMantra } from "../../arc/actNowFlow.ts";
 import type { ActNowStepCopy } from "../../arc/actNowCopy.ts";
 import { CUT_THOUGHT_NO_THOUGHT_MESSAGE, CUT_THOUGHT_WRITE_THOUGHT_PLACEHOLDER } from "../../arc/actNowCopy.ts";
 import { resolveEncodingSpreadMantra, resolveSupportiveFeelingLabel } from "../../arc/supportiveFeelingCatalog.ts";
@@ -73,8 +73,18 @@ export interface ActNowCircleStepRendererProps {
    * (feeling-focused, never an action) -- every OTHER circle step
    * (cut_thought/widen_field/sound_awareness/acceptance/regulation) is
    * unaffected by this prop either way.
+   *
+   * Contextual Learning + ARC Urge task, Part C step 6: "arc_urge_capability"
+   * swaps the "imagery" phase to resolveEncodingCapabilityImageryMantra
+   * instead -- adapts to session.taskPhase (continuing/starting the
+   * linked task, or performing the chosen need-answering action between
+   * tasks), never session.desiredSuccessText/resolveEncodingImageryMantra's
+   * own plain-task resolver. ARC Urge self-acceptance's own mode is
+   * wired in once it exists (a later stage) -- it reuses the "feel"
+   * branch's resolver unchanged, same feeling-focused imagery as ARC
+   * Feel.
    */
-  mode?: "task" | "feel";
+  mode?: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance";
   /** Generic step-advance, used by every circle step EXCEPT encoding and cut_thought (widen_field/sound_awareness/acceptance/regulation/presence_dual_attention/presence_attention_transfer). */
   onAdvance: () => void;
   /** Encoding's own 2-phase advance -- see this file's own doc above for why the parent, not this component, owns it. */
@@ -177,8 +187,10 @@ export default function ActNowCircleStepRenderer({
     const existingEncodingText =
       encodingPhase === "spreading"
         ? resolveEncodingSpreadMantra(feelingLabel)
-        : mode === "feel"
+        : mode === "feel" || mode === "arc_urge_acceptance"
         ? resolveEncodingFeelingImageryMantra(feelingLabel)
+        : mode === "arc_urge_capability"
+        ? resolveEncodingCapabilityImageryMantra(session.taskPhase, session.firstActionText, session.needAnsweringActionText)
         : resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText);
     return (
       <View style={styles.circleWrap}>

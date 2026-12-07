@@ -81,6 +81,14 @@ test("sortByPreferenceBoost preserves original catalog order among ties (includi
   );
 });
 
+test("Contextual Learning + ARC Urge task, Part C step 5: sortByPreferenceBoost's new 4th idOf parameter is optional, defaulting to the original .id-field read -- every pre-existing 3-arg call (the 3 tests above) is unaffected -- and a .key-keyed catalog (like CAPABILITY_FEELINGS) can pass an explicit idOf to sort correctly without an .id field at all", () => {
+  const keyedOptions = [{ key: "a" }, { key: "b" }, { key: "c" }];
+  let prefs: ArcEnjoyPreference[] = incrementPreference([], "urge_capability_positive_feeling", "b", "2026-11-10T08:00:00.000Z");
+  prefs = incrementPreference(prefs, "urge_capability_positive_feeling", "b", "2026-11-10T08:00:01.000Z");
+  const sorted = sortByPreferenceBoost(keyedOptions, prefs, "urge_capability_positive_feeling", (entry) => entry.key);
+  assert.deepEqual(sorted.map((o) => o.key), ["b", "a", "c"]);
+});
+
 // --- resolveAutoSelectedByPreference: pick ONE winner for pre-selection, never a skip mechanism ---
 
 test("resolveAutoSelectedByPreference returns null when nothing in the list has ever been liked -- the caller must fall back to whatever it already had, never inventing a winner", () => {

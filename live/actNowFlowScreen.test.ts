@@ -64,7 +64,11 @@ test("on mount, a task with a preferred saved exercise (either source) is pre-fi
   // supportive-action-timer resume branch inserted inside the same
   // mode === "feel" early-return, before the task-mode logic this test
   // checks, pushing every later line further from the anchor.
-  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 5500);
+  // Contextual Learning + ARC Urge task, Part C: widened again
+  // (5500 -> 6400) for the new mode === "arc_urge_capability" early-
+  // return branch inserted BEFORE the mode === "feel" branch, pushing
+  // every later line further still.
+  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 6400);
   assert.ok(mountEffectBody.includes("const task = taskId ? await getTask(taskId) : null;"));
   assert.ok(mountEffectBody.includes('const actionText = enjoyActionText ?? task?.title ?? "";'));
   assert.ok(mountEffectBody.includes("let fresh = createActNowSession(taskId, new Date().toISOString());"));
@@ -287,15 +291,23 @@ test("encoding is a two-sub-phase local flow (spreading -> imagery -> finish), n
   // 3600) -- a whole new "mantra_selection" sub-phase branch (its own
   // ArcBodyMantraCircle call, chip row, TextInput, and confirm button)
   // was inserted before this ternary, plus a doc comment above it.
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 3600);
+  // Contextual Learning + ARC Urge task, Part C step 6: widened again
+  // (3600 -> 3800) for the new mode === "arc_urge_capability" branch
+  // (its own doc comment + ternary arm) inserted into the same ternary.
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 3800);
   // ARC Feel task: the plain single-line ternary became a 3-way,
   // multi-line one once mode === "feel" gained its own
   // resolveEncodingFeelingImageryMantra branch between the spreading
-  // and the (unchanged) task-mode imagery branches.
+  // and the (unchanged) task-mode imagery branches. Contextual Learning
+  // + ARC Urge task: now a 4-way ternary -- "feel"/"arc_urge_acceptance"
+  // share that same feeling-focused branch, and "arc_urge_capability"
+  // gets its own resolveEncodingCapabilityImageryMantra branch.
   assert.ok(fnBody.includes('encodingPhase === "spreading"'));
   assert.ok(fnBody.includes("? resolveEncodingSpreadMantra(feelingLabel)"));
-  assert.ok(fnBody.includes(': mode === "feel"'));
+  assert.ok(fnBody.includes(': mode === "feel" || mode === "arc_urge_acceptance"'));
   assert.ok(fnBody.includes("? resolveEncodingFeelingImageryMantra(feelingLabel)"));
+  assert.ok(fnBody.includes(': mode === "arc_urge_capability"'));
+  assert.ok(fnBody.includes("? resolveEncodingCapabilityImageryMantra(session.taskPhase, session.firstActionText, session.needAnsweringActionText)"));
   assert.ok(fnBody.includes(": resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText);"));
   assert.ok(fnBody.includes("onAdvance={onEncodingAdvance}"), "the encoding stage's own advance must be handled by the parent screen (which owns the timeout ref + finishFlowAndStartTimer), never duplicated here");
 
@@ -675,15 +687,19 @@ test("ActNowFlowScreen accepts enjoyActionText, defaulting to null, and seeds th
   const sigIndex = screen.indexOf("export default function ActNowFlowScreen({");
   // ARC Feel task: widened (700 -> 1600) for the new mode prop's own
   // JSDoc comment inserted right before taskId in this signature.
-  const sigBody = screen.slice(sigIndex, sigIndex + 1600);
+  // Contextual Learning + ARC Urge task, Part C: widened again
+  // (1600 -> 1900) for the widened mode-prop JSDoc + the new taskPhase
+  // destructured param/JSDoc inserted after supportiveActionCommand.
+  const sigBody = screen.slice(sigIndex, sigIndex + 1900);
   assert.ok(sigBody.includes("enjoyActionText = null,"));
   assert.ok(sigBody.includes("enjoyActionText?: string | null;"));
 
   const mountEffectIndex = screen.indexOf("useEffect(() => {\n    let cancelled = false;\n    (async () => {");
   // ARC Feel task: widened (3200 -> 3800 -> 4100). Automatic Preference
   // Learning task: widened again (4100 -> 5500), same reason as the
-  // other mount-effect window above.
-  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 5500);
+  // other mount-effect window above. Contextual Learning + ARC Urge
+  // task, Part C: widened again (5500 -> 6400), same reason too.
+  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 6400);
   assert.ok(mountEffectBody.includes('const actionText = enjoyActionText ?? task?.title ?? "";'));
   assert.ok(mountEffectBody.includes("if (actionText) fresh = setFirstActionText(fresh, actionText);"));
   // The anchor sits after the existing clearSupportiveExperienceContext() call, inside the mount effect's own fresh-start path.
@@ -1032,4 +1048,27 @@ test("renderNeedAnsweringActionChoice exists, is wired to session.currentStep ==
   assert.ok(!confirmBody.includes("incrementNeedAnsweringActionUsage"), "selection must never bump usageCount -- that happens only once the action is actually performed, at a later stage's post-encoding tail");
   assert.ok(confirmBody.includes("upsertNeedAnsweringActionInList") && confirmBody.includes("saveNeedAnsweringActions"), "a brand-new action must still be persisted immediately, in context of the chosen need, per spec -- even though it isn't performed yet");
   assert.ok(confirmBody.includes("setNeedAnsweringActionChoice("), "confirming must only ever set the session's own selection fields, never start a timer");
+});
+
+// --- Contextual Learning + ARC Urge task, Part C: ActNowFlowScreen's own mode-prop/mount-effect scaffolding for the capability track ---
+
+test("the mount effect's mode === \"arc_urge_capability\" branch is checked and returns BEFORE even the mode === \"feel\" branch, always a genuinely fresh, task-less session via createArcUrgeCapabilitySession(now, taskPhase ?? \"between_tasks\") -- same 'clear context, construct, set phase flow, return' discipline as the feel-mode branch, never resuming an existing short-action-timer run", () => {
+  const mountEffectIndex = screen.indexOf("useEffect(() => {\n    let cancelled = false;\n    (async () => {");
+  const capabilityBranchIndex = screen.indexOf('if (mode === "arc_urge_capability") {', mountEffectIndex);
+  assert.ok(capabilityBranchIndex !== -1);
+  const feelBranchIndex = screen.indexOf('if (mode === "feel") {', mountEffectIndex);
+  assert.ok(capabilityBranchIndex < feelBranchIndex, "the capability-mode branch must be checked BEFORE the feel-mode branch, never after");
+  const capabilityBranchBody = screen.slice(capabilityBranchIndex, feelBranchIndex);
+  assert.ok(capabilityBranchBody.includes("void clearSupportiveExperienceContext();"));
+  assert.ok(capabilityBranchBody.includes('setSession(createArcUrgeCapabilitySession(new Date().toISOString(), taskPhase ?? "between_tasks"));'));
+  assert.ok(capabilityBranchBody.includes('setPhase("flow");'));
+  assert.ok(capabilityBranchBody.includes("return;"));
+});
+
+test("ActNowFlowScreen's own mode prop is widened to include both new ARC Urge tracks, and a new taskPhase prop (computed by the caller, never read for any other mode) threads through to createArcUrgeCapabilitySession", () => {
+  const sigIndex = screen.indexOf("export default function ActNowFlowScreen({");
+  const sigBody = screen.slice(sigIndex, screen.indexOf("}) {", sigIndex));
+  assert.ok(sigBody.includes('mode?: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance";'));
+  assert.ok(sigBody.includes("taskPhase = null,"));
+  assert.ok(sigBody.includes("taskPhase?: ArcUrgeTaskPhase | null;"));
 });
