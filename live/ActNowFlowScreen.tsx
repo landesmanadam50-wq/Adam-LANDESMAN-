@@ -641,12 +641,24 @@ export default function ActNowFlowScreen({
         // set selectedFeeling) > nothing -- likes are stronger, more
         // specific evidence, so a winner here always overrides whatever
         // the prefill left, exactly per spec's own fallback order.
+        //
+        // Contextual Learning + ARC Urge task, Part A item 1: the
+        // negative-feeling -> positive-feeling tier is now the FIRST
+        // tier tried for Need ARC too, not just ARC Feel -- Need ARC
+        // already sets session.unpleasantFeelingName on the
+        // "has_feeling" path (via unpleasant_feeling_name), it was just
+        // never read for this purpose before. feelingKey (feel mode) is
+        // resolved once ahead of time by resolveArcFeelKeyAndPrefill;
+        // for task mode there is no such state, so the key is derived
+        // directly from the session's own field, falling back to the
+        // general bucket exactly like ARC Feel's own "strengthen
+        // positive, no name ever given" path already does.
+        const negativeFeelingKey = mode === "feel" ? feelingKey : resolveArcFeelKey(session.unpleasantFeelingName);
+        const negativeFeelingWinner = negativeFeelingKey
+          ? resolveFeelingAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "feel_positive_feeling", negativeFeelingKey, (entry) => entry.key)
+          : null;
         const winner =
-          mode === "feel" && feelingKey
-            ? resolveFeelingAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "feel_positive_feeling", feelingKey, (entry) => entry.key)
-            : taskIdentityId
-            ? resolveTaskAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "task_positive_feeling", taskIdentityId, (entry) => entry.key)
-            : null;
+          negativeFeelingWinner ?? (taskIdentityId ? resolveTaskAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "task_positive_feeling", taskIdentityId, (entry) => entry.key) : null);
         if (winner) updateSession((current) => setFeelingSelection(current, winner.key, null));
       }
       if (enteringStep === "choose_body_language" && !autoSelectedBodyLanguageAppliedRef.current) {

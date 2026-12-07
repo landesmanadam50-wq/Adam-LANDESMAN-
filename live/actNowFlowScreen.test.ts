@@ -935,3 +935,14 @@ test("the gate is reached from a genuinely fresh session (createActNowSession's 
   const answered = answerCompetingUrgeCheck(session, true);
   assert.equal(answered.taskId, "task-1", "the task link must survive the opening gate untouched");
 });
+
+// --- Contextual Learning + ARC Urge task, Part A item 1: the negative-feeling -> positive-feeling auto-select tier now also runs for Need ARC (mode === "task"), not just ARC Feel ---
+
+test("goal_feeling's own auto-select effect tries the feel_positive_feeling tier (keyed by the negative feeling) for BOTH modes before falling back to task_positive_feeling -- for task mode the key is derived directly from session.unpleasantFeelingName via resolveArcFeelKey, since there is no feelingKey state in that mode", () => {
+  const fnIndex = screen.indexOf('if (enteringStep === "goal_feeling" && !autoSelectedFeelingAppliedRef.current) {');
+  const fnBody = screen.slice(fnIndex, screen.indexOf('if (enteringStep === "choose_body_language"', fnIndex));
+  assert.ok(fnBody.includes('const negativeFeelingKey = mode === "feel" ? feelingKey : resolveArcFeelKey(session.unpleasantFeelingName);'));
+  assert.ok(fnBody.includes('resolveFeelingAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "feel_positive_feeling", negativeFeelingKey, (entry) => entry.key)'));
+  assert.ok(fnBody.includes('negativeFeelingWinner ??'), "the negative-feeling tier must win outright over the task-scoped tier when it has a result, never the other way around");
+  assert.ok(fnBody.includes('resolveTaskAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "task_positive_feeling", taskIdentityId, (entry) => entry.key)'), "the existing task-scoped tier must survive as the fallback, unchanged");
+});

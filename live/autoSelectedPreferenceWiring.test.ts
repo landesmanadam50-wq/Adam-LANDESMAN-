@@ -54,14 +54,14 @@ test("the bodyLanguagePrefs loading effect's own .then() callback -- not a separ
   assert.ok(effectBody.includes('if (enteringStep === "choose_body_language" && !autoSelectedBodyLanguageAppliedRef.current) {'));
 });
 
-test("goal_feeling's own auto-select: likes-based winner (task-scoped for mode==\"task\", feeling-scoped for mode==\"feel\") OVERRIDES whatever a SavedArcExercise prefill already set -- likes are the stronger, more specific evidence, per spec's own fallback order (likes > ARC Behaviour's saved initial preference > nothing)", () => {
+test("goal_feeling's own auto-select: the negative-feeling tier (feel_positive_feeling) now runs for BOTH modes -- for mode==\"feel\" keyed by feelingKey, for mode==\"task\" keyed directly by resolveArcFeelKey(session.unpleasantFeelingName), since Need ARC has no feelingKey state -- and falls back to the task-scoped tier, OVERRIDING whatever a SavedArcExercise prefill already set -- likes are the stronger, more specific evidence, per spec's own fallback order (likes > ARC Behaviour's saved initial preference > nothing)", () => {
   const effectIndex = screen.indexOf('if (enteringStep === "goal_feeling" && !autoSelectedFeelingAppliedRef.current) {');
   const effectBody = screen.slice(effectIndex, screen.indexOf('if (enteringStep === "choose_body_language"', effectIndex));
-  assert.ok(effectBody.includes('mode === "feel" && feelingKey'));
-  assert.ok(effectBody.includes('resolveFeelingAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "feel_positive_feeling", feelingKey, (entry) => entry.key)'));
+  assert.ok(effectBody.includes('const negativeFeelingKey = mode === "feel" ? feelingKey : resolveArcFeelKey(session.unpleasantFeelingName);'));
+  assert.ok(effectBody.includes('resolveFeelingAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "feel_positive_feeling", negativeFeelingKey, (entry) => entry.key)'));
   assert.ok(effectBody.includes("taskIdentityId"));
   assert.ok(effectBody.includes('resolveTaskAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "task_positive_feeling", taskIdentityId, (entry) => entry.key)'));
-  assert.ok(effectBody.includes(": null;"), "the truly-standalone case (no taskIdentityId, not feel mode) must get no auto-select at all -- there is no plain, non-scoped positive-feeling preference category");
+  assert.ok(effectBody.includes("negativeFeelingWinner ??"), "the negative-feeling tier must win outright over the task-scoped tier when it has a result");
   assert.ok(effectBody.includes("if (winner) updateSession((current) => setFeelingSelection(current, winner.key, null));"));
   // Unconditional -- no "only if not already selected" guard for positive feeling, unlike body language below: a likes-winner always overrides a prior SavedArcExercise prefill.
   assert.ok(!effectBody.includes("current.selectedFeeling"));
