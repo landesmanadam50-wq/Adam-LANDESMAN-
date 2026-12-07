@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { advanceActNowSession, answerCompetingUrgeCheck, createActNowSession } from "../arc/actNowFlow.ts";
+import { advanceActNowSession, answerCompetingUrgeCheck, createActNowSession, setCompetingUrgeIntensity } from "../arc/actNowFlow.ts";
 
 /**
  * live/actNowFlowScreen.test.ts
@@ -1012,11 +1012,14 @@ test("renderCompetingUrgeStep exists, is wired to all 3 new steps in the main re
   assert.ok(!dwellStepRenderer.includes("competing_urge"));
 });
 
-test("the opening gate's 'yes' path walks all 3 new steps in order before reaching presence_rating (the flow's own real first adaptive question); the 'no' path reaches presence_rating directly, in one transition", () => {
+test("the opening gate's 'yes' path walks the intensity step then all 3 new steps in order before reaching presence_rating (the flow's own real first adaptive question); the 'no' path reaches presence_rating directly, in one transition", () => {
   const fresh = createActNowSession("task-1", "2026-12-05T08:00:00.000Z");
   assert.equal(fresh.currentStep, "competing_urge_check");
 
   let yesPath = answerCompetingUrgeCheck(fresh, true);
+  assert.equal(yesPath.currentStep, "competing_urge_intensity", "ARC Urge Choice Algorithm task, Part A: 'yes' now rates intensity before continuing");
+  yesPath = setCompetingUrgeIntensity(yesPath, 3);
+  yesPath = advanceActNowSession(yesPath);
   assert.equal(yesPath.currentStep, "competing_urge_stop");
   yesPath = advanceActNowSession(yesPath);
   assert.equal(yesPath.currentStep, "competing_urge_awareness");

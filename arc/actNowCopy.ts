@@ -18,6 +18,10 @@ export interface ActNowStepCopy {
 
 export const ACT_NOW_STEP_COPY: Record<ActNowStepId, ActNowStepCopy> = {
   competing_urge_check: { instruction: "", question: "האם יש משהו אחר שאתה רוצה לעשות כרגע במקום הפעולה המתוכננת?" },
+  // ARC Urge Choice Algorithm task, Part A: reached only after "yes"
+  // above -- 0-5 continues to competing_urge_stop unchanged; 6-10 hands
+  // this session off to the ARC Urge capability track.
+  competing_urge_intensity: { instruction: "", question: "מה עוצמת הדחף?" },
   competing_urge_stop: { instruction: "עצור לרגע, מבלי לנסות להעלים את הרצון או לפעול לפיו באופן אוטומטי.", question: "" },
   competing_urge_awareness: { instruction: "שים לב לרצון לבצע את הפעולה האחרת. הכר בקיומו מבלי לשפוט אותו ומבלי לנסות לשנות אותו.", question: "" },
   competing_urge_outside_view: {
@@ -31,7 +35,12 @@ export const ACT_NOW_STEP_COPY: Record<ActNowStepId, ActNowStepCopy> = {
   // ("question") phase; CUT_THOUGHT_NO_THOUGHT_MESSAGE below is a
   // DIFFERENT, deliberately-distinct string shown only on the "no"
   // sub-phase, never this `instruction`.
-  cut_thought: { instruction: "", question: "האם יש מחשבה שנוכחת כרגע?" },
+  //
+  // Need ARC Choice Algorithm/Presence task, Part C: `instruction` is
+  // now shown SIMULTANEOUSLY with `question`, on that same "question"
+  // sub-phase only -- free, unpaced breathing alongside thought
+  // identification, never a separate step/screen/timer.
+  cut_thought: { instruction: "אתה מאפשר לעצמך לנשום באופן חופשי וטבעי", question: "האם יש מחשבה שנוכחת כרגע?" },
   presence_dual_attention: { instruction: "אתה שם לב לנקודה ובו־זמנית שם לב למחשבה שלך." },
   presence_attention_transfer: { instruction: "אתה מעביר את תשומת הלב לנקודה." },
   widen_field: { instruction: "הרחבת שדה הראייה" },

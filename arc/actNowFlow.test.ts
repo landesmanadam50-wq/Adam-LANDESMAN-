@@ -18,6 +18,7 @@ import {
   resolveEncodingImageryMantra,
   resolveNextStepForSession,
   skipNeedAnsweringActionChoice,
+  setCompetingUrgeIntensity,
   setDesiredSuccessText,
   setFeelingSelection,
   setFirstActionText,
@@ -39,11 +40,12 @@ import { createArcUrgeCapabilitySession } from "./arcUrgeCapability.ts";
 
 const NOW = "2026-11-10T08:00:00.000Z";
 
-test("ACT_NOW_STEP_ORDER has exactly 23 steps (the original 19, plus Contextual Learning + ARC Urge task's own urge_body_mark/need_selection/need_answering_action_choice/side_view_imagery), in the display/lookup order, with no duplicates", () => {
-  assert.equal(ACT_NOW_STEP_ORDER.length, 23);
-  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 23);
+test("ACT_NOW_STEP_ORDER has exactly 24 steps (the original 19, plus Contextual Learning + ARC Urge task's own urge_body_mark/need_selection/need_answering_action_choice/side_view_imagery, plus the ARC Urge Choice Algorithm task's own competing_urge_intensity), in the display/lookup order, with no duplicates", () => {
+  assert.equal(ACT_NOW_STEP_ORDER.length, 24);
+  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 24);
   assert.deepEqual(ACT_NOW_STEP_ORDER, [
     "competing_urge_check",
+    "competing_urge_intensity",
     "competing_urge_stop",
     "competing_urge_awareness",
     "competing_urge_outside_view",
@@ -109,14 +111,37 @@ test("ARC Feel task: createActNowSession accepts an explicit mode argument", () 
   assert.equal(session.mode, "feel");
 });
 
-test("answerCompetingUrgeCheck(true) lands on competing_urge_stop; answerCompetingUrgeCheck(false) jumps straight to presence_rating", () => {
+test("answerCompetingUrgeCheck(true) lands on competing_urge_intensity (ARC Urge Choice Algorithm task, Part A); answerCompetingUrgeCheck(false) jumps straight to presence_rating, unchanged", () => {
   const session = createActNowSession("task-1", NOW);
-  assert.equal(answerCompetingUrgeCheck(session, true).currentStep, "competing_urge_stop");
+  assert.equal(answerCompetingUrgeCheck(session, true).currentStep, "competing_urge_intensity");
   assert.equal(answerCompetingUrgeCheck(session, false).currentStep, "presence_rating");
 });
 
-test("the 'yes' competing-urge path walks all 3 steps in order before reaching presence_rating", () => {
+test("setCompetingUrgeIntensity only ever sets the field -- it never advances the session by itself", () => {
+  const session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), true);
+  const rated = setCompetingUrgeIntensity(session, 7);
+  assert.equal(rated.competingUrgeIntensity, 7);
+  assert.equal(rated.currentStep, "competing_urge_intensity");
+  assert.equal(setCompetingUrgeIntensity(rated, null).competingUrgeIntensity, null, "re-tapping the selected value clears it, same convention as setPresenceRating");
+});
+
+test("intensity <=5 (via advanceActNowSession) continues to competing_urge_stop -- the exact destination 'yes' always led to before this step existed", () => {
   let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), true);
+  session = setCompetingUrgeIntensity(session, 5);
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "competing_urge_stop");
+});
+
+test("an unanswered (null) competing-urge intensity never gets stuck -- defaults to the <=5 path, same 'never get stuck' discipline as presence_rating's own unanswered case", () => {
+  const session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), true);
+  assert.equal(resolveNextStepForSession(session), "competing_urge_stop");
+});
+
+test("the 'yes' competing-urge path walks intensity then all 3 steps in order before reaching presence_rating", () => {
+  let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), true);
+  assert.equal(session.currentStep, "competing_urge_intensity");
+  session = setCompetingUrgeIntensity(session, 3);
+  session = advanceActNowSession(session);
   assert.equal(session.currentStep, "competing_urge_stop");
   session = advanceActNowSession(session);
   assert.equal(session.currentStep, "competing_urge_awareness");

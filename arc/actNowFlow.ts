@@ -43,6 +43,19 @@ import { resolveSelfAcceptanceFeelingMantra } from "./selfAcceptanceFeelingCatal
 
 export type ActNowStepId =
   | "competing_urge_check"
+  /**
+   * ARC Urge Choice Algorithm task, Part A: reached only after
+   * answering "yes" at `competing_urge_check`. Rates the competing
+   * urge's own intensity 0-10; 0-5 continues to `competing_urge_stop`
+   * exactly as before this step existed, 6-10 hands this same
+   * already-in-progress session off to the ARC Urge capability track
+   * (see live/ActNowFlowScreen.tsx's own handler and
+   * arc/arcUrgeCapability.ts's handoffSessionToArcUrgeCapability) --
+   * that hand-off is a cross-mode transform, never expressible as a
+   * plain ActNowStepId, so it is NOT decided inside
+   * resolveNextStepForSession below.
+   */
+  | "competing_urge_intensity"
   | "competing_urge_stop"
   | "competing_urge_awareness"
   | "competing_urge_outside_view"
@@ -93,6 +106,7 @@ export type ActNowStepId =
  */
 export const ACT_NOW_STEP_ORDER: readonly ActNowStepId[] = [
   "competing_urge_check",
+  "competing_urge_intensity",
   "competing_urge_stop",
   "competing_urge_awareness",
   "competing_urge_outside_view",
@@ -149,6 +163,16 @@ export interface ActNowSessionState {
    */
   mode: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance";
   currentStep: ActNowStepId;
+  /**
+   * ARC Urge Choice Algorithm task, Part A: set at
+   * `competing_urge_intensity` (0-10), reached only after answering
+   * "yes" at `competing_urge_check`. null until answered. 0-5 continues
+   * this session's own mode unchanged; 6-10 hands the session off to
+   * the ARC Urge capability track (mode flips, this field itself is
+   * simply carried along unchanged). Never persisted onto a
+   * SavedArcExercise -- fresh every session, same as presenceRating.
+   */
+  competingUrgeIntensity: number | null;
   /** Set at `presence_rating` (0-10). null until answered; decides whether the presence steps (cut_thought/widen_field/sound_awareness) are walked (<=5) or skipped (6-10). Never persisted onto a SavedArcExercise -- fresh every session. */
   presenceRating: number | null;
   /**
@@ -243,6 +267,7 @@ export function createActNowSession(
     taskId,
     mode,
     currentStep: ACT_NOW_STEP_ORDER[0],
+    competingUrgeIntensity: null,
     presenceRating: null,
     presenceThoughtPresent: null,
     presenceThoughtText: null,
@@ -283,6 +308,12 @@ export function createActNowSession(
  *   competing_urge_check -> (answerCompetingUrgeCheck sets currentStep
  *     directly; this function's own case for it below is a defensive
  *     fallback only, never actually reached via advanceActNowSession)
+ *   competing_urge_intensity -> (ARC Urge Choice Algorithm task, Part A;
+ *     answered via setCompetingUrgeIntensity, not advanced here --
+ *     intensity <=5 reaches this function's own case below, which
+ *     returns competing_urge_stop; intensity 6-10 is instead a
+ *     cross-mode hand-off the screen performs directly, never via this
+ *     function)
  *   competing_urge_stop -> competing_urge_awareness -> competing_urge_outside_view -> presence_rating
  *   presence_rating -> (<=5) cut_thought; (6-10 or unanswered) unpleasant_feeling_check
  *   cut_thought -> (presenceThoughtPresent === true) presence_dual_attention;
@@ -314,6 +345,13 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       return "presence_rating";
     case "competing_urge_check":
       return "presence_rating";
+    case "competing_urge_intensity":
+      // ARC Urge Choice Algorithm task, Part A: this is the intensity
+      // <=5 (or defensively unanswered) branch only -- intensity 6-10's
+      // own cross-mode hand-off is performed directly by the screen,
+      // never through this function (see setCompetingUrgeIntensity's
+      // own doc comment above).
+      return "competing_urge_stop";
     case "competing_urge_stop":
       return "competing_urge_awareness";
     case "competing_urge_awareness":
@@ -401,12 +439,30 @@ export function advanceActNowSession(session: ActNowSessionState): ActNowSession
 }
 
 /**
- * The opening yes/no gate. `true` lands on "competing_urge_stop", the
- * first of the 3 competing-urge steps; `false` jumps straight to
- * "presence_rating" -- the flow's own real first adaptive question.
+ * The opening yes/no gate. `true` lands on "competing_urge_intensity"
+ * (ARC Urge Choice Algorithm task, Part A: the trainee must rate the
+ * urge's intensity before continuing -- see setCompetingUrgeIntensity
+ * below); `false` jumps straight to "presence_rating" -- the flow's own
+ * real first adaptive question, unchanged.
  */
 export function answerCompetingUrgeCheck(session: ActNowSessionState, hasCompetingUrge: boolean): ActNowSessionState {
-  return { ...session, currentStep: hasCompetingUrge ? "competing_urge_stop" : "presence_rating" };
+  return { ...session, currentStep: hasCompetingUrge ? "competing_urge_intensity" : "presence_rating" };
+}
+
+/**
+ * ARC Urge Choice Algorithm task, Part A: sets the 0-10 competing-urge
+ * intensity rating (nullable -- same re-tap-clears convention as
+ * setPresenceRating). Never advances by itself and never decides the
+ * mode-switch -- the screen's own submit handler reads this value right
+ * after setting it: <=5 calls advanceActNowSession (lands on
+ * "competing_urge_stop", same destination "yes" always led to before
+ * this step existed); 6-10 instead calls
+ * arc/arcUrgeCapability.ts's handoffSessionToArcUrgeCapability, a
+ * cross-mode transform resolveNextStepForSession itself can never
+ * express.
+ */
+export function setCompetingUrgeIntensity(session: ActNowSessionState, competingUrgeIntensity: number | null): ActNowSessionState {
+  return { ...session, competingUrgeIntensity };
 }
 
 /** Sets the 0-10 presence rating (nullable -- re-tapping the selected value clears it, same convention as live/components/ArcAddictionRatingRow.tsx's own `allowClear`). Never advances by itself -- the screen's own separate "continue" button calls advanceActNowSession once a rating is set. */
