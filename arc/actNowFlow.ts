@@ -46,6 +46,8 @@ export type ActNowStepId =
   | "competing_urge_outside_view"
   | "presence_rating"
   | "cut_thought"
+  | "presence_dual_attention"
+  | "presence_attention_transfer"
   | "widen_field"
   | "sound_awareness"
   | "unpleasant_feeling_check"
@@ -73,6 +75,8 @@ export const ACT_NOW_STEP_ORDER: readonly ActNowStepId[] = [
   "competing_urge_outside_view",
   "presence_rating",
   "cut_thought",
+  "presence_dual_attention",
+  "presence_attention_transfer",
   "widen_field",
   "sound_awareness",
   "unpleasant_feeling_check",
@@ -110,6 +114,19 @@ export interface ActNowSessionState {
   currentStep: ActNowStepId;
   /** Set at `presence_rating` (0-10). null until answered; decides whether the presence steps (cut_thought/widen_field/sound_awareness) are walked (<=5) or skipped (6-10). Never persisted onto a SavedArcExercise -- fresh every session. */
   presenceRating: number | null;
+  /**
+   * Presence/Encoding Upgrade task, Part A: the yes/no answer to
+   * `cut_thought`'s own "האם יש מחשבה שנוכחת כרגע?" question. null
+   * until answered (and the screen never advances off this step until
+   * it is). `true` routes through the two new intermediate steps
+   * (presence_dual_attention -> presence_attention_transfer) before
+   * rejoining widen_field; `false` skips straight to widen_field,
+   * unchanged from before this task. Never persisted onto a
+   * SavedArcExercise -- fresh every session, same as presenceRating.
+   */
+  presenceThoughtPresent: boolean | null;
+  /** The trainee's own words, written on `cut_thought` only when presenceThoughtPresent is true -- null if skipped ("עבור") or never reached (presenceThoughtPresent is false/null). Never persisted onto a SavedArcExercise. */
+  presenceThoughtText: string | null;
   /** Set at `unpleasant_feeling_check`. Never persisted onto a SavedArcExercise -- fresh every session. */
   unpleasantFeelingChoice: UnpleasantFeelingChoice | null;
   /** Set at `unpleasant_feeling_name`, always optional -- a catalog label, a trainee-added custom label, or null (either "לא יודע" or skipped). Never persisted onto a SavedArcExercise. */
@@ -146,6 +163,8 @@ export function createActNowSession(taskId: string | null, now: string, mode: "t
     mode,
     currentStep: ACT_NOW_STEP_ORDER[0],
     presenceRating: null,
+    presenceThoughtPresent: null,
+    presenceThoughtText: null,
     unpleasantFeelingChoice: null,
     unpleasantFeelingName: null,
     acceptanceChoice: null,
@@ -174,7 +193,10 @@ export function createActNowSession(taskId: string | null, now: string, mode: "t
  *     fallback only, never actually reached via advanceActNowSession)
  *   competing_urge_stop -> competing_urge_awareness -> competing_urge_outside_view -> presence_rating
  *   presence_rating -> (<=5) cut_thought; (6-10 or unanswered) unpleasant_feeling_check
- *   cut_thought -> widen_field -> sound_awareness -> unpleasant_feeling_check
+ *   cut_thought -> (presenceThoughtPresent === true) presence_dual_attention;
+ *     (false or unanswered) widen_field
+ *   presence_dual_attention -> presence_attention_transfer -> widen_field
+ *   widen_field -> sound_awareness -> unpleasant_feeling_check
  *   unpleasant_feeling_check -> ("has_feeling") unpleasant_feeling_name;
  *     ("strengthen_positive") goal_feeling; ("ready_for_action") null --
  *     the screen calls finishFlow directly instead of advancing here,
@@ -204,6 +226,14 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
     case "presence_rating":
       return session.presenceRating !== null && session.presenceRating <= 5 ? "cut_thought" : "unpleasant_feeling_check";
     case "cut_thought":
+      // Presence/Encoding Upgrade task, Part A: "yes" walks the two new
+      // intermediate steps; "no" (or, defensively, still-unanswered --
+      // see this file's own "never get stuck" discipline elsewhere in
+      // this switch) skips straight to widen_field, unchanged.
+      return session.presenceThoughtPresent === true ? "presence_dual_attention" : "widen_field";
+    case "presence_dual_attention":
+      return "presence_attention_transfer";
+    case "presence_attention_transfer":
       return "widen_field";
     case "widen_field":
       return "sound_awareness";
@@ -251,6 +281,27 @@ export function answerCompetingUrgeCheck(session: ActNowSessionState, hasCompeti
 /** Sets the 0-10 presence rating (nullable -- re-tapping the selected value clears it, same convention as live/components/ArcAddictionRatingRow.tsx's own `allowClear`). Never advances by itself -- the screen's own separate "continue" button calls advanceActNowSession once a rating is set. */
 export function setPresenceRating(session: ActNowSessionState, presenceRating: number | null): ActNowSessionState {
   return { ...session, presenceRating };
+}
+
+/**
+ * Presence/Encoding Upgrade task, Part A: the yes/no answer to
+ * `cut_thought`'s own "האם יש מחשבה שנוכחת כרגע?" question. Only ever
+ * sets the field -- it deliberately does NOT advance the session by
+ * itself, since "no" still has its own "אתה שם לב לנקודה" message to
+ * show (the screen's own local phase state owns that transition) and
+ * "yes" still needs the thought-writing sub-phase first. Answering
+ * "no" after having answered "yes" (the trainee changed their mind) is
+ * always allowed and simply clears presenceThoughtText back to null --
+ * a stale typed thought from a since-reversed "yes" must never survive
+ * into the branching decision above.
+ */
+export function answerPresenceThoughtCheck(session: ActNowSessionState, thoughtPresent: boolean): ActNowSessionState {
+  return { ...session, presenceThoughtPresent: thoughtPresent, presenceThoughtText: thoughtPresent ? session.presenceThoughtText : null };
+}
+
+/** The trainee's own written thought at `cut_thought`'s "yes" sub-phase, or null if skipped ("עבור") -- same trim-to-null convention as setHeardSoundText/setUnpleasantFeelingName below. Never advances by itself. */
+export function setPresenceThoughtText(session: ActNowSessionState, presenceThoughtText: string | null): ActNowSessionState {
+  return { ...session, presenceThoughtText: presenceThoughtText?.trim() || null };
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   advanceActNowSession,
   answerAcceptanceChoice,
   answerCompetingUrgeCheck,
+  answerPresenceThoughtCheck,
   answerUnpleasantFeelingCheck,
   completeActNowSession,
   createActNowSession,
@@ -21,6 +22,7 @@ import {
   setHeardSoundText,
   setOpeningRegion,
   setPresenceRating,
+  setPresenceThoughtText,
   setUnpleasantFeelingName,
   toggleBodyLanguageOption,
   toggleContractionRegion,
@@ -29,9 +31,9 @@ import type { ActNowSessionState } from "./actNowFlow.ts";
 
 const NOW = "2026-11-10T08:00:00.000Z";
 
-test("ACT_NOW_STEP_ORDER has exactly the 17 steps (goal_first_action/goal_desired_success removed, presence_rating/unpleasant_feeling_check/unpleasant_feeling_name/acceptance_choice added), in the display/lookup order, with no duplicates", () => {
-  assert.equal(ACT_NOW_STEP_ORDER.length, 17);
-  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 17);
+test("ACT_NOW_STEP_ORDER has exactly the 19 steps (goal_first_action/goal_desired_success removed, presence_rating/unpleasant_feeling_check/unpleasant_feeling_name/acceptance_choice/presence_dual_attention/presence_attention_transfer added), in the display/lookup order, with no duplicates", () => {
+  assert.equal(ACT_NOW_STEP_ORDER.length, 19);
+  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 19);
   assert.deepEqual(ACT_NOW_STEP_ORDER, [
     "competing_urge_check",
     "competing_urge_stop",
@@ -39,6 +41,8 @@ test("ACT_NOW_STEP_ORDER has exactly the 17 steps (goal_first_action/goal_desire
     "competing_urge_outside_view",
     "presence_rating",
     "cut_thought",
+    "presence_dual_attention",
+    "presence_attention_transfer",
     "widen_field",
     "sound_awareness",
     "unpleasant_feeling_check",
@@ -60,6 +64,8 @@ test("createActNowSession starts at the first step (the competing-urge check), w
   assert.equal(session.taskId, "task-1");
   assert.equal(session.currentStep, "competing_urge_check");
   assert.equal(session.presenceRating, null);
+  assert.equal(session.presenceThoughtPresent, null);
+  assert.equal(session.presenceThoughtText, null);
   assert.equal(session.unpleasantFeelingChoice, null);
   assert.equal(session.unpleasantFeelingName, null);
   assert.equal(session.acceptanceChoice, null);
@@ -118,10 +124,43 @@ test("presence_rating branches on the rating: <=5 goes to cut_thought, 6-10 (or 
   assert.equal(resolveNextStepForSession(atStep("presence_rating", { presenceRating: null })), "unpleasant_feeling_check", "an unanswered rating must never be treated as low presence");
 });
 
-test("the presence steps (cut_thought/widen_field/sound_awareness) always walk in order and land on unpleasant_feeling_check", () => {
-  assert.equal(resolveNextStepForSession(atStep("cut_thought")), "widen_field");
+test("cut_thought branches on presenceThoughtPresent: true walks presence_dual_attention -> presence_attention_transfer -> widen_field; false (or unanswered) skips straight to widen_field", () => {
+  assert.equal(resolveNextStepForSession(atStep("cut_thought", { presenceThoughtPresent: true })), "presence_dual_attention");
+  assert.equal(resolveNextStepForSession(atStep("cut_thought", { presenceThoughtPresent: false })), "widen_field");
+  assert.equal(resolveNextStepForSession(atStep("cut_thought", { presenceThoughtPresent: null })), "widen_field", "an unanswered thought-present question must never get stuck -- defaults to the 'no' path, same 'never get stuck' discipline as presence_rating's own unanswered case");
+  assert.equal(resolveNextStepForSession(atStep("presence_dual_attention")), "presence_attention_transfer");
+  assert.equal(resolveNextStepForSession(atStep("presence_attention_transfer")), "widen_field");
+});
+
+test("widen_field/sound_awareness still walk in order and land on unpleasant_feeling_check, completely unaffected by the new cut_thought branching above", () => {
   assert.equal(resolveNextStepForSession(atStep("widen_field")), "sound_awareness");
   assert.equal(resolveNextStepForSession(atStep("sound_awareness")), "unpleasant_feeling_check");
+});
+
+test("answerPresenceThoughtCheck only ever sets the field -- it never advances the session by itself (both 'no' and 'yes' still have their own sub-phase UI to show first)", () => {
+  const session = atStep("cut_thought");
+  const answeredYes = answerPresenceThoughtCheck(session, true);
+  assert.equal(answeredYes.presenceThoughtPresent, true);
+  assert.equal(answeredYes.currentStep, "cut_thought", "answering never advances currentStep by itself");
+  const answeredNo = answerPresenceThoughtCheck(session, false);
+  assert.equal(answeredNo.presenceThoughtPresent, false);
+  assert.equal(answeredNo.currentStep, "cut_thought");
+});
+
+test("answerPresenceThoughtCheck(false) clears any previously-typed presenceThoughtText -- a trainee who changes their mind from 'yes' back to 'no' never carries a stale thought into the 'no' branch", () => {
+  let session = atStep("cut_thought");
+  session = answerPresenceThoughtCheck(session, true);
+  session = setPresenceThoughtText(session, "אני לא מספיק טוב");
+  assert.equal(session.presenceThoughtText, "אני לא מספיק טוב");
+  session = answerPresenceThoughtCheck(session, false);
+  assert.equal(session.presenceThoughtText, null, "reversing to 'no' must clear the stale typed thought");
+});
+
+test("setPresenceThoughtText trims and collapses blank/whitespace-only input to null, same convention as setUnpleasantFeelingName/setHeardSoundText", () => {
+  const session = atStep("cut_thought", { presenceThoughtPresent: true });
+  assert.equal(setPresenceThoughtText(session, "  המחשבה שלי  ").presenceThoughtText, "המחשבה שלי");
+  assert.equal(setPresenceThoughtText(session, "   ").presenceThoughtText, null, "whitespace-only input is the same as skipping ('עבור')");
+  assert.equal(setPresenceThoughtText(session, null).presenceThoughtText, null);
 });
 
 test("unpleasant_feeling_check branches on the 3-way choice: has_feeling -> unpleasant_feeling_name, strengthen_positive -> goal_feeling, ready_for_action -> null (the screen's own early exit)", () => {
