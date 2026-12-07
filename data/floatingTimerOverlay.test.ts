@@ -890,13 +890,13 @@ test("onStartCommand reads the two new extras back into their own instance field
   assert.ok(fnBody.includes('needArcAlertTaskTitle = intent.getStringExtra(EXTRA_NEED_ARC_ALERT_TASK_TITLE) ?: ""'));
 });
 
-test("renderNow() gates actNowButtonView's own content by state -- ARC Feel task, Stage 4: this slot is now ALWAYS visible (superseding the prior idle+no-alert GONE behavior), its label swapping between 'ARC Feel' (idle, no alert due) and 'Need ARC' (active task, or idle with an alert due) -- urgeArcButtonView is never touched by this condition, staying permanently visible", () => {
+test("renderNow() gates actNowButtonView's own content by state -- ARC Feel task, Stage 4: this slot is now ALWAYS visible (superseding the prior idle+no-alert GONE behavior), its label swapping between 'ARC Feel' (idle, no alert due) and 'Need ARC' (active task, or idle with an alert due) -- urgeArcButtonView's own visibility condition (ARC Urge Choice Algorithm task, Part B) is a separate, unrelated gate, never driven by isIdle/hasNeedArcAlert", () => {
   const fnIndex = serviceKt.indexOf("private fun renderNow()");
   const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("val hasNeedArcAlert = needArcAlertTaskId.isNotEmpty()"));
   assert.ok(fnBody.includes("actNowButtonView?.visibility = View.VISIBLE"));
   assert.ok(fnBody.includes('actNowButtonView?.text = if (isIdle && !hasNeedArcAlert) "ARC Feel" else "Need ARC"'));
-  assert.ok(!fnBody.includes("urgeArcButtonView?.visibility"), "ARC Urge's own visibility must stay completely untouched by this task");
+  assert.ok(!fnBody.includes("urgeArcButtonView?.visibility = if (isIdle"), "ARC Urge's own visibility must never be driven by isIdle/hasNeedArcAlert -- it has its own, separate isActivelyPerformingTask gate");
 });
 
 test("renderNow() shows the dedicated needArcAlertView row (task title + 'הגיע הזמן לתרגל Need ARC') only while idle with a due alert -- GONE otherwise, never overloading the pre-existing next-task line", () => {

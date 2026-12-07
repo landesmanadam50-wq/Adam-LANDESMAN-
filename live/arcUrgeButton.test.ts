@@ -6,13 +6,18 @@ import { fileURLToPath } from "node:url";
 /**
  * live/arcUrgeButton.test.ts
  *
- * ARC Urge task: source-text regression guard for the new, always-
- * visible red "ARC Urge" button that sits beside the floating timer's
- * pill in modules/floating-timer-overlay's native OverlayService.kt --
- * not callable from a plain `node --test` run (Android service/view
+ * ARC Urge task: source-text regression guard for the red "ARC Urge"
+ * button that sits beside the floating timer's pill in
+ * modules/floating-timer-overlay's native OverlayService.kt -- not
+ * callable from a plain `node --test` run (Android service/view
  * code), same convention as every other native-overlay test in this
  * codebase (see data/floatingTimerOverlay.test.ts,
  * live/arcAddictionOverlayAndTaskLive.test.ts).
+ *
+ * ARC Urge Choice Algorithm task, Part B: the button is no longer
+ * UNCONDITIONALLY visible -- see the "conditional visibility" section
+ * below. It is still never toggled by setCollapsed()/the pill's own
+ * collapsed-vs-expanded switch (orthogonal concerns).
  */
 function readSource(relativePath: string): string {
   const path = fileURLToPath(new URL(`../${relativePath}`, import.meta.url));
@@ -68,6 +73,39 @@ test("the ensureOverlayAdded() visibility-before-measure block never hides urgeA
   assert.ok(visIndex !== -1);
   const visBody = fnBody.slice(visIndex, visIndex + 250);
   assert.ok(!visBody.includes("urgeArcButtonTextView.visibility"), "the button has no explicit visibility assignment here -- it stays at its TextView default (VISIBLE) in both modes");
+});
+
+// --- conditional visibility (ARC Urge Choice Algorithm task, Part B) ------
+
+test("renderNow() hides urgeArcButtonView ONLY while a task is actively being performed (not idle, not paused, not resting) -- visible before a task starts, between tasks, while paused, and during a break/rest, same 3 existing flags renderNow() already reads for isIdle/statusWord", () => {
+  const fnIndex = service.indexOf("private fun renderNow()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = service.slice(fnIndex, service.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("val isActivelyPerformingTask = !isIdle && !paused && !resting"));
+  assert.ok(fnBody.includes("urgeArcButtonView?.visibility = if (isActivelyPerformingTask) View.GONE else View.VISIBLE"));
+});
+
+test("the visibility flip lives entirely inside the existing per-render renderNow() pass -- no second WindowManager view, no view rebuild, no call to ensureOverlayAdded/removeOverlayIfAdded added for it, so update()/show() already trigger it with no overlay reload", () => {
+  const fnIndex = service.indexOf("private fun renderNow()");
+  const fnBody = service.slice(fnIndex, service.indexOf("\n  }", fnIndex));
+  assert.ok(!fnBody.includes("ensureOverlayAdded()"));
+  assert.ok(!fnBody.includes("removeOverlayIfAdded()"));
+  assert.ok(!fnBody.includes("wm.addView") && !fnBody.includes("wm.removeView"));
+});
+
+test("the 'always visible' per-mode-render-site tests above (setCollapsed/ensureOverlayAdded's own visibility-before-measure block) still hold -- this task's gating is a THIRD, orthogonal mechanism living only in renderNow(), never duplicated into either of those two", () => {
+  const collapsedIndex = service.indexOf("private fun setCollapsed(");
+  const collapsedBody = service.slice(collapsedIndex, service.indexOf("\n  }", collapsedIndex));
+  assert.ok(!collapsedBody.includes("isActivelyPerformingTask"));
+  const ensureIndex = service.indexOf("private fun ensureOverlayAdded()");
+  const ensureBody = service.slice(ensureIndex, service.indexOf("pillTextView.visibility = if (collapsed) View.VISIBLE else View.GONE", ensureIndex) + 400);
+  assert.ok(!ensureBody.includes("isActivelyPerformingTask"));
+});
+
+test("the Need ARC pill (actNowButtonView) stays unconditionally VISIBLE in renderNow() regardless of isActivelyPerformingTask -- a trainee mid-task with a high-intensity urge always reaches the capability track via Need ARC's own choice algorithm, never via the now-conditionally-hidden urgeArcButtonView", () => {
+  const fnIndex = service.indexOf("private fun renderNow()");
+  const fnBody = service.slice(fnIndex, service.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("actNowButtonView?.visibility = View.VISIBLE"));
 });
 
 // --- hit-testing + dispatch -------------------------------------------------

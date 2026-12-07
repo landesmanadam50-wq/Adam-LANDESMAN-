@@ -925,6 +925,17 @@ class OverlayService : Service() {
     // Overlay task: "😄 ישר למשימה" is removed, so there is no longer a
     // sibling visibility toggle to mirror here.
     currentTaskRowView?.visibility = if (isIdle) View.GONE else View.VISIBLE
+    // ARC Urge Choice Algorithm task, Part B: urgeArcButtonView is
+    // hidden ONLY while a task is actively being performed (not idle,
+    // not paused, not resting) -- visible before a task starts, between
+    // tasks, while paused, and during a break/rest. A trainee who hits
+    // a high-intensity urge mid-task still reaches the capability track
+    // via the always-visible actNowButtonView's own Need ARC choice
+    // algorithm (Part A), never via this button. Purely a visibility
+    // flip inside this existing per-render pass -- no view rebuild, no
+    // overlay reload.
+    val isActivelyPerformingTask = !isIdle && !paused && !resting
+    urgeArcButtonView?.visibility = if (isActivelyPerformingTask) View.GONE else View.VISIBLE
     // Need ARC: Adaptive Habit Preparation & Task Support task: outside
     // an active task, the "Need ARC" pill is no longer permanently
     // visible -- it appears only when a scheduled pre-task practice is
@@ -1422,13 +1433,21 @@ class OverlayService : Service() {
         text = pillSummaryText(currentRemainingSeconds(), taskId.isEmpty())
       }
 
-      // --- ARC Urge task: a new, always-visible red button beside the
-      // pill -- "the button will appear next to the floating timer and
-      // be reachable even outside the app." It never toggles with
-      // collapsed/expanded (see pillRow below, which wraps it together
-      // with pillTextView but never hides it) and opens the existing
-      // ARC Addiction route via its own debounced, task-independent
-      // deep link (openArcAddictionUrge) -- never a parallel mechanism.
+      // --- ARC Urge task: a red button beside the pill -- "the button
+      // will appear next to the floating timer and be reachable even
+      // outside the app." It never toggles with collapsed/expanded (see
+      // pillRow below, which wraps it together with pillTextView) and
+      // opens the existing ARC Addiction route via its own debounced,
+      // task-independent deep link (openArcAddictionUrge) -- never a
+      // parallel mechanism.
+      //
+      // ARC Urge Choice Algorithm task, Part B: no longer UNCONDITIONALLY
+      // visible -- renderNow() now hides it specifically while a task is
+      // actively being performed (not idle, not paused, not resting),
+      // and shows it in every other state (before/between tasks, paused,
+      // resting). A high-intensity urge reached mid-task still routes
+      // through Need ARC's own choice algorithm (actNowButtonView),
+      // never through this button.
       val urgeArcButtonTextView = TextView(this).apply {
         text = "ARC Urge"
         setTextColor(Color.WHITE)

@@ -36,8 +36,8 @@ test("renderNow() now sets actNowButtonView's own visibility unconditionally to 
   assert.ok(!fnBody.includes("actNowButtonView?.visibility = if (!isIdle || hasNeedArcAlert) View.VISIBLE else View.GONE"), "the old conditional GONE assignment must be fully replaced, not left alongside the new one");
 });
 
-test("idle with no Need ARC alert due shows ARC Feel (and, by the same state, ARC Urge stays visible since urgeArcButtonView is never gated by isIdle/hasNeedArcAlert at all) -- never a third button, always exactly these two", () => {
-  assert.ok(!service.includes("urgeArcButtonView?.visibility ="), "urgeArcButtonView's visibility must never be made conditional -- it stays permanently visible, completely untouched by this change");
+test("idle with no Need ARC alert due shows ARC Feel (and, by the same state, ARC Urge stays visible too -- isIdle is one of urgeArcButtonView's OWN conditions, from the separate ARC Urge Choice Algorithm task, Part B) -- never a third button, always exactly these two", () => {
+  assert.ok(!service.includes("urgeArcButtonView?.visibility = if (isIdle"), "urgeArcButtonView's visibility must never be driven by isIdle/hasNeedArcAlert directly (this task's own condition) -- its own isActivelyPerformingTask gate, from a separate task, is unrelated");
   const pillRowMatch = service.match(/val pillRow = LinearLayout\(this\)\.apply \{[\s\S]*?\}/);
   assert.ok(pillRowMatch);
   assert.ok(pillRowMatch![0].includes("addView(urgeArcButtonTextView)"));
