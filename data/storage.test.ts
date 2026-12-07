@@ -182,3 +182,24 @@ test("appendArcStrategyTodoCompletion only ever pushes -- it reads the full exis
   assert.ok(fnBody.includes("existing.push(entry);"));
   assert.ok(fnBody.includes("await AsyncStorage.setItem(ARC_STRATEGY_TODO_COMPLETIONS_KEY, JSON.stringify(existing));"));
 });
+
+test("Presence/Encoding Upgrade task, Part B: ArcMantra has its own dedicated, UNSCOPED storage key -- shared by Need ARC and ARC Feel, mirroring loadArcBeliefs/upsertArcBelief's exact shape", () => {
+  assert.match(storageModule, /const ARC_MANTRAS_KEY = "archi\.arcMantras\.v1";/);
+  assert.match(storageModule, /export async function loadArcMantras\(\): Promise<ArcMantra\[\]>/);
+  assert.match(storageModule, /export async function saveArcMantras\(mantras: ArcMantra\[\]\): Promise<void>/);
+  assert.match(storageModule, /export async function upsertArcMantra\(mantra: ArcMantra\): Promise<void>/);
+});
+
+test("loadArcMantras defensively parses and normalizes, returning an empty list rather than crashing on corrupt storage", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function loadArcMantras(): Promise<ArcMantra[]> {", 500);
+  assert.ok(fnBody.includes('const raw = await AsyncStorage.getItem(ARC_MANTRAS_KEY);'));
+  assert.ok(fnBody.includes("if (!raw) return [];"));
+  assert.ok(fnBody.includes("return Array.isArray(parsed) ? parsed.map(normalizeArcMantra) : [];"));
+  assert.ok(fnBody.includes("return [];"));
+});
+
+test("upsertArcMantra loads, upserts by id via arc/arcMantra.ts's own upsertArcMantraInList, then saves -- never a destructive overwrite of a different mantra's own row", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function upsertArcMantra(mantra: ArcMantra): Promise<void> {", 300);
+  assert.ok(fnBody.includes("const mantras = await loadArcMantras();"));
+  assert.ok(fnBody.includes("await saveArcMantras(upsertArcMantraInList(mantras, mantra));"));
+});

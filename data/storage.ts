@@ -217,6 +217,8 @@ import { upsertCoachingWorkspaceEntryInList } from "../arc/coachingWorkspace.ts"
 import type { CoachingWorkspaceEntry } from "../arc/coachingWorkspace.ts";
 import { upsertBeliefInList } from "../arc/arcInsightBelief.ts";
 import type { ArcBelief, ArcInsight } from "../arc/arcInsightBelief.ts";
+import { normalizeArcMantra, upsertArcMantraInList } from "../arc/arcMantra.ts";
+import type { ArcMantra } from "../arc/arcMantra.ts";
 import { deletePlannedArcFromList, normalizePlannedArc, upsertPlannedArcInList } from "../arc/plannedArc.ts";
 import type { PlannedArc } from "../arc/plannedArc.ts";
 
@@ -3316,6 +3318,37 @@ export async function loadArcBeliefs(): Promise<ArcBelief[]> {
 export async function upsertArcBelief(belief: ArcBelief): Promise<void> {
   const beliefs = await loadArcBeliefs();
   await AsyncStorage.setItem(ARC_BELIEFS_KEY, JSON.stringify(upsertBeliefInList(beliefs, belief)));
+}
+
+/**
+ * Presence/Encoding Upgrade task, Part B: the one, UNSCOPED mantra
+ * history shared by Need ARC and ARC Feel (arc/arcMantra.ts's own
+ * module doc explains why this is never per-task or per-feeling-key).
+ * Defensive parse, empty list on anything unexpected, never a crash --
+ * exact mirror of loadArcBeliefs.
+ */
+const ARC_MANTRAS_KEY = "archi.arcMantras.v1";
+
+export async function loadArcMantras(): Promise<ArcMantra[]> {
+  const raw = await AsyncStorage.getItem(ARC_MANTRAS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as ArcMantra[];
+    return Array.isArray(parsed) ? parsed.map(normalizeArcMantra) : [];
+  } catch (error) {
+    console.warn("[storage] Stored ArcMantras are not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+export async function saveArcMantras(mantras: ArcMantra[]): Promise<void> {
+  await AsyncStorage.setItem(ARC_MANTRAS_KEY, JSON.stringify(mantras));
+}
+
+/** Create or update -- upserts by id, see arc/arcMantra.ts's own upsertArcMantraInList. */
+export async function upsertArcMantra(mantra: ArcMantra): Promise<void> {
+  const mantras = await loadArcMantras();
+  await saveArcMantras(upsertArcMantraInList(mantras, mantra));
 }
 
 /** Defensive parse, empty list on anything unexpected, never a crash -- exact mirror of loadArcBeliefs. Every item is run through normalizePlannedArc (ARC alarm task) so a record saved before that feature existed still loads with its alarm fields safely defaulted, never crashing an unguarded reader. */
