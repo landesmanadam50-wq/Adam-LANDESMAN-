@@ -2368,6 +2368,11 @@ export default function ActNowFlowScreen({
           <View style={styles.circleWrap}>
             <ArcBodyMantraCircle
               stage="encoding"
+              // Bug fix: stage stays "encoding" across all 4 manifest
+              // pages, so without this the tap that advances past page 1
+              // never re-arms the guard, silently swallowing every
+              // further page-advance tap.
+              stepId={`arc_manifest_page_${manifestStepState.currentPage}`}
               mantra={manifestMantra}
               belowCircleLines={manifestBelowLines}
               presenceColor="#00B0FF"

@@ -232,6 +232,15 @@ export default function ActNowCircleStepRenderer({
       <View style={styles.circleWrap}>
         <ArcBodyMantraCircle
           stage="center_attention"
+          // Bug fix: cut_thought's own 3 sub-phases all share this
+          // SAME stage value for their entire duration (currentStep
+          // itself never changes until a real advance happens) -- a
+          // stray tap during "question" (where onAdvance is a noop)
+          // would otherwise permanently consume the tap-advance guard,
+          // silently swallowing the LATER real advance tap on
+          // "no_message"/"write_thought". Keying on the sub-phase too
+          // re-arms the guard on every phase change.
+          stepId={`cut_thought_${cutThoughtPhase}`}
           mantra={session.resolvedFeelingMantra}
           // Need ARC Choice Algorithm/Presence task, Part C: the
           // free-breathing instruction is shown SIMULTANEOUSLY with the
@@ -302,6 +311,14 @@ export default function ActNowCircleStepRenderer({
       )}
       <ArcBodyMantraCircle
         stage={mapping.stage}
+        // Bug fix: presence_dual_attention and presence_attention_transfer
+        // both map to the SAME stage ("center_attention") above -- without
+        // this, the tap that advances from one into the other never
+        // re-arms the guard (stage didn't change), so every further tap
+        // on presence_attention_transfer was silently swallowed, a dead
+        // end for the trainee. session.currentStep is always a finer
+        // discriminator than `stage` across this whole stageMap.
+        stepId={session.currentStep}
         mantra={session.resolvedFeelingMantra}
         belowCircleLines={copy.instruction ? [copy.instruction] : []}
         presenceColor="#00B0FF"

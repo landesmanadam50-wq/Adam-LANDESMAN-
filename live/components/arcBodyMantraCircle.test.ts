@@ -146,8 +146,37 @@ test("a useRef guard ensures handleAdvance calls onAdvance AT MOST ONCE per stag
   assert.match(guardFnBody, /if \(hasAdvancedRef\.current\) return;/);
   assert.match(guardFnBody, /hasAdvancedRef\.current = true;/);
   assert.match(guardFnBody, /onAdvance\(\);/);
-  // The guard must re-arm specifically when the stage changes -- never permanently stuck after the first tap of the whole session.
-  assert.match(circleSource, /useEffect\(\(\) => \{\s*\n\s*hasAdvancedRef\.current = false;\s*\n\s*\}, \[stage\]\);/);
+  // Bug fix: the guard re-arms on EITHER `stage` or `stepId` changing --
+  // see the next test for why `stage` alone was never enough.
+  assert.match(circleSource, /useEffect\(\(\) => \{\s*\n\s*hasAdvancedRef\.current = false;\s*\n\s*\}, \[stage, stepId\]\);/);
+});
+
+test("Bug fix: stepId is an optional prop, defaulting to the same undefined for every caller that omits it -- so this re-arm change is a no-op for every call site except the ones that explicitly pass a distinguishing stepId", () => {
+  const propsIndex = circleSource.indexOf("export interface ArcBodyMantraCircleProps {");
+  const propsBody = circleSource.slice(propsIndex, circleSource.indexOf("\n}", propsIndex));
+  assert.match(propsBody, /stepId\?: string;/);
+  const destructureIndex = circleSource.indexOf("export default function ArcBodyMantraCircle({");
+  const destructureBody = circleSource.slice(destructureIndex, destructureIndex + 300);
+  assert.ok(destructureBody.includes("stage,") && destructureBody.includes("stepId,"), "stepId must be destructured alongside stage, never silently dropped");
+});
+
+test("Bug fix: ActNowCircleStepRenderer's generic stageMap branch passes stepId={session.currentStep} -- without it, presence_dual_attention and presence_attention_transfer (which intentionally share stage=\"center_attention\") would never re-arm the guard between them, so every tap on presence_attention_transfer after arriving there was silently swallowed, a dead end for the trainee", () => {
+  const stepRendererSource = readSource("live/components/ActNowCircleStepRenderer.tsx");
+  assert.ok(stepRendererSource.includes("stage={mapping.stage}"));
+  assert.ok(stepRendererSource.includes("stepId={session.currentStep}"));
+});
+
+test("Bug fix: cut_thought's own ArcBodyMantraCircle instance passes stepId keyed on cutThoughtPhase too -- all 3 of its own sub-phases share stage=\"center_attention\" for their entire duration, so a stray tap during \"question\" (where onAdvance is a noop) would otherwise permanently consume the guard before the trainee ever reaches a real advance on \"no_message\"/\"write_thought\"", () => {
+  const stepRendererSource = readSource("live/components/ActNowCircleStepRenderer.tsx");
+  assert.ok(stepRendererSource.includes('if (session.currentStep === "cut_thought") {'));
+  assert.ok(stepRendererSource.includes("stepId={`cut_thought_${cutThoughtPhase}`}"));
+});
+
+test("Bug fix: the ARC Manifest pages' own ArcBodyMantraCircle instance passes stepId keyed on manifestStepState.currentPage -- stage is fixed at \"encoding\" across all 4 pages, so without this the tap that advances past page 1 would never re-arm the guard, silently swallowing every further page-advance tap", () => {
+  const flowScreenSource = readSource("live/ActNowFlowScreen.tsx");
+  const manifestPagesIndex = flowScreenSource.indexOf('if (phase === "arc_manifest_pages"');
+  const manifestPagesBody = flowScreenSource.slice(manifestPagesIndex, manifestPagesIndex + 900);
+  assert.ok(manifestPagesBody.includes("stepId={`arc_manifest_page_${manifestStepState.currentPage}`}"));
 });
 
 // --- requirement 2: selection mode (BodySilhouetteMap) has no competing "advance" touch target, structurally ---

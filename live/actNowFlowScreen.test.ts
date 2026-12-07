@@ -163,13 +163,13 @@ test("Presence/Encoding Upgrade task, Part A: cut_thought is now its own parent-
 
 test("cut_thought's own circle onAdvance is neutered (a no-op) during the 'question' phase specifically -- a stray tap must never silently skip the yes/no question, same hazard ArcBodyMantraCircle's own single-Pressable touch surface creates for the new encoding mantra-selection phase too", () => {
   const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "cut_thought") {');
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 1500);
+  const fnBody = circleStepRenderer.slice(fnIndex, circleStepRenderer.indexOf("const stageMap:", fnIndex));
   assert.ok(fnBody.includes('onAdvance={cutThoughtPhase === "question" ? noop : onCutThoughtAdvance}'));
 });
 
 test("cut_thought's Yes/No buttons call onAnswerThoughtPresent, and the 'write_thought' phase renders a TextInput beside the still-visible circle plus an explicit 'עבור' skip button -- never hiding the circle, same convention as sound_awareness's own TextInput sibling", () => {
   const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "cut_thought") {');
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 2300);
+  const fnBody = circleStepRenderer.slice(fnIndex, circleStepRenderer.indexOf("const stageMap:", fnIndex));
   assert.ok(fnBody.includes("onPress={() => onAnswerThoughtPresent(false)}"));
   assert.ok(fnBody.includes("onPress={() => onAnswerThoughtPresent(true)}"));
   assert.ok(fnBody.includes("value={session.presenceThoughtText ?? \"\"}"));
@@ -179,14 +179,14 @@ test("cut_thought's Yes/No buttons call onAnswerThoughtPresent, and the 'write_t
 
 test("the 'no' sub-phase shows CUT_THOUGHT_NO_THOUGHT_MESSAGE as a belowCircleLines entry, never inside the circle's own mantra slot (which keeps showing the trainee's resolved feeling mantra, unchanged)", () => {
   const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "cut_thought") {');
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 1600);
+  const fnBody = circleStepRenderer.slice(fnIndex, circleStepRenderer.indexOf("const stageMap:", fnIndex));
   assert.ok(fnBody.includes('mantra={session.resolvedFeelingMantra}'));
   assert.ok(fnBody.includes("CUT_THOUGHT_NO_THOUGHT_MESSAGE"));
 });
 
 test("Need ARC Choice Algorithm/Presence task, Part C: the 'question' sub-phase shows the free-breathing instruction (copy.instruction) as a belowCircleLines entry SIMULTANEOUSLY with the thought-present question -- 'no_message'/'write_thought' keep their own distinct text unaffected", () => {
   const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "cut_thought") {');
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 1600);
+  const fnBody = circleStepRenderer.slice(fnIndex, circleStepRenderer.indexOf("const stageMap:", fnIndex));
   assert.ok(
     fnBody.includes(
       'belowCircleLines={cutThoughtPhase === "question" ? (copy.instruction ? [copy.instruction] : []) : cutThoughtPhase === "no_message" ? [CUT_THOUGHT_NO_THOUGHT_MESSAGE] : []}'
@@ -618,7 +618,7 @@ test("the ARC Manifest pages reuse ArcBodyMantraCircle's existing 'encoding' sta
 
 test("the ARC Manifest pages render a taskId-guarded 'חזור למשימה' button calling returnToTaskOrBack() UNMODIFIED, and a per-behavior like button -- both sibling to, never inside/replacing, the existing ArcBodyMantraCircle call", () => {
   const phaseIndex = screen.indexOf('if (phase === "arc_manifest_pages" && manifestStepState)');
-  const phaseBody = screen.slice(phaseIndex, phaseIndex + 2400);
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 2900);
   const circleIndex = phaseBody.indexOf("<ArcBodyMantraCircle");
   const circleCloseIndex = phaseBody.indexOf("/>", circleIndex);
   const afterCircle = phaseBody.slice(circleCloseIndex);

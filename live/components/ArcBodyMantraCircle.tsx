@@ -203,10 +203,25 @@ export interface ArcBodyMantraCircleProps {
    * component's behavior there is byte-for-byte unaffected.
    */
   arousalMode?: "energetic" | "calming" | null;
+  /**
+   * Bug fix: the tap-advance guard below was keyed only on `stage`, so
+   * two DISTINCT steps that intentionally share the same `stage` value
+   * (presence_dual_attention and presence_attention_transfer both pass
+   * stage="center_attention") never re-armed the guard between them --
+   * the first tap (advancing dual_attention -> attention_transfer) set
+   * the guard permanently, so every further tap on
+   * attention_transfer was silently swallowed, a dead end for the
+   * trainee. Optional, defaulting to `stage` itself when omitted, so
+   * every call site that never shares a stage value across adjacent
+   * steps is byte-for-byte unaffected -- only ActNowCircleStepRenderer's
+   * own generic branch passes the session's own currentStep here.
+   */
+  stepId?: string;
 }
 
 export default function ArcBodyMantraCircle({
   stage,
+  stepId,
   mantra,
   presenceColor,
   circleOutlineColor,
@@ -291,9 +306,13 @@ export default function ArcBodyMantraCircle({
   // effect below) is silently ignored, never queued or compounded
   // into skipping an extra step.
   const hasAdvancedRef = useRef(false);
+  // Bug fix: also depends on `stepId` now, not `stage` alone -- see
+  // stepId's own doc comment above. For every caller that omits
+  // stepId (always the same `undefined`), this re-runs on exactly the
+  // same transitions as depending on [stage] alone did before.
   useEffect(() => {
     hasAdvancedRef.current = false;
-  }, [stage]);
+  }, [stage, stepId]);
   function handleAdvance() {
     if (hasAdvancedRef.current) return;
     hasAdvancedRef.current = true;
