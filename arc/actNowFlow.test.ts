@@ -173,10 +173,11 @@ test("setPersonalMantra sets both personalMantraId/personalMantraText together, 
   assert.equal(updated.personalMantraText, "אני שלם עם עצמי");
 });
 
-test("unpleasant_feeling_check branches on the 3-way choice: has_feeling -> unpleasant_feeling_name, strengthen_positive -> goal_feeling, ready_for_action -> null (the screen's own early exit)", () => {
+test("unpleasant_feeling_check branches on the 3-way choice: has_feeling -> unpleasant_feeling_name, strengthen_positive -> goal_feeling, ready_for_action -> regulation for mode \"task\" (Contextual Learning + ARC Urge task, Part B: action imagery is now mandatory) but still null for mode \"feel\" (unchanged -- ARC Feel has no action to imagine)", () => {
   assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_check", { unpleasantFeelingChoice: "has_feeling" })), "unpleasant_feeling_name");
   assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_check", { unpleasantFeelingChoice: "strengthen_positive" })), "goal_feeling");
-  assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_check", { unpleasantFeelingChoice: "ready_for_action" })), null);
+  assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_check", { unpleasantFeelingChoice: "ready_for_action" })), "regulation");
+  assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_check", { unpleasantFeelingChoice: "ready_for_action", mode: "feel" })), null);
 });
 
 test("answerUnpleasantFeelingCheck sets the choice and advances for the two continuing answers, but only sets the field (never advances) for 'ready_for_action'", () => {
@@ -221,10 +222,12 @@ test("acceptance always proceeds to acceptance_choice", () => {
   assert.equal(resolveNextStepForSession(atStep("acceptance")), "acceptance_choice");
 });
 
-test("acceptance_choice branches: strengthen_positive -> goal_feeling, ready_for_action (or unanswered) -> null", () => {
+test("acceptance_choice branches: strengthen_positive -> goal_feeling, ready_for_action (or unanswered) -> regulation for mode \"task\" (Contextual Learning + ARC Urge task, Part B), but still null for mode \"feel\" (unchanged)", () => {
   assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: "strengthen_positive" })), "goal_feeling");
-  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: "ready_for_action" })), null);
-  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: null })), null);
+  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: "ready_for_action" })), "regulation");
+  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: null })), "regulation");
+  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: "ready_for_action", mode: "feel" })), null);
+  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: null, mode: "feel" })), null);
 });
 
 test("answerAcceptanceChoice sets the choice and advances for 'strengthen_positive', but only sets the field (never advances) for 'ready_for_action'", () => {
@@ -248,11 +251,13 @@ test("regulation always proceeds to encoding; encoding is the end of the adaptiv
   assert.equal(resolveNextStepForSession(atStep("encoding")), null);
 });
 
-test("advanceActNowSession leaves the session unchanged once resolveNextStepForSession returns null (either a genuine end, or a 'ready for action' early exit the screen is expected to handle itself)", () => {
+test("advanceActNowSession leaves the session unchanged once resolveNextStepForSession returns null -- a genuine end (encoding) or, for mode \"feel\" only, the 'ready for action' early exit the screen is expected to handle itself; mode \"task\" now actually advances through that same choice, per Part B's mandatory-imagery fix", () => {
   const atEncoding = atStep("encoding");
   assert.equal(advanceActNowSession(atEncoding).currentStep, "encoding");
-  const readyForAction = atStep("acceptance_choice", { acceptanceChoice: "ready_for_action" });
-  assert.equal(advanceActNowSession(readyForAction).currentStep, "acceptance_choice");
+  const readyForActionFeel = atStep("acceptance_choice", { acceptanceChoice: "ready_for_action", mode: "feel" });
+  assert.equal(advanceActNowSession(readyForActionFeel).currentStep, "acceptance_choice");
+  const readyForActionTask = atStep("acceptance_choice", { acceptanceChoice: "ready_for_action" });
+  assert.equal(advanceActNowSession(readyForActionTask).currentStep, "regulation");
 });
 
 test("setPresenceRating sets the field (nullable, re-clearing included) and never advances by itself", () => {

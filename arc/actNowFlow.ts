@@ -203,8 +203,9 @@ export function createActNowSession(taskId: string | null, now: string, mode: "t
 /**
  * The one place that decides "what's next" -- a true branching state
  * machine, not a linear walk. Reproduces every one of the project's 5
- * worked examples exactly (verified by hand-tracing each during
- * planning):
+ * original worked examples exactly (verified by hand-tracing each
+ * during planning), plus the Contextual Learning + ARC Urge task's own
+ * Part B mandatory-imagery fix below:
  *
  *   competing_urge_check -> (answerCompetingUrgeCheck sets currentStep
  *     directly; this function's own case for it below is a defensive
@@ -216,17 +217,20 @@ export function createActNowSession(taskId: string | null, now: string, mode: "t
  *   presence_dual_attention -> presence_attention_transfer -> widen_field
  *   widen_field -> sound_awareness -> unpleasant_feeling_check
  *   unpleasant_feeling_check -> ("has_feeling") unpleasant_feeling_name;
- *     ("strengthen_positive") goal_feeling; ("ready_for_action") null --
- *     the screen calls finishFlow directly instead of advancing here,
- *     exactly like encoding's own 2-phase advance bypasses the generic
- *     onAdvance.
+ *     ("strengthen_positive") goal_feeling; ("ready_for_action")
+ *     regulation for mode === "task" (Part B: action imagery is now
+ *     mandatory, independent of reinforcing a positive feeling); null
+ *     for mode === "feel" (unchanged -- ARC Feel has no action to
+ *     imagine, so the screen still calls finishFlow directly instead
+ *     of advancing here, exactly like encoding's own 2-phase advance
+ *     bypasses the generic onAdvance)
  *   unpleasant_feeling_name -> dwell_in_sensation -> choose_body_language
  *   choose_body_language -> ("has_feeling" path) acceptance; (else, i.e.
  *     reached from goal_feeling's own "not chosen yet" branch) regulation
  *   acceptance -> acceptance_choice
  *   acceptance_choice -> ("strengthen_positive") goal_feeling;
- *     ("ready_for_action") null -- same "screen calls finishFlow
- *     directly" convention as above
+ *     ("ready_for_action") same mode-gated regulation/null split as
+ *     unpleasant_feeling_check's own early exit above
  *   goal_feeling -> (body language already chosen) regulation; (not yet) choose_body_language
  *   regulation -> encoding
  *   encoding -> null (the existing ARC-Manifest-eligibility tail takes over)
@@ -260,7 +264,14 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
     case "unpleasant_feeling_check":
       if (session.unpleasantFeelingChoice === "has_feeling") return "unpleasant_feeling_name";
       if (session.unpleasantFeelingChoice === "strengthen_positive") return "goal_feeling";
-      return null;
+      // Contextual Learning + ARC Urge task, Part B: Need ARC's own
+      // "ready for action" early exit no longer ends the flow outright
+      // -- it now continues to regulation/encoding, so action imagery
+      // ALWAYS happens, independent of whether a positive feeling was
+      // ever reinforced. ARC Feel (mode === "feel") keeps today's
+      // behavior unchanged -- it has no action to imagine, so this
+      // remains its real end-of-flow exit.
+      return session.mode === "task" ? "regulation" : null;
     case "unpleasant_feeling_name":
       return "dwell_in_sensation";
     case "dwell_in_sensation":
@@ -270,7 +281,12 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
     case "acceptance":
       return "acceptance_choice";
     case "acceptance_choice":
-      return session.acceptanceChoice === "strengthen_positive" ? "goal_feeling" : null;
+      if (session.acceptanceChoice === "strengthen_positive") return "goal_feeling";
+      // Contextual Learning + ARC Urge task, Part B: same mandatory-
+      // imagery fix as unpleasant_feeling_check's own early exit above
+      // -- Need ARC's "ready for action" choice here continues to
+      // regulation/encoding instead of ending the flow.
+      return session.mode === "task" ? "regulation" : null;
     case "goal_feeling":
       return session.selectedBodyLanguageOptionIds.length > 0 ? "regulation" : "choose_body_language";
     case "regulation":
