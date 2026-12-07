@@ -402,6 +402,19 @@ export default function ActNowFlowScreen({
    * gates the feedback screen's 4th like row.
    */
   const [feelSupportiveActions, setFeelSupportiveActions] = useState<FeelSupportiveAction[]>([]);
+  /**
+   * Contextual Learning + ARC Urge task, Part A item 3: the scope key
+   * actually in effect for THIS visit to supportive_action_choice --
+   * resolved once by the loading effect below (positive-feeling key,
+   * when that key already has at least one saved action; else the
+   * existing negative-feeling feelingKey, unchanged). Every downstream
+   * supportive-action call (confirming a new/edited action, the
+   * post-timer reload) reads this instead of the raw feelingKey
+   * directly, so a session that re-scoped to the positive-feeling key
+   * stays consistently scoped there for its own new saves too -- never
+   * a mix of the two keys within one practice.
+   */
+  const [supportiveActionScopeKey, setSupportiveActionScopeKey] = useState<string | null>(null);
   const [selectedSupportiveActionId, setSelectedSupportiveActionId] = useState<string | null>(null);
   const [supportiveActionDraftText, setSupportiveActionDraftText] = useState("");
   const [supportiveActionMinutes, setSupportiveActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
@@ -779,7 +792,20 @@ export default function ActNowFlowScreen({
     let cancelled = false;
     void loadFeelSupportiveActions().then((all) => {
       if (cancelled) return;
-      const forFeeling = feelSupportiveActionsForFeeling(all, feelingKey);
+      // Contextual Learning + ARC Urge task, Part A item 3: try the
+      // positive-feeling key first -- only when that key already has
+      // at least one saved action, so a trainee's existing,
+      // negative-feeling-scoped history is never hidden the very first
+      // time a given positive feeling is chosen. Falls back to the
+      // existing negative-feeling feelingKey otherwise, unchanged.
+      const positiveFeelingKey =
+        session && (session.selectedFeeling || session.customFeelingText?.trim())
+          ? resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText)
+          : null;
+      const positiveFeelingActions = positiveFeelingKey ? feelSupportiveActionsForFeeling(all, positiveFeelingKey) : [];
+      const effectiveKey = positiveFeelingActions.length > 0 ? positiveFeelingKey! : feelingKey;
+      setSupportiveActionScopeKey(effectiveKey);
+      const forFeeling = effectiveKey === positiveFeelingKey ? positiveFeelingActions : feelSupportiveActionsForFeeling(all, effectiveKey);
       setFeelSupportiveActions(forFeeling);
       const winner = resolveAutoSelectedSupportiveAction(forFeeling);
       if (winner) {
@@ -857,6 +883,7 @@ export default function ActNowFlowScreen({
     autoSelectedFeelingAppliedRef.current = false;
     autoSelectedBodyLanguageAppliedRef.current = false;
     autoSelectedMantraAppliedRef.current = false;
+    setSupportiveActionScopeKey(null);
     setSelectedSupportiveActionId(null);
     setSupportiveActionDraftText("");
     setSupportiveActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
@@ -1113,14 +1140,28 @@ export default function ActNowFlowScreen({
     const trimmedDraft = supportiveActionDraftText.trim();
     if (!existing && !trimmedDraft) return;
     const nowIso = new Date().toISOString();
-    const base = existing ?? createFeelSupportiveAction(generateFeelSupportiveActionId(), feelingKey, trimmedDraft, supportiveActionMinutes, nowIso);
+    // Contextual Learning + ARC Urge task, Part A item 3: a brand-new
+    // action is saved under whichever scope key supportive_action_choice's
+    // own loading effect actually resolved for this visit (positive-
+    // feeling, when in effect; the original negative feelingKey
+    // otherwise) -- never the raw feelingKey directly, so a new save
+    // lands in the same scope the trainee was just shown.
+    const effectiveFeelingKey = supportiveActionScopeKey ?? feelingKey;
+    const base = existing ?? createFeelSupportiveAction(generateFeelSupportiveActionId(), effectiveFeelingKey, trimmedDraft, supportiveActionMinutes, nowIso);
     const action = incrementFeelSupportiveActionUsage({ ...base, durationMinutes: supportiveActionMinutes }, nowIso);
 
     const allActions = await loadFeelSupportiveActions();
     const updatedAll = upsertFeelSupportiveActionInList(allActions, action);
     await saveFeelSupportiveActions(updatedAll);
-    setFeelSupportiveActions(feelSupportiveActionsForFeeling(updatedAll, feelingKey));
+    setFeelSupportiveActions(feelSupportiveActionsForFeeling(updatedAll, effectiveFeelingKey));
 
+    // The timer run's OWN feelingKey field is deliberately the TRUE,
+    // original (negative) feelingKey, unchanged -- it's read back on a
+    // real app-kill resume (this file's own mount effect) to restore
+    // the MAIN session feelingKey state, which feeds several OTHER
+    // feeling-scoped systems (feel_body_language/feel_positive_feeling,
+    // SavedArcExercise). Conflating it with the action's own,
+    // possibly-different storage scope would corrupt that resume path.
     const run = createFeelSupportiveActionTimerRun(feelingKey, action.id, action.text, action.durationMinutes, nowIso, session);
     await saveFeelSupportiveActionTimerRun(run);
     setSupportiveActionTimerRun(run);
@@ -1175,9 +1216,12 @@ export default function ActNowFlowScreen({
     // real-app-kill resume path, where feelSupportiveActions was never
     // populated (supportive_action_choice's own loading effect is
     // skipped entirely when resuming straight into supportive_action_timer).
+    // Uses the SAME effective scope key startFeelSupportiveActionTimer
+    // just saved the action under (falls back to the plain feelingKey
+    // on a real resume, where supportiveActionScopeKey was never set).
     if (supportiveActionTimerRun && feelingKey) {
       const allActions = await loadFeelSupportiveActions();
-      setFeelSupportiveActions(feelSupportiveActionsForFeeling(allActions, feelingKey));
+      setFeelSupportiveActions(feelSupportiveActionsForFeeling(allActions, supportiveActionScopeKey ?? feelingKey));
     }
     setPhase("feedback");
   }
@@ -1200,7 +1244,7 @@ export default function ActNowFlowScreen({
     const liked = incrementFeelSupportiveActionLike(target, new Date().toISOString());
     const updatedAll = upsertFeelSupportiveActionInList(allActions, liked);
     await saveFeelSupportiveActions(updatedAll);
-    setFeelSupportiveActions(feelSupportiveActionsForFeeling(updatedAll, feelingKey));
+    setFeelSupportiveActions(feelSupportiveActionsForFeeling(updatedAll, supportiveActionScopeKey ?? feelingKey));
     setFeedbackLikedComponentKeys((prev) => new Set(prev).add(key));
   }
 

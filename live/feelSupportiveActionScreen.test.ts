@@ -39,7 +39,15 @@ test("the supportive-action-loading effect fires only once reaching supportive_a
   assert.ok(effectIndex !== -1);
   const effectBody = screen.slice(effectIndex, screen.indexOf("}, [phase, feelingKey]);", effectIndex));
   assert.ok(effectBody.includes("void loadFeelSupportiveActions().then((all) => {"));
-  assert.ok(effectBody.includes("const forFeeling = feelSupportiveActionsForFeeling(all, feelingKey);"));
+  // Contextual Learning + ARC Urge task, Part A item 3: the
+  // positive-feeling key is tried first (only when it already has a
+  // saved action), setting supportiveActionScopeKey to whichever key
+  // actually ends up in effect -- falls back to the plain feelingKey
+  // unchanged when the positive-feeling tier has nothing yet.
+  assert.ok(effectBody.includes("const positiveFeelingKey ="));
+  assert.ok(effectBody.includes("const effectiveKey = positiveFeelingActions.length > 0 ? positiveFeelingKey! : feelingKey;"));
+  assert.ok(effectBody.includes("setSupportiveActionScopeKey(effectiveKey);"));
+  assert.ok(effectBody.includes("const forFeeling = effectiveKey === positiveFeelingKey ? positiveFeelingActions : feelSupportiveActionsForFeeling(all, effectiveKey);"));
   assert.ok(effectBody.includes("setFeelSupportiveActions(forFeeling);"));
   assert.ok(effectBody.includes("const winner = resolveAutoSelectedSupportiveAction(forFeeling);"));
   assert.ok(effectBody.includes("setSelectedSupportiveActionId(winner.id);"));
@@ -56,10 +64,18 @@ test("startFeelSupportiveActionTimer persists the resolved action (existing edit
   const fnIndex = screen.indexOf("async function startFeelSupportiveActionTimer()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("const existing = selectedSupportiveActionId ? feelSupportiveActions.find((action) => action.id === selectedSupportiveActionId) ?? null : null;"));
-  assert.ok(fnBody.includes("const base = existing ?? createFeelSupportiveAction(generateFeelSupportiveActionId(), feelingKey, trimmedDraft, supportiveActionMinutes, nowIso);"));
+  // Contextual Learning + ARC Urge task, Part A item 3: a brand-new
+  // action saves under the EFFECTIVE scope key (positive-feeling, when
+  // in effect; the original feelingKey otherwise) -- but the timer
+  // run's OWN feelingKey field stays the true, original feelingKey,
+  // unchanged, since it's what a real app-kill resume restores the
+  // MAIN session feelingKey state from.
+  assert.ok(fnBody.includes("const effectiveFeelingKey = supportiveActionScopeKey ?? feelingKey;"));
+  assert.ok(fnBody.includes("const base = existing ?? createFeelSupportiveAction(generateFeelSupportiveActionId(), effectiveFeelingKey, trimmedDraft, supportiveActionMinutes, nowIso);"));
   assert.ok(fnBody.includes("const action = incrementFeelSupportiveActionUsage({ ...base, durationMinutes: supportiveActionMinutes }, nowIso);"));
   assert.ok(fnBody.includes("await saveFeelSupportiveActions(updatedAll);"));
-  assert.ok(fnBody.includes("const run = createFeelSupportiveActionTimerRun(feelingKey, action.id, action.text, action.durationMinutes, nowIso, session);"));
+  assert.ok(fnBody.includes("setFeelSupportiveActions(feelSupportiveActionsForFeeling(updatedAll, effectiveFeelingKey));"));
+  assert.ok(fnBody.includes("const run = createFeelSupportiveActionTimerRun(feelingKey, action.id, action.text, action.durationMinutes, nowIso, session);"), "the timer run's own feelingKey field must stay the TRUE, original feelingKey -- never the effective/positive-feeling one");
   assert.ok(fnBody.includes("await saveFeelSupportiveActionTimerRun(run);"));
   assert.ok(fnBody.includes("setSupportiveActionPerformed(true);"));
   assert.ok(fnBody.includes('setPhase("supportive_action_timer");'));
@@ -101,7 +117,7 @@ test("continueFromSupportiveActionTimerToFeedback clears the overlay row and rel
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("void syncFloatingSupportiveActionTimer(null);"));
   assert.ok(fnBody.includes("const allActions = await loadFeelSupportiveActions();"));
-  assert.ok(fnBody.includes("setFeelSupportiveActions(feelSupportiveActionsForFeeling(allActions, feelingKey));"));
+  assert.ok(fnBody.includes("setFeelSupportiveActions(feelSupportiveActionsForFeeling(allActions, supportiveActionScopeKey ?? feelingKey));"), "reloads under the SAME effective scope key the action was just saved under");
   assert.ok(fnBody.includes('setPhase("feedback");'));
 });
 
@@ -112,6 +128,7 @@ test("handleSupportiveActionLike increments arc/feelSupportiveAction.ts's own li
   assert.ok(fnBody.includes("if (feedbackLikedComponentKeys.has(key)) return;"));
   assert.ok(fnBody.includes("const liked = incrementFeelSupportiveActionLike(target, new Date().toISOString());"));
   assert.ok(fnBody.includes("await saveFeelSupportiveActions(updatedAll);"));
+  assert.ok(fnBody.includes("setFeelSupportiveActions(feelSupportiveActionsForFeeling(updatedAll, supportiveActionScopeKey ?? feelingKey));"));
   assert.ok(fnBody.includes("setFeedbackLikedComponentKeys((prev) => new Set(prev).add(key));"));
   assert.ok(!fnBody.includes("incrementFeelingPreference"), "must never route through the generic feeling-scoped preference system");
 });
@@ -127,6 +144,7 @@ test("the feedback screen's own 4th like row is gated on mode === \"feel\" && su
 test("resetPerPracticeState resets the supportive-action per-practice fields (selection/draft/duration/performed), called both from restartFlow and finishArcFeelFlow -- consistent with every other per-practice flag on this screen", () => {
   const fnIndex = screen.indexOf("function resetPerPracticeState()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("setSupportiveActionScopeKey(null);"));
   assert.ok(fnBody.includes("setSelectedSupportiveActionId(null);"));
   assert.ok(fnBody.includes('setSupportiveActionDraftText("");'));
   assert.ok(fnBody.includes("setSupportiveActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);"));
@@ -176,4 +194,18 @@ test("supportive_action_timer's own render block offers pause/resume (mirroring 
   assert.ok(phaseBody.includes("onPress={pauseFeelSupportiveAction}"));
   assert.ok(phaseBody.includes("onPress={() => void finishFeelSupportiveActionEarly()}"));
   assert.ok(phaseBody.includes("onPress={() => void continueFromSupportiveActionTimerToFeedback()}"));
+});
+
+// --- Contextual Learning + ARC Urge task, Part A item 3: supportive action's own positive-feeling-first lookup order ---
+
+test("the loading effect only tries the positive-feeling tier when a positive feeling is already known AND that key already has at least one saved action -- never silently hiding a trainee's existing negative-feeling-scoped history the first time a given positive feeling is chosen", () => {
+  const effectIndex = screen.indexOf('if (phase !== "supportive_action_choice" || !feelingKey) return;');
+  const effectBody = screen.slice(effectIndex, screen.indexOf("}, [phase, feelingKey]);", effectIndex));
+  assert.ok(effectBody.includes("session && (session.selectedFeeling || session.customFeelingText?.trim())"));
+  assert.ok(effectBody.includes("resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText)"));
+  assert.ok(effectBody.includes("const positiveFeelingActions = positiveFeelingKey ? feelSupportiveActionsForFeeling(all, positiveFeelingKey) : [];"));
+});
+
+test("a new supportiveActionScopeKey state remembers which key is in effect for this visit, declared alongside feelSupportiveActions and documented as feeding every downstream supportive-action call", () => {
+  assert.ok(screen.includes("const [supportiveActionScopeKey, setSupportiveActionScopeKey] = useState<string | null>(null);"));
 });
