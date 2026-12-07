@@ -1009,6 +1009,21 @@ test("the opening gate's 'yes' path walks all 3 new steps in order before reachi
   assert.equal(noPath.currentStep, "presence_rating");
 });
 
+// --- ARC Urge self-acceptance track, Part D step 1 ---
+
+test("renderSideViewImagery exists, is wired to session.currentStep === \"side_view_imagery\" in the main render chain, renders ArcBodyMantraCircle with stage=\"acceptance_part_two\" and the step's own instruction text, and never touches ActNowCircleStepRenderer", () => {
+  assert.ok(screen.includes("function renderSideViewImagery()"));
+  assert.ok(screen.includes('{session.currentStep === "side_view_imagery" && renderSideViewImagery()}'));
+  const fnIndex = screen.indexOf("function renderSideViewImagery()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderCompetingUrgeCheck()", fnIndex));
+  assert.ok(fnBody.includes("<ArcBodyMantraCircle"));
+  assert.ok(fnBody.includes('stage="acceptance_part_two"'));
+  assert.ok(fnBody.includes("mantra={copy.instruction}"));
+  assert.ok(!fnBody.includes("session.resolvedFeelingMantra"), "this step renders before goal_feeling resolves a feeling mantra, so it must never read it");
+  assert.ok(!circleStepRenderer.includes("side_view_imagery"), "the shared ActNowCircleStepRenderer must stay fully untouched by this step");
+  assert.ok(!dwellStepRenderer.includes("side_view_imagery"));
+});
+
 test("the gate is reached from a genuinely fresh session (createActNowSession's own generic ACT_NOW_STEP_ORDER[0] read) with zero changes needed to the mount effect's 3 existing branches, and taskId threads through unchanged", () => {
   const session = createActNowSession("task-1", "2026-12-05T08:00:00.000Z");
   assert.equal(session.taskId, "task-1");

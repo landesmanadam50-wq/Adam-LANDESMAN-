@@ -2700,6 +2700,33 @@ export default function ActNowFlowScreen({
    * onEncodingAdvance prop).
    */
   /**
+   * Contextual Learning + ARC Urge task, Part D step 1: the ARC Urge
+   * self-acceptance track's own pre-presence step -- "observing self
+   * and the situation where they acted on the urge." Reuses
+   * renderCompetingUrgeStep's exact "fixed instruction text passed as
+   * the mantra prop" pattern (new copy, zero new visuals) -- and the
+   * SAME "acceptance_part_two" stage value competing_urge_outside_view
+   * already uses for the identical side/outside-observation visual
+   * metaphor, never a new ArcBodyMantraStage.
+   */
+  function renderSideViewImagery() {
+    return (
+      <View style={styles.circleWrap}>
+        <ArcBodyMantraCircle
+          stage="acceptance_part_two"
+          mantra={copy.instruction}
+          presenceColor="#00B0FF"
+          contractionRegions={[]}
+          closureRegions={[]}
+          openingRegions={session!.openingRegions}
+          arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}
+          onAdvance={() => updateSession((current) => advanceActNowSession(current))}
+        />
+      </View>
+    );
+  }
+
+  /**
    * Need ARC Competing-Urge Opening Sequence task: the opening yes/no
    * gate -- "כן" advances ordinarily (lands on the first of the 3 new
    * steps); "לא" skips straight to goal_feeling. A plain prompt+2-button
@@ -2842,6 +2869,7 @@ export default function ActNowFlowScreen({
         <Text style={styles.title}>Need ARC</Text>
         {session.currentStep === "competing_urge_check" && renderCompetingUrgeCheck()}
         {["competing_urge_stop", "competing_urge_awareness", "competing_urge_outside_view"].includes(session.currentStep) && renderCompetingUrgeStep()}
+        {session.currentStep === "side_view_imagery" && renderSideViewImagery()}
         {session.currentStep === "presence_rating" && renderPresenceRating()}
         {session.currentStep === "unpleasant_feeling_check" && renderUnpleasantFeelingCheck()}
         {session.currentStep === "unpleasant_feeling_name" && renderUnpleasantFeelingName()}
