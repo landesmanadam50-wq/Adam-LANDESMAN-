@@ -361,6 +361,18 @@ test("setFeelingSelection with custom text resolves the generic fallback mantra"
   assert.equal(session.resolvedFeelingMantra, "אתה מאפשר לעצמך להרגיש חדווה");
 });
 
+test("setFeelingSelection is mode-aware: mode \"arc_urge_capability\" resolves against arc/capabilityFeelingCatalog.ts's own catalog instead of the plain SUPPORTIVE_FEELINGS one -- every other mode keeps the original resolver unchanged", () => {
+  const capabilitySession = setFeelingSelection(createActNowSession(null, NOW, "arc_urge_capability"), "self_efficacy", null);
+  assert.equal(capabilitySession.resolvedFeelingMantra, "אתה מאפשר לעצמך להרגיש מסוגל");
+
+  // "calm" is a real SUPPORTIVE_FEELINGS key but NOT a capabilityFeelingCatalog.ts key -- must resolve as unknown (custom-text fallback), never silently fall through to the wrong catalog.
+  const unknownInCapability = setFeelingSelection(createActNowSession(null, NOW, "arc_urge_capability"), "calm", null);
+  assert.equal(unknownInCapability.resolvedFeelingMantra, "", "a key unknown in this track's own catalog, with no custom text either, must resolve to empty -- never cross-resolve against a different catalog");
+
+  const taskSession = setFeelingSelection(createActNowSession(null, NOW, "task"), "calm", null);
+  assert.equal(taskSession.resolvedFeelingMantra, "אתה מאפשר לעצמך להירגע", "mode \"task\" must still resolve against the original SUPPORTIVE_FEELINGS catalog, unchanged");
+});
+
 test("setFirstActionText / setDesiredSuccessText / setHeardSoundText set only their own field", () => {
   let session = createActNowSession(null, NOW);
   session = setFirstActionText(session, "קם ופותח את ספר הלימוד");

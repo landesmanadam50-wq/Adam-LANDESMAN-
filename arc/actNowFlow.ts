@@ -38,6 +38,7 @@ import { setBodyScanOpeningRole, toggleBodyScanContraction } from "./bodyScanSel
 import type { BodyMovementSetId } from "./bodyRegionMovements.ts";
 import { resolveBodyMovementSetForRegion, resolveMovementEligibleRegionKeys } from "./bodyRegionMovements.ts";
 import { resolveSupportiveFeelingMantra } from "./supportiveFeelingCatalog.ts";
+import { resolveCapabilityFeelingMantra } from "./capabilityFeelingCatalog.ts";
 
 export type ActNowStepId =
   | "competing_urge_check"
@@ -450,13 +451,26 @@ export function answerAcceptanceChoice(session: ActNowSessionState, choice: Acce
   return choice === "ready_for_action" ? withChoice : advanceActNowSession(withChoice);
 }
 
-/** Step "בחר רגש שתרצה לחזק": resolves and freezes the mantra at selection time, exactly once -- never re-resolved later even if the catalog changes mid-session. */
+/**
+ * Step "בחר רגש שתרצה לחזק": resolves and freezes the mantra at
+ * selection time, exactly once -- never re-resolved later even if the
+ * catalog changes mid-session. Contextual Learning + ARC Urge task,
+ * Part C step 5: mode-aware, since each track offers (and ranks) its
+ * own distinct feeling catalog -- the ARC Urge capability track's own
+ * arc/capabilityFeelingCatalog.ts for mode === "arc_urge_capability";
+ * every other mode keeps resolveSupportiveFeelingMantra unchanged
+ * (ARC Urge self-acceptance's own catalog is wired in once it exists).
+ */
 export function setFeelingSelection(session: ActNowSessionState, selectedFeeling: string | null, customFeelingText: string | null): ActNowSessionState {
+  const resolvedFeelingMantra =
+    session.mode === "arc_urge_capability"
+      ? resolveCapabilityFeelingMantra(selectedFeeling, customFeelingText)
+      : resolveSupportiveFeelingMantra(selectedFeeling, customFeelingText);
   return {
     ...session,
     selectedFeeling,
     customFeelingText,
-    resolvedFeelingMantra: resolveSupportiveFeelingMantra(selectedFeeling, customFeelingText),
+    resolvedFeelingMantra,
   };
 }
 
