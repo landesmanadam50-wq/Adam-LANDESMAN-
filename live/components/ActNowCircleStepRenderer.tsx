@@ -6,6 +6,7 @@ import type { ActNowStepCopy } from "../../arc/actNowCopy.ts";
 import { CUT_THOUGHT_NO_THOUGHT_MESSAGE, CUT_THOUGHT_WRITE_THOUGHT_PLACEHOLDER } from "../../arc/actNowCopy.ts";
 import { resolveEncodingSpreadMantra, resolveSupportiveFeelingLabel } from "../../arc/supportiveFeelingCatalog.ts";
 import { resolveCapabilityFeelingLabel } from "../../arc/capabilityFeelingCatalog.ts";
+import { resolveSelfAcceptanceFeelingLabel } from "../../arc/selfAcceptanceFeelingCatalog.ts";
 import type { ArcMantra } from "../../arc/arcMantra.ts";
 import ArcBodyMantraCircle from "./ArcBodyMantraCircle.tsx";
 
@@ -140,6 +141,8 @@ export default function ActNowCircleStepRenderer({
   const feelingLabel =
     mode === "arc_urge_capability"
       ? resolveCapabilityFeelingLabel(session.selectedFeeling, session.customFeelingText)
+      : mode === "arc_urge_acceptance"
+      ? resolveSelfAcceptanceFeelingLabel(session.selectedFeeling, session.customFeelingText)
       : resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText);
   if (session.currentStep === "encoding") {
     // Presence/Encoding Upgrade task, Part B: the NEW first phase --

@@ -383,6 +383,19 @@ test("setFeelingSelection is mode-aware: mode \"arc_urge_capability\" resolves a
   assert.equal(taskSession.resolvedFeelingMantra, "אתה מאפשר לעצמך להירגע", "mode \"task\" must still resolve against the original SUPPORTIVE_FEELINGS catalog, unchanged");
 });
 
+test("setFeelingSelection is mode-aware for mode \"arc_urge_acceptance\" too: resolves against arc/selfAcceptanceFeelingCatalog.ts's own catalog, independent of both the plain SUPPORTIVE_FEELINGS one and the capability track's own catalog", () => {
+  const acceptanceSession = setFeelingSelection(createActNowSession(null, NOW, "arc_urge_acceptance"), "self_acceptance", null);
+  assert.equal(acceptanceSession.resolvedFeelingMantra, "אתה מאפשר לעצמך לקבל את עצמך");
+
+  // "self_efficacy" is a real capabilityFeelingCatalog.ts key but NOT a SELF_ACCEPTANCE_FEELINGS key -- must resolve as unknown, never cross-resolve against the capability track's own catalog.
+  const unknownInAcceptance = setFeelingSelection(createActNowSession(null, NOW, "arc_urge_acceptance"), "self_efficacy", null);
+  assert.equal(unknownInAcceptance.resolvedFeelingMantra, "", "a key unknown in this track's own catalog, with no custom text either, must resolve to empty -- never cross-resolve against a different catalog");
+
+  // "self_compassion" is deliberately shared between SUPPORTIVE_FEELINGS and SELF_ACCEPTANCE_FEELINGS (the identical concept) -- both must resolve it to the same mantra.
+  const sharedKeySession = setFeelingSelection(createActNowSession(null, NOW, "arc_urge_acceptance"), "self_compassion", null);
+  assert.equal(sharedKeySession.resolvedFeelingMantra, "אתה מאפשר לעצמך לגלות חמלה כלפי עצמך");
+});
+
 test("setIdentifiedNeed sets both fields, trims custom text to null when blank, and each call is independent of the field it doesn't touch -- same mutual-exclusivity convention as setFeelingSelection", () => {
   const catalogChosen = setIdentifiedNeed(createActNowSession(null, NOW, "arc_urge_capability"), "calm", null);
   assert.equal(catalogChosen.identifiedNeedKey, "calm");

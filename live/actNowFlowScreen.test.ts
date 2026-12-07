@@ -329,6 +329,14 @@ test("Contextual Learning + ARC Urge task, Part C step 20 (end-to-end regression
   assert.ok(feelingLabelBody.includes("resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText)"), "every other mode must keep the original resolver, unchanged");
 });
 
+test("Contextual Learning + ARC Urge task, Part D step 22: the same encoding-stage feelingLabel also resolves against arc/selfAcceptanceFeelingCatalog.ts's own catalog for mode arc_urge_acceptance, independent of both the capability track's own catalog and the plain SUPPORTIVE_FEELINGS one", () => {
+  assert.ok(circleStepRenderer.includes('import { resolveSelfAcceptanceFeelingLabel } from "../../arc/selfAcceptanceFeelingCatalog.ts";'));
+  const feelingLabelIndex = circleStepRenderer.indexOf("const feelingLabel =");
+  const feelingLabelBody = circleStepRenderer.slice(feelingLabelIndex, circleStepRenderer.indexOf("if (session.currentStep", feelingLabelIndex));
+  assert.ok(feelingLabelBody.includes('mode === "arc_urge_acceptance"'));
+  assert.ok(feelingLabelBody.includes("resolveSelfAcceptanceFeelingLabel(session.selectedFeeling, session.customFeelingText)"));
+});
+
 test("Presence/Encoding Upgrade task, Part B: on the spreading/imagery phases, the circle's own `mantra` prop is the PERSONAL mantra, and the existing spreading/imagery text moves to belowCircleLines -- swapping which of the two already-existing slots each text occupies, never a new display slot, and never touching the already-working body-language movement instructions", () => {
   const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "encoding") {');
   const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 3600);
