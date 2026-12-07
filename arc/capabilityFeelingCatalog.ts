@@ -44,3 +44,21 @@ export function resolveCapabilityFeelingMantra(selectedFeeling: string | null, c
   if (trimmedCustom) return `אתה מאפשר לעצמך להרגיש ${trimmedCustom}`;
   return "";
 }
+
+/**
+ * Contextual Learning + ARC Urge task, Part C step 20 (end-to-end
+ * regression): mirrors resolveSupportiveFeelingLabel's own exact
+ * shape -- live/components/ActNowCircleStepRenderer.tsx's own
+ * encoding-stage `feelingLabel` (fed into the AS-IS, catalog-agnostic
+ * resolveEncodingSpreadMantra/resolveEncodingFeelingImageryMantra) must
+ * resolve against THIS catalog for mode === "arc_urge_capability",
+ * never arc/supportiveFeelingCatalog.ts's own SUPPORTIVE_FEELINGS --
+ * a selectedFeeling key like "self_efficacy" is never a member of
+ * that other catalog, so looking it up there would silently resolve
+ * to "" even though a real catalog feeling was chosen.
+ */
+export function resolveCapabilityFeelingLabel(selectedFeeling: string | null, customText: string | null): string {
+  const known = findCapabilityFeelingByKey(selectedFeeling);
+  if (known) return known.label;
+  return customText?.trim() ?? "";
+}

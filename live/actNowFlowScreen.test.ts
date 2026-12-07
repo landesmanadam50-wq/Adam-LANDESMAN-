@@ -67,8 +67,10 @@ test("on mount, a task with a preferred saved exercise (either source) is pre-fi
   // Contextual Learning + ARC Urge task, Part C: widened again
   // (5500 -> 6400) for the new mode === "arc_urge_capability" early-
   // return branch inserted BEFORE the mode === "feel" branch, pushing
-  // every later line further still.
-  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 6400);
+  // every later line further still. Widened once more (6400 -> 7600)
+  // for that same branch's own task/enjoyActionText-derived
+  // firstActionText lookup (Part C step 20's own end-to-end fix).
+  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 7600);
   assert.ok(mountEffectBody.includes("const task = taskId ? await getTask(taskId) : null;"));
   assert.ok(mountEffectBody.includes('const actionText = enjoyActionText ?? task?.title ?? "";'));
   assert.ok(mountEffectBody.includes("let fresh = createActNowSession(taskId, new Date().toISOString());"));
@@ -316,6 +318,15 @@ test("encoding is a two-sub-phase local flow (spreading -> imagery -> finish), n
   const handlerBody = screen.slice(handlerIndex, handlerIndex + 400);
   assert.ok(handlerBody.includes('setEncodingPhase("imagery")'));
   assert.ok(handlerBody.includes("finishFlow({ skipManifest: false })"));
+});
+
+test("Contextual Learning + ARC Urge task, Part C step 20 (end-to-end regression): the encoding stage's own feelingLabel (fed into resolveEncodingSpreadMantra/resolveEncodingFeelingImageryMantra) is mode-aware -- resolveCapabilityFeelingLabel for mode arc_urge_capability, never resolveSupportiveFeelingLabel, which would silently resolve to '' for a real CAPABILITY_FEELINGS key since it's never a SUPPORTIVE_FEELINGS member", () => {
+  assert.ok(circleStepRenderer.includes('import { resolveCapabilityFeelingLabel } from "../../arc/capabilityFeelingCatalog.ts";'));
+  const feelingLabelIndex = circleStepRenderer.indexOf("const feelingLabel =");
+  const feelingLabelBody = circleStepRenderer.slice(feelingLabelIndex, circleStepRenderer.indexOf("if (session.currentStep", feelingLabelIndex));
+  assert.ok(feelingLabelBody.includes('mode === "arc_urge_capability"'));
+  assert.ok(feelingLabelBody.includes("resolveCapabilityFeelingLabel(session.selectedFeeling, session.customFeelingText)"));
+  assert.ok(feelingLabelBody.includes("resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText)"), "every other mode must keep the original resolver, unchanged");
 });
 
 test("Presence/Encoding Upgrade task, Part B: on the spreading/imagery phases, the circle's own `mantra` prop is the PERSONAL mantra, and the existing spreading/imagery text moves to belowCircleLines -- swapping which of the two already-existing slots each text occupies, never a new display slot, and never touching the already-working body-language movement instructions", () => {
@@ -699,7 +710,7 @@ test("ActNowFlowScreen accepts enjoyActionText, defaulting to null, and seeds th
   // Learning task: widened again (4100 -> 5500), same reason as the
   // other mount-effect window above. Contextual Learning + ARC Urge
   // task, Part C: widened again (5500 -> 6400), same reason too.
-  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 6400);
+  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 7600);
   assert.ok(mountEffectBody.includes('const actionText = enjoyActionText ?? task?.title ?? "";'));
   assert.ok(mountEffectBody.includes("if (actionText) fresh = setFirstActionText(fresh, actionText);"));
   // The anchor sits after the existing clearSupportiveExperienceContext() call, inside the mount effect's own fresh-start path.
@@ -1085,7 +1096,16 @@ test("the mount effect's mode === \"arc_urge_capability\" branch is checked and 
   assert.ok(capabilityBranchIndex < feelBranchIndex, "the capability-mode branch must be checked BEFORE the feel-mode branch, never after");
   const capabilityBranchBody = screen.slice(capabilityBranchIndex, feelBranchIndex);
   assert.ok(capabilityBranchBody.includes("void clearSupportiveExperienceContext();"));
-  assert.ok(capabilityBranchBody.includes('setSession(createArcUrgeCapabilitySession(new Date().toISOString(), taskPhase ?? "between_tasks"));'));
+  // Contextual Learning + ARC Urge task, Part C step 20 (end-to-end
+  // regression fix): no longer constructs+sets the session inline --
+  // firstActionText (needed for mid_task/before_task's own encoding
+  // imagery) is derived the same way Need ARC's own mount effect
+  // derives it, then applied via setFirstActionText before setSession.
+  assert.ok(capabilityBranchBody.includes("const capabilityTask = taskId ? await getTask(taskId) : null;"));
+  assert.ok(capabilityBranchBody.includes('const capabilityActionText = enjoyActionText ?? capabilityTask?.title ?? "";'));
+  assert.ok(capabilityBranchBody.includes('let capabilitySession = createArcUrgeCapabilitySession(new Date().toISOString(), taskPhase ?? "between_tasks");'));
+  assert.ok(capabilityBranchBody.includes("if (capabilityActionText) capabilitySession = setFirstActionText(capabilitySession, capabilityActionText);"));
+  assert.ok(capabilityBranchBody.includes("setSession(capabilitySession);"));
   assert.ok(capabilityBranchBody.includes('setPhase("flow");'));
   assert.ok(capabilityBranchBody.includes("return;"));
 });

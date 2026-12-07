@@ -5,6 +5,7 @@ import { resolveBodyLanguageArousalMode, resolveEncodingCapabilityImageryMantra,
 import type { ActNowStepCopy } from "../../arc/actNowCopy.ts";
 import { CUT_THOUGHT_NO_THOUGHT_MESSAGE, CUT_THOUGHT_WRITE_THOUGHT_PLACEHOLDER } from "../../arc/actNowCopy.ts";
 import { resolveEncodingSpreadMantra, resolveSupportiveFeelingLabel } from "../../arc/supportiveFeelingCatalog.ts";
+import { resolveCapabilityFeelingLabel } from "../../arc/capabilityFeelingCatalog.ts";
 import type { ArcMantra } from "../../arc/arcMantra.ts";
 import ArcBodyMantraCircle from "./ArcBodyMantraCircle.tsx";
 
@@ -129,7 +130,17 @@ export default function ActNowCircleStepRenderer({
   onSelectExistingMantra,
   onConfirmMantra,
 }: ActNowCircleStepRendererProps) {
-  const feelingLabel = resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText);
+  // Contextual Learning + ARC Urge task, Part C step 20 (end-to-end
+  // regression): mode-aware, same split as the encoding imagery
+  // ternary below -- a capability-track selectedFeeling key (e.g.
+  // "self_efficacy") is never a member of SUPPORTIVE_FEELINGS, so
+  // looking it up there would silently resolve to "" even when a real
+  // catalog feeling was chosen, breaking resolveEncodingSpreadMantra's
+  // own "normal spreading text" for this track.
+  const feelingLabel =
+    mode === "arc_urge_capability"
+      ? resolveCapabilityFeelingLabel(session.selectedFeeling, session.customFeelingText)
+      : resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText);
   if (session.currentStep === "encoding") {
     // Presence/Encoding Upgrade task, Part B: the NEW first phase --
     // "איזו מנטרה אתה רוצה לחזק?" -- rendered on the SAME continuously-

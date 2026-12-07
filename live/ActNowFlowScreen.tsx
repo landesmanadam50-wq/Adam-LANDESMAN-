@@ -564,8 +564,24 @@ export default function ActNowFlowScreen({
       // (createArcUrgeCapabilitySession itself), never skippable here.
       if (mode === "arc_urge_capability") {
         void clearSupportiveExperienceContext();
+        // Contextual Learning + ARC Urge task, Part C step 20 (end-to-
+        // end regression): mid_task/before_task's own encoding imagery
+        // ("...ממשיך/מתחיל <action>", resolveEncodingCapabilityImageryMantra)
+        // needs a real action/task text to reference -- same
+        // enjoyActionText-wins-over-task-title derivation Need ARC's
+        // own mount effect already uses below, since the ARC Addiction
+        // hand-off (a later stage) is fundamentally task-bound (the
+        // trainee was mid-task or about to start one when the urge
+        // arose) and will pass a real taskId whenever one applies.
+        // between_tasks's own imagery never reads firstActionText at
+        // all (it reads needAnsweringActionText instead), so this is
+        // harmless even when taskId is null for that phase.
+        const capabilityTask = taskId ? await getTask(taskId) : null;
+        const capabilityActionText = enjoyActionText ?? capabilityTask?.title ?? "";
+        let capabilitySession = createArcUrgeCapabilitySession(new Date().toISOString(), taskPhase ?? "between_tasks");
+        if (capabilityActionText) capabilitySession = setFirstActionText(capabilitySession, capabilityActionText);
         if (!cancelled) {
-          setSession(createArcUrgeCapabilitySession(new Date().toISOString(), taskPhase ?? "between_tasks"));
+          setSession(capabilitySession);
           setPhase("flow");
         }
         return;

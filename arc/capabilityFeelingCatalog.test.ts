@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { CAPABILITY_FEELINGS, findCapabilityFeelingByKey, resolveCapabilityFeelingMantra } from "./capabilityFeelingCatalog.ts";
+import { CAPABILITY_FEELINGS, findCapabilityFeelingByKey, resolveCapabilityFeelingLabel, resolveCapabilityFeelingMantra } from "./capabilityFeelingCatalog.ts";
 
 test("CAPABILITY_FEELINGS has the 8 feelings from the spec, each with a unique key", () => {
   assert.equal(CAPABILITY_FEELINGS.length, 8);
@@ -24,4 +24,11 @@ test("resolveCapabilityFeelingMantra: a known key wins outright, custom text get
   assert.equal(resolveCapabilityFeelingMantra(null, "רוגע פנימי"), "אתה מאפשר לעצמך להרגיש רוגע פנימי");
   assert.equal(resolveCapabilityFeelingMantra(null, null), "");
   assert.equal(resolveCapabilityFeelingMantra(null, "   "), "");
+});
+
+test("resolveCapabilityFeelingLabel: a known key's own label wins outright, trimmed custom text otherwise, empty string when neither -- mirroring resolveSupportiveFeelingLabel's own discipline exactly, and critically NEVER falling back to '' for a real catalog key just because it isn't a SUPPORTIVE_FEELINGS member", () => {
+  assert.equal(resolveCapabilityFeelingLabel("self_efficacy", null), "מסוגלות");
+  assert.equal(resolveCapabilityFeelingLabel(null, "  רוגע פנימי  "), "רוגע פנימי");
+  assert.equal(resolveCapabilityFeelingLabel(null, null), "");
+  assert.equal(resolveCapabilityFeelingLabel("not-a-real-key", null), "");
 });
