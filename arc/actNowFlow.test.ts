@@ -39,9 +39,9 @@ import { createArcUrgeCapabilitySession } from "./arcUrgeCapability.ts";
 
 const NOW = "2026-11-10T08:00:00.000Z";
 
-test("ACT_NOW_STEP_ORDER has exactly 22 steps (the original 19, plus Contextual Learning + ARC Urge task's own urge_body_mark/need_selection/need_answering_action_choice), in the display/lookup order, with no duplicates", () => {
-  assert.equal(ACT_NOW_STEP_ORDER.length, 22);
-  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 22);
+test("ACT_NOW_STEP_ORDER has exactly 23 steps (the original 19, plus Contextual Learning + ARC Urge task's own urge_body_mark/need_selection/need_answering_action_choice/side_view_imagery), in the display/lookup order, with no duplicates", () => {
+  assert.equal(ACT_NOW_STEP_ORDER.length, 23);
+  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 23);
   assert.deepEqual(ACT_NOW_STEP_ORDER, [
     "competing_urge_check",
     "competing_urge_stop",
@@ -65,7 +65,10 @@ test("ACT_NOW_STEP_ORDER has exactly 22 steps (the original 19, plus Contextual 
     "goal_feeling",
     "regulation",
     "encoding",
+    "side_view_imagery",
   ]);
+  // side_view_imagery is deliberately appended at the END, never [0] -- createActNowSession's own default `currentStep: ACT_NOW_STEP_ORDER[0]` must stay "competing_urge_check" for every mode; createArcUrgeAcceptanceSession overrides currentStep explicitly instead, exactly like createArcUrgeCapabilitySession already does for its own opening step.
+  assert.equal(ACT_NOW_STEP_ORDER[0], "competing_urge_check");
   assert.ok(!ACT_NOW_STEP_ORDER.includes("goal_first_action" as never));
   assert.ok(!ACT_NOW_STEP_ORDER.includes("goal_desired_success" as never));
 });
@@ -128,6 +131,10 @@ test("the 'yes' competing-urge path walks all 3 steps in order before reaching p
 function atStep(step: ActNowSessionState["currentStep"], overrides: Partial<ActNowSessionState> = {}): ActNowSessionState {
   return { ...createActNowSession("task-1", NOW), currentStep: step, ...overrides };
 }
+
+test("side_view_imagery (ARC Urge self-acceptance track's own pre-presence step, Part D step 1) advances directly to presence_rating, the flow's own real first adaptive question -- never visiting the competing-urge gate at all", () => {
+  assert.equal(resolveNextStepForSession(atStep("side_view_imagery")), "presence_rating");
+});
 
 test("presence_rating branches on the rating: <=5 goes to cut_thought, 6-10 (or unanswered) goes to unpleasant_feeling_check", () => {
   assert.equal(resolveNextStepForSession(atStep("presence_rating", { presenceRating: 0 })), "cut_thought");

@@ -70,7 +70,17 @@ export type ActNowStepId =
    */
   | "urge_body_mark"
   | "need_selection"
-  | "need_answering_action_choice";
+  | "need_answering_action_choice"
+  /**
+   * Contextual Learning + ARC Urge task, Part D step 1: the ARC Urge
+   * self-acceptance track's own pre-presence step -- "observing self
+   * and the situation where they acted on the urge," side-view
+   * imagery, before ARC Feel's own presence exercise even begins.
+   * Reached only via createArcUrgeAcceptanceSession's own explicit
+   * override (never ACT_NOW_STEP_ORDER[0]'s default start, the way
+   * every competing-urge-based session reaches competing_urge_check).
+   */
+  | "side_view_imagery";
 
 /**
  * The step ids' own fixed display/lookup order -- used wherever a step
@@ -103,6 +113,7 @@ export const ACT_NOW_STEP_ORDER: readonly ActNowStepId[] = [
   "goal_feeling",
   "regulation",
   "encoding",
+  "side_view_imagery",
 ];
 
 /** The 3-way answer at `unpleasant_feeling_check`. */
@@ -298,6 +309,8 @@ export function createActNowSession(
  */
 export function resolveNextStepForSession(session: ActNowSessionState): ActNowStepId | null {
   switch (session.currentStep) {
+    case "side_view_imagery":
+      return "presence_rating";
     case "competing_urge_check":
       return "presence_rating";
     case "competing_urge_stop":

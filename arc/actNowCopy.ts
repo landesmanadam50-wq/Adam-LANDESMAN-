@@ -50,6 +50,13 @@ export const ACT_NOW_STEP_COPY: Record<ActNowStepId, ActNowStepCopy> = {
   urge_body_mark: { instruction: "", question: "סמן בסימולציית הגוף את האזור שבו אתה מרגיש את הרצון לפעול על פי הדחף." },
   need_selection: { instruction: "", question: "על איזה צורך הדחף שלך מנסה לענות?" },
   need_answering_action_choice: { instruction: "", question: "איזו פעולה אחרת יכולה לענות על הצורך שלך?" },
+  // Contextual Learning + ARC Urge task, Part D step 1: the ARC Urge
+  // self-acceptance track's own pre-presence step. Instruction only
+  // (no question) -- renderSideViewImagery (a later stage) reuses
+  // renderCompetingUrgeStep's exact "fixed instruction text passed as
+  // the mantra prop" pattern, never ActNowCircleStepRenderer's own
+  // resolvedFeelingMantra (still blank at this point in the flow).
+  side_view_imagery: { instruction: "אתה מתבונן בעצמך ובמצב שבו פעלת לפי הדחף, מהצד." },
 };
 
 /**
