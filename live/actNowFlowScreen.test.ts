@@ -1043,6 +1043,36 @@ test("the opening gate's 'yes' path walks the intensity step then all 3 new step
   assert.equal(noPath.currentStep, "presence_rating");
 });
 
+// --- ARC Urge Choice Algorithm task, Part A: screen-level wiring ---
+
+test("the screen derives its own `mode` from session.mode once a session exists, falling back to the fixed `modeProp` prop only before one does -- every one of this file's own mode-driven render sites keeps reading the same `mode` identifier, now correctly reactive to a session-level hand-off", () => {
+  assert.ok(screen.includes('mode: modeProp = "task",'), "the prop itself is renamed internally so `mode` can be a derived const instead");
+  assert.ok(screen.includes("const mode = session?.mode ?? modeProp;"));
+});
+
+test("renderCompetingUrgeIntensity is wired to competing_urge_intensity in the main render chain, reuses ArcAddictionRatingRow (the SAME rating-row component as presence_rating, never a bespoke control), and disables its own continue button until a value is chosen", () => {
+  assert.ok(screen.includes('{session.currentStep === "competing_urge_intensity" && renderCompetingUrgeIntensity()}'));
+  const fnIndex = screen.indexOf("function renderCompetingUrgeIntensity()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("<ArcAddictionRatingRow"));
+  assert.ok(fnBody.includes("value={session!.competingUrgeIntensity}"));
+  assert.ok(fnBody.includes('label="עוצמת הדחף"'));
+  assert.ok(fnBody.includes("disabled={session!.competingUrgeIntensity === null}"));
+  assert.ok(fnBody.includes("onPress={() => void handleCompetingUrgeIntensitySubmit()}"));
+});
+
+test("handleCompetingUrgeIntensitySubmit: intensity <=5 (not >=6) stays on this same session via plain advanceActNowSession; intensity >=6 resolves taskPhase via the shared resolveUrgeTaskPhase and hands the SAME session off via handoffSessionToArcUrgeCapability -- never constructing a fresh session, never routing through finishFlow/returnTo", () => {
+  const fnIndex = screen.indexOf("async function handleCompetingUrgeIntensitySubmit()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("if (!session || session.competingUrgeIntensity === null) return;"));
+  assert.ok(fnBody.includes("if (session.competingUrgeIntensity >= 6) {"));
+  assert.ok(fnBody.includes("const taskPhase = await resolveUrgeTaskPhase(session.taskId);"));
+  assert.ok(fnBody.includes("setSession((current) => (current ? handoffSessionToArcUrgeCapability(current, taskPhase) : current));"));
+  assert.ok(fnBody.includes("updateSession((current) => advanceActNowSession(current));"), "the <=5 branch falls through to the exact same advance call every other rating step uses");
+});
+
 // --- ARC Urge self-acceptance track, Part D step 1 ---
 
 test("renderSideViewImagery exists, is wired to session.currentStep === \"side_view_imagery\" in the main render chain, renders ArcBodyMantraCircle with stage=\"acceptance_part_two\" and the step's own instruction text, and never touches ActNowCircleStepRenderer", () => {

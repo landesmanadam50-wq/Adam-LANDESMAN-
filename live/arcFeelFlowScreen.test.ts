@@ -29,8 +29,13 @@ test("ActNowFlowScreen accepts an optional mode prop defaulting to \"task\" -- e
   // Contextual Learning + ARC Urge task, Part C: widened (1600 -> 1900)
   // for the mode prop's own widened JSDoc comment.
   const sigBody = screen.slice(sigIndex, sigIndex + 1900);
-  assert.ok(sigBody.includes("mode = \"task\","));
+  // ARC Urge Choice Algorithm task, Part A: the prop is destructured as
+  // `modeProp` internally (the render body's own `mode` becomes a
+  // derived const, `session?.mode ?? modeProp`) -- the externally-
+  // facing prop name/type/default are otherwise unchanged.
+  assert.ok(sigBody.includes('mode: modeProp = "task",'));
   assert.ok(sigBody.includes('mode?: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance";'));
+  assert.ok(screen.includes("const mode = session?.mode ?? modeProp;"));
 });
 
 test("the mount effect's mode === \"feel\" branch is checked and returns BEFORE any task-mode logic (resume check, task lookup, SavedArcExercise pre-fill) -- always a genuinely fresh, task-less session via createArcFeelSession, never resuming an existing short-action-timer run", () => {
