@@ -21,6 +21,8 @@ const editor = read("build/ArcAddictionProfileEditorScreen.tsx");
 const progress = read("live/ArcAddictionProgressScreen.tsx");
 const memory = read("live/components/ArcAddictionSuccessMemory.tsx");
 const flexibleDaily = read("build/FlexibleDailyScreen.tsx");
+const stats = read("arc/arcAddictionStats.ts");
+const actNowFlowScreen = read("live/ActNowFlowScreen.tsx");
 
 test("routes exist and are registered in the root Stack", () => {
   for (const file of [
@@ -222,4 +224,25 @@ test("acceptance_arc shows a 'before' rating interstitial BEFORE ever pushing to
   assert.ok(caseBody.includes('<ArcAddictionRatingRow label="קבלה עצמית" value={acceptanceBeforeDraft} onChange={setAcceptanceBeforeDraft} />'));
   assert.ok(caseBody.includes('setUrgeRoutePushedKey(`acceptance:${session!.arc!.startedAt}`);'));
   assert.ok(caseBody.includes('router.push("/arc-addiction/urge-acceptance");'));
+});
+
+test("Part E, Stage 31: no ARC Manifest surface is ever reachable from the capability track's own hand-off path -- neither finishArcUrgeCapabilityFlow (its exit) nor finishFlow's own capability-track branch (its post-encoding tail) ever mention arc_manifest_choice/chooseArcManifest/proceedPastArcManifest/continuePastFeedback", () => {
+  const finishFnIndex = actNowFlowScreen.indexOf("function finishArcUrgeCapabilityFlow()");
+  const finishFnBody = actNowFlowScreen.slice(finishFnIndex, actNowFlowScreen.indexOf("\n  }", finishFnIndex));
+  for (const term of ["arc_manifest_choice", "chooseArcManifest", "proceedPastArcManifest", "continuePastFeedback"]) {
+    assert.ok(!finishFnBody.includes(term), `finishArcUrgeCapabilityFlow must never mention ${term}`);
+  }
+
+  const branchIndex = actNowFlowScreen.indexOf('if (mode === "arc_urge_capability") {');
+  const branchBody = actNowFlowScreen.slice(branchIndex, actNowFlowScreen.indexOf("// Likes Stage 4 (Persistent Task Identity task", branchIndex));
+  for (const term of ["arc_manifest_choice", "chooseArcManifest", "proceedPastArcManifest", "continuePastFeedback"]) {
+    assert.ok(!branchBody.includes(term), `finishFlow's own capability-track branch must never mention ${term}`);
+  }
+});
+
+test("Part E, Stage 31: arc/arcAddictionStats.ts and live/ArcAddictionProgressScreen.tsx never imported arc/arcAddictionArc.ts/AddictionArcState at all -- they read only AddictionEpisode/AddictionArcRound fields (already extracted by recordArcRound), so Part E's trim of AddictionArcState's own extra fields (markedAreas/supportive/stepIndex/...) can never affect what they render", () => {
+  assert.ok(!stats.includes("arcAddictionArc"));
+  assert.ok(!stats.includes("AddictionArcState"));
+  assert.ok(!progress.includes("arcAddictionArc"));
+  assert.ok(!progress.includes("AddictionArcState"));
 });

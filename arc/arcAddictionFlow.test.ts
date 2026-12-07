@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createAddictionProfile } from "./arcAddiction.ts";
 import type { AddictionProfile } from "./arcAddiction.ts";
-import { setArcRating } from "./arcAddictionArc.ts";
+import { createAddictionArcState, setArcRating } from "./arcAddictionArc.ts";
 import {
   closeStaleAddictionSession,
   createAddictionSession,
@@ -377,4 +377,75 @@ test("ARC_UPDATE only accepts the running ARC kind", () => {
   const updated = setArcRating(s.arc!, "efficacyRating", 5);
   assert.equal(run(s, [[{ type: "ARC_UPDATE", arc: updated }, 2]]).arc?.efficacyRating, 5);
   assert.equal(run(s, [[{ type: "ARC_UPDATE", arc: { ...updated, kind: "acceptance" } }, 2]]), s);
+});
+
+// ---------------------------------------------------------------------------
+// Part E, Stage 31: the ARC Addiction round trip through the ARC Urge
+// hand-off -- live/ArcAddictionSessionScreen.tsx's own completeUrgeHandoff
+// synthesizes the completed AddictionArcState via createAddictionArcState +
+// setArcRating (never a hand-built object literal), exactly mirrored here,
+// then dispatches it through the SAME reducer path every other round trip
+// in this file already exercises -- so a routing/field-mapping mistake in
+// that synthesis would fail here too, not just in a screen-level unit test.
+// ---------------------------------------------------------------------------
+
+test("capability-track round trip: START opens efficacy_arc, a synthesized efficacyRating-only completion (no acceptanceBefore/After/reactions, matching the capability track's own hand-off) lands as arcRounds[0].ratingAfter, skipped false, and advances to 'wait' exactly as before", () => {
+  const s = run(start(), [[{ type: "START", initialIntensity: 6 }, 1]]);
+  assert.equal(s.stage, "efficacy_arc");
+  assert.equal(s.arc?.kind, "efficacy");
+
+  let completedArc = createAddictionArcState("efficacy", profile(), s.arc!.startedAt);
+  completedArc = setArcRating(completedArc, "efficacyRating", 8);
+  const next = run(s, [[{ type: "ARC_COMPLETE", arc: completedArc }, 60]]);
+
+  assert.equal(next.stage, "wait", "advances to the next waiting round exactly as the old mini-ARC's own completion did");
+  assert.equal(next.episode.arcRounds.length, 1);
+  assert.equal(next.episode.arcRounds[0].kind, "efficacy");
+  assert.equal(next.episode.arcRounds[0].ratingAfter, 8);
+  assert.equal(next.episode.arcRounds[0].ratingBefore, null, "efficacy rounds never carry a 'before' rating");
+  assert.equal(next.episode.arcRounds[0].skipped, false);
+  assert.deepEqual(next.episode.acceptanceReactions, [], "the capability track never contributes a reaction");
+});
+
+test("capability-track round trip: a skipped hand-off (ARC_SKIP, no synthesized arc at all) still records the round as skipped and advances to 'wait', with no rating recorded", () => {
+  const s = run(start(), [[{ type: "START", initialIntensity: null }, 1]]);
+  const next = run(s, [[{ type: "ARC_SKIP" }, 2]]);
+  assert.equal(next.stage, "wait");
+  assert.equal(next.episode.arcRounds[0].skipped, true);
+  assert.equal(next.episode.arcRounds[0].ratingAfter, null);
+});
+
+test("acceptance-track round trip: ACTED -> LOG_BEHAVIOR opens acceptance_arc, a synthesized acceptanceBefore+acceptanceAfter+reactions completion (matching the acceptance track's own hand-off, 'before' captured locally before ever pushing away, 'reaction' carrying the self-criticism feeling named in the new engine) lands correctly in arcRounds and the episode's own acceptanceReactions, and advances to 'closing' with outcome 'acted' exactly as before", () => {
+  const atDecision = run(start(), [[{ type: "START", initialIntensity: null }, 1], [{ type: "ARC_SKIP" }, 2], [{ type: "WAIT_ELAPSED" }, 2 + 120]]);
+  const atBehaviorLog = run(atDecision, [[{ type: "ANSWER", choice: "act", episodeId: atDecision.episode.id }, 130]]);
+  assert.equal(atBehaviorLog.stage, "behavior_log");
+  const atAcceptance = run(atBehaviorLog, [[{ type: "LOG_BEHAVIOR", durationMinutes: 3 }, 140]]);
+  assert.equal(atAcceptance.stage, "acceptance_arc");
+  assert.equal(atAcceptance.arc?.kind, "acceptance");
+
+  let completedArc = createAddictionArcState("acceptance", profile(), atAcceptance.arc!.startedAt);
+  completedArc = setArcRating(completedArc, "acceptanceBefore", 3);
+  completedArc = setArcRating(completedArc, "acceptanceAfter", 7);
+  completedArc = { ...completedArc, reactions: ["בושה"] };
+  const done = run(atAcceptance, [[{ type: "ARC_COMPLETE", arc: completedArc }, 400]]);
+
+  assert.equal(done.stage, "closing");
+  assert.equal(done.episode.outcome, "acted");
+  const round = done.episode.arcRounds.at(-1)!;
+  assert.equal(round.kind, "acceptance");
+  assert.equal(round.ratingBefore, 3);
+  assert.equal(round.ratingAfter, 7);
+  assert.equal(round.skipped, false);
+  assert.deepEqual(done.episode.acceptanceReactions, ["בושה"]);
+});
+
+test("acceptance-track round trip: a skipped hand-off (ARC_SKIP) still closes the episode as 'acted' (acting on the urge is never conditional on completing the self-acceptance exercise), with no reaction recorded", () => {
+  const atBehaviorLog = run(start(), [[{ type: "ACTED" }, 1]]);
+  assert.equal(atBehaviorLog.stage, "behavior_log");
+  const atAcceptance = run(atBehaviorLog, [[{ type: "LOG_BEHAVIOR", durationMinutes: null }, 10]]);
+  const done = run(atAcceptance, [[{ type: "ARC_SKIP" }, 20]]);
+  assert.equal(done.stage, "closing");
+  assert.equal(done.episode.outcome, "acted");
+  assert.equal(done.episode.arcRounds.at(-1)!.skipped, true);
+  assert.deepEqual(done.episode.acceptanceReactions, []);
 });
