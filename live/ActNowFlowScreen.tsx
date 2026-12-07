@@ -8,6 +8,7 @@ import {
   advanceActNowSession,
   answerAcceptanceChoice,
   answerCompetingUrgeCheck,
+  answerPresenceThoughtCheck,
   answerUnpleasantFeelingCheck,
   completeActNowSession,
   createActNowSession,
@@ -18,6 +19,7 @@ import {
   setFirstActionText,
   setHeardSoundText,
   setPresenceRating,
+  setPresenceThoughtText,
   setUnpleasantFeelingName,
   toggleContractionRegion,
 } from "../arc/actNowFlow.ts";
@@ -147,7 +149,7 @@ import TimerDurationStepper from "./components/TimerDurationStepper.tsx";
 // shared so ARC Behaviour's own builder/playback screen (a later stage)
 // can render the exact same step UI without duplicating it.
 import ActNowCircleStepRenderer from "./components/ActNowCircleStepRenderer.tsx";
-import type { EncodingPhase } from "./components/ActNowCircleStepRenderer.tsx";
+import type { CutThoughtPhase, EncodingPhase } from "./components/ActNowCircleStepRenderer.tsx";
 import ActNowDwellStepRenderer from "./components/ActNowDwellStepRenderer.tsx";
 
 /**
@@ -314,6 +316,8 @@ export default function ActNowFlowScreen({
    */
   const [prefillSource, setPrefillSource] = useState<SavedArcExercise | null>(null);
   const [encodingPhase, setEncodingPhase] = useState<EncodingPhase>("spreading");
+  /** Presence/Encoding Upgrade task, Part A: cut_thought's own local phase -- same "not a session field, not a new ActNowStepId" convention as encodingPhase above. */
+  const [cutThoughtPhase, setCutThoughtPhase] = useState<CutThoughtPhase>("question");
   const [timerRun, setTimerRun] = useState<ActNowSmallActionTimerRun | null>(null);
   const [dwellTimerRun, setDwellTimerRun] = useState<ActNowDwellTimerRun | null>(null);
   const [eligibleManifests, setEligibleManifests] = useState<PurposeManifest[]>([]);
@@ -1338,6 +1342,7 @@ export default function ActNowFlowScreen({
     void syncFloatingTertiaryTimer(null);
     void clearSupportiveExperienceContext();
     setEncodingPhase("spreading");
+    setCutThoughtPhase("question");
     resetPerPracticeState();
     setPrefillSource(null);
     setUnpleasantFeelingDraftText("");
@@ -1978,6 +1983,33 @@ export default function ActNowFlowScreen({
     void finishFlow({ skipManifest: false });
   }
 
+  /**
+   * Presence/Encoding Upgrade task, Part A: answering cut_thought's own
+   * yes/no question only ever sets the field (answerPresenceThoughtCheck
+   * never advances by itself, same convention as answerUnpleasantFeelingCheck's
+   * own early-exit branch) and moves the LOCAL phase to whichever
+   * sub-UI comes next -- "no" shows CUT_THOUGHT_NO_THOUGHT_MESSAGE,
+   * "yes" reveals the thought-writing field. Neither answer advances
+   * the session itself yet; that's handleCutThoughtAdvance/
+   * handleSkipThoughtWrite's own job, fired by a later tap.
+   */
+  function handleAnswerThoughtPresent(thoughtPresent: boolean) {
+    updateSession((current) => answerPresenceThoughtCheck(current, thoughtPresent));
+    setCutThoughtPhase(thoughtPresent ? "write_thought" : "no_message");
+  }
+
+  /** cut_thought's own tap-to-advance, reached only from the "no_message"/"write_thought" sub-phases (never "question", which neuters the circle's own onAdvance -- see ActNowCircleStepRenderer.tsx's own doc). Resets cutThoughtPhase back to "question" so a LATER session (a fresh restartFlow, or -- defensively -- revisiting this step at all) never opens on a stale sub-phase. */
+  function handleCutThoughtAdvance() {
+    setCutThoughtPhase("question");
+    updateSession((current) => advanceActNowSession(current));
+  }
+
+  /** The explicit "עבור" skip button on the "write_thought" sub-phase -- clears any typed text AND advances in one action (merely tapping the still-visible circle with an empty field also works, via handleCutThoughtAdvance, but this is the zero-friction, no-keyboard-interaction path the spec calls for). */
+  function handleSkipThoughtWrite() {
+    updateSession((current) => setPresenceThoughtText(current, null));
+    handleCutThoughtAdvance();
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -2006,7 +2038,16 @@ export default function ActNowFlowScreen({
           />
         )}
         {session.currentStep === "choose_body_language" && renderChooseBodyLanguage()}
-        {["cut_thought", "widen_field", "sound_awareness", "acceptance", "regulation", "encoding"].includes(session.currentStep) && (
+        {[
+          "cut_thought",
+          "presence_dual_attention",
+          "presence_attention_transfer",
+          "widen_field",
+          "sound_awareness",
+          "acceptance",
+          "regulation",
+          "encoding",
+        ].includes(session.currentStep) && (
           <ActNowCircleStepRenderer
             session={session}
             copy={copy}
@@ -2015,6 +2056,11 @@ export default function ActNowFlowScreen({
             onAdvance={() => updateSession((current) => advanceActNowSession(current))}
             onEncodingAdvance={handleEncodingAdvance}
             onHeardSoundTextChange={(text) => updateSession((current) => setHeardSoundText(current, text))}
+            cutThoughtPhase={cutThoughtPhase}
+            onAnswerThoughtPresent={handleAnswerThoughtPresent}
+            onCutThoughtAdvance={handleCutThoughtAdvance}
+            onThoughtTextChange={(text) => updateSession((current) => setPresenceThoughtText(current, text))}
+            onSkipThoughtWrite={handleSkipThoughtWrite}
           />
         )}
       </ScrollView>

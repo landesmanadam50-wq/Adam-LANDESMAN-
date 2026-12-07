@@ -132,18 +132,80 @@ test("dwell_in_sensation renders ONLY BodyMapMagnifier (contraction marking), ne
   );
 });
 
-test("the 6 circle/mantra steps reuse ArcBodyMantraCircle's EXISTING stage ids unchanged -- never a new stage added to that shared component", () => {
+test("the circle/mantra steps reuse ArcBodyMantraCircle's EXISTING stage ids unchanged -- never a new stage added to that shared component", () => {
   for (const stageMapping of [
-    'cut_thought: { stage: "center_attention"',
     'widen_field: { stage: "visual_field"',
     'sound_awareness: { stage: "sound_awareness"',
     'acceptance: { stage: "acceptance_part_two"',
     'regulation: { stage: "regulation"',
+    'presence_dual_attention: { stage: "center_attention"',
+    'presence_attention_transfer: { stage: "center_attention"',
   ]) {
     assert.ok(circleStepRenderer.includes(stageMapping));
   }
   assert.ok(circleStepRenderer.includes('stage="encoding"'));
   assert.ok(screen.includes('stage="encoding"'), "the ARC Manifest pages block also reuses the encoding stage verbatim");
+});
+
+test("Presence/Encoding Upgrade task, Part A: cut_thought is now its own parent-owned multi-phase branch (same shape as encoding), reusing the \"center_attention\" stage directly -- never a plain stageMap entry", () => {
+  const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "cut_thought") {');
+  assert.ok(fnIndex !== -1);
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 1500);
+  assert.ok(fnBody.includes('stage="center_attention"'));
+  assert.ok(!circleStepRenderer.includes('cut_thought: { stage: "center_attention"'), "cut_thought must no longer be a plain stageMap entry, now that it's a dedicated branch");
+});
+
+test("cut_thought's own circle onAdvance is neutered (a no-op) during the 'question' phase specifically -- a stray tap must never silently skip the yes/no question, same hazard ArcBodyMantraCircle's own single-Pressable touch surface creates for the new encoding mantra-selection phase too", () => {
+  const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "cut_thought") {');
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 1500);
+  assert.ok(fnBody.includes('onAdvance={cutThoughtPhase === "question" ? noop : onCutThoughtAdvance}'));
+});
+
+test("cut_thought's Yes/No buttons call onAnswerThoughtPresent, and the 'write_thought' phase renders a TextInput beside the still-visible circle plus an explicit 'עבור' skip button -- never hiding the circle, same convention as sound_awareness's own TextInput sibling", () => {
+  const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "cut_thought") {');
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 1900);
+  assert.ok(fnBody.includes("onPress={() => onAnswerThoughtPresent(false)}"));
+  assert.ok(fnBody.includes("onPress={() => onAnswerThoughtPresent(true)}"));
+  assert.ok(fnBody.includes("value={session.presenceThoughtText ?? \"\"}"));
+  assert.ok(fnBody.includes("onChangeText={onThoughtTextChange}"));
+  assert.ok(fnBody.includes("onPress={onSkipThoughtWrite}"));
+});
+
+test("the 'no' sub-phase shows CUT_THOUGHT_NO_THOUGHT_MESSAGE as a belowCircleLines entry, never inside the circle's own mantra slot (which keeps showing the trainee's resolved feeling mantra, unchanged)", () => {
+  const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "cut_thought") {');
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 1500);
+  assert.ok(fnBody.includes('mantra={session.resolvedFeelingMantra}'));
+  assert.ok(fnBody.includes('belowCircleLines={cutThoughtPhase === "no_message" ? [CUT_THOUGHT_NO_THOUGHT_MESSAGE] : []}'));
+});
+
+test("the screen passes presence_dual_attention/presence_attention_transfer through the SAME shared ActNowCircleStepRenderer as every other circle step -- no separate rendering path, no separate screen", () => {
+  const includesIndex = screen.indexOf('"cut_thought",');
+  assert.ok(includesIndex !== -1);
+  const includesBody = screen.slice(includesIndex, includesIndex + 300);
+  assert.ok(includesBody.includes('"presence_dual_attention",'));
+  assert.ok(includesBody.includes('"presence_attention_transfer",'));
+});
+
+test("handleAnswerThoughtPresent only ever sets the session field and the local phase -- it never itself advances the session (both answers still have their own sub-phase UI to show first)", () => {
+  const fnIndex = screen.indexOf("function handleAnswerThoughtPresent(thoughtPresent: boolean) {");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
+  assert.ok(fnBody.includes("answerPresenceThoughtCheck(current, thoughtPresent)"));
+  assert.ok(fnBody.includes('setCutThoughtPhase(thoughtPresent ? "write_thought" : "no_message")'));
+  assert.ok(!fnBody.includes("advanceActNowSession"), "answering must never itself advance the session");
+});
+
+test("handleSkipThoughtWrite clears presenceThoughtText to null AND advances in one action, reusing handleCutThoughtAdvance rather than duplicating its reset-phase-then-advance logic", () => {
+  const fnIndex = screen.indexOf("function handleSkipThoughtWrite() {");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
+  assert.ok(fnBody.includes("setPresenceThoughtText(current, null)"));
+  assert.ok(fnBody.includes("handleCutThoughtAdvance();"));
+});
+
+test("restartFlow resets cutThoughtPhase back to \"question\", alongside the existing encodingPhase reset -- a fresh session must never open mid-phase on a stale sub-UI", () => {
+  const fnIndex = screen.indexOf("async function restartFlow() {");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }\n", fnIndex));
+  assert.ok(fnBody.includes('setEncodingPhase("spreading");'));
+  assert.ok(fnBody.includes('setCutThoughtPhase("question");'));
 });
 
 test("the mantra shown inside the circle is the trainee's own resolved supportive-feeling mantra, consistent across every mantra step (Stage 3's own documented simplification) -- the step's own distinct framing renders separately, as belowCircleLines", () => {
