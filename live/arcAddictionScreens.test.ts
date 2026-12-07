@@ -148,13 +148,9 @@ test("the old successMemory/Runner wiring is fully gone -- no ArcAddictionArcRun
   assert.ok(!session.includes("pendingArcRef"));
 });
 
-test("resolveUrgeTaskPhase resolves between_tasks for a task-less episode (returnToTaskId null), mid_task when the active TaskTimerRun matches returnToTaskId, before_task otherwise -- computed by the caller, never inside the shared engine, per the plan's own design", () => {
-  const fnIndex = session.indexOf("async function resolveUrgeTaskPhase(returnToTaskId: string | null)");
-  assert.ok(fnIndex !== -1);
-  const fnBody = session.slice(fnIndex, session.indexOf("\n}", fnIndex));
-  assert.ok(fnBody.includes('if (!returnToTaskId) return "between_tasks";'));
-  assert.ok(fnBody.includes("const activeRun = await loadTaskTimerRun();"));
-  assert.ok(fnBody.includes('return activeRun && activeRun.taskId === returnToTaskId ? "mid_task" : "before_task";'));
+test("resolveUrgeTaskPhase is imported from the shared arc/arcUrgeCapability.ts module, never re-derived locally -- the ARC Urge Choice Algorithm task moved it there so Need ARC's own mid-flow hand-off can share the exact same implementation", () => {
+  assert.ok(session.includes('import { resolveUrgeTaskPhase } from "../arc/arcUrgeCapability.ts";'));
+  assert.ok(!session.includes("async function resolveUrgeTaskPhase"));
 });
 
 test("the hand-off slot is read (and cleared) once per regained focus, in the SAME useFocusEffect as reload() -- exactly the moment the capability/acceptance route may have just written one", () => {

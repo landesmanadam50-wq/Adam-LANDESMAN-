@@ -23,7 +23,7 @@ import { BEHAVIOR_DURATION_QUICK_PICKS, resolveIntensityChoices, resolveIntensit
 import { createAddictionArcState, setArcRating } from "../arc/arcAddictionArc.ts";
 import type { AddictionSession, AddictionSessionEvent } from "../arc/arcAddictionFlow.ts";
 import { getActiveWaitRound, getCurrentWaitRound, getWaitRemainingSeconds, shouldShowGentleStopHint } from "../arc/arcAddictionFlow.ts";
-import type { ArcUrgeTaskPhase } from "../arc/arcUrgeCapability.ts";
+import { resolveUrgeTaskPhase } from "../arc/arcUrgeCapability.ts";
 import {
   ACCEPTANCE_ARC_INTRO,
   ARC_ADDICTION_ANSWER_NO,
@@ -47,25 +47,11 @@ import {
 import { formatRemainingTime } from "../arc/actionTimer.ts";
 import { getAddictionProfile } from "../data/arcAddictionStorage.ts";
 import { dispatchAddictionEvent, loadCurrentAddictionSession, subscribeAddictionSession } from "../data/arcAddictionSession.ts";
-import { loadTaskTimerRun } from "../data/storage.ts";
 import { clearArcAddictionUrgeHandoff, loadArcAddictionUrgeHandoff } from "../data/arcAddictionUrgeHandoff.ts";
 import type { AddictionUrgeHandoff } from "../data/arcAddictionUrgeHandoff.ts";
 import ArcAddictionRatingRow from "./components/ArcAddictionRatingRow.tsx";
 import ArcAddictionSuccessMemoryControls from "./components/ArcAddictionSuccessMemory.tsx";
 import { arcAddictionStyles as styles } from "./components/arcAddictionStyles.ts";
-
-/**
- * Part E: returnToTaskId === null -> this episode is task-less
- * ("between_tasks" for the capability track's own 3-way taskPhase);
- * otherwise an active TaskTimerRun for THAT task means the trainee is
- * mid-task ("mid_task"), anything else ("before_task") -- mirrors the
- * plan's own "computed by the caller, never inside the engine" design.
- */
-async function resolveUrgeTaskPhase(returnToTaskId: string | null): Promise<ArcUrgeTaskPhase> {
-  if (!returnToTaskId) return "between_tasks";
-  const activeRun = await loadTaskTimerRun();
-  return activeRun && activeRun.taskId === returnToTaskId ? "mid_task" : "before_task";
-}
 
 export default function ArcAddictionSessionScreen() {
   const [session, setSession] = useState<AddictionSession | null | undefined>(undefined);

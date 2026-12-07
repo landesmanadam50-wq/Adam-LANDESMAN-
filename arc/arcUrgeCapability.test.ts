@@ -1,10 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
-import { createArcUrgeCapabilitySession } from "./arcUrgeCapability.ts";
+import { createArcUrgeCapabilitySession, handoffSessionToArcUrgeCapability } from "./arcUrgeCapability.ts";
 import {
   advanceActNowSession,
   answerAcceptanceChoice,
+  answerCompetingUrgeCheck,
+  createActNowSession,
   resolveEncodingCapabilityImageryMantra,
   setFeelingSelection,
   setFirstActionText,
@@ -17,6 +21,11 @@ import {
 import type { ActNowSessionState } from "./actNowFlow.ts";
 import { resolveCapabilityFeelingLabel } from "./capabilityFeelingCatalog.ts";
 import { resolveEncodingSpreadMantra } from "./supportiveFeelingCatalog.ts";
+
+function read(rel: string): string {
+  return readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), "utf8");
+}
+const source = read("arc/arcUrgeCapability.ts");
 
 const NOW = "2026-11-10T08:00:00.000Z";
 
@@ -173,5 +182,41 @@ test("each of the 3 taskPhase values is carried through verbatim, and nothing el
     assert.equal(session.taskPhase, taskPhase);
     assert.equal(session.currentStep, "competing_urge_stop");
     assert.equal(session.mode, "arc_urge_capability");
+  }
+});
+
+// --- ARC Urge Choice Algorithm task, Part A: resolveUrgeTaskPhase + handoffSessionToArcUrgeCapability ---
+
+test("resolveUrgeTaskPhase is exported here (moved from live/ArcAddictionSessionScreen.tsx's own module-local copy) and resolves between_tasks for a task-less call, mid_task when the active TaskTimerRun matches the given taskId, before_task otherwise -- computed by the CALLER, never inside the shared engine", () => {
+  const fnIndex = source.indexOf("export async function resolveUrgeTaskPhase(returnToTaskId: string | null)");
+  assert.ok(fnIndex !== -1);
+  const fnBody = source.slice(fnIndex, source.indexOf("\n}", fnIndex));
+  assert.ok(fnBody.includes('if (!returnToTaskId) return "between_tasks";'));
+  assert.ok(fnBody.includes("const activeRun = await loadTaskTimerRun();"));
+  assert.ok(fnBody.includes('return activeRun && activeRun.taskId === returnToTaskId ? "mid_task" : "before_task";'));
+});
+
+test("handoffSessionToArcUrgeCapability flips mode/taskPhase/currentStep but preserves every already-entered field verbatim -- no restart, nothing re-asked", () => {
+  let taskSession = createActNowSession("task-77", NOW, "task");
+  taskSession = setFirstActionText(taskSession, "לקום ולכתוב את המסמך");
+  taskSession = answerCompetingUrgeCheck(taskSession, true);
+
+  const handed = handoffSessionToArcUrgeCapability(taskSession, "mid_task");
+
+  assert.equal(handed.mode, "arc_urge_capability");
+  assert.equal(handed.taskPhase, "mid_task");
+  assert.equal(handed.currentStep, "competing_urge_stop", "the capability track's own competing-urge sub-steps still run, under its own catalogs, but never re-ask yes/no or intensity");
+  assert.equal(handed.taskId, "task-77", "the real task this urge is about must never be dropped");
+  assert.equal(handed.firstActionText, "לקום ולכתוב את המסמך", "already-entered action text must never be re-asked");
+  assert.equal(handed.id, taskSession.id, "this is the SAME session instance continuing, never a freshly constructed one");
+  assert.equal(handed.startedAt, taskSession.startedAt);
+});
+
+test("handoffSessionToArcUrgeCapability works for all 3 taskPhase values", () => {
+  const taskSession = answerCompetingUrgeCheck(createActNowSession("task-1", NOW, "task"), true);
+  for (const taskPhase of ["mid_task", "before_task", "between_tasks"] as const) {
+    const handed = handoffSessionToArcUrgeCapability(taskSession, taskPhase);
+    assert.equal(handed.taskPhase, taskPhase);
+    assert.equal(handed.mode, "arc_urge_capability");
   }
 });
