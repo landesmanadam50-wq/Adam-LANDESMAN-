@@ -1992,8 +1992,19 @@ export default function ActNowFlowScreen({
             style={styles.secondaryButton}
             onPress={() => {
               const updated = answerUnpleasantFeelingCheck(session!, "ready_for_action");
-              setSession(updated);
-              void finishFlow({ skipManifest: true, sessionOverride: updated });
+              // Contextual Learning + ARC Urge task, Part B: mode
+              // "task" now continues to regulation/encoding instead of
+              // ending the flow here -- action imagery is mandatory,
+              // independent of reinforcing a positive feeling. ARC
+              // Feel (mode === "feel") keeps today's behavior exactly:
+              // it has no action to imagine, so this is still its real
+              // end-of-flow exit via finishFlow.
+              if (mode === "feel") {
+                setSession(updated);
+                void finishFlow({ skipManifest: true, sessionOverride: updated });
+              } else {
+                setSession(advanceActNowSession(updated));
+              }
             }}
           >
             {/* ARC Feel task: this early-exit choice means "I want to finish" here, never "I'm ready to act" (ARC Feel has no action to be ready for) -- same underlying "ready_for_action" value/transition either way, label only. */}
@@ -2065,8 +2076,15 @@ export default function ActNowFlowScreen({
             style={styles.primaryButton}
             onPress={() => {
               const updated = answerAcceptanceChoice(session!, "ready_for_action");
-              setSession(updated);
-              void finishFlow({ skipManifest: true, sessionOverride: updated });
+              // Contextual Learning + ARC Urge task, Part B: same
+              // mandatory-imagery mode split as renderUnpleasantFeelingCheck's
+              // own early-exit button above.
+              if (mode === "feel") {
+                setSession(updated);
+                void finishFlow({ skipManifest: true, sessionOverride: updated });
+              } else {
+                setSession(advanceActNowSession(updated));
+              }
             }}
           >
             {/* ARC Feel task: same label-only distinction as renderUnpleasantFeelingCheck's own early-exit button. */}

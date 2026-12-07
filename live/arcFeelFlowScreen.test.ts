@@ -49,6 +49,18 @@ test("the two 'ready_for_action' early-exit buttons (unpleasant_feeling_check's 
   assert.equal(occurrences.length, 2, "exactly the two early-exit buttons must carry this ternary -- never a third, never fewer");
 });
 
+test("Contextual Learning + ARC Urge task, Part B: the two 'ready_for_action' early-exit buttons keep calling finishFlow directly ONLY for mode === \"feel\" -- for every other mode they now advance the session instead (regulation, then encoding), never ending the flow here", () => {
+  const checkFnIndex = screen.indexOf("function renderUnpleasantFeelingCheck()");
+  const checkFnBody = screen.slice(checkFnIndex, screen.indexOf("function renderUnpleasantFeelingName", checkFnIndex));
+  assert.ok(checkFnBody.includes("const updated = answerUnpleasantFeelingCheck(session!, \"ready_for_action\");"));
+  assert.ok(checkFnBody.includes('if (mode === "feel") {\n                setSession(updated);\n                void finishFlow({ skipManifest: true, sessionOverride: updated });\n              } else {\n                setSession(advanceActNowSession(updated));\n              }'));
+
+  const choiceFnIndex = screen.indexOf("function renderAcceptanceChoice()");
+  const choiceFnBody = screen.slice(choiceFnIndex, screen.indexOf("function renderChooseBodyLanguage", choiceFnIndex));
+  assert.ok(choiceFnBody.includes("const updated = answerAcceptanceChoice(session!, \"ready_for_action\");"));
+  assert.ok(choiceFnBody.includes('if (mode === "feel") {\n                setSession(updated);\n                void finishFlow({ skipManifest: true, sessionOverride: updated });\n              } else {\n                setSession(advanceActNowSession(updated));\n              }'));
+});
+
 test("unpleasant_feeling_check's 'strengthen_positive' button resolves feelingKey (via resolveArcFeelKeyAndPrefill) for mode === \"feel\" -- the ONLY point this path ever learns its scoping key, since it never visits unpleasant_feeling_name at all", () => {
   const fnIndex = screen.indexOf("function renderUnpleasantFeelingCheck()");
   const fnBody = screen.slice(fnIndex, screen.indexOf("function renderUnpleasantFeelingName", fnIndex));
