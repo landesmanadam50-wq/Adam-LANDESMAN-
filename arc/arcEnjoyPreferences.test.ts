@@ -10,6 +10,7 @@ import {
   sortByPreferenceBoost,
   toggleLike,
   type ArcEnjoyPreference,
+  type ArcEnjoyPreferenceCategory,
 } from "./arcEnjoyPreferences.ts";
 
 test("toggleLike creates a fresh entry at likeCount 1 when liking something with no prior entry, and leaves an unliked never-recorded entry simply absent", () => {
@@ -177,4 +178,27 @@ test("mantra likes never collide with any other category's own entries, even for
   prefs = incrementPreference(prefs, "mantra", "shared-id", "2026-11-10T08:00:00.000Z");
   assert.equal(isLiked(prefs, "manifest_behavior", "shared-id"), false);
   assert.equal(isLiked(prefs, "mantra", "shared-id"), true);
+});
+
+// --- Contextual Learning + ARC Urge task, Part A: the 4 new categories are plain users of the SAME generic functions, confirming nothing here needed to change for them ---
+
+test("urge_capability_positive_feeling / urge_acceptance_positive_feeling / posfeel_body_language / posfeel_mantra all work with the existing generic functions and never collide with each other or any pre-existing category, even for the SAME literal id", () => {
+  const newCategories: ArcEnjoyPreferenceCategory[] = [
+    "urge_capability_positive_feeling",
+    "urge_acceptance_positive_feeling",
+    "posfeel_body_language",
+    "posfeel_mantra",
+  ];
+  let prefs: ArcEnjoyPreference[] = [];
+  for (const category of newCategories) {
+    prefs = incrementPreference(prefs, category, "shared-id", "2026-11-10T08:00:00.000Z");
+  }
+  for (const category of newCategories) {
+    assert.equal(isLiked(prefs, category, "shared-id"), true);
+    assert.equal(resolvePreference(prefs, category, "shared-id")?.likeCount, 1);
+  }
+  assert.equal(isLiked(prefs, "mantra", "shared-id"), false, "none of the 4 new categories' likes leak into the pre-existing unscoped mantra category");
+
+  const sorted = sortByPreferenceBoost([{ id: "a" }, { id: "b" }], prefs, "posfeel_mantra");
+  assert.deepEqual(sorted.map((entry) => entry.id), ["a", "b"], "neither option has a posfeel_mantra entry yet, so original order is preserved");
 });

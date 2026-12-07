@@ -77,7 +77,51 @@ export type ArcEnjoyPreferenceCategory =
    * the generic incrementPreference/sortByPreferenceBoost/isLiked
    * below -- never through a composite-id wrapper module.
    */
-  | "mantra";
+  | "mantra"
+  /**
+   * Contextual Learning + ARC Urge task, Part A: the ARC Urge
+   * capability track's own positive-feeling like, scoped PER TRACK
+   * only (not per taskIdentityId/feelingKey) -- the spec names exactly
+   * one flat emotional context for this track ("ההקשר הרגשי במסלול
+   * המסוגלות"), so this is read/written directly via the generic
+   * incrementPreference/resolveAutoSelectedByPreference below, same
+   * "mantra"-style unscoped usage, never through a composite-id
+   * wrapper module.
+   */
+  | "urge_capability_positive_feeling"
+  /**
+   * Contextual Learning + ARC Urge task, Part A: the ARC Urge
+   * self-acceptance track's own positive-feeling like, scoped by that
+   * track's own negative/self-criticism feeling key (the SAME
+   * resolveArcFeelKey convention "feel_positive_feeling" already uses,
+   * just a separate category so the two tracks' rankings never mix) --
+   * every consumer goes through arc/feelingComponentPreferences.ts's
+   * existing composite-id wrapper, passing this category instead of
+   * "feel_positive_feeling".
+   */
+  | "urge_acceptance_positive_feeling"
+  /**
+   * Contextual Learning + ARC Urge task, Part A, item 2: body language
+   * liked in the context of the POSITIVE feeling the trainee actually
+   * chose this session (session.selectedFeeling ?? customFeelingText,
+   * trimmed) -- a NEW key dimension, distinct from "task_body_language"
+   * (per task identity) and "feel_body_language" (per NEGATIVE
+   * feeling/sensation). Every consumer goes through the new
+   * arc/positiveFeelingComponentPreferences.ts composite-id wrapper
+   * (a deliberate sibling of feelingComponentPreferences.ts, never a
+   * reuse of it, for the same "would be semantically misleading at
+   * every call site" reason that module's own header gives). Applies
+   * uniformly across Need ARC, ARC Feel, and both ARC Urge tracks.
+   */
+  | "posfeel_body_language"
+  /**
+   * Contextual Learning + ARC Urge task, Part A, item 2: the personal
+   * mantra's own like, scoped the SAME way as "posfeel_body_language"
+   * above (by the chosen positive feeling) -- this is the mantra
+   * category's first-ever scoped tier; the existing plain "mantra"
+   * category above remains the final, unscoped fallback tier.
+   */
+  | "posfeel_mantra";
 
 export interface ArcEnjoyPreference {
   category: ArcEnjoyPreferenceCategory;
