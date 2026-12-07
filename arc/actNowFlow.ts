@@ -474,6 +474,20 @@ export function setFeelingSelection(session: ActNowSessionState, selectedFeeling
   };
 }
 
+/**
+ * Step `need_selection` (capability track only): a catalog key clears
+ * customNeedText, typed/picked-from-history custom text clears
+ * identifiedNeedKey -- same mutual-exclusivity convention as
+ * setFeelingSelection's selectedFeeling/customFeelingText. Never
+ * advances by itself -- naming is optional (arc/needCatalog.ts's own
+ * NEED_GENERAL_KEY fallback exists for exactly the no-selection case),
+ * the screen's own always-enabled "continue" button calls
+ * advanceActNowSession.
+ */
+export function setIdentifiedNeed(session: ActNowSessionState, identifiedNeedKey: string | null, customNeedText: string | null): ActNowSessionState {
+  return { ...session, identifiedNeedKey, customNeedText: customNeedText?.trim() || null };
+}
+
 /** Sets the action text shown throughout the flow (mantras, imagery) -- in the new flow this is set exactly once, automatically, from the linked task's own title (live/ActNowFlowScreen.tsx's mount effect), never typed in by the trainee. Kept as a plain setter (rather than folded into createActNowSession) so it stays a pure, synchronous function while the task lookup that feeds it stays in the screen layer. */
 export function setFirstActionText(session: ActNowSessionState, firstActionText: string): ActNowSessionState {
   return { ...session, firstActionText };

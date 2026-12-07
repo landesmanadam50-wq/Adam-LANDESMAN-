@@ -18,6 +18,7 @@ import {
   setFeelingSelection,
   setFirstActionText,
   setHeardSoundText,
+  setIdentifiedNeed,
   setPersonalMantra,
   setPresenceRating,
   setPresenceThoughtText,
@@ -33,6 +34,7 @@ import { createArcFeelSession, resolveArcFeelKey } from "../arc/arcFeel.ts";
 import { ACT_NOW_STEP_COPY } from "../arc/actNowCopy.ts";
 import { SUPPORTIVE_FEELINGS } from "../arc/supportiveFeelingCatalog.ts";
 import { UNPLEASANT_FEELINGS } from "../arc/unpleasantFeelingCatalog.ts";
+import { NEED_CATALOG } from "../arc/needCatalog.ts";
 import ArcAddictionRatingRow from "./components/ArcAddictionRatingRow.tsx";
 // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
 // arc/actNowSaving.ts's own ActNowSnapshot mechanism (single-value-per-
@@ -132,6 +134,7 @@ import {
 import { resolveBodyLanguageInstructionLines } from "../arc/bodyLanguageSecondPersonCopy.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
 import {
+  addCustomNeed,
   addCustomUnpleasantFeeling,
   getTask,
   loadActNowSmallActionTimerRun,
@@ -146,6 +149,7 @@ import {
   loadArcMantras,
   upsertArcMantra,
   loadArcBehaviourSession,
+  loadCustomNeeds,
   loadCustomUnpleasantFeelings,
   loadPurposeManifests,
   loadSavedArcExercises,
@@ -353,6 +357,9 @@ export default function ActNowFlowScreen({
   /** The trainee's own previously-added unpleasant-feeling labels (arc/unpleasantFeelingCatalog.ts's fixed starter list is static, never loaded) -- loaded once the trainee reaches unpleasant_feeling_name, same per-step-load convention as bodyLanguagePrefs above. */
   const [customUnpleasantFeelings, setCustomUnpleasantFeelings] = useState<string[]>([]);
   const [unpleasantFeelingDraftText, setUnpleasantFeelingDraftText] = useState("");
+  /** Contextual Learning + ARC Urge task, Part C step 3: the trainee's own previously-added custom need labels (arc/needCatalog.ts's own NEED_CATALOG is static, never loaded) -- same per-step-load convention as customUnpleasantFeelings above. */
+  const [customNeeds, setCustomNeeds] = useState<string[]>([]);
+  const [needDraftText, setNeedDraftText] = useState("");
   /**
    * ARC Enjoy task, section 1/7: the generic, session-level "I liked
    * this exercise" signal -- category "exercise_session", a fixed
@@ -632,6 +639,18 @@ export default function ActNowFlowScreen({
     let cancelled = false;
     void loadCustomUnpleasantFeelings().then((loaded) => {
       if (!cancelled) setCustomUnpleasantFeelings(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.currentStep]);
+
+  /** Contextual Learning + ARC Urge task, Part C step 3: the trainee's own previously-added custom need labels -- same "loaded only once this step is actually reached" convention as the unpleasant-feeling effect above. */
+  useEffect(() => {
+    if (!session || session.currentStep !== "need_selection") return;
+    let cancelled = false;
+    void loadCustomNeeds().then((loaded) => {
+      if (!cancelled) setCustomNeeds(loaded);
     });
     return () => {
       cancelled = true;
@@ -1925,6 +1944,62 @@ export default function ActNowFlowScreen({
     );
   }
 
+  /**
+   * Contextual Learning + ARC Urge task, Part C step 3 (ARC Urge
+   * capability track only): "what need is your urge trying to answer?"
+   * -- a fixed catalog (arc/needCatalog.ts's own NEED_CATALOG) + the
+   * trainee's own previously-added custom need labels + a free-text
+   * "add your own" input that both selects AND persists the new label
+   * for future sessions, same structure as renderUnpleasantFeelingName
+   * above. Identification is optional (NEED_GENERAL_KEY's own fallback
+   * exists for exactly the no-selection case), so "continue" is always
+   * enabled -- never gated the way goal_feeling's own button is on a
+   * resolved mantra, since needs have no mantra concept.
+   */
+  function renderNeedSelection() {
+    return (
+      <View style={styles.stepBlock}>
+        <Text style={styles.prompt}>{copy.question}</Text>
+        <View style={styles.chipRow}>
+          {NEED_CATALOG.map((entry) => {
+            const selected = session!.identifiedNeedKey === entry.key;
+            return (
+              <Pressable key={entry.key} style={[styles.chip, selected && styles.chipSelected]} onPress={() => updateSession((current) => setIdentifiedNeed(current, entry.key, null))}>
+                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{entry.label}</Text>
+              </Pressable>
+            );
+          })}
+          {customNeeds.map((label) => {
+            const selected = session!.identifiedNeedKey === null && session!.customNeedText === label;
+            return (
+              <Pressable key={label} style={[styles.chip, selected && styles.chipSelected]} onPress={() => updateSession((current) => setIdentifiedNeed(current, null, label))}>
+                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={styles.row}>
+          <TextInput style={styles.textInput} placeholder="צורך אחר..." value={needDraftText} onChangeText={setNeedDraftText} textAlign="right" />
+          <Pressable
+            style={[styles.secondaryButton, !needDraftText.trim() && styles.primaryButtonDisabled]}
+            disabled={!needDraftText.trim()}
+            onPress={() => {
+              const label = needDraftText.trim();
+              void addCustomNeed(label).then((updatedList) => setCustomNeeds(updatedList));
+              updateSession((current) => setIdentifiedNeed(current, null, label));
+              setNeedDraftText("");
+            }}
+          >
+            <Text style={styles.secondaryButtonText}>הוסף</Text>
+          </Pressable>
+        </View>
+        <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => advanceActNowSession(current))}>
+          <Text style={styles.primaryButtonText}>המשך</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   function renderGoalFeeling() {
     // Likes Stage 4: net new -- feelings were never boosted before
     // this stage. Task-scoped (per this task identity's own
@@ -2333,6 +2408,7 @@ export default function ActNowFlowScreen({
         {session.currentStep === "unpleasant_feeling_name" && renderUnpleasantFeelingName()}
         {session.currentStep === "acceptance_choice" && renderAcceptanceChoice()}
         {session.currentStep === "urge_body_mark" && renderUrgeBodyMark()}
+        {session.currentStep === "need_selection" && renderNeedSelection()}
         {session.currentStep === "goal_feeling" && renderGoalFeeling()}
         {session.currentStep === "dwell_in_sensation" && (
           <ActNowDwellStepRenderer

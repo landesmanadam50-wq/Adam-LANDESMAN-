@@ -21,6 +21,7 @@ import {
   setFeelingSelection,
   setFirstActionText,
   setHeardSoundText,
+  setIdentifiedNeed,
   setOpeningRegion,
   setPersonalMantra,
   setPresenceRating,
@@ -371,6 +372,19 @@ test("setFeelingSelection is mode-aware: mode \"arc_urge_capability\" resolves a
 
   const taskSession = setFeelingSelection(createActNowSession(null, NOW, "task"), "calm", null);
   assert.equal(taskSession.resolvedFeelingMantra, "אתה מאפשר לעצמך להירגע", "mode \"task\" must still resolve against the original SUPPORTIVE_FEELINGS catalog, unchanged");
+});
+
+test("setIdentifiedNeed sets both fields, trims custom text to null when blank, and each call is independent of the field it doesn't touch -- same mutual-exclusivity convention as setFeelingSelection", () => {
+  const catalogChosen = setIdentifiedNeed(createActNowSession(null, NOW, "arc_urge_capability"), "calm", null);
+  assert.equal(catalogChosen.identifiedNeedKey, "calm");
+  assert.equal(catalogChosen.customNeedText, null);
+
+  const customChosen = setIdentifiedNeed(catalogChosen, null, "  לברוח מהמחשבות  ");
+  assert.equal(customChosen.identifiedNeedKey, null, "picking custom text must clear any previously-chosen catalog key");
+  assert.equal(customChosen.customNeedText, "לברוח מהמחשבות", "custom text is trimmed");
+
+  const blanked = setIdentifiedNeed(customChosen, null, "   ");
+  assert.equal(blanked.customNeedText, null, "blank custom text trims to null, same as every other free-text setter in this module");
 });
 
 test("setFirstActionText / setDesiredSuccessText / setHeardSoundText set only their own field", () => {

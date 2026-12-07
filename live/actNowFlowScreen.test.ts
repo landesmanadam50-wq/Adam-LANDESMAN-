@@ -990,3 +990,21 @@ test("renderUrgeBodyMark exists, is wired to session.currentStep === \"urge_body
   assert.ok(!fnBody.includes("contractionRegions") && !fnBody.includes("openingRegions"), "urgeBodyMarks is its own independent third body-marking array, never aliased onto the other two");
   assert.ok(fnBody.includes("advanceActNowSession(current)"), "marking is optional -- the continue button advances unconditionally, with or without any mark");
 });
+
+test("renderNeedSelection exists, is wired to session.currentStep === \"need_selection\" in the main render chain between urge_body_mark and goal_feeling, renders the NEED_CATALOG chips + persisted custom-need chips + a free-text add input that both selects and persists via addCustomNeed, and never gates its continue button", () => {
+  assert.ok(screen.includes("function renderNeedSelection()"));
+  assert.ok(screen.includes('{session.currentStep === "need_selection" && renderNeedSelection()}'));
+  const urgeBodyMarkIndex = screen.indexOf('{session.currentStep === "urge_body_mark" && renderUrgeBodyMark()}');
+  const needSelectionIndex = screen.indexOf('{session.currentStep === "need_selection" && renderNeedSelection()}');
+  const goalFeelingIndex = screen.indexOf('{session.currentStep === "goal_feeling" && renderGoalFeeling()}');
+  assert.ok(urgeBodyMarkIndex < needSelectionIndex && needSelectionIndex < goalFeelingIndex, "the mount point must sit between urge_body_mark and goal_feeling, matching the step graph's own need_selection routing");
+
+  const fnIndex = screen.indexOf("function renderNeedSelection()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderGoalFeeling()", fnIndex));
+  assert.ok(fnBody.includes("NEED_CATALOG.map((entry)"), "catalog chips come from arc/needCatalog.ts's own NEED_CATALOG, never a second need list");
+  assert.ok(fnBody.includes("setIdentifiedNeed(current, entry.key, null)"), "picking a catalog chip must clear any previously-typed custom text");
+  assert.ok(fnBody.includes("customNeeds.map((label)"), "the trainee's own previously-added custom need labels render as their own chip row, same convention as customUnpleasantFeelings");
+  assert.ok(fnBody.includes("setIdentifiedNeed(current, null, label)"), "picking a history chip must clear any previously-chosen catalog key");
+  assert.ok(fnBody.includes("addCustomNeed(label)") && fnBody.includes("setCustomNeeds(updatedList)"), "the add button must both select AND persist the new label for future sessions");
+  assert.ok(!fnBody.includes("disabled={!session!") && !fnBody.includes("primaryButtonDisabled} onPress={() => updateSession((current) => advanceActNowSession"), "identification is optional (NEED_GENERAL_KEY's own fallback exists for exactly the no-selection case) -- continue is never gated, unlike goal_feeling's own mantra-gated button");
+});
