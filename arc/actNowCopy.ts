@@ -25,7 +25,15 @@ export const ACT_NOW_STEP_COPY: Record<ActNowStepId, ActNowStepCopy> = {
     question: "",
   },
   presence_rating: { instruction: "", question: "עד כמה אתה מרגיש נוכח ברגע הזה?" },
-  cut_thought: { instruction: "תשומת לב לנקודה" },
+  // Presence/Encoding Upgrade task, Part A: cut_thought is now a
+  // multi-phase step (see live/components/ActNowCircleStepRenderer.tsx's
+  // own CutThoughtPhase) -- `question` is shown on its own first
+  // ("question") phase; CUT_THOUGHT_NO_THOUGHT_MESSAGE below is a
+  // DIFFERENT, deliberately-distinct string shown only on the "no"
+  // sub-phase, never this `instruction`.
+  cut_thought: { instruction: "", question: "האם יש מחשבה שנוכחת כרגע?" },
+  presence_dual_attention: { instruction: "אתה שם לב לנקודה ובו־זמנית שם לב למחשבה שלך." },
+  presence_attention_transfer: { instruction: "אתה מעביר את תשומת הלב לנקודה." },
   widen_field: { instruction: "הרחבת שדה הראייה" },
   sound_awareness: { instruction: "תשומת לב לצלילים", question: "איזה צליל אתה שומע עכשיו?" },
   unpleasant_feeling_check: { instruction: "", question: "האם אתה חווה רגש לא נעים כרגע?" },
@@ -38,3 +46,16 @@ export const ACT_NOW_STEP_COPY: Record<ActNowStepId, ActNowStepCopy> = {
   regulation: { instruction: "המשך להעמיק בעדינות את הפתיחה" },
   encoding: { instruction: "פתח את התנועה עד הסוף, בטווח שנוח לך" },
 };
+
+/**
+ * Presence/Encoding Upgrade task, Part A: cut_thought's own "no"
+ * sub-phase message -- deliberately DIFFERENT wording from the
+ * existing "תשומת לב לנקודה" instruction this step used to show
+ * unconditionally (per the user's own exact spec text), never the
+ * same string reused. Not part of ACT_NOW_STEP_COPY since it belongs
+ * to one sub-phase of a step, not a whole step.
+ */
+export const CUT_THOUGHT_NO_THOUGHT_MESSAGE = "אתה שם לב לנקודה";
+
+/** cut_thought's own "yes" sub-phase -- the TextInput's placeholder, shown beside the still-visible circle (same pattern as sound_awareness's own heardSoundText field). */
+export const CUT_THOUGHT_WRITE_THOUGHT_PLACEHOLDER = "כתוב את המחשבה שלך (רשות)";
