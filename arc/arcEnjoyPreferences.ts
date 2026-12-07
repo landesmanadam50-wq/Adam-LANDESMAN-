@@ -63,7 +63,21 @@ export type ArcEnjoyPreferenceCategory =
   | "feel_body_language"
   | "feel_positive_feeling"
   /** The per-feeling whole-exercise like -- reaching exactly 2 likes for a feeling key promotes that run's SavedArcExercise (source "arc_feel") to "preferred", mirroring task_exercise_session's own 2nd-like rule exactly. */
-  | "feel_exercise_session";
+  | "feel_exercise_session"
+  /**
+   * Presence/Encoding Upgrade task, Part C: the SAME accumulating-
+   * weight usage as "body_language"/"manifest_behavior" above, but for
+   * a personal mantra (arc/arcMantra.ts) chosen at the `encoding` step
+   * of the shared Need ARC / ARC Feel flow. Deliberately UNSCOPED --
+   * never prefixed by a taskIdentityId or feelingKey like the task_
+   * and feel_ categories above -- since a mantra's history and like count
+   * are explicitly shared between Need ARC and ARC Feel (the spec's
+   * own "the history will be shared between Need ARC and ARC Feel").
+   * `id` here is always a plain ArcMantra.id, read/written directly via
+   * the generic incrementPreference/sortByPreferenceBoost/isLiked
+   * below -- never through a composite-id wrapper module.
+   */
+  | "mantra";
 
 export interface ArcEnjoyPreference {
   category: ArcEnjoyPreferenceCategory;

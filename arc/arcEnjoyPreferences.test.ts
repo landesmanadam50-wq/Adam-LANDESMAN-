@@ -156,3 +156,25 @@ test("pickWeightedBehavior gives a liked behavior a larger share of the draw whi
   // The unliked behavior must still be reachable -- never a zero-probability option.
   assert.equal(pickWeightedBehavior(behaviors, prefs, () => 5)?.id, "unliked");
 });
+
+// --- Presence/Encoding Upgrade task, Part C: the new "mantra" category is a plain, UNSCOPED user of the SAME generic functions, confirming nothing here needed to change for it ---
+
+test("incrementPreference/sortByPreferenceBoost/isLiked all work for the new \"mantra\" category exactly like every other category -- this is confirmation, not new logic", () => {
+  let prefs: ArcEnjoyPreference[] = [];
+  prefs = incrementPreference(prefs, "mantra", "m1", "2026-11-10T08:00:00.000Z");
+  prefs = incrementPreference(prefs, "mantra", "m1", "2026-11-11T08:00:00.000Z");
+  prefs = incrementPreference(prefs, "mantra", "m2", "2026-11-12T08:00:00.000Z");
+  assert.equal(resolvePreference(prefs, "mantra", "m1")?.likeCount, 2);
+  assert.equal(isLiked(prefs, "mantra", "m1"), true);
+  assert.equal(isLiked(prefs, "mantra", "m3"), false, "a mantra never liked has no entry at all, and is correctly reported as not liked");
+
+  const sorted = sortByPreferenceBoost([{ id: "m2" }, { id: "m1" }, { id: "m3" }], prefs, "mantra");
+  assert.deepEqual(sorted.map((entry) => entry.id), ["m1", "m2", "m3"], "ranked strictly by likeCount desc (m1=2, m2=1, m3=0), ties broken by original order");
+});
+
+test("mantra likes never collide with any other category's own entries, even for the SAME literal id", () => {
+  let prefs: ArcEnjoyPreference[] = [];
+  prefs = incrementPreference(prefs, "mantra", "shared-id", "2026-11-10T08:00:00.000Z");
+  assert.equal(isLiked(prefs, "manifest_behavior", "shared-id"), false);
+  assert.equal(isLiked(prefs, "mantra", "shared-id"), true);
+});
