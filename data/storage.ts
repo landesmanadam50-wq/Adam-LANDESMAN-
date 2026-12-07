@@ -88,6 +88,7 @@ import { normalizeFeelSupportiveAction } from "../arc/feelSupportiveAction.ts";
 import type { FeelSupportiveAction } from "../arc/feelSupportiveAction.ts";
 import { normalizeNeedAnsweringAction } from "../arc/needAnsweringAction.ts";
 import type { NeedAnsweringAction } from "../arc/needAnsweringAction.ts";
+import type { NeedAnsweringActionTimerRun } from "../arc/needAnsweringActionTimer.ts";
 import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
 import { normalizeTaskStageProgress } from "../arc/taskStageProgress.ts";
 import type { TaskStageProgress } from "../arc/taskStageProgress.ts";
@@ -2288,6 +2289,35 @@ export async function loadNeedAnsweringActions(): Promise<NeedAnsweringAction[]>
 
 export async function saveNeedAnsweringActions(actions: NeedAnsweringAction[]): Promise<void> {
   await AsyncStorage.setItem(NEED_ANSWERING_ACTIONS_KEY, JSON.stringify(actions));
+}
+
+/**
+ * Contextual Learning + ARC Urge task, Part C step 7: NeedAnsweringActionTimerRun's
+ * own single slot, exact mirror of ACT_NOW_SMALL_ACTION_TIMER_KEY's own
+ * shape -- deliberately its own key, never sharing that slot (this
+ * timer runs only between tasks, after the capability track's own
+ * encoding finishes, never alongside Need ARC's first-action timer).
+ */
+const NEED_ANSWERING_ACTION_TIMER_KEY = "archi.needAnsweringActionTimer.v1";
+
+/** Single-slot read, exact mirror of loadActNowSmallActionTimerRun's own shape -- null when no need-answering-action timer is currently in flight. */
+export async function loadNeedAnsweringActionTimerRun(): Promise<NeedAnsweringActionTimerRun | null> {
+  const raw = await AsyncStorage.getItem(NEED_ANSWERING_ACTION_TIMER_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as NeedAnsweringActionTimerRun;
+  } catch (error) {
+    console.warn("[storage] Stored NeedAnsweringActionTimerRun is not valid JSON -- treating as no run in flight rather than crashing.", error);
+    return null;
+  }
+}
+
+export async function saveNeedAnsweringActionTimerRun(run: NeedAnsweringActionTimerRun): Promise<void> {
+  await AsyncStorage.setItem(NEED_ANSWERING_ACTION_TIMER_KEY, JSON.stringify(run));
+}
+
+export async function clearNeedAnsweringActionTimerRun(): Promise<void> {
+  await AsyncStorage.removeItem(NEED_ANSWERING_ACTION_TIMER_KEY);
 }
 
 /**

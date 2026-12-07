@@ -144,6 +144,30 @@ test("saveNeedAnsweringActions is a plain whole-array write, mirroring saveFeelS
   assert.ok(fnBody.includes("await AsyncStorage.setItem(NEED_ANSWERING_ACTIONS_KEY, JSON.stringify(actions));"));
 });
 
+// --- Contextual Learning + ARC Urge task, Part C step 7: NeedAnsweringActionTimerRun's own single slot ---
+
+test("NeedAnsweringActionTimerRun has its own dedicated single-slot storage key, completely separate from ACT_NOW_SMALL_ACTION_TIMER_KEY -- a load/save/clear set mirroring loadActNowSmallActionTimerRun's own exact template", () => {
+  assert.match(storageModule, /const NEED_ANSWERING_ACTION_TIMER_KEY = "archi\.needAnsweringActionTimer\.v1";/);
+  assert.match(storageModule, /export async function loadNeedAnsweringActionTimerRun\(\): Promise<NeedAnsweringActionTimerRun \| null>/);
+  assert.match(storageModule, /export async function saveNeedAnsweringActionTimerRun\(run: NeedAnsweringActionTimerRun\): Promise<void>/);
+  assert.match(storageModule, /export async function clearNeedAnsweringActionTimerRun\(\): Promise<void>/);
+});
+
+test("loadNeedAnsweringActionTimerRun returns null when nothing has ever been saved, never throwing on invalid JSON, mirroring loadActNowSmallActionTimerRun's own exact shape", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function loadNeedAnsweringActionTimerRun(): Promise<NeedAnsweringActionTimerRun | null> {", 600);
+  assert.ok(fnBody.includes("const raw = await AsyncStorage.getItem(NEED_ANSWERING_ACTION_TIMER_KEY);"));
+  assert.ok(fnBody.includes("if (!raw) return null;"));
+  assert.ok(fnBody.includes("return JSON.parse(raw) as NeedAnsweringActionTimerRun;"));
+  assert.ok(fnBody.includes("console.warn("), "a parse failure must warn and return null rather than crash");
+});
+
+test("saveNeedAnsweringActionTimerRun is a plain single-object write, and clearNeedAnsweringActionTimerRun removes the key entirely -- mirroring saveActNowSmallActionTimerRun/clearActNowSmallActionTimerRun's own exact convention", () => {
+  const saveBody = sliceFunctionBody(storageModule, "export async function saveNeedAnsweringActionTimerRun(run: NeedAnsweringActionTimerRun): Promise<void> {", 200);
+  assert.ok(saveBody.includes("await AsyncStorage.setItem(NEED_ANSWERING_ACTION_TIMER_KEY, JSON.stringify(run));"));
+  const clearBody = sliceFunctionBody(storageModule, "export async function clearNeedAnsweringActionTimerRun(): Promise<void> {", 150);
+  assert.ok(clearBody.includes("await AsyncStorage.removeItem(NEED_ANSWERING_ACTION_TIMER_KEY);"));
+});
+
 // --- ARC Strategy task: ArcStrategy + ArcStrategyStage's own stores ---
 
 test("ArcStrategy has its own dedicated storage key, a load/save/get/upsert/delete set mirroring loadPersonalDevelopmentPrograms's own exact template", () => {
