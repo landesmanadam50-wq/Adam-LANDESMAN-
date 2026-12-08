@@ -26,6 +26,8 @@ import {
   setPresenceThoughtText,
   setUnpleasantFeelingName,
   skipNeedAnsweringActionChoice,
+  reuseRegulationBodyLanguageForPositive,
+  togglePositiveBodyLanguageOption,
   toggleContractionRegion,
   toggleUrgeBodyMarkRegion,
 } from "../arc/actNowFlow.ts";
@@ -36,7 +38,7 @@ import type { ArcMantra } from "../arc/arcMantra.ts";
 import { createArcFeelSession, resolveArcFeelKey } from "../arc/arcFeel.ts";
 import { createArcUrgeCapabilitySession, handoffSessionToArcUrgeCapability, resolveUrgeTaskPhase } from "../arc/arcUrgeCapability.ts";
 import type { ArcUrgeTaskPhase } from "../arc/arcUrgeCapability.ts";
-import { ACT_NOW_STEP_COPY } from "../arc/actNowCopy.ts";
+import { ACT_NOW_STEP_COPY, resolveGoalFeelingQuestion } from "../arc/actNowCopy.ts";
 import { SUPPORTIVE_FEELINGS, resolveSupportiveFeelingLabel } from "../arc/supportiveFeelingCatalog.ts";
 import { UNPLEASANT_FEELINGS } from "../arc/unpleasantFeelingCatalog.ts";
 import { CAPABILITY_FEELINGS, resolveCapabilityFeelingLabel } from "../arc/capabilityFeelingCatalog.ts";
@@ -535,6 +537,12 @@ export default function ActNowFlowScreen({
   const autoSelectedFeelingAppliedRef = useRef(false);
   const autoSelectedBodyLanguageAppliedRef = useRef(false);
   /**
+   * ARC Method Upgrade task, Part A: the independent positive sibling
+   * of autoSelectedBodyLanguageAppliedRef above, guarding
+   * choose_positive_body_language's own single-tier auto-select.
+   */
+  const autoSelectedPositiveBodyLanguageAppliedRef = useRef(false);
+  /**
    * Contextual Learning + ARC Urge task, Part A item 2: same per-
    * practice guard as the two refs above, for encoding's own mantra
    * auto-select (previously missing entirely -- mantra only had a
@@ -857,7 +865,11 @@ export default function ActNowFlowScreen({
    * reflected next time.
    */
   useEffect(() => {
-    if (!session || (session.currentStep !== "choose_body_language" && session.currentStep !== "goal_feeling")) return;
+    if (
+      !session ||
+      (session.currentStep !== "choose_body_language" && session.currentStep !== "goal_feeling" && session.currentStep !== "choose_positive_body_language")
+    )
+      return;
     let cancelled = false;
     const enteringStep = session.currentStep;
     void loadArcEnjoyPreferences().then((loaded) => {
@@ -935,31 +947,40 @@ export default function ActNowFlowScreen({
           // existing selection (e.g. one already made during dwelling).
           if (current.selectedBodyLanguageOptionIds.length > 0) return current;
           const eligibleOptions = resolveEligibleBodyLanguageOptions(current.contractionRegions);
-          // Contextual Learning + ARC Urge task, Part A item 2: the
-          // positive-feeling tier is tried FIRST, ahead of the existing
-          // feel/task/plain chain -- only when a positive feeling is
-          // already known this session (naturally absent on Need ARC's
-          // "has_feeling" path, where body language is chosen BEFORE
-          // any positive feeling exists, so this simply falls through
-          // with no special-casing needed).
-          const hasPositiveFeeling = !!(current.selectedFeeling || current.customFeelingText?.trim());
-          const positiveFeelingWinner = hasPositiveFeeling
-            ? resolvePositiveFeelingAutoSelectedByPreference(
-                eligibleOptions,
-                loaded,
-                "posfeel_body_language",
-                resolvePositiveFeelingKey(current.selectedFeeling, current.customFeelingText),
-                (option) => option.id
-              )
-            : null;
+          // ARC Method Upgrade task, Part A: this step is now reached
+          // ONLY on the regulation (dwelling) branch, where a positive
+          // feeling is never yet known -- the posfeel_body_language
+          // tier that used to be tried here moved wholesale to
+          // choose_positive_body_language below. The negative-feeling
+          // tier now applies for mode "task" too (previously
+          // feel-mode-only), matching renderGoalFeeling's own
+          // negativeFeelingKey resolution one step later.
+          const negativeFeelingKey = mode === "feel" || mode === "arc_urge_acceptance" ? feelingKey : resolveArcFeelKey(current.unpleasantFeelingName);
           const winner =
-            positiveFeelingWinner ??
-            (mode === "feel" && feelingKey
-              ? resolveFeelingAutoSelectedByPreference(eligibleOptions, loaded, "feel_body_language", feelingKey, (option) => option.id)
-              : taskIdentityId
-              ? resolveTaskAutoSelectedByPreference(eligibleOptions, loaded, "task_body_language", taskIdentityId, (option) => option.id)
-              : resolveAutoSelectedByPreference(eligibleOptions, loaded, "body_language", (option) => option.id));
+            (negativeFeelingKey ? resolveFeelingAutoSelectedByPreference(eligibleOptions, loaded, "feel_body_language", negativeFeelingKey, (option) => option.id) : null) ??
+            (taskIdentityId ? resolveTaskAutoSelectedByPreference(eligibleOptions, loaded, "task_body_language", taskIdentityId, (option) => option.id) : null) ??
+            resolveAutoSelectedByPreference(eligibleOptions, loaded, "body_language", (option) => option.id);
           return winner ? toggleBodyLanguageOption(current, winner.id) : current;
+        });
+      }
+      if (enteringStep === "choose_positive_body_language" && !autoSelectedPositiveBodyLanguageAppliedRef.current) {
+        autoSelectedPositiveBodyLanguageAppliedRef.current = true;
+        updateSession((current) => {
+          if (current.selectedPositiveBodyLanguageOptionIds.length > 0) return current;
+          const eligibleOptions = resolveEligibleBodyLanguageOptions(current.contractionRegions);
+          // ARC Method Upgrade task, Part A: a single tier only --
+          // posfeel_body_language, scoped by the positive feeling just
+          // chosen at goal_feeling (always known by the time this step
+          // is reached). No further fallback tier, matching the
+          // approved plan's own single-tier spec.
+          const winner = resolvePositiveFeelingAutoSelectedByPreference(
+            eligibleOptions,
+            loaded,
+            "posfeel_body_language",
+            resolvePositiveFeelingKey(current.selectedFeeling, current.customFeelingText),
+            (option) => option.id
+          );
+          return winner ? togglePositiveBodyLanguageOption(current, winner.id) : current;
         });
       }
     });
@@ -1133,6 +1154,7 @@ export default function ActNowFlowScreen({
     setDwellDurationMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
     autoSelectedFeelingAppliedRef.current = false;
     autoSelectedBodyLanguageAppliedRef.current = false;
+    autoSelectedPositiveBodyLanguageAppliedRef.current = false;
     autoSelectedMantraAppliedRef.current = false;
     setSupportiveActionScopeKey(null);
     setSelectedSupportiveActionId(null);
@@ -2616,7 +2638,8 @@ export default function ActNowFlowScreen({
         : feelingCatalog;
     return (
       <View style={styles.stepBlock}>
-        <Text style={styles.prompt}>{copy.question}</Text>
+        {/* ARC Method Upgrade task, Part A: mode-aware question (resolveGoalFeelingQuestion), replacing the single fixed copy.question -- the edit-link back to choose_body_language that used to live here is gone too: that step is regulation-only now, and choose_positive_body_language's own "reuse regulation's body language" button supersedes it. */}
+        <Text style={styles.prompt}>{resolveGoalFeelingQuestion(mode)}</Text>
         <View style={styles.chipRow}>
           {orderedFeelings.map((entry) => {
             const selected = session!.selectedFeeling === entry.key;
@@ -2634,12 +2657,6 @@ export default function ActNowFlowScreen({
           onChangeText={(text) => updateSession((current) => setFeelingSelection(current, null, text))}
           textAlign="right"
         />
-        {/* Need ARC: Adaptive Habit Preparation & Task Support task: body language was already chosen on the "unpleasant feeling" (dwelling) branch -- offer to edit it rather than asking a second time. Advancing from here afterward still lands on "regulation" as normal, since choose_body_language's own next-step logic already treats this as "not the has_feeling branch." */}
-        {session!.selectedBodyLanguageOptionIds.length > 0 && (
-          <Pressable style={styles.linkButton} onPress={() => updateSession((current) => ({ ...current, currentStep: "choose_body_language" }))}>
-            <Text style={styles.linkButtonText}>שפת גוף: עריכה</Text>
-          </Pressable>
-        )}
         <Pressable
           style={[styles.primaryButton, !session!.resolvedFeelingMantra && styles.primaryButtonDisabled]}
           disabled={!session!.resolvedFeelingMantra}
@@ -2814,36 +2831,18 @@ export default function ActNowFlowScreen({
   }
 
   function renderChooseBodyLanguage() {
-    // ARC Enjoy task, section 1/6 / Likes Stage 4: a STABLE boost,
-    // never a filter -- resolveEligibleBodyLanguageOptions' own
-    // eligibility filtering happens first and is completely
-    // unaffected; the boost below only ever reorders what's already
-    // eligible, never drops/adds an entry, so every option (liked or
-    // not) stays available to try. Task-scoped (per this task
-    // identity's own "task_body_language" likes) whenever a real
-    // taskIdentityId is known -- falls back to the plain, global
-    // "body_language" boost for the task-less (standalone) entry point.
+    // ARC Method Upgrade task, Part A: this step is now reached ONLY on
+    // the regulation (dwelling) branch -- a positive feeling is never
+    // yet known here, so the posfeel_body_language tier that used to
+    // run first is gone (it lives at choose_positive_body_language
+    // now). The negative-feeling tier applies to mode "task" too now
+    // (via resolveArcFeelKey on the unpleasant-feeling name), matching
+    // renderGoalFeeling's own negativeFeelingKey resolution one step
+    // later -- task-scoped, then the plain global boost, as before.
     const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);
-    // Contextual Learning + ARC Urge task, Part A item 2: when a
-    // positive feeling is already known this session, its own
-    // posfeel_body_language boost takes priority over every other
-    // tier -- same ordering as the matching auto-select effect above.
-    const hasPositiveFeeling = !!(session!.selectedFeeling || session!.customFeelingText?.trim());
-    // ARC Feel task: feeling-scoped boost takes priority over the
-    // task-scoped one (the two are mutually exclusive by mode anyway --
-    // feelingKey is only ever set for mode === "feel"), falling back to
-    // the plain, global boost for a task-less, non-ARC-Feel standalone
-    // Need ARC session.
-    const eligible = hasPositiveFeeling
-      ? sortPositiveFeelingScopedByPreferenceBoost(
-          eligibleOptions,
-          bodyLanguagePrefs,
-          "posfeel_body_language",
-          resolvePositiveFeelingKey(session!.selectedFeeling, session!.customFeelingText),
-          (option) => option.id
-        )
-      : mode === "feel" && feelingKey
-      ? sortFeelingScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", feelingKey, (option) => option.id)
+    const negativeFeelingKey = mode === "feel" || mode === "arc_urge_acceptance" ? feelingKey : resolveArcFeelKey(session!.unpleasantFeelingName);
+    const eligible = negativeFeelingKey
+      ? sortFeelingScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", negativeFeelingKey, (option) => option.id)
       : taskIdentityId
       ? sortTaskScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", taskIdentityId, (option) => option.id)
       : sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language");
@@ -2854,6 +2853,45 @@ export default function ActNowFlowScreen({
       <View style={styles.stepBlock}>
         <Text style={styles.prompt}>{copy.question}</Text>
         <ActNowBodyLanguagePicker eligibleOptions={eligible} selectedOptionIds={session!.selectedBodyLanguageOptionIds} onToggle={handleToggle} />
+        <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => advanceActNowSession(current))}>
+          <Text style={styles.primaryButtonText}>המשך</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  /**
+   * ARC Method Upgrade task, Part A: the independent positive sibling
+   * of renderChooseBodyLanguage above -- structurally identical
+   * (same eligibility filter, same ActNowBodyLanguagePicker component),
+   * but sorts/selects by the single posfeel_body_language tier only
+   * and writes selectedPositiveBodyLanguageOptionIds/togglePositiveBodyLanguageOption,
+   * never the regulation fields. Adds one extra affordance the
+   * regulation step doesn't need: an explicit button to reuse whatever
+   * body language was already chosen for regulation, shown only when
+   * there is one to reuse.
+   */
+  function renderChoosePositiveBodyLanguage() {
+    const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);
+    const eligible = sortPositiveFeelingScopedByPreferenceBoost(
+      eligibleOptions,
+      bodyLanguagePrefs,
+      "posfeel_body_language",
+      resolvePositiveFeelingKey(session!.selectedFeeling, session!.customFeelingText),
+      (option) => option.id
+    );
+    function handleToggle(optionId: BodyLanguageOptionId) {
+      updateSession((current) => togglePositiveBodyLanguageOption(current, optionId));
+    }
+    return (
+      <View style={styles.stepBlock}>
+        <Text style={styles.prompt}>{copy.question}</Text>
+        <ActNowBodyLanguagePicker eligibleOptions={eligible} selectedOptionIds={session!.selectedPositiveBodyLanguageOptionIds} onToggle={handleToggle} />
+        {session!.selectedBodyLanguageOptionIds.length > 0 && (
+          <Pressable style={styles.linkButton} onPress={() => updateSession((current) => reuseRegulationBodyLanguageForPositive(current))}>
+            <Text style={styles.linkButtonText}>השתמש באותה שפת גוף שבחרתי לוויסות</Text>
+          </Pressable>
+        )}
         <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => advanceActNowSession(current))}>
           <Text style={styles.primaryButtonText}>המשך</Text>
         </Pressable>
@@ -3115,6 +3153,7 @@ export default function ActNowFlowScreen({
           />
         )}
         {session.currentStep === "choose_body_language" && renderChooseBodyLanguage()}
+        {session.currentStep === "choose_positive_body_language" && renderChoosePositiveBodyLanguage()}
         {[
           "cut_thought",
           "presence_dual_attention",

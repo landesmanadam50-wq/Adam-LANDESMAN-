@@ -43,7 +43,12 @@ test("resetPerPracticeState is called both from restartFlow (Need ARC's own mid-
 });
 
 test("the bodyLanguagePrefs loading effect's own .then() callback -- not a separate effect watching bodyLanguagePrefs -- is where the auto-select runs, using the freshly-resolved `loaded` list directly (never the possibly-stale bodyLanguagePrefs state variable, which could still reflect a PRIOR step's load at the moment this one resolves)", () => {
-  const effectIndex = screen.indexOf('if (!session || (session.currentStep !== "choose_body_language" && session.currentStep !== "goal_feeling")) return;');
+  // ARC Method Upgrade task, Part A: the guard clause now also excludes
+  // choose_positive_body_language, so it reads as a multi-line condition
+  // rather than one single-line "if (...) return;".
+  const effectIndex = screen.indexOf(
+    'session.currentStep !== "choose_body_language" && session.currentStep !== "goal_feeling" && session.currentStep !== "choose_positive_body_language"'
+  );
   assert.ok(effectIndex !== -1);
   const effectBody = screen.slice(effectIndex, screen.indexOf("}, [session?.currentStep]);", effectIndex));
   assert.ok(effectBody.includes("const enteringStep = session.currentStep;"));
@@ -78,17 +83,32 @@ test("Contextual Learning + ARC Urge task, Part C step 5: goal_feeling's own aut
   assert.ok(!capabilityBranchBody.includes("negativeFeelingKey"), "the capability branch must never read the negative-feeling tier at all, not just skip acting on it");
 });
 
-test("choose_body_language's own auto-select applies ONLY when selectedBodyLanguageOptionIds is still empty -- never overriding a selection already made during dwelling or an earlier visit, per the ARC Feel algorithm's own 'only if not already chosen' wording -- and falls back to the plain, global 'body_language' category for the truly-standalone (no task, not ARC Feel) case, exactly mirroring renderChooseBodyLanguage's own 3-way reordering ternary", () => {
+test("choose_body_language's own auto-select applies ONLY when selectedBodyLanguageOptionIds is still empty -- never overriding a selection already made during dwelling or an earlier visit, per the ARC Feel algorithm's own 'only if not already chosen' wording -- and falls back to the plain, global 'body_language' category for the truly-standalone (no task, not ARC Feel) case, exactly mirroring renderChooseBodyLanguage's own reordering ternary; ARC Method Upgrade task, Part A: the old posfeel_body_language/hasPositiveFeeling tier is gone (this step is regulation-only now), and the feeling-scoped tier's own key now covers mode \"task\" too via resolveArcFeelKey", () => {
   const effectIndex = screen.indexOf('if (enteringStep === "choose_body_language" && !autoSelectedBodyLanguageAppliedRef.current) {');
-  const effectBody = screen.slice(effectIndex, screen.indexOf("\n      }\n    });", effectIndex));
+  const effectBody = screen.slice(effectIndex, screen.indexOf('if (enteringStep === "choose_positive_body_language"', effectIndex));
   assert.ok(effectBody.includes("if (current.selectedBodyLanguageOptionIds.length > 0) return current;"));
   assert.ok(effectBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(current.contractionRegions);"));
-  assert.ok(effectBody.includes('mode === "feel" && feelingKey'));
-  assert.ok(effectBody.includes('resolveFeelingAutoSelectedByPreference(eligibleOptions, loaded, "feel_body_language", feelingKey, (option) => option.id)'));
+  assert.ok(effectBody.includes('const negativeFeelingKey = mode === "feel" || mode === "arc_urge_acceptance" ? feelingKey : resolveArcFeelKey(current.unpleasantFeelingName);'));
+  assert.ok(effectBody.includes('resolveFeelingAutoSelectedByPreference(eligibleOptions, loaded, "feel_body_language", negativeFeelingKey, (option) => option.id)'));
   assert.ok(effectBody.includes("taskIdentityId"));
   assert.ok(effectBody.includes('resolveTaskAutoSelectedByPreference(eligibleOptions, loaded, "task_body_language", taskIdentityId, (option) => option.id)'));
-  assert.ok(effectBody.includes('resolveAutoSelectedByPreference(eligibleOptions, loaded, "body_language", (option) => option.id)'), "the truly-standalone fallback reuses the generic function directly against the plain global category -- same category renderChooseBodyLanguage's own 3rd ternary branch already boosts by");
+  assert.ok(effectBody.includes('resolveAutoSelectedByPreference(eligibleOptions, loaded, "body_language", (option) => option.id)'), "the truly-standalone fallback reuses the generic function directly against the plain global category -- same category renderChooseBodyLanguage's own last ternary branch already boosts by");
   assert.ok(effectBody.includes("return winner ? toggleBodyLanguageOption(current, winner.id) : current;"));
+  assert.ok(!effectBody.includes("resolvePositiveFeelingAutoSelectedByPreference"), "the positive-feeling tier call moved wholesale to choose_positive_body_language's own auto-select");
+});
+
+test("ARC Method Upgrade task, Part A: choose_positive_body_language's own auto-select is a single tier only (posfeel_body_language, scoped by resolvePositiveFeelingKey), guarded by its own ref and 'only if not already chosen' check", () => {
+  const effectIndex = screen.indexOf('if (enteringStep === "choose_positive_body_language" && !autoSelectedPositiveBodyLanguageAppliedRef.current) {');
+  assert.ok(effectIndex !== -1);
+  const effectBody = screen.slice(effectIndex, screen.indexOf("\n    });", effectIndex));
+  assert.ok(effectBody.includes("if (current.selectedPositiveBodyLanguageOptionIds.length > 0) return current;"));
+  assert.ok(effectBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(current.contractionRegions);"));
+  assert.ok(
+    effectBody.includes(
+      'resolvePositiveFeelingAutoSelectedByPreference(\n            eligibleOptions,\n            loaded,\n            "posfeel_body_language",\n            resolvePositiveFeelingKey(current.selectedFeeling, current.customFeelingText),\n            (option) => option.id\n          );'
+    )
+  );
+  assert.ok(effectBody.includes("return winner ? togglePositiveBodyLanguageOption(current, winner.id) : current;"));
 });
 
 test("renderGoalFeeling/renderChooseBodyLanguage themselves are completely untouched by this wiring -- same chip grid, same ActNowBodyLanguagePicker, same unconditional continue button -- the screens are NEVER skipped, and no new 'change selection' control exists anywhere in either function", () => {

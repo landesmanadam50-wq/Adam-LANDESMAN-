@@ -187,17 +187,15 @@ test("isAcceptancePositiveFeelingLiked reads the urge_acceptance_positive_feelin
   );
 });
 
-test("renderChooseBodyLanguage's preference-boost sort has the identical priority (positive-feeling-scoped > feeling-scoped > task-scoped > plain global), applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering -- never changing which options are eligible, only their order", () => {
+test("renderChooseBodyLanguage's preference-boost sort has the identical priority (feeling-scoped > task-scoped > plain global), applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering -- never changing which options are eligible, only their order; ARC Method Upgrade task, Part A: the feeling-scoped tier now applies to mode \"task\" too via resolveArcFeelKey, and the old positive-feeling-scoped tier is gone from this step entirely (moved to choose_positive_body_language)", () => {
   const fnIndex = screen.indexOf("function renderChooseBodyLanguage()");
-  // Contextual Learning + ARC Urge task: widened (1700 -> 2200) for the
-  // new posfeel_body_language tier inserted before the feeling-scoped one.
   const fnBody = screen.slice(fnIndex, fnIndex + 2200);
   assert.ok(fnBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);"));
-  assert.ok(fnBody.includes('sortPositiveFeelingScopedByPreferenceBoost(\n          eligibleOptions,\n          bodyLanguagePrefs,\n          "posfeel_body_language",'));
-  assert.ok(fnBody.includes('mode === "feel" && feelingKey'));
-  assert.ok(fnBody.includes('sortFeelingScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", feelingKey, (option) => option.id)'));
+  assert.ok(fnBody.includes('const negativeFeelingKey = mode === "feel" || mode === "arc_urge_acceptance" ? feelingKey : resolveArcFeelKey(session!.unpleasantFeelingName);'));
+  assert.ok(fnBody.includes('sortFeelingScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", negativeFeelingKey, (option) => option.id)'));
   assert.ok(fnBody.includes('sortTaskScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", taskIdentityId, (option) => option.id)'));
   assert.ok(fnBody.includes('sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language")'));
+  assert.ok(!fnBody.includes("sortPositiveFeelingScopedByPreferenceBoost"));
 });
 
 test("ActNowCircleStepRenderer accepts an optional mode prop defaulting to \"task\" -- every existing caller (ARC Behaviour's own reuse included) is unaffected, and ActNowFlowScreen passes its own mode through to it", () => {

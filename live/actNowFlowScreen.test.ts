@@ -803,16 +803,17 @@ test("the title/restart-button strings are fully renamed to 'Need ARC' -- no lef
 
 // --- ARC Enjoy task, section 1/6: body-language preference priority ---
 
-test("renderChooseBodyLanguage wraps the already-eligible options with a preference boost -- a STABLE boost applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering, never changing which options are eligible, only their order; task-scoped (Likes Stage 4) whenever a real taskIdentityId is known, falling back to the plain, global boost for the task-less standalone entry point", () => {
+test("renderChooseBodyLanguage wraps the already-eligible options with a preference boost -- a STABLE boost applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering, never changing which options are eligible, only their order; ARC Method Upgrade task, Part A: this step is regulation-only now (its own posfeel_body_language tier moved to choose_positive_body_language), so the feeling-scoped tier applies via resolveArcFeelKey for mode \"task\" too, falling back to task-scoped then the plain, global boost", () => {
   const fnIndex = screen.indexOf("function renderChooseBodyLanguage() {");
-  // ARC Feel task: widened (1100 -> 1700). Contextual Learning + ARC
-  // Urge task: widened again (1700 -> 2200) for the new
-  // posfeel_body_language tier inserted before the feeling-scoped one.
   const fnBody = screen.slice(fnIndex, fnIndex + 2200);
   assert.ok(fnBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);"));
   assert.ok(
-    fnBody.includes('sortPositiveFeelingScopedByPreferenceBoost(\n          eligibleOptions,\n          bodyLanguagePrefs,\n          "posfeel_body_language",'),
-    "the new positive-feeling-scoped tier must wrap eligibleOptions too, tried first"
+    fnBody.includes('const negativeFeelingKey = mode === "feel" || mode === "arc_urge_acceptance" ? feelingKey : resolveArcFeelKey(session!.unpleasantFeelingName);'),
+    "ARC Method Upgrade task, Part A: the negative-feeling tier now applies to mode \"task\" too, via resolveArcFeelKey"
+  );
+  assert.ok(
+    fnBody.includes('sortFeelingScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", negativeFeelingKey, (option) => option.id)'),
+    "the feeling-scoped boost must wrap eligibleOptions, never replace or precede its own eligibility filtering"
   );
   assert.ok(
     fnBody.includes(
@@ -821,14 +822,33 @@ test("renderChooseBodyLanguage wraps the already-eligible options with a prefere
     "the task-scoped boost must wrap eligibleOptions, never replace or precede its own eligibility filtering"
   );
   assert.ok(fnBody.includes('sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language")'), "the plain, global boost must remain as the fallback for a null taskIdentityId");
+  assert.ok(!fnBody.includes("sortPositiveFeelingScopedByPreferenceBoost"), "the positive-feeling tier call is gone from this step -- it moved wholesale to choose_positive_body_language");
 });
 
 test("bodyLanguagePrefs is loaded only once the trainee actually reaches choose_body_language -- never speculatively on mount, same convention as goal_first_action's own effect", () => {
   const effectIndex = screen.indexOf('session.currentStep !== "choose_body_language"');
   assert.ok(effectIndex !== -1);
-  const effectBody = screen.slice(Math.max(0, effectIndex - 50), effectIndex + 300);
+  // ARC Method Upgrade task, Part A: widened (300 -> 450) -- the guard
+  // clause now also excludes choose_positive_body_language, pushing
+  // the effect's own body (loadArcEnjoyPreferences/setBodyLanguagePrefs)
+  // further from this match.
+  const effectBody = screen.slice(Math.max(0, effectIndex - 50), effectIndex + 450);
   assert.ok(effectBody.includes("loadArcEnjoyPreferences()"));
   assert.ok(effectBody.includes("setBodyLanguagePrefs("));
+});
+
+test("ARC Method Upgrade task, Part A: renderChoosePositiveBodyLanguage is the independent positive sibling -- single posfeel_body_language tier only, writes selectedPositiveBodyLanguageOptionIds via togglePositiveBodyLanguageOption, and offers an explicit button to reuse the regulation body language", () => {
+  const fnIndex = screen.indexOf("function renderChoosePositiveBodyLanguage() {");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, fnIndex + 1600);
+  assert.ok(fnBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);"));
+  assert.ok(
+    fnBody.includes('sortPositiveFeelingScopedByPreferenceBoost(\n      eligibleOptions,\n      bodyLanguagePrefs,\n      "posfeel_body_language",')
+  );
+  assert.ok(fnBody.includes("updateSession((current) => togglePositiveBodyLanguageOption(current, optionId));"));
+  assert.ok(fnBody.includes("selectedOptionIds={session!.selectedPositiveBodyLanguageOptionIds}"));
+  assert.ok(fnBody.includes("updateSession((current) => reuseRegulationBodyLanguageForPositive(current))"));
+  assert.ok(fnBody.includes("session!.selectedBodyLanguageOptionIds.length > 0"), "the reuse button must only show when regulation actually chose something");
 });
 
 test("ActNowBodyLanguagePicker.tsx owns its own per-chip like toggle -- loads/saves its own slice of the one shared arc/arcEnjoyPreferences.ts list, via the accumulating-weight incrementPreference, a tap target distinct from the select/deselect chip above it", () => {
