@@ -955,46 +955,25 @@ test("Likes Stage 4: the small_action_timer finished block's OLD global, fixed-i
 
 // --- Likes Stage 4: the "feedback" phase ("מה עזר לך בתרגיל?") ---
 
-test("the feedback phase renders only the rows for components actually used this practice -- body-language chips gated on selectedBodyLanguageOptionIds.length, the feeling row gated on a selected/custom feeling -- plus the whole-exercise like for every mode EXCEPT arc_urge_capability (not one of that track's own enumerated like links), and a 'המשך' button that is never gated on any like state", () => {
+test("the feedback phase renders only the rows for components actually used this practice -- the feeling row gated on a selected/custom feeling -- plus the whole-exercise like for every mode EXCEPT arc_urge_capability (not one of that track's own enumerated like links), and a 'המשך' button that is never gated on any like state", () => {
   const phaseIndex = screen.indexOf('if (phase === "feedback" && session) {');
   assert.ok(phaseIndex !== -1);
-  // ARC Feel task: widened (2900 -> 4100). Automatic Preference
-  // Learning task: widened again (4100 -> 5300) for the new
-  // supportiveAction resolution + the feedback phase's own 4th
-  // ("פעולה תומכת") like row inserted before this phase's final
-  // continue button, pushing it further from the anchor.
-  // Presence/Encoding Upgrade task, Part C: widened again (5300 -> 6100)
-  // for the new personalMantraId/personalMantraText locals + the 5th
-  // ("האם המנטרה עזרה לך?") like row, both inserted before this phase's
-  // final continue button. Contextual Learning + ARC Urge task, Part C
-  // step 8: widened again (6100 -> 9200) for the capability track's own
-  // mode-aware body-language/positive-feeling like branches, the
-  // conditionally-rendered whole-exercise row, and the new
-  // need-answering-action like row, all inserted before this phase's
-  // final continue button. Part D step 5: widened again (9200 -> 12000,
-  // the entire feedback phase block) for the acceptance track's own
-  // usedFeelingLabel 3-way resolver, isAcceptancePositiveFeelingLiked
-  // helper, and the matching 3-way ternaries at the body-language/
-  // positive-feeling call sites.
   const phaseBody = screen.slice(phaseIndex, phaseIndex + 12000);
-  assert.ok(phaseBody.includes("usedBodyLanguageOptions.length > 0 && ("));
   assert.ok(phaseBody.includes("!!usedFeelingComponentId && ("));
+  // ARC Method Upgrade task, Part A/B: the body-language and mantra
+  // like rows (and their own now-dead locals/helpers) are fully gone
+  // from this phase -- those likes are given in context, mid-exercise,
+  // never re-asked here.
+  assert.ok(!phaseBody.includes("usedBodyLanguageOptions"));
+  assert.ok(!phaseBody.includes("bodyLanguageCategory"));
+  assert.ok(!phaseBody.includes("personalMantraId"));
+  assert.ok(!phaseBody.includes("personalMantraText"));
   // ARC Feel task: the category literal is now resolved into a local
-  // (bodyLanguageCategory/positiveFeelingCategory/exerciseSessionCategory),
-  // mode-aware between the task-scoped and feel-scoped category pair,
-  // rather than a hardcoded literal at the call site.
-  assert.ok(phaseBody.includes('const bodyLanguageCategory = mode === "feel" ? "feel_body_language" : "task_body_language";'));
+  // (positiveFeelingCategory/exerciseSessionCategory), mode-aware
+  // between the task-scoped and feel-scoped category pair, rather
+  // than a hardcoded literal at the call site.
   assert.ok(phaseBody.includes('const positiveFeelingCategory = mode === "feel" ? "feel_positive_feeling" : "task_positive_feeling";'));
   assert.ok(phaseBody.includes('const exerciseSessionCategory = mode === "feel" ? "feel_exercise_session" : "task_exercise_session";'));
-  // Contextual Learning + ARC Urge task, Part C step 8 / Part D step 5:
-  // body-language likes branch to the SAME posfeel_body_language tier
-  // for BOTH urge tracks (isUrgeMode); positive-feeling likes branch to
-  // each track's own distinct category (urge_capability_positive_feeling
-  // flat, urge_acceptance_positive_feeling feeling-scoped) -- the
-  // original task/feel-scoped categories stay the fallback for every
-  // other mode.
-  assert.ok(phaseBody.includes('const isUrgeMode = mode === "arc_urge_capability" || mode === "arc_urge_acceptance";'));
-  assert.ok(phaseBody.includes('handleFeedbackLike(isUrgeMode ? "posfeel_body_language" : bodyLanguageCategory, option.id)'));
   assert.ok(
     phaseBody.includes(
       'mode === "arc_urge_capability"\n                      ? "urge_capability_positive_feeling"\n                      : mode === "arc_urge_acceptance"\n                      ? "urge_acceptance_positive_feeling"\n                      : positiveFeelingCategory,'
@@ -1021,25 +1000,40 @@ test("the feedback phase renders only the rows for components actually used this
   assert.ok(!phaseBody.includes("disabled"), "the continue button and every like row must never be disabled by like state");
 });
 
-// --- Presence/Encoding Upgrade task, Part C: the feedback phase's own personal-mantra like row ---
+// --- ARC Method Upgrade task, Part A/B: the feedback phase's own body-language/mantra like rows are gone ---
 
-test("the feedback phase's mantra row is gated on session.personalMantraId, shows the question text and the mantra's own text, and likes through the plain unscoped isLiked/handleFeedbackLike('mantra', ...) -- never a task/feeling-scoped helper", () => {
+test("ARC Method Upgrade task, Part A/B: the feedback phase no longer has a body-language or personal-mantra like row -- both likes are given in context, mid-exercise instead (regulation's own row, encoding's own positive-body-language/mantra rows)", () => {
   const phaseIndex = screen.indexOf('if (phase === "feedback" && session) {');
   const phaseBody = screen.slice(phaseIndex, phaseIndex + 12000);
-  assert.ok(phaseBody.includes("const personalMantraId = session.personalMantraId;"));
-  assert.ok(phaseBody.includes("const personalMantraText = session.personalMantraText;"));
-  assert.ok(phaseBody.includes("{!!personalMantraId && ("));
-  assert.ok(phaseBody.includes("האם המנטרה עזרה לך?"));
-  assert.ok(phaseBody.includes('onPress={() => void handleFeedbackLike("mantra", personalMantraId)}'));
-  assert.ok(phaseBody.includes('isLiked(taskComponentPrefs, "mantra", personalMantraId)'), "the mantra row's heart state must read the plain, unscoped isLiked -- never isLikedForScope, since mantras aren't task/feeling-scoped");
-  assert.ok(phaseBody.includes("{personalMantraText}"));
+  assert.ok(!phaseBody.includes("שפת גוף"));
+  assert.ok(!phaseBody.includes("האם המנטרה עזרה לך?"));
+  assert.ok(!phaseBody.includes('handleFeedbackLike("mantra"'));
+  assert.ok(!phaseBody.includes('handleFeedbackLike(isUrgeMode ? "posfeel_body_language"'));
 });
 
-test("handleFeedbackLike increments the per-identity/per-feeling preference at most once per component per practice (gated by feedbackLikedComponentKeys), and sets pendingWholeExerciseLikePromotion only once the whole-exercise like reaches exactly 2 for its scope", () => {
+test("handleFeedbackLike's own category union is narrowed to exactly what this phase still uses (positive-feeling and whole-exercise categories) -- never the removed body-language/mantra categories -- and increments the per-identity/per-feeling preference at most once per component per practice (gated by feedbackLikedComponentKeys), setting pendingWholeExerciseLikePromotion only once the whole-exercise like reaches exactly 2 for its scope", () => {
   const fnIndex = screen.indexOf('async function handleFeedbackLike(');
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  function continuePastFeedback", fnIndex));
+  assert.ok(
+    fnBody.includes(
+      'category: "task_positive_feeling" | "task_exercise_session" | "feel_positive_feeling" | "feel_exercise_session" | "urge_capability_positive_feeling" | "urge_acceptance_positive_feeling",'
+    )
+  );
+  assert.ok(!fnBody.includes('"task_body_language"'));
+  assert.ok(!fnBody.includes('"feel_body_language"'));
+  assert.ok(!fnBody.includes('"mantra"'));
+  assert.ok(!fnBody.includes('"posfeel_body_language"'));
+  assert.ok(!fnBody.includes('"posfeel_mantra"'));
   assert.ok(fnBody.includes("if (feedbackLikedComponentKeys.has(key)) return;"), "a repeated tap on the SAME component this practice must be a no-op -- never a double count");
+  // Contextual Learning + ARC Urge task, Part A: the capability
+  // track's own emotional-context like is the one remaining unscoped
+  // category, using the plain incrementPreference/resolvePreference
+  // directly.
+  assert.ok(fnBody.includes('if (category === "urge_capability_positive_feeling") {'));
+  assert.ok(fnBody.includes('updated = incrementPreference(taskComponentPrefs, category, componentId, nowIso);'));
+  assert.ok(fnBody.includes('likeCount = resolvePreference(updated, category, componentId)?.likeCount ?? 0;'));
   // ARC Feel task: branches on the category's own scope before incrementing -- feel_* categories go through incrementFeelingPreference/feelingKey, task_* through the existing incrementTaskPreference/taskIdentityId, both writing into the same `updated` list either way.
+  assert.ok(fnBody.includes('} else if (category === "feel_positive_feeling" || category === "feel_exercise_session" || category === "urge_acceptance_positive_feeling") {'));
   assert.ok(fnBody.includes("if (!feelingKey) return;"));
   assert.ok(fnBody.includes("updated = incrementFeelingPreference(taskComponentPrefs, category, feelingKey, componentId, nowIso);"));
   assert.ok(fnBody.includes("likeCount = resolveFeelingPreferenceLikeCount(updated, category, feelingKey, componentId);"));
@@ -1048,29 +1042,6 @@ test("handleFeedbackLike increments the per-identity/per-feeling preference at m
   assert.ok(fnBody.includes("likeCount = resolveTaskPreferenceLikeCount(updated, category, taskIdentityId, componentId);"));
   assert.ok(fnBody.includes('setFeedbackLikedComponentKeys((prev) => new Set(prev).add(key));'));
   assert.ok(fnBody.includes('(category === "task_exercise_session" || category === "feel_exercise_session") && likeCount === 2'));
-  // Presence/Encoding Upgrade task, Part C: mantras are shared, unscoped
-  // records -- this branch calls the plain incrementPreference/resolvePreference
-  // directly, never incrementFeelingPreference/incrementTaskPreference (which
-  // always add a feelingKey/taskIdentityId scoping prefix), and is reached
-  // before the feel_*/task_* branching above, same feedbackLikedComponentKeys guard.
-  // Contextual Learning + ARC Urge task, Part A: the capability
-  // track's own emotional-context like joins mantra in this SAME
-  // unscoped branch.
-  assert.ok(fnBody.includes('if (category === "mantra" || category === "urge_capability_positive_feeling") {'));
-  assert.ok(fnBody.includes('updated = incrementPreference(taskComponentPrefs, category, componentId, nowIso);'));
-  assert.ok(fnBody.includes('likeCount = resolvePreference(updated, category, componentId)?.likeCount ?? 0;'));
-  // Contextual Learning + ARC Urge task, Part A item 2: the
-  // positive-feeling-scoped branch (body language + mantra, keyed by
-  // the chosen positive feeling) is a genuinely new scope dimension,
-  // never collapsed into the feel_*/task_* branches above.
-  assert.ok(fnBody.includes('} else if (category === "posfeel_body_language" || category === "posfeel_mantra") {'));
-  assert.ok(fnBody.includes("const positiveFeelingKey = resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText);"));
-  assert.ok(fnBody.includes("updated = incrementPositiveFeelingPreference(taskComponentPrefs, category, positiveFeelingKey, componentId, nowIso);"));
-  assert.ok(fnBody.includes("likeCount = resolvePositiveFeelingPreferenceLikeCount(updated, category, positiveFeelingKey, componentId);"));
-  // ARC Urge self-acceptance's own positive-feeling like reuses the
-  // SAME negative-feeling-scoped wrapper feel_* already uses, just a
-  // separate category added to this branch's own condition.
-  assert.ok(fnBody.includes('category === "urge_acceptance_positive_feeling"'));
   assert.ok(fnBody.includes("setPendingWholeExerciseLikePromotion(true);"));
 });
 

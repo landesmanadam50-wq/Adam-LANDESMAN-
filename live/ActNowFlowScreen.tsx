@@ -4,7 +4,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 
 import {
-  ACT_NOW_BODY_LANGUAGE_OPTIONS,
   advanceActNowSession,
   answerAcceptanceChoice,
   answerCompetingUrgeCheck,
@@ -151,7 +150,6 @@ import {
   isPositiveFeelingPreferenceLiked,
   resolvePositiveFeelingAutoSelectedByPreference,
   resolvePositiveFeelingKey,
-  resolvePositiveFeelingPreferenceLikeCount,
   sortPositiveFeelingScopedByPreferenceBoost,
 } from "../arc/positiveFeelingComponentPreferences.ts";
 import { resolveBodyLanguageInstructionLines } from "../arc/bodyLanguageSecondPersonCopy.ts";
@@ -1347,14 +1345,18 @@ export default function ActNowFlowScreen({
 
   /**
    * Likes Stage 4 / ARC Feel task: the one shared handler for every
-   * "like" row on the feedback phase -- body-language chips, the
-   * positive feeling used, and the whole-exercise like (componentId
-   * "need_arc", same fixed id the now-removed small_action_timer
-   * toggle used to use, so a pre-Stage-4 preference entry under the
-   * OLD, non-task-scoped "exercise_session"/"need_arc" pair is simply
-   * never read again, never migrated -- a fresh per-identity/per-
-   * feeling count starts at 0, which is the correct, harmless "no
-   * preference signal yet" state). Gated by `feedbackLikedComponentKeys`
+   * "like" row remaining on the feedback phase -- the positive feeling
+   * used, and the whole-exercise like (componentId "need_arc", same
+   * fixed id the now-removed small_action_timer toggle used to use, so
+   * a pre-Stage-4 preference entry under the OLD, non-task-scoped
+   * "exercise_session"/"need_arc" pair is simply never read again,
+   * never migrated -- a fresh per-identity/per-feeling count starts at
+   * 0, which is the correct, harmless "no preference signal yet"
+   * state). ARC Method Upgrade task, Part A/B: the body-language and
+   * mantra rows that used to also go through this handler are gone --
+   * those likes are now given in context, mid-exercise, never re-asked
+   * here (see handleLikeRegulationBodyLanguage/handleLikePositiveBodyLanguage/
+   * handleLikePersonalMantra above). Gated by `feedbackLikedComponentKeys`
    * so a repeated tap on the SAME component, within this one practice,
    * never double-increments -- "one like per component per practice."
    * Branches on whether the category is one of the task-scoped ones
@@ -1364,18 +1366,7 @@ export default function ActNowFlowScreen({
    * never a second storage mechanism.
    */
   async function handleFeedbackLike(
-    category:
-      | "task_body_language"
-      | "task_positive_feeling"
-      | "task_exercise_session"
-      | "feel_body_language"
-      | "feel_positive_feeling"
-      | "feel_exercise_session"
-      | "mantra"
-      | "posfeel_body_language"
-      | "posfeel_mantra"
-      | "urge_capability_positive_feeling"
-      | "urge_acceptance_positive_feeling",
+    category: "task_positive_feeling" | "task_exercise_session" | "feel_positive_feeling" | "feel_exercise_session" | "urge_capability_positive_feeling" | "urge_acceptance_positive_feeling",
     componentId: string
   ) {
     const key = `${category}:${componentId}`;
@@ -1383,32 +1374,17 @@ export default function ActNowFlowScreen({
     const nowIso = new Date().toISOString();
     let updated: ArcEnjoyPreference[];
     let likeCount: number;
-    if (category === "mantra" || category === "urge_capability_positive_feeling") {
-      // Presence/Encoding Upgrade task, Part C / Contextual Learning +
-      // ARC Urge task, Part A: both mantra and the capability track's
-      // own emotional-context like are deliberately UNSCOPED (never
-      // task/feeling-scoped like the categories below) -- the plain,
-      // unscoped incrementPreference directly (taskComponentPrefs
+    if (category === "urge_capability_positive_feeling") {
+      // Contextual Learning + ARC Urge task, Part A: the capability
+      // track's own emotional-context like is deliberately UNSCOPED
+      // (never task/feeling-scoped like the categories below) -- the
+      // plain, unscoped incrementPreference directly (taskComponentPrefs
       // already holds the full, unscoped ArcEnjoyPreference[] list at
       // the React-state level; only the WRAPPER functions below add a
       // scoping prefix).
       updated = incrementPreference(taskComponentPrefs, category, componentId, nowIso);
       likeCount = resolvePreference(updated, category, componentId)?.likeCount ?? 0;
-    } else if (category === "posfeel_body_language" || category === "posfeel_mantra") {
-      // Contextual Learning + ARC Urge task, Part A item 2: scoped by
-      // the POSITIVE feeling actually chosen this session -- a
-      // different key dimension from feel_*/task_* below, via the new
-      // sibling wrapper module.
-      if (!session) return;
-      const positiveFeelingKey = resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText);
-      updated = incrementPositiveFeelingPreference(taskComponentPrefs, category, positiveFeelingKey, componentId, nowIso);
-      likeCount = resolvePositiveFeelingPreferenceLikeCount(updated, category, positiveFeelingKey, componentId);
-    } else if (
-      category === "feel_body_language" ||
-      category === "feel_positive_feeling" ||
-      category === "feel_exercise_session" ||
-      category === "urge_acceptance_positive_feeling"
-    ) {
+    } else if (category === "feel_positive_feeling" || category === "feel_exercise_session" || category === "urge_acceptance_positive_feeling") {
       // ARC Urge self-acceptance's own positive-feeling like reuses
       // this exact wrapper too, scoped by that track's own
       // negative/self-criticism feeling key -- same resolveArcFeelKey
@@ -2166,7 +2142,6 @@ export default function ActNowFlowScreen({
   // reachable without giving any likes at all (continuePastFeedback
   // never checks any like state).
   if (phase === "feedback" && session) {
-    const usedBodyLanguageOptions = ACT_NOW_BODY_LANGUAGE_OPTIONS.filter((option) => session.selectedBodyLanguageOptionIds.includes(option.id));
     // Contextual Learning + ARC Urge task, Part C step 8 / Part D step
     // 5: mode-aware, same 3-way catalog split renderGoalFeeling/
     // ActNowCircleStepRenderer's own feelingLabel already use -- fixes
@@ -2180,25 +2155,19 @@ export default function ActNowFlowScreen({
         ? resolveSelfAcceptanceFeelingLabel(session.selectedFeeling, session.customFeelingText)
         : resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText);
     const usedFeelingComponentId = session.selectedFeeling ?? session.customFeelingText;
-    // Presence/Encoding Upgrade task, Part C: mantras are shared between
-    // Need ARC and ARC Feel, so this reads the plain, unscoped session
-    // fields set once at encoding -- never scopeKey/taskIdentityId/feelingKey.
-    const personalMantraId = session.personalMantraId;
-    const personalMantraText = session.personalMantraText;
     // ARC Feel task: the exact same feedback screen, every row/rule
     // unchanged -- only the underlying preference category/scoping key
     // (feelingKey instead of taskIdentityId) and the final button
     // (finishArcFeelFlow, never continuePastFeedback, since this mode
     // never offers ARC Manifest/the short-action timer) differ.
-    const bodyLanguageCategory = mode === "feel" ? "feel_body_language" : "task_body_language";
     const positiveFeelingCategory = mode === "feel" ? "feel_positive_feeling" : "task_positive_feeling";
     const exerciseSessionCategory = mode === "feel" ? "feel_exercise_session" : "task_exercise_session";
     const scopeKey = mode === "feel" ? feelingKey : taskIdentityId;
-    const isLikedForScope = (category: "task_body_language" | "task_positive_feeling" | "task_exercise_session" | "feel_body_language" | "feel_positive_feeling" | "feel_exercise_session", componentId: string) =>
+    const isLikedForScope = (category: "task_positive_feeling" | "task_exercise_session" | "feel_positive_feeling" | "feel_exercise_session", componentId: string) =>
       !!scopeKey &&
       (mode === "feel"
-        ? isFeelingPreferenceLiked(taskComponentPrefs, category as "feel_body_language" | "feel_positive_feeling" | "feel_exercise_session", scopeKey, componentId)
-        : isTaskPreferenceLiked(taskComponentPrefs, category as "task_body_language" | "task_positive_feeling" | "task_exercise_session", scopeKey, componentId));
+        ? isFeelingPreferenceLiked(taskComponentPrefs, category as "feel_positive_feeling" | "feel_exercise_session", scopeKey, componentId)
+        : isTaskPreferenceLiked(taskComponentPrefs, category as "task_positive_feeling" | "task_exercise_session", scopeKey, componentId));
     // Automatic Preference Learning task: the 4th like row, ARC-Feel-only --
     // shown only when the supportive action was actually started this
     // practice (never for a skip/cancel-without-performing). Reads its
@@ -2211,29 +2180,18 @@ export default function ActNowFlowScreen({
         ? feelSupportiveActions.find((action) => action.id === supportiveActionTimerRun.actionId) ?? null
         : null;
     // Contextual Learning + ARC Urge task, Part C step 8: this track's
-    // own body-language/positive-feeling likes are scoped differently
-    // from task/feel mode's own task_*/feel_* categories -- body
-    // language by the chosen POSITIVE feeling (posfeel_body_language,
-    // same category/key the auto-select tier already reads), positive
-    // feeling by this track's own flat, unscoped
+    // own positive-feeling like is scoped differently from task/feel
+    // mode's own task_*/feel_* categories -- a flat, unscoped
     // urge_capability_positive_feeling. No whole-exercise like for this
-    // track -- not one of the 4 links spec step 8 actually enumerates
-    // (emotional context -> positive feeling; positive feeling -> body
-    // language; positive feeling -> mantra; need -> need-answering
-    // action).
-    const capabilityPositiveFeelingKey = resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText);
-    const isCapabilityBodyLanguageLiked = (componentId: string) => isPositiveFeelingPreferenceLiked(taskComponentPrefs, "posfeel_body_language", capabilityPositiveFeelingKey, componentId);
+    // track -- not one of the links spec step 8 actually enumerates.
     const isCapabilityPositiveFeelingLiked = (componentId: string) => isLiked(taskComponentPrefs, "urge_capability_positive_feeling", componentId);
     // Contextual Learning + ARC Urge task, Part D step 5: the
-    // acceptance track's own body-language like reuses the SAME
-    // posfeel_body_language tier as capability's above (uniform across
-    // all 4 modes, per arc/arcEnjoyPreferences.ts's own doc); its
-    // positive-feeling like uses its own urge_acceptance_positive_feeling
-    // category instead, scoped by this session's own feelingKey (the
-    // self-criticism feeling named at unpleasant_feeling_name) -- never
-    // bodyLanguageCategory/positiveFeelingCategory above, which would
-    // otherwise silently fall to the task_* branch with a null
-    // taskIdentityId scope key.
+    // acceptance track's own positive-feeling like uses its own
+    // urge_acceptance_positive_feeling category, scoped by this
+    // session's own feelingKey (the self-criticism feeling named at
+    // unpleasant_feeling_name) -- never positiveFeelingCategory above,
+    // which would otherwise silently fall to the task_* branch with a
+    // null taskIdentityId scope key.
     const isAcceptancePositiveFeelingLiked = (componentId: string) => !!feelingKey && isFeelingPreferenceLiked(taskComponentPrefs, "urge_acceptance_positive_feeling", feelingKey, componentId);
     // The need-answering action's own like row -- shown only once it's
     // actually been performed this practice (needAnsweringActionTimerRun
@@ -2249,29 +2207,7 @@ export default function ActNowFlowScreen({
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <Text style={styles.title}>מה עזר לך בתרגיל?</Text>
-          {usedBodyLanguageOptions.length > 0 && (
-            <View style={styles.stepBlock}>
-              <Text style={styles.hint}>שפת גוף</Text>
-              <View style={styles.chipRow}>
-                {usedBodyLanguageOptions.map((option) => {
-                  const isUrgeMode = mode === "arc_urge_capability" || mode === "arc_urge_acceptance";
-                  const liked = isUrgeMode ? isCapabilityBodyLanguageLiked(option.id) : isLikedForScope(bodyLanguageCategory, option.id);
-                  return (
-                    <Pressable
-                      key={option.id}
-                      style={styles.secondaryButton}
-                      onPress={() => void handleFeedbackLike(isUrgeMode ? "posfeel_body_language" : bodyLanguageCategory, option.id)}
-                    >
-                      <Text style={styles.secondaryButtonText}>
-                        {liked ? "♥ " : "♡ "}
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          )}
+          {/* ARC Method Upgrade task, Part A/B: the body-language and personal-mantra like rows that used to live here are gone -- both likes are now given IN CONTEXT, mid-exercise (the regulation step's own like row, and encoding's own positive-body-language/mantra likes), never re-asked here. */}
           {!!usedFeelingComponentId && (
             <View style={styles.stepBlock}>
               <Text style={styles.hint}>רגש חיובי</Text>
@@ -2329,17 +2265,6 @@ export default function ActNowFlowScreen({
                 <Text style={styles.secondaryButtonText}>
                   {(needAnsweringAction?.likeCount ?? 0) > 0 ? "♥ " : "♡ "}
                   {needAnsweringActionTimerRun.actionText}
-                </Text>
-              </Pressable>
-            </View>
-          )}
-          {!!personalMantraId && (
-            <View style={styles.stepBlock}>
-              <Text style={styles.hint}>האם המנטרה עזרה לך?</Text>
-              <Pressable style={styles.secondaryButton} onPress={() => void handleFeedbackLike("mantra", personalMantraId)}>
-                <Text style={styles.secondaryButtonText}>
-                  {isLiked(taskComponentPrefs, "mantra", personalMantraId) ? "♥ " : "♡ "}
-                  {personalMantraText}
                 </Text>
               </Pressable>
             </View>
