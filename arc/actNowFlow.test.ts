@@ -38,6 +38,8 @@ import {
 } from "./actNowFlow.ts";
 import type { ActNowSessionState } from "./actNowFlow.ts";
 import { createArcUrgeCapabilitySession } from "./arcUrgeCapability.ts";
+import { resolveEncodingSpreadMantra, resolveSupportiveFeelingLabel } from "./supportiveFeelingCatalog.ts";
+import { resolveBodyLanguageInstructionLines } from "./bodyLanguageSecondPersonCopy.ts";
 
 const NOW = "2026-11-10T08:00:00.000Z";
 
@@ -442,6 +444,86 @@ test("worked example ה: strengthening a positive feeling without ever reaching 
   assert.equal(session.currentStep, "encoding");
   assert.deepEqual(session.selectedBodyLanguageOptionIds, [], "the regulation-only field must stay untouched -- this branch never visits choose_body_language at all");
   assert.deepEqual(session.selectedPositiveBodyLanguageOptionIds, ["open_hands"]);
+});
+
+// --- ARC Method Upgrade task, Stage 10: full end-to-end walks, both with and without reinforcing a positive feeling ---
+
+test("ARC Method Upgrade task full walk: ARC Act WITH reinforcement -- regulation and positive body language are chosen independently (different options), and the resolved encoding texts for both the 'spreading' and 'imagery' sub-phases reflect the POSITIVE one only, with hasReinforcedFeeling folding ' מתוך התחושה הזאת' into the imagery sentence", () => {
+  let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), false);
+  session = setFirstActionText(session, "קם ופותח את ספר הלימוד");
+  session = setPresenceRating(session, 2);
+  session = advanceActNowSession(session); // -> cut_thought
+  session = advanceActNowSession(session); // -> widen_field
+  session = advanceActNowSession(session); // -> sound_awareness
+  session = advanceActNowSession(session); // -> unpleasant_feeling_check
+  session = answerUnpleasantFeelingCheck(session, "has_feeling");
+  session = advanceActNowSession(session); // -> dwell_in_sensation
+  session = advanceActNowSession(session); // -> choose_body_language
+  session = toggleBodyLanguageOption(session, "relax_shoulders"); // the REGULATION choice
+  session = advanceActNowSession(session); // -> acceptance
+  session = advanceActNowSession(session); // -> regulation
+  session = advanceActNowSession(session); // -> acceptance_choice
+  session = answerAcceptanceChoice(session, "strengthen_positive"); // -> goal_feeling
+  session = setFeelingSelection(session, "capability", null);
+  session = advanceActNowSession(session); // -> choose_positive_body_language
+  assert.equal(session.currentStep, "choose_positive_body_language");
+  session = togglePositiveBodyLanguageOption(session, "straighten_back"); // a DIFFERENT option than regulation's own
+  session = advanceActNowSession(session); // -> encoding
+  assert.equal(session.currentStep, "encoding");
+
+  // Independence: the two fields never mix, even though both are non-empty.
+  assert.deepEqual(session.selectedBodyLanguageOptionIds, ["relax_shoulders"]);
+  assert.deepEqual(session.selectedPositiveBodyLanguageOptionIds, ["straighten_back"]);
+  assert.notDeepEqual(session.openingRegions, session.positiveOpeningRegions);
+
+  const hasReinforcedFeeling = !!(session.selectedFeeling || session.customFeelingText?.trim());
+  assert.equal(hasReinforcedFeeling, true);
+  const feelingLabel = resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText);
+
+  // "spreading": the POSITIVE body language's own second-person lines + the spread sentence.
+  const spreadingLines = [...resolveBodyLanguageInstructionLines(session.selectedPositiveBodyLanguageOptionIds), resolveEncodingSpreadMantra(feelingLabel)];
+  assert.deepEqual(spreadingLines, ["הגב שלך ישר.", "אתה שם לב לגוף ומאפשר לתחושת המסוגלות להתפשט בתוכו."]);
+
+  // "imagery": the reinforced-feeling variant, folding in " מתוך התחושה הזאת".
+  const imageryText = resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText, hasReinforcedFeeling);
+  assert.equal(imageryText, "עכשיו אתה מדמיין את עצמך קם ופותח את ספר הלימוד מתוך התחושה הזאת.");
+});
+
+test("ARC Method Upgrade task full walk: ARC Act WITHOUT reinforcement (the 'ready for action' early exit at acceptance_choice) -- selectedPositiveBodyLanguageOptionIds/positiveOpeningRegions stay empty, the 'spreading' phase has nothing to show, and the imagery sentence omits ' מתוך התחושה הזאת' entirely, while the regulation field/like-worthy selection from dwelling is preserved untouched", () => {
+  let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), false);
+  session = setFirstActionText(session, "קם ופותח את ספר הלימוד");
+  session = setPresenceRating(session, 2);
+  session = advanceActNowSession(session); // -> cut_thought
+  session = advanceActNowSession(session); // -> widen_field
+  session = advanceActNowSession(session); // -> sound_awareness
+  session = advanceActNowSession(session); // -> unpleasant_feeling_check
+  session = answerUnpleasantFeelingCheck(session, "has_feeling");
+  session = advanceActNowSession(session); // -> dwell_in_sensation
+  session = advanceActNowSession(session); // -> choose_body_language
+  session = toggleBodyLanguageOption(session, "relax_shoulders");
+  session = advanceActNowSession(session); // -> acceptance
+  session = advanceActNowSession(session); // -> regulation
+  session = advanceActNowSession(session); // -> acceptance_choice
+  assert.equal(session.currentStep, "acceptance_choice");
+  session = answerAcceptanceChoice(session, "ready_for_action"); // only ever SETS the field
+  assert.equal(session.currentStep, "acceptance_choice");
+  session = advanceActNowSession(session); // mode "task" -> encoding directly (mandatory-imagery fix)
+  assert.equal(session.currentStep, "encoding");
+
+  assert.deepEqual(session.selectedBodyLanguageOptionIds, ["relax_shoulders"], "the regulation field from dwelling must survive untouched, even though goal_feeling/choose_positive_body_language were never visited");
+  assert.deepEqual(session.selectedPositiveBodyLanguageOptionIds, []);
+  assert.deepEqual(session.positiveOpeningRegions, []);
+  assert.ok(!session.selectedFeeling && !session.customFeelingText, "no positive feeling was ever chosen on this path");
+
+  const hasReinforcedFeeling = !!(session.selectedFeeling || session.customFeelingText?.trim());
+  assert.equal(hasReinforcedFeeling, false);
+  const spreadingLines = hasReinforcedFeeling
+    ? [...resolveBodyLanguageInstructionLines(session.selectedPositiveBodyLanguageOptionIds), resolveEncodingSpreadMantra(resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText))]
+    : [];
+  assert.deepEqual(spreadingLines, [], "nothing to describe -- no positive feeling/body language was ever chosen on this path");
+
+  const imageryText = resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText, hasReinforcedFeeling);
+  assert.equal(imageryText, "עכשיו אתה מדמיין את עצמך קם ופותח את ספר הלימוד.", "action imagery stays mandatory even without reinforcement, just without the reinforced-feeling clause");
 });
 
 test("setFeelingSelection freezes the resolved mantra from the catalog at selection time", () => {
