@@ -20,6 +20,7 @@
  */
 
 import type { ActNowSessionState, ActNowStepId, BodyLanguageOptionId } from "./actNowFlow.ts";
+import { resolveOpeningRegionsForBodyLanguageOptions } from "./actNowFlow.ts";
 import type { BodyScanContractionSelection, BodyScanOpeningSelection } from "./bodyScanSelection.ts";
 import type { ActNowSnapshot } from "./actNowSaving.ts";
 
@@ -54,6 +55,16 @@ export interface SavedArcExercise {
   contractionRegions: BodyScanContractionSelection[];
   openingRegions: BodyScanOpeningSelection[];
   selectedBodyLanguageOptionIds: BodyLanguageOptionId[];
+  /**
+   * ARC Method Upgrade task, Part A: the independent positive sibling
+   * of selectedBodyLanguageOptionIds above -- defaults to `[]` for
+   * every record saved before this field existed (normalizeSavedArcExercise
+   * below), so an old record's regulation body language keeps its
+   * exact prior meaning while the new positive step still runs its own
+   * auto-select-by-likes freely for it, never pre-filled from this
+   * empty array.
+   */
+  selectedPositiveBodyLanguageOptionIds: BodyLanguageOptionId[];
   /** Set only when source === "arc_behaviour" -- the trigger the trainee defined for this behavior. null for a need_arc-sourced record. */
   triggerText: string | null;
   /** Set only when source === "arc_behaviour" -- the desired reaction/behavior following triggerText. null for a need_arc-sourced record. */
@@ -109,6 +120,7 @@ export function createSavedArcExerciseFromSession(
     contractionRegions: session.contractionRegions,
     openingRegions: session.openingRegions,
     selectedBodyLanguageOptionIds: session.selectedBodyLanguageOptionIds,
+    selectedPositiveBodyLanguageOptionIds: session.selectedPositiveBodyLanguageOptionIds,
     triggerText: extra?.triggerText ?? null,
     reactionText: extra?.reactionText ?? null,
     componentStepIds: extra?.componentStepIds ?? null,
@@ -149,6 +161,15 @@ export function applySavedArcExerciseToSession(session: ActNowSessionState, exer
     contractionRegions: exercise.contractionRegions,
     openingRegions: exercise.openingRegions,
     selectedBodyLanguageOptionIds: exercise.selectedBodyLanguageOptionIds,
+    // ARC Method Upgrade task, Part A: the positive sibling -- empty
+    // for every pre-existing record (normalizeSavedArcExercise's own
+    // default), which leaves choose_positive_body_language's own
+    // auto-select-by-likes free to run for it, never pre-filled from
+    // nothing. positiveOpeningRegions is re-derived here (never stored
+    // on the record itself) via the same union function the session's
+    // own togglePositiveBodyLanguageOption/reuseRegulationBodyLanguageForPositive use.
+    selectedPositiveBodyLanguageOptionIds: exercise.selectedPositiveBodyLanguageOptionIds,
+    positiveOpeningRegions: resolveOpeningRegionsForBodyLanguageOptions(exercise.selectedPositiveBodyLanguageOptionIds),
   };
 }
 
@@ -166,6 +187,7 @@ export function normalizeSavedArcExercise(raw: SavedArcExercise): SavedArcExerci
     contractionRegions: Array.isArray(raw.contractionRegions) ? raw.contractionRegions : [],
     openingRegions: Array.isArray(raw.openingRegions) ? raw.openingRegions : [],
     selectedBodyLanguageOptionIds: Array.isArray(raw.selectedBodyLanguageOptionIds) ? raw.selectedBodyLanguageOptionIds : [],
+    selectedPositiveBodyLanguageOptionIds: Array.isArray(raw.selectedPositiveBodyLanguageOptionIds) ? raw.selectedPositiveBodyLanguageOptionIds : [],
     triggerText: raw.triggerText ?? null,
     reactionText: raw.reactionText ?? null,
     componentStepIds: raw.componentStepIds ?? null,
@@ -252,6 +274,10 @@ export function fromLegacyActNowSnapshot(snapshot: ActNowSnapshot, now: string):
     contractionRegions: snapshot.contractionRegions,
     openingRegions: snapshot.openingRegions,
     selectedBodyLanguageOptionIds: snapshot.selectedBodyLanguageOptionIds,
+    // ARC Method Upgrade task, Part A: a legacy snapshot predates the
+    // regulation/positive split entirely -- never anything to carry
+    // forward here.
+    selectedPositiveBodyLanguageOptionIds: [],
     triggerText: null,
     reactionText: null,
     componentStepIds: null,

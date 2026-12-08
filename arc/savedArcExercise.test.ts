@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { createActNowSession } from "./actNowFlow.ts";
+import { createActNowSession, togglePositiveBodyLanguageOption } from "./actNowFlow.ts";
 import type { ActNowSessionState } from "./actNowFlow.ts";
 import type { ActNowSnapshot } from "./actNowSaving.ts";
 import {
@@ -102,6 +102,44 @@ test("applySavedArcExerciseToSession reapplies only the FIXED settings (feeling/
   assert.equal(applied.startedAt, "2026-11-12T08:00:00.000Z");
 });
 
+// --- ARC Method Upgrade task, Part A: selectedPositiveBodyLanguageOptionIds round-trip ---
+
+test("createSavedArcExerciseFromSession captures the session's own selectedPositiveBodyLanguageOptionIds too, independent of the regulation field", () => {
+  const session = togglePositiveBodyLanguageOption(seededSession("task-A"), "relax_shoulders");
+  const exercise = createSavedArcExerciseFromSession(session, "ex1", "need_arc", "2026-11-10T08:00:00.000Z");
+  assert.deepEqual(exercise.selectedPositiveBodyLanguageOptionIds, ["relax_shoulders"]);
+  assert.deepEqual(exercise.selectedBodyLanguageOptionIds, ["open_chest", "light_smile"], "the regulation field must stay exactly what it was, never conflated with the positive one");
+});
+
+test("applySavedArcExerciseToSession applies selectedPositiveBodyLanguageOptionIds onto the fresh session and re-derives positiveOpeningRegions from it (never stored on the record itself), independent of the regulation openingRegions it applies alongside it", () => {
+  const original = togglePositiveBodyLanguageOption(seededSession("task-A"), "relax_shoulders");
+  const exercise = createSavedArcExerciseFromSession(original, "ex1", "need_arc", "2026-11-10T08:00:00.000Z");
+  const fresh = createActNowSession("task-A", "2026-11-12T08:00:00.000Z");
+  const applied = applySavedArcExerciseToSession(fresh, exercise);
+  assert.deepEqual(applied.selectedPositiveBodyLanguageOptionIds, ["relax_shoulders"]);
+  assert.deepEqual(applied.positiveOpeningRegions, original.positiveOpeningRegions);
+  assert.deepEqual(applied.selectedBodyLanguageOptionIds, original.selectedBodyLanguageOptionIds);
+  assert.deepEqual(applied.openingRegions, original.openingRegions);
+});
+
+test("applySavedArcExerciseToSession applies an EMPTY selectedPositiveBodyLanguageOptionIds for a pre-existing record that never had the field (normalizeSavedArcExercise's own default) -- never pre-filled from nothing, leaving choose_positive_body_language's own auto-select-by-likes free to run", () => {
+  const legacy = {
+    id: "ex1",
+    source: "need_arc",
+    taskId: "task-A",
+    resolvedFeelingMantra: "מנטרה",
+    firstActionText: "פעולה",
+    createdAt: "2026-11-10T08:00:00.000Z",
+    updatedAt: "2026-11-10T08:00:00.000Z",
+  } as unknown as SavedArcExercise;
+  const normalized = normalizeSavedArcExercise(legacy);
+  assert.deepEqual(normalized.selectedPositiveBodyLanguageOptionIds, []);
+  const fresh = createActNowSession("task-A", "2026-11-12T08:00:00.000Z");
+  const applied = applySavedArcExerciseToSession(fresh, normalized);
+  assert.deepEqual(applied.selectedPositiveBodyLanguageOptionIds, []);
+  assert.deepEqual(applied.positiveOpeningRegions, []);
+});
+
 // --- normalizeSavedArcExercise backfill ---
 
 test("normalizeSavedArcExercise backfills every newer field on a record saved before they existed", () => {
@@ -121,6 +159,7 @@ test("normalizeSavedArcExercise backfills every newer field on a record saved be
   assert.deepEqual(normalized.contractionRegions, []);
   assert.deepEqual(normalized.openingRegions, []);
   assert.deepEqual(normalized.selectedBodyLanguageOptionIds, []);
+  assert.deepEqual(normalized.selectedPositiveBodyLanguageOptionIds, [], "ARC Method Upgrade task, Part A: backfills to [] for a record saved before this field existed");
   assert.equal(normalized.triggerText, null);
   assert.equal(normalized.reactionText, null);
   assert.equal(normalized.componentStepIds, null);
@@ -259,6 +298,7 @@ test("fromLegacyActNowSnapshot converts a task-linked snapshot with every field 
   assert.equal(exercise?.selectedFeeling, "שלווה");
   assert.equal(exercise?.firstActionText, "לכתוב פרק");
   assert.deepEqual(exercise?.selectedBodyLanguageOptionIds, ["open_chest"]);
+  assert.deepEqual(exercise?.selectedPositiveBodyLanguageOptionIds, [], "ARC Method Upgrade task, Part A: a legacy snapshot predates the regulation/positive split entirely");
   assert.equal(exercise?.triggerText, null);
   assert.equal(exercise?.reactionText, null);
   assert.equal(exercise?.componentStepIds, null);
