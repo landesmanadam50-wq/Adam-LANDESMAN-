@@ -72,6 +72,15 @@ export type ActNowStepId =
   | "acceptance"
   | "acceptance_choice"
   | "goal_feeling"
+  /**
+   * ARC Method Upgrade task, Part A: the independent "positive"
+   * body-language selection, reached only from `goal_feeling` (i.e.
+   * only once a positive feeling to reinforce is already known) --
+   * `choose_body_language` itself is now reachable ONLY via
+   * `dwell_in_sensation` (the regulation-only path), never via this
+   * step's own redirect the way it used to be.
+   */
+  | "choose_positive_body_language"
   | "regulation"
   | "encoding"
   /**
@@ -126,6 +135,7 @@ export const ACT_NOW_STEP_ORDER: readonly ActNowStepId[] = [
   "acceptance",
   "acceptance_choice",
   "goal_feeling",
+  "choose_positive_body_language",
   "regulation",
   "encoding",
   "side_view_imagery",
@@ -202,9 +212,21 @@ export interface ActNowSessionState {
   desiredSuccessText: string | null;
   heardSoundText: string | null;
   contractionRegions: BodyScanContractionSelection[];
+  /** Regulation-only, derived from `selectedBodyLanguageOptionIds` -- read by `acceptance`/`regulation`'s own circle steps. Never read at `encoding`/ARC Manifest (see `positiveOpeningRegions` below) since the ARC Method Upgrade task's split. */
   openingRegions: BodyScanOpeningSelection[];
-  /** Explicit "which chip(s) are checked" state -- a plain array since `choose_body_language` is multi-select. */
+  /** ARC Method Upgrade task, Part A: derived from `selectedPositiveBodyLanguageOptionIds` -- read at `encoding`'s own circle step (and ARC Manifest's pages right after it), never at `acceptance`/`regulation`. */
+  positiveOpeningRegions: BodyScanOpeningSelection[];
+  /** Explicit "which chip(s) are checked" state -- a plain array since `choose_body_language` is multi-select. Regulation-only, per the ARC Method Upgrade task's split -- never read/written by `choose_positive_body_language`. */
   selectedBodyLanguageOptionIds: BodyLanguageOptionId[];
+  /**
+   * ARC Method Upgrade task, Part A: the independent "positive" body
+   * language, chosen at `choose_positive_body_language` only -- fully
+   * separate from `selectedBodyLanguageOptionIds` above, even when the
+   * trainee chooses to reuse the exact same option(s) (the "same body
+   * language at both steps" case the plan explicitly requires to stay
+   * independent). Written only by `togglePositiveBodyLanguageOption`.
+   */
+  selectedPositiveBodyLanguageOptionIds: BodyLanguageOptionId[];
   /**
    * Presence/Encoding Upgrade task, Part B: the personal mantra chosen
    * once, at the very start of `encoding`'s own "mantra_selection"
@@ -282,7 +304,9 @@ export function createActNowSession(
     heardSoundText: null,
     contractionRegions: [],
     openingRegions: [],
+    positiveOpeningRegions: [],
     selectedBodyLanguageOptionIds: [],
+    selectedPositiveBodyLanguageOptionIds: [],
     personalMantraId: null,
     personalMantraText: null,
     taskPhase: null,
@@ -329,14 +353,36 @@ export function createActNowSession(
  *     of advancing here, exactly like encoding's own 2-phase advance
  *     bypasses the generic onAdvance)
  *   unpleasant_feeling_name -> dwell_in_sensation -> choose_body_language
- *   choose_body_language -> ("has_feeling" path) acceptance; (else, i.e.
- *     reached from goal_feeling's own "not chosen yet" branch) regulation
- *   acceptance -> acceptance_choice
+ *   choose_body_language -> ("has_feeling" path) acceptance; (else --
+ *     capability's own "strengthen_positive" path never reaches this
+ *     step any more, see goal_feeling below) regulation
+ *   acceptance -> regulation (ARC Method Upgrade task, Part A: MOVED --
+ *     was acceptance_choice; regulation now always happens right after
+ *     body language is chosen, before the reinforce-or-not decision)
+ *   regulation -> (session.unpleasantFeelingChoice === "has_feeling",
+ *     i.e. regulation was just reached from "acceptance" above and the
+ *     reinforce-or-not decision hasn't been asked yet) acceptance_choice;
+ *     (else -- every other path already resolved that decision before
+ *     ever reaching regulation) encoding
  *   acceptance_choice -> ("strengthen_positive") goal_feeling;
- *     ("ready_for_action") same mode-gated regulation/null split as
- *     unpleasant_feeling_check's own early exit above
- *   goal_feeling -> (body language already chosen) regulation; (not yet) choose_body_language
- *   regulation -> encoding
+ *     ("ready_for_action") session.unpleasantFeelingChoice === "has_feeling"
+ *       ? mode-gated encoding/null (regulation already happened, right
+ *         before this exact question)
+ *       : mode-gated regulation/null (capability's own direct route --
+ *         unpleasantFeelingChoice stays null throughout it -- reaches
+ *         acceptance_choice WITHOUT ever visiting "acceptance"/regulation
+ *         first, so regulation still needs to happen here, exactly as
+ *         before this task)
+ *   goal_feeling -> choose_positive_body_language (ARC Method Upgrade
+ *     task, Part A: ALWAYS now, independent of whether a regulation
+ *     body language was ever chosen -- the two selections are fully
+ *     independent, so this never re-skips to regulation the way it
+ *     used to)
+ *   choose_positive_body_language -> session.unpleasantFeelingChoice === "has_feeling"
+ *     ? encoding (regulation already happened, before acceptance_choice)
+ *     : regulation (every other path -- direct strengthen_positive, or
+ *       capability's own reinforce path -- never visited regulation yet)
+ *   regulation -> encoding (see above, folded into the one case)
  *   encoding -> null (the existing ARC-Manifest-eligibility tail takes over)
  */
 export function resolveNextStepForSession(session: ActNowSessionState): ActNowStepId | null {
@@ -410,22 +456,52 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
     case "choose_body_language":
       return session.unpleasantFeelingChoice === "has_feeling" ? "acceptance" : "regulation";
     case "acceptance":
-      return "acceptance_choice";
+      // ARC Method Upgrade task, Part A: MOVED -- was "acceptance_choice".
+      // Regulation now always happens right after body language is
+      // chosen, before the reinforce-or-not decision is ever asked.
+      return "regulation";
     case "acceptance_choice":
       if (session.acceptanceChoice === "strengthen_positive") return "goal_feeling";
       // Contextual Learning + ARC Urge task, Part B/C: same mandatory-
       // imagery fix as unpleasant_feeling_check's own early exit above
       // -- Need ARC's AND the ARC Urge capability track's own "ready
       // for action"/unanswered choice here continues to
-      // regulation/encoding instead of ending the flow. This IS the
-      // real path the capability track reaches this case through
-      // (never via acceptance, since unpleasantFeelingChoice stays
-      // null throughout that track).
+      // regulation/encoding instead of ending the flow.
+      //
+      // ARC Method Upgrade task, Part A: WHICH of regulation/encoding
+      // now depends on whether regulation already happened. The
+      // "has_feeling" path visits "acceptance" -> regulation -> this
+      // exact case, so regulation is already done -- go straight to
+      // encoding. Every other path that reaches this case (capability's
+      // own direct route via need_selection/need_answering_action_choice,
+      // where unpleasantFeelingChoice stays null throughout) never
+      // visited "acceptance"/regulation first, so regulation still
+      // needs to happen here, exactly as before this task.
+      if (session.unpleasantFeelingChoice === "has_feeling") {
+        return session.mode === "task" || session.mode === "arc_urge_capability" ? "encoding" : null;
+      }
       return session.mode === "task" || session.mode === "arc_urge_capability" ? "regulation" : null;
     case "goal_feeling":
-      return session.selectedBodyLanguageOptionIds.length > 0 ? "regulation" : "choose_body_language";
+      // ARC Method Upgrade task, Part A: ALWAYS choose_positive_body_language
+      // now -- the regulation and positive body-language selections are
+      // fully independent, so this never re-skips to regulation based on
+      // selectedBodyLanguageOptionIds any more (that field means something
+      // different now: purely "was a regulation body language chosen",
+      // never "was ANY body language chosen").
+      return "choose_positive_body_language";
+    case "choose_positive_body_language":
+      // "has_feeling" path: regulation already happened (acceptance ->
+      // regulation -> acceptance_choice -> goal_feeling -> here), so go
+      // straight to encoding. Every other path (direct strengthen_positive,
+      // or capability's own reinforce path) never visited regulation yet.
+      return session.unpleasantFeelingChoice === "has_feeling" ? "encoding" : "regulation";
     case "regulation":
-      return "encoding";
+      // ARC Method Upgrade task, Part A: WHICH next step depends on
+      // whether the reinforce-or-not decision still needs asking.
+      // "has_feeling" path reaches regulation from "acceptance" above,
+      // BEFORE that decision is ever asked -- ask it now. Every other
+      // path already resolved it before ever reaching regulation.
+      return session.unpleasantFeelingChoice === "has_feeling" ? "acceptance_choice" : "encoding";
     case "encoding":
       return null;
   }
@@ -813,6 +889,49 @@ export function toggleBodyLanguageOption(session: ActNowSessionState, optionId: 
   }
 
   return { ...session, selectedBodyLanguageOptionIds: nextIds, openingRegions: resolveOpeningRegionsForBodyLanguageOptions(nextIds) };
+}
+
+/**
+ * ARC Method Upgrade task, Part A: the independent "positive" sibling
+ * of `toggleBodyLanguageOption` above -- structurally identical (same
+ * arousal-framing exclusivity rule), writing
+ * `selectedPositiveBodyLanguageOptionIds`/`positiveOpeningRegions`
+ * instead. Never reads or writes the regulation fields.
+ */
+export function togglePositiveBodyLanguageOption(session: ActNowSessionState, optionId: BodyLanguageOptionId): ActNowSessionState {
+  const option = ACT_NOW_BODY_LANGUAGE_OPTIONS.find((entry) => entry.id === optionId);
+  if (!option) return session;
+
+  const alreadySelected = session.selectedPositiveBodyLanguageOptionIds.includes(optionId);
+  let nextIds: BodyLanguageOptionId[];
+  if (alreadySelected) {
+    nextIds = session.selectedPositiveBodyLanguageOptionIds.filter((id) => id !== optionId);
+  } else {
+    const isCalming = option.arousalVariant === "calming";
+    const survivors = session.selectedPositiveBodyLanguageOptionIds.filter((id) => {
+      const other = ACT_NOW_BODY_LANGUAGE_OPTIONS.find((entry) => entry.id === id);
+      return (other?.arousalVariant === "calming") === isCalming;
+    });
+    nextIds = [...survivors, optionId];
+  }
+
+  return { ...session, selectedPositiveBodyLanguageOptionIds: nextIds, positiveOpeningRegions: resolveOpeningRegionsForBodyLanguageOptions(nextIds) };
+}
+
+/**
+ * ARC Method Upgrade task, Part A: `choose_positive_body_language`'s own
+ * explicit "use the same body language I chose for regulation" button
+ * -- REPLACES (never merges with) whatever positive selection already
+ * exists, with an exact copy of the regulation one. A no-op when
+ * nothing was chosen for regulation (the button is hidden in that case
+ * by the screen layer, but this stays safe to call regardless).
+ */
+export function reuseRegulationBodyLanguageForPositive(session: ActNowSessionState): ActNowSessionState {
+  return {
+    ...session,
+    selectedPositiveBodyLanguageOptionIds: [...session.selectedBodyLanguageOptionIds],
+    positiveOpeningRegions: resolveOpeningRegionsForBodyLanguageOptions(session.selectedBodyLanguageOptionIds),
+  };
 }
 
 /** Whether the session's current body-language selection is the calming ("relax X") framing -- the one flag ArcBodyMantraCircle's own `arousalMode` prop needs, threaded in at every circle-driven step. null (the default) keeps the existing opening/stabilization instruction table, byte-for-byte unaffected for a session that never selects a calming-variant option. */

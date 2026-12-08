@@ -63,14 +63,16 @@ function walkToEncoding(): ActNowSessionState {
   session = toggleBodyLanguageOption(session, "open_hands");
   session = advanceActNowSession(session); // unpleasantFeelingChoice === "has_feeling" -> acceptance, never regulation directly
   assert.equal(session.currentStep, "acceptance");
-  session = advanceActNowSession(session); // -> acceptance_choice
+  session = advanceActNowSession(session); // ARC Method Upgrade task, Part A: acceptance -> regulation (moved before acceptance_choice)
+  assert.equal(session.currentStep, "regulation");
+  session = advanceActNowSession(session); // regulation: unpleasantFeelingChoice === "has_feeling" -> acceptance_choice
   assert.equal(session.currentStep, "acceptance_choice");
   session = answerAcceptanceChoice(session, "strengthen_positive"); // auto-advances
   assert.equal(session.currentStep, "goal_feeling");
   session = setFeelingSelection(session, "self_compassion", null);
-  session = advanceActNowSession(session); // selectedBodyLanguageOptionIds already non-empty -> regulation directly
-  assert.equal(session.currentStep, "regulation");
-  session = advanceActNowSession(session);
+  session = advanceActNowSession(session); // goal_feeling always -> choose_positive_body_language now
+  assert.equal(session.currentStep, "choose_positive_body_language");
+  session = advanceActNowSession(session); // unpleasantFeelingChoice === "has_feeling" -> encoding directly (regulation already visited)
   assert.equal(session.currentStep, "encoding");
   return session;
 }
@@ -110,7 +112,8 @@ test("the 'ready for action' early exit at acceptance_choice likewise never adva
   session = advanceActNowSession(session); // -> dwell_in_sensation
   session = advanceActNowSession(session); // -> choose_body_language
   session = advanceActNowSession(session); // -> acceptance
-  session = advanceActNowSession(session); // -> acceptance_choice
+  session = advanceActNowSession(session); // -> regulation (ARC Method Upgrade task, Part A: acceptance -> regulation now)
+  session = advanceActNowSession(session); // regulation: unpleasantFeelingChoice === "has_feeling" -> acceptance_choice
   assert.equal(session.currentStep, "acceptance_choice");
   session = answerAcceptanceChoice(session, "ready_for_action");
   assert.equal(session.currentStep, "acceptance_choice", "answerAcceptanceChoice's own 'ready_for_action' branch only ever SETS the field, never auto-advances");

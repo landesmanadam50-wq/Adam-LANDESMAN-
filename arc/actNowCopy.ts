@@ -48,10 +48,26 @@ export const ACT_NOW_STEP_COPY: Record<ActNowStepId, ActNowStepCopy> = {
   unpleasant_feeling_check: { instruction: "", question: "האם אתה חווה רגש לא נעים כרגע?" },
   unpleasant_feeling_name: { instruction: "זה שלב רשות -- אפשר להמשיך בלי לבחור", question: "איזה רגש זה? (רשות)" },
   dwell_in_sensation: { instruction: "שהייה בתחושה" },
-  choose_body_language: { instruction: "דמיון ובחירת שפת הגוף", question: "איך אתה נראה כשאתה מבצע את הפעולה?" },
+  // ARC Method Upgrade task, Part A: now reachable ONLY via the
+  // dwell_in_sensation path (regulation-only), never via goal_feeling's
+  // own redirect any more -- copy reframed accordingly, no mode
+  // branching needed (same question for every mode that reaches it).
+  choose_body_language: { instruction: "דמיון ובחירת שפת הגוף", question: "איזה שינוי בשפת הגוף יכול לעזור לך להרגיש מאוזן יותר כרגע?" },
   acceptance: { instruction: "שים לב גם לאזורים המכווצים, אם ישנם, וגם לפתיחה" },
   acceptance_choice: { instruction: "", question: "מה עכשיו?" },
-  goal_feeling: { instruction: "בחר רגש שתרצה לחזק", question: "איזה רגש אתה רוצה לחזק כדי לפעול?" },
+  // ARC Method Upgrade task, Part A: the question itself is now
+  // mode-aware -- see resolveGoalFeelingQuestion below, which
+  // live/ActNowFlowScreen.tsx's renderGoalFeeling() calls instead of
+  // reading this entry's own `question` directly. This entry's
+  // `question` stays as the "task" mode default/fallback only.
+  goal_feeling: { instruction: "בחר רגש שתרצה לחזק", question: "איזה רגש תרצה לחזק כדי שיתרום לביצוע הפעולה?" },
+  // ARC Method Upgrade task, Part A: the independent "positive"
+  // body-language step, reached only once a positive feeling to
+  // reinforce is already known (right after goal_feeling) -- never the
+  // same question as choose_body_language above, and never re-asked if
+  // a regulation body language already exists (that's a SEPARATE
+  // selection now, offered via its own explicit "reuse" button instead).
+  choose_positive_body_language: { instruction: "דמיון ובחירת שפת הגוף", question: "איזו שפת גוף יכולה לעזור לך לחזק את הרגש שבחרת?" },
   regulation: { instruction: "המשך להעמיק בעדינות את הפתיחה" },
   encoding: { instruction: "פתח את התנועה עד הסוף, בטווח שנוח לך" },
   // Contextual Learning + ARC Urge task, Part C steps 2/3: ARC Urge
@@ -80,3 +96,16 @@ export const CUT_THOUGHT_NO_THOUGHT_MESSAGE = "אתה שם לב לנקודה";
 
 /** cut_thought's own "yes" sub-phase -- the TextInput's placeholder, shown beside the still-visible circle (same pattern as sound_awareness's own heardSoundText field). */
 export const CUT_THOUGHT_WRITE_THOUGHT_PLACEHOLDER = "כתוב את המחשבה שלך (רשות)";
+
+/**
+ * ARC Method Upgrade task, Part A: goal_feeling's own question, made
+ * mode-aware -- replaces a direct read of ACT_NOW_STEP_COPY.goal_feeling.question
+ * at that one call site (live/ActNowFlowScreen.tsx's renderGoalFeeling()).
+ * Both ARC Urge tracks share the same wording (the spec names one
+ * question for "ARC Urge," not one per track).
+ */
+export function resolveGoalFeelingQuestion(mode: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance"): string {
+  if (mode === "feel") return "איזה רגש תרצה לחזק כרגע?";
+  if (mode === "arc_urge_capability" || mode === "arc_urge_acceptance") return "איזה רגש תרצה לחזק כדי להתמודד עם הדחף?";
+  return "איזה רגש תרצה לחזק כדי שיתרום לביצוע הפעולה?";
+}

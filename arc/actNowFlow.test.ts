@@ -30,7 +30,9 @@ import {
   setPresenceRating,
   setPresenceThoughtText,
   setUnpleasantFeelingName,
+  reuseRegulationBodyLanguageForPositive,
   toggleBodyLanguageOption,
+  togglePositiveBodyLanguageOption,
   toggleContractionRegion,
   toggleUrgeBodyMark,
   toggleUrgeBodyMarkRegion,
@@ -40,9 +42,9 @@ import { createArcUrgeCapabilitySession } from "./arcUrgeCapability.ts";
 
 const NOW = "2026-11-10T08:00:00.000Z";
 
-test("ACT_NOW_STEP_ORDER has exactly 24 steps (the original 19, plus Contextual Learning + ARC Urge task's own urge_body_mark/need_selection/need_answering_action_choice/side_view_imagery, plus the ARC Urge Choice Algorithm task's own competing_urge_intensity), in the display/lookup order, with no duplicates", () => {
-  assert.equal(ACT_NOW_STEP_ORDER.length, 24);
-  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 24);
+test("ACT_NOW_STEP_ORDER has exactly 25 steps (the original 19, plus Contextual Learning + ARC Urge task's own urge_body_mark/need_selection/need_answering_action_choice/side_view_imagery, plus the ARC Urge Choice Algorithm task's own competing_urge_intensity, plus the ARC Method Upgrade task's own choose_positive_body_language), in the display/lookup order, with no duplicates", () => {
+  assert.equal(ACT_NOW_STEP_ORDER.length, 25);
+  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 25);
   assert.deepEqual(ACT_NOW_STEP_ORDER, [
     "competing_urge_check",
     "competing_urge_intensity",
@@ -65,6 +67,7 @@ test("ACT_NOW_STEP_ORDER has exactly 24 steps (the original 19, plus Contextual 
     "acceptance",
     "acceptance_choice",
     "goal_feeling",
+    "choose_positive_body_language",
     "regulation",
     "encoding",
     "side_view_imagery",
@@ -301,8 +304,8 @@ test("choose_body_language's next step depends on WHICH branch reached it: the h
   assert.equal(resolveNextStepForSession(atStep("choose_body_language", { unpleasantFeelingChoice: null })), "regulation", "reached directly (e.g. from goal_feeling with no prior unpleasant-feeling branch) must also continue to regulation");
 });
 
-test("acceptance always proceeds to acceptance_choice", () => {
-  assert.equal(resolveNextStepForSession(atStep("acceptance")), "acceptance_choice");
+test("acceptance always proceeds to regulation (ARC Method Upgrade task, Part A: acceptance_choice moved to after regulation)", () => {
+  assert.equal(resolveNextStepForSession(atStep("acceptance")), "regulation");
 });
 
 test("acceptance_choice branches: strengthen_positive -> goal_feeling, ready_for_action (or unanswered) -> regulation for mode \"task\" (Contextual Learning + ARC Urge task, Part B), but still null for mode \"feel\" (unchanged)", () => {
@@ -324,13 +327,24 @@ test("answerAcceptanceChoice sets the choice and advances for 'strengthen_positi
   assert.equal(readyForAction.currentStep, "acceptance_choice", "must not advance -- the screen calls finishFlow directly instead");
 });
 
-test("goal_feeling's next step depends on whether body language was already chosen (via the dwelling branch): already chosen -> regulation (never re-ask); not yet chosen -> choose_body_language", () => {
-  assert.equal(resolveNextStepForSession(atStep("goal_feeling", { selectedBodyLanguageOptionIds: ["open_chest"] })), "regulation");
-  assert.equal(resolveNextStepForSession(atStep("goal_feeling", { selectedBodyLanguageOptionIds: [] })), "choose_body_language");
+test("goal_feeling always proceeds to choose_positive_body_language (ARC Method Upgrade task, Part A: no more 'already chosen' redirect back to the regulation-only choose_body_language)", () => {
+  assert.equal(resolveNextStepForSession(atStep("goal_feeling", { selectedBodyLanguageOptionIds: ["open_chest"] })), "choose_positive_body_language");
+  assert.equal(resolveNextStepForSession(atStep("goal_feeling", { selectedBodyLanguageOptionIds: [] })), "choose_positive_body_language");
 });
 
-test("regulation always proceeds to encoding; encoding is the end of the adaptive graph (null -- the existing ARC-Manifest-eligibility tail takes over)", () => {
-  assert.equal(resolveNextStepForSession(atStep("regulation")), "encoding");
+test("choose_positive_body_language's next step depends on unpleasantFeelingChoice: has_feeling (dwelling path, acceptance_choice already resolved to strengthen_positive) -> encoding; anything else (direct strengthen_positive/ready_for_action entry, or capability's own route, where regulation was never visited yet) -> regulation", () => {
+  assert.equal(resolveNextStepForSession(atStep("choose_positive_body_language", { unpleasantFeelingChoice: "has_feeling" })), "encoding");
+  assert.equal(resolveNextStepForSession(atStep("choose_positive_body_language", { unpleasantFeelingChoice: "strengthen_positive" })), "regulation");
+  assert.equal(resolveNextStepForSession(atStep("choose_positive_body_language", { unpleasantFeelingChoice: null })), "regulation");
+});
+
+test("regulation's next step depends on unpleasantFeelingChoice: has_feeling (dwelling path -- acceptance_choice still needs to be resolved) -> acceptance_choice; anything else (strengthen_positive/ready_for_action direct entry, or capability's own route) -> encoding", () => {
+  assert.equal(resolveNextStepForSession(atStep("regulation", { unpleasantFeelingChoice: "has_feeling" })), "acceptance_choice");
+  assert.equal(resolveNextStepForSession(atStep("regulation", { unpleasantFeelingChoice: "strengthen_positive" })), "encoding");
+  assert.equal(resolveNextStepForSession(atStep("regulation", { unpleasantFeelingChoice: null })), "encoding");
+});
+
+test("encoding is the end of the adaptive graph (null -- the existing ARC-Manifest-eligibility tail takes over)", () => {
   assert.equal(resolveNextStepForSession(atStep("encoding")), null);
 });
 
@@ -354,7 +368,7 @@ test("setPresenceRating sets the field (nullable, re-clearing included) and neve
 
 // --- The 5 worked examples from the project's own spec, traced end to end ---
 
-test("worked example א: low presence + unpleasant feeling -> competing urge -> presence rating -> presence steps -> unpleasant-feeling check -> name -> dwell -> body language -> acceptance -> choice between action and strengthening", () => {
+test("worked example א: low presence + unpleasant feeling -> competing urge -> presence rating -> presence steps -> unpleasant-feeling check -> name -> dwell -> body language -> acceptance -> regulation -> choice between action and strengthening (ARC Method Upgrade task, Part A: acceptance_choice now follows regulation, not acceptance directly)", () => {
   let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), false);
   assert.equal(session.currentStep, "presence_rating");
   session = setPresenceRating(session, 2);
@@ -375,6 +389,8 @@ test("worked example א: low presence + unpleasant feeling -> competing urge -> 
   session = toggleBodyLanguageOption(session, "open_chest");
   session = advanceActNowSession(session);
   assert.equal(session.currentStep, "acceptance");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "regulation");
   session = advanceActNowSession(session);
   assert.equal(session.currentStep, "acceptance_choice");
 });
@@ -409,21 +425,24 @@ test("worked example ד: high presence + no unpleasant feeling -> straight from 
   assert.equal(session.currentStep, "unpleasant_feeling_check", "every presence/dwelling/body-language/acceptance step is skipped");
 });
 
-test("worked example ה: strengthening a positive feeling without ever reaching acceptance -- body language is asked fresh (never pre-filled from a dwelling pass that never happened)", () => {
+test("worked example ה: strengthening a positive feeling without ever reaching acceptance -- the POSITIVE body language is asked fresh via its own independent step, never conflated with the regulation-only choose_body_language (ARC Method Upgrade task, Part A)", () => {
   let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), false);
   session = setPresenceRating(session, 10);
   session = advanceActNowSession(session);
   session = answerUnpleasantFeelingCheck(session, "strengthen_positive");
   assert.equal(session.currentStep, "goal_feeling");
   assert.equal(session.selectedBodyLanguageOptionIds.length, 0);
+  assert.equal(session.selectedPositiveBodyLanguageOptionIds.length, 0);
   session = setFeelingSelection(session, "motivation", null);
   session = advanceActNowSession(session);
-  assert.equal(session.currentStep, "choose_body_language", "body language must be asked -- it was never set on this branch");
-  session = toggleBodyLanguageOption(session, "open_hands");
+  assert.equal(session.currentStep, "choose_positive_body_language", "goal_feeling always leads to the independent positive body-language step now, never back to choose_body_language");
+  session = togglePositiveBodyLanguageOption(session, "open_hands");
   session = advanceActNowSession(session);
   assert.equal(session.currentStep, "regulation");
   session = advanceActNowSession(session);
   assert.equal(session.currentStep, "encoding");
+  assert.deepEqual(session.selectedBodyLanguageOptionIds, [], "the regulation-only field must stay untouched -- this branch never visits choose_body_language at all");
+  assert.deepEqual(session.selectedPositiveBodyLanguageOptionIds, ["open_hands"]);
 });
 
 test("setFeelingSelection freezes the resolved mantra from the catalog at selection time", () => {
@@ -671,6 +690,41 @@ test("light_smile toggles into selectedBodyLanguageOptionIds but contributes not
   session = toggleBodyLanguageOption(session, "light_smile");
   assert.deepEqual(session.selectedBodyLanguageOptionIds, ["open_chest", "light_smile"]);
   assert.equal(session.openingRegions.length, resolveBodyLanguageOptionRegionKeys("open_chest").length, "light_smile must add zero opening-region entries");
+});
+
+test("togglePositiveBodyLanguageOption is the independent positive sibling of toggleBodyLanguageOption: same accumulate/dedupe/arousal-exclusivity behavior, but writes selectedPositiveBodyLanguageOptionIds/positiveOpeningRegions and never touches the regulation fields", () => {
+  const session1 = togglePositiveBodyLanguageOption(createActNowSession(null, NOW), "relax_shoulders");
+  const expectedKeys1 = resolveBodyLanguageOptionRegionKeys("relax_shoulders");
+  assert.deepEqual(session1.selectedPositiveBodyLanguageOptionIds, ["relax_shoulders"]);
+  assert.equal(session1.positiveOpeningRegions.length, expectedKeys1.length);
+  assert.deepEqual(session1.selectedBodyLanguageOptionIds, [], "must never write the regulation-only field");
+  assert.deepEqual(session1.openingRegions, [], "must never write the regulation-only field");
+
+  const session2 = togglePositiveBodyLanguageOption(session1, "open_chest");
+  assert.deepEqual(session2.selectedPositiveBodyLanguageOptionIds, ["relax_shoulders", "open_chest"], "accumulates, same as toggleBodyLanguageOption");
+
+  const session3 = togglePositiveBodyLanguageOption(session2, "relax_shoulders");
+  assert.deepEqual(session3.selectedPositiveBodyLanguageOptionIds, ["open_chest"], "toggling an already-selected option off removes only it");
+
+  const session4 = togglePositiveBodyLanguageOption(session3, "relax_chest");
+  assert.deepEqual(session4.selectedPositiveBodyLanguageOptionIds, ["relax_chest"], "selecting a calming option must drop the prior opening-framing selection, same exclusivity rule as toggleBodyLanguageOption");
+});
+
+test("reuseRegulationBodyLanguageForPositive copies selectedBodyLanguageOptionIds/openingRegions onto the positive fields, REPLACING (not merging with) whatever positive selection already existed, and is a safe no-op when regulation chose nothing", () => {
+  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "open_chest");
+  session = togglePositiveBodyLanguageOption(session, "relax_shoulders");
+  assert.deepEqual(session.selectedBodyLanguageOptionIds, ["open_chest"]);
+  assert.deepEqual(session.selectedPositiveBodyLanguageOptionIds, ["relax_shoulders"]);
+
+  const reused = reuseRegulationBodyLanguageForPositive(session);
+  assert.deepEqual(reused.selectedPositiveBodyLanguageOptionIds, ["open_chest"], "must replace, not merge with, the prior positive selection");
+  assert.deepEqual(reused.positiveOpeningRegions, toggleBodyLanguageOption(createActNowSession(null, NOW), "open_chest").openingRegions);
+  assert.deepEqual(reused.selectedBodyLanguageOptionIds, ["open_chest"], "must never alter the regulation field it copies from");
+
+  const emptySession = createActNowSession(null, NOW);
+  const reusedEmpty = reuseRegulationBodyLanguageForPositive(emptySession);
+  assert.deepEqual(reusedEmpty.selectedPositiveBodyLanguageOptionIds, [], "a safe no-op when regulation chose nothing");
+  assert.deepEqual(reusedEmpty.positiveOpeningRegions, []);
 });
 
 test("resolveBodyLanguageArousalMode reports 'calming' only when a calming-variant option is selected, null otherwise", () => {

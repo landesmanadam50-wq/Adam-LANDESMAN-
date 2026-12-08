@@ -17,7 +17,7 @@ import {
   setNeedAnsweringActionChoice,
   setPresenceRating,
   skipNeedAnsweringActionChoice,
-  toggleBodyLanguageOption,
+  togglePositiveBodyLanguageOption,
 } from "./actNowFlow.ts";
 import type { ActNowSessionState } from "./actNowFlow.ts";
 import { resolveCapabilityFeelingLabel } from "./capabilityFeelingCatalog.ts";
@@ -103,12 +103,12 @@ function walkToEncoding(
   // "strengthen_positive" auto-advances to goal_feeling (answerAcceptanceChoice's own behavior).
   assert.equal(session.currentStep, "goal_feeling");
   session = setFeelingSelection(session, "self_efficacy", null);
-  session = advanceActNowSession(session); // selectedBodyLanguageOptionIds still empty -> choose_body_language
-  assert.equal(session.currentStep, "choose_body_language");
-  session = toggleBodyLanguageOption(session, "open_hands");
-  session = advanceActNowSession(session); // unpleasantFeelingChoice stays null throughout this track -> regulation, never "acceptance"
+  session = advanceActNowSession(session); // goal_feeling always -> choose_positive_body_language now (ARC Method Upgrade task, Part A: capability never visits the regulation-only choose_body_language)
+  assert.equal(session.currentStep, "choose_positive_body_language");
+  session = togglePositiveBodyLanguageOption(session, "open_hands");
+  session = advanceActNowSession(session); // unpleasantFeelingChoice stays null throughout this track -> regulation
   assert.equal(session.currentStep, "regulation");
-  session = advanceActNowSession(session);
+  session = advanceActNowSession(session); // unpleasantFeelingChoice stays null -> encoding directly (never "acceptance_choice" again)
   assert.equal(session.currentStep, "encoding");
   return session;
 }
