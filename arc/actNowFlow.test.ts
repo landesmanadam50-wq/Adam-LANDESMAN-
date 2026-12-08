@@ -14,7 +14,6 @@ import {
   resolveBodyLanguageOptionRegionKeys,
   resolveEligibleBodyLanguageOptions,
   resolveEncodingCapabilityImageryMantra,
-  resolveEncodingFeelingImageryMantra,
   resolveEncodingImageryMantra,
   resolveNextStepForSession,
   skipNeedAnsweringActionChoice,
@@ -734,28 +733,22 @@ test("resolveBodyLanguageArousalMode reports 'calming' only when a calming-varia
   assert.equal(resolveBodyLanguageArousalMode(["relax_abdomen"]), "calming");
 });
 
-test("resolveEncodingImageryMantra builds imagery from the action text, folding in a desired success when one happens to be set", () => {
-  assert.equal(resolveEncodingImageryMantra("קם ופותח את ספר הלימוד", null), "אתה מדמיין את עצמך קם ופותח את ספר הלימוד");
+test("ARC Method Upgrade task, Part B: resolveEncodingImageryMantra builds the 'עכשיו...' imagery sentence from the action text, folding in ' מתוך התחושה הזאת' only when hasReinforcedFeeling is true, and a desired success (legacy-only) after that", () => {
+  assert.equal(resolveEncodingImageryMantra("קם ופותח את ספר הלימוד", null, false), "עכשיו אתה מדמיין את עצמך קם ופותח את ספר הלימוד.");
+  assert.equal(resolveEncodingImageryMantra("קם ופותח את ספר הלימוד", null, true), "עכשיו אתה מדמיין את עצמך קם ופותח את ספר הלימוד מתוך התחושה הזאת.");
   assert.equal(
-    resolveEncodingImageryMantra("קם ופותח את ספר הלימוד", "לקרוא פרק שלם"),
-    "אתה מדמיין את עצמך קם ופותח את ספר הלימוד, ומגשים את לקרוא פרק שלם"
+    resolveEncodingImageryMantra("קם ופותח את ספר הלימוד", "לקרוא פרק שלם", false),
+    "עכשיו אתה מדמיין את עצמך קם ופותח את ספר הלימוד, ומגשים את לקרוא פרק שלם."
+  );
+  assert.equal(
+    resolveEncodingImageryMantra("קם ופותח את ספר הלימוד", "לקרוא פרק שלם", true),
+    "עכשיו אתה מדמיין את עצמך קם ופותח את ספר הלימוד מתוך התחושה הזאת, ומגשים את לקרוא פרק שלם."
   );
 });
 
-test("resolveEncodingImageryMantra returns an empty string, never invented text, when firstActionText is empty", () => {
-  assert.equal(resolveEncodingImageryMantra("", "הצלחה"), "");
-  assert.equal(resolveEncodingImageryMantra("   ", null), "");
-});
-
-test("ARC Feel task: resolveEncodingFeelingImageryMantra builds imagery from the chosen positive feeling, never an action -- distinct text from resolveEncodingImageryMantra's own action-focused framing", () => {
-  const mantra = resolveEncodingFeelingImageryMantra("רוגע");
-  assert.ok(mantra.includes("רוגע"));
-  assert.ok(!mantra.includes("אתה מדמיין את עצמך"), "must never use the action-imagining phrasing -- ARC Feel has no action to imagine");
-});
-
-test("ARC Feel task: resolveEncodingFeelingImageryMantra returns an empty string, never invented text, when the feeling label is empty", () => {
-  assert.equal(resolveEncodingFeelingImageryMantra(""), "");
-  assert.equal(resolveEncodingFeelingImageryMantra("   "), "");
+test("resolveEncodingImageryMantra returns an empty string, never invented text, when firstActionText is empty -- regardless of hasReinforcedFeeling", () => {
+  assert.equal(resolveEncodingImageryMantra("", "הצלחה", false), "");
+  assert.equal(resolveEncodingImageryMantra("   ", null, true), "");
 });
 
 test("completeActNowSession sets completedAt once and is idempotent", () => {

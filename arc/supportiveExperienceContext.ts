@@ -58,7 +58,19 @@ export function generateSupportiveExperienceContextId(): string {
   return `supportive-context-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/** Projects a completed (or in-progress -- callers decide when) Need ARC session into the shared shape. */
+/**
+ * Projects a completed (or in-progress -- callers decide when) Need
+ * ARC session into the shared shape. ARC Method Upgrade task, Part A:
+ * reads the POSITIVE body-language field, never the regulation one --
+ * this context feeds ARC Focus/ARC Behaviour's own "stay in this body
+ * language" banner, which is about the desired state being reinforced
+ * going forward, never the calming mechanism used mid-exercise to
+ * regulate a negative feeling. Naturally empty on the one path that
+ * can reach this without ever choosing one (ARC Feel/ARC Urge self-
+ * acceptance's own early "ready for action" exit before ever
+ * reinforcing a positive feeling) -- consistent with selectedFeeling
+ * itself being empty on that same path.
+ */
 export function captureSupportiveExperienceContextFromActNowSession(
   session: ActNowSessionState,
   origin: SupportiveExperienceOrigin,
@@ -72,8 +84,8 @@ export function captureSupportiveExperienceContextFromActNowSession(
     customFeelingText: session.customFeelingText,
     resolvedFeelingMantra: session.resolvedFeelingMantra,
     secondPersonFeelingStatement: resolveSecondPersonFeelingStatement(session.selectedFeeling, session.customFeelingText),
-    selectedBodyLanguageOptionIds: session.selectedBodyLanguageOptionIds,
-    bodyLanguageInstructionLines: resolveBodyLanguageInstructionLines(session.selectedBodyLanguageOptionIds),
+    selectedBodyLanguageOptionIds: session.selectedPositiveBodyLanguageOptionIds,
+    bodyLanguageInstructionLines: resolveBodyLanguageInstructionLines(session.selectedPositiveBodyLanguageOptionIds),
     createdAt: now,
     updatedAt: now,
   };

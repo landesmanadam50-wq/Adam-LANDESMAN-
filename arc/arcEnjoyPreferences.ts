@@ -121,7 +121,19 @@ export type ArcEnjoyPreferenceCategory =
    * category's first-ever scoped tier; the existing plain "mantra"
    * category above remains the final, unscoped fallback tier.
    */
-  | "posfeel_mantra";
+  | "posfeel_mantra"
+  /**
+   * ARC Method Upgrade task, Part B: ARC Act's own action-mantra like
+   * when encoding is reached WITHOUT ever reinforcing a positive
+   * feeling (so "posfeel_mantra" above can never apply -- there is no
+   * positive feeling to scope it by) -- scoped PER TASK IDENTITY,
+   * exactly like "task_body_language"/"task_positive_feeling" above,
+   * via the same arc/taskComponentPreferences.ts composite-id wrapper.
+   * Deliberately never creates an artificial link to an unchosen
+   * feeling; falls back to the plain, unscoped "mantra" category when
+   * no real taskIdentityId is known either (a task-less session).
+   */
+  | "task_mantra";
 
 export interface ArcEnjoyPreference {
   category: ArcEnjoyPreferenceCategory;

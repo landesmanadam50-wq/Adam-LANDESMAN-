@@ -41,14 +41,16 @@ export const SUPPORTIVE_FEELINGS: SupportiveFeelingEntry[] = [
 ];
 
 /**
- * Hand-written overrides for the step-8 ("קידוד") spreading mantra --
- * only where the plain `תחושת ה<label> מתפשטת בגוף` template reads
- * grammatically wrong (a two-word label needs the definite article on
- * BOTH words, e.g. "חמלה עצמית" -> "החמלה העצמית", never "החמלה עצמית").
- * Every other label is fine under the plain template.
+ * ARC Method Upgrade task, Part B: hand-written overrides for the
+ * encoding step's own combined body-language-attention/feeling-
+ * spreading sentence -- only where the plain `...לתחושת ה<label>
+ * להתפשט בתוכו.` template reads grammatically wrong (a two-word label
+ * needs the definite article on BOTH words, e.g. "חמלה עצמית" ->
+ * "החמלה העצמית", never "החמלה עצמית"). Every other label is fine
+ * under the plain template.
  */
 const ENCODING_SPREAD_MANTRA_OVERRIDES: Record<string, string> = {
-  "חמלה עצמית": "תחושת החמלה העצמית מתפשטת בגוף",
+  "חמלה עצמית": "אתה שם לב לגוף ומאפשר לתחושת החמלה העצמית להתפשט בתוכו.",
 };
 
 export function findSupportiveFeelingByKey(key: string | null): SupportiveFeelingEntry | null {
@@ -105,15 +107,19 @@ export function resolveSecondPersonFeelingStatement(selectedFeeling: string | nu
 }
 
 /**
- * Step 8's own spreading mantra -- "תחושת ה<feeling> מתפשטת בגוף" by
- * default, with the handful of hand-written overrides above for a
- * label that reads wrong under the plain template. Returns an empty
- * string for an empty label, same "never throw on missing input"
- * convention as resolveSupportiveFeelingMantra.
+ * ARC Method Upgrade task, Part B: encoding's own combined "attention
+ * to the body + feeling spreading" sentence -- "...אתה שם לב לגוף
+ * ומאפשר לתחושת ה<feeling> להתפשט בתוכו." by default, with the
+ * handful of hand-written overrides above for a label that reads
+ * wrong under the plain template. Returns an empty string for an
+ * empty label, same "never throw on missing input" convention as
+ * resolveSupportiveFeelingMantra. Rendered alongside
+ * resolveBodyLanguageInstructionLines' own per-option state line (the
+ * "הגב שלך ישר." part of the example), never standalone.
  */
 export function resolveEncodingSpreadMantra(feelingLabel: string): string {
   const trimmed = feelingLabel.trim();
   if (!trimmed) return "";
   if (ENCODING_SPREAD_MANTRA_OVERRIDES[trimmed]) return ENCODING_SPREAD_MANTRA_OVERRIDES[trimmed];
-  return `תחושת ה${trimmed} מתפשטת בגוף`;
+  return `אתה שם לב לגוף ומאפשר לתחושת ה${trimmed} להתפשט בתוכו.`;
 }

@@ -355,34 +355,32 @@ test("regulation passes an EMPTY contractionRegions array -- red must be fully g
   assert.ok(circleStepRenderer.includes("contractionRegions={mapping.contraction ? session.contractionRegions : []}"));
 });
 
-test("encoding is a two-sub-phase local flow (spreading -> imagery -> finish), never a 12th ActNowStepId -- the spreading mantra and the imagery mantra are each resolved from the existing pure catalog/flow functions, never hand-written here", () => {
+test("ARC Method Upgrade task, Part B: encoding is a two-sub-phase local flow (spreading -> imagery -> finish), never a 12th ActNowStepId -- hasReinforcedFeeling is the one flag both phases key off, spreading combines resolveBodyLanguageInstructionLines with resolveEncodingSpreadMantra (or empty with no reinforcement), and imagery is per-mode (task's resolveEncodingImageryMantra with the flag, feel/acceptance empty, capability's resolveEncodingCapabilityImageryMantra untouched)", () => {
   const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "encoding") {');
   assert.ok(fnIndex !== -1);
-  // Presence/Encoding Upgrade task, Part B: widened (900 -> 3000 ->
-  // 3600) -- a whole new "mantra_selection" sub-phase branch (its own
-  // ArcBodyMantraCircle call, chip row, TextInput, and confirm button)
-  // was inserted before this ternary, plus a doc comment above it.
-  // Contextual Learning + ARC Urge task, Part C step 6: widened again
-  // (3600 -> 3800) for the new mode === "arc_urge_capability" branch
-  // (its own doc comment + ternary arm) inserted into the same ternary.
-  // ARC Method Upgrade task, Part A: widened again (3800 -> 4200) --
-  // the openingRegions/arousalMode lines gained a doc comment for the
-  // positiveOpeningRegions/selectedPositiveBodyLanguageOptionIds swap.
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 4200);
-  // ARC Feel task: the plain single-line ternary became a 3-way,
-  // multi-line one once mode === "feel" gained its own
-  // resolveEncodingFeelingImageryMantra branch between the spreading
-  // and the (unchanged) task-mode imagery branches. Contextual Learning
-  // + ARC Urge task: now a 4-way ternary -- "feel"/"arc_urge_acceptance"
-  // share that same feeling-focused branch, and "arc_urge_capability"
-  // gets its own resolveEncodingCapabilityImageryMantra branch.
-  assert.ok(fnBody.includes('encodingPhase === "spreading"'));
-  assert.ok(fnBody.includes("? resolveEncodingSpreadMantra(feelingLabel)"));
-  assert.ok(fnBody.includes(': mode === "feel" || mode === "arc_urge_acceptance"'));
-  assert.ok(fnBody.includes("? resolveEncodingFeelingImageryMantra(feelingLabel)"));
+  // Widened repeatedly as this ternary grew across several stages --
+  // see git history for the exact prior widenings. ARC Method Upgrade
+  // task, Part B: widened again (4200 -> 6900) for the combined
+  // spreading content, the per-mode imagery rewrite, and the two new
+  // in-context like rows appended after the circle.
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 6900);
+  assert.ok(fnBody.includes("const hasReinforcedFeeling = !!(session.selectedFeeling || session.customFeelingText?.trim());"));
+  assert.ok(
+    fnBody.includes(
+      "const spreadingLines = hasReinforcedFeeling\n      ? [...resolveBodyLanguageInstructionLines(session.selectedPositiveBodyLanguageOptionIds), resolveEncodingSpreadMantra(feelingLabel)]\n      : [];"
+    )
+  );
+  assert.ok(fnBody.includes('mode === "feel" || mode === "arc_urge_acceptance"\n        ? ""'));
   assert.ok(fnBody.includes(': mode === "arc_urge_capability"'));
   assert.ok(fnBody.includes("? resolveEncodingCapabilityImageryMantra(session.taskPhase, session.firstActionText, session.needAnsweringActionText)"));
-  assert.ok(fnBody.includes(": resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText);"));
+  assert.ok(fnBody.includes(": resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText, hasReinforcedFeeling);"));
+  assert.ok(fnBody.includes('const belowCircleLines = encodingPhase === "spreading" ? spreadingLines : imageryText ? [imageryText] : [];'));
+  assert.ok(
+    circleStepRenderer.includes(
+      'import {\n  ACT_NOW_BODY_LANGUAGE_OPTIONS,\n  resolveBodyLanguageArousalMode,\n  resolveEncodingCapabilityImageryMantra,\n  resolveEncodingImageryMantra,\n} from "../../arc/actNowFlow.ts";'
+    ),
+    "the dead feel/acceptance-only resolver must no longer be imported"
+  );
   assert.ok(fnBody.includes("onAdvance={onEncodingAdvance}"), "the encoding stage's own advance must be handled by the parent screen (which owns the timeout ref + finishFlowAndStartTimer), never duplicated here");
 
   const handlerIndex = screen.indexOf("function handleEncodingAdvance()");
@@ -390,6 +388,26 @@ test("encoding is a two-sub-phase local flow (spreading -> imagery -> finish), n
   const handlerBody = screen.slice(handlerIndex, handlerIndex + 400);
   assert.ok(handlerBody.includes('setEncodingPhase("imagery")'));
   assert.ok(handlerBody.includes("finishFlow({ skipManifest: false })"));
+});
+
+test("ARC Method Upgrade task, Part B: encoding's own two in-context likes -- positive body language (one row per selectedPositiveBodyLanguageOptionIds, naturally absent when empty) and the personal mantra (always shown, guarded only on personalMantraId existing)", () => {
+  const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "encoding") {');
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 6900);
+  assert.ok(fnBody.includes("session.selectedPositiveBodyLanguageOptionIds.length > 0 && ("));
+  assert.ok(fnBody.includes("session.selectedPositiveBodyLanguageOptionIds.map((optionId) => {"));
+  assert.ok(fnBody.includes("onPress={() => onLikePositiveBodyLanguage(optionId)}"));
+  assert.ok(fnBody.includes("isPositiveBodyLanguageLiked(optionId) ? \"♥ \" : \"♡ \""));
+  assert.ok(fnBody.includes("!!session.personalMantraId && ("));
+  assert.ok(fnBody.includes("onPress={onLikePersonalMantra}"));
+  assert.ok(fnBody.includes("isPersonalMantraLiked ? \"♥ \" : \"♡ \""));
+  assert.ok(circleStepRenderer.includes("isPositiveBodyLanguageLiked: (optionId: BodyLanguageOptionId) => boolean;"));
+  assert.ok(circleStepRenderer.includes("onLikePositiveBodyLanguage: (optionId: BodyLanguageOptionId) => void;"));
+  assert.ok(circleStepRenderer.includes("isPersonalMantraLiked: boolean;"));
+  assert.ok(circleStepRenderer.includes("onLikePersonalMantra: () => void;"));
+  assert.ok(screen.includes("isPositiveBodyLanguageLiked={isPositiveBodyLanguageLiked}"));
+  assert.ok(screen.includes("onLikePositiveBodyLanguage={(optionId) => void handleLikePositiveBodyLanguage(optionId)}"));
+  assert.ok(screen.includes("isPersonalMantraLiked={isPersonalMantraLiked()}"));
+  assert.ok(screen.includes("onLikePersonalMantra={() => void handleLikePersonalMantra()}"));
 });
 
 test("Contextual Learning + ARC Urge task, Part C step 20 (end-to-end regression): the encoding stage's own feelingLabel (fed into resolveEncodingSpreadMantra/resolveEncodingFeelingImageryMantra) is mode-aware -- resolveCapabilityFeelingLabel for mode arc_urge_capability, never resolveSupportiveFeelingLabel, which would silently resolve to '' for a real CAPABILITY_FEELINGS key since it's never a SUPPORTIVE_FEELINGS member", () => {
@@ -409,13 +427,11 @@ test("Contextual Learning + ARC Urge task, Part D step 22: the same encoding-sta
   assert.ok(feelingLabelBody.includes("resolveSelfAcceptanceFeelingLabel(session.selectedFeeling, session.customFeelingText)"));
 });
 
-test("Presence/Encoding Upgrade task, Part B: on the spreading/imagery phases, the circle's own `mantra` prop is the PERSONAL mantra, and the existing spreading/imagery text moves to belowCircleLines -- swapping which of the two already-existing slots each text occupies, never a new display slot, and never touching the already-working body-language movement instructions", () => {
+test("Presence/Encoding Upgrade task, Part B: on the spreading/imagery phases, the circle's own `mantra` prop is the PERSONAL mantra, and the computed belowCircleLines (ARC Method Upgrade task, Part B's own combined content) goes into that slot instead -- never touching the already-working body-language movement instructions", () => {
   const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "encoding") {');
-  // ARC Method Upgrade task, Part A: widened (3600 -> 4200) -- same
-  // reason as the test above.
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 4200);
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 6900);
   assert.ok(fnBody.includes("mantra={session.personalMantraText ?? \"\"}"));
-  assert.ok(fnBody.includes("belowCircleLines={existingEncodingText ? [existingEncodingText] : []}"));
+  assert.ok(fnBody.includes("belowCircleLines={belowCircleLines}"));
   assert.ok(!fnBody.includes("mantra={mantra}"), "the old variable name/prop wiring must be gone, not left as dead code alongside the new one");
   assert.ok(fnBody.includes("openingRegions={session.positiveOpeningRegions}"), "ARC Method Upgrade task, Part A: encoding's own circle must read the POSITIVE body-language fields, never the regulation ones");
   assert.ok(fnBody.includes("arousalMode={resolveBodyLanguageArousalMode(session.selectedPositiveBodyLanguageOptionIds)}"));
@@ -650,7 +666,10 @@ test("the ARC Manifest pages reuse ArcBodyMantraCircle's existing 'encoding' sta
   assert.ok(phaseBody.includes('stage="encoding"'));
   assert.ok(phaseBody.includes("mantra={manifestMantra}"));
   assert.ok(phaseBody.includes("belowCircleLines={manifestBelowLines}"));
-  assert.ok(phaseBody.includes("openingRegions={session.openingRegions}"));
+  // ARC Method Upgrade task, Part A: ARC Manifest reads the POSITIVE
+  // body-language fields now, never the regulation ones -- same split
+  // as encoding's own circle just before it.
+  assert.ok(phaseBody.includes("openingRegions={session.positiveOpeningRegions}"));
   assert.ok(phaseBody.includes("onAdvance={advanceArcManifestPage}"));
 
   const advanceIndex = screen.indexOf("function advanceArcManifestPage()");

@@ -1041,7 +1041,16 @@ export default function ActNowFlowScreen({
               (mantra) => mantra.id
             )
           : null;
-        const winner = positiveFeelingWinner ?? resolveAutoSelectedByPreference(mantras, prefs, "mantra", (mantra) => mantra.id);
+        // ARC Method Upgrade task, Part B: the SAME task_mantra tier
+        // the mantraOptions sort below also uses -- tried only when no
+        // positive feeling is known AND a real taskIdentityId exists
+        // (mode "task" only; never an artificial link to an unchosen
+        // feeling).
+        const taskMantraWinner =
+          !hasPositiveFeeling && mode === "task" && taskIdentityId
+            ? resolveTaskAutoSelectedByPreference(mantras, prefs, "task_mantra", taskIdentityId, (mantra) => mantra.id)
+            : null;
+        const winner = positiveFeelingWinner ?? taskMantraWinner ?? resolveAutoSelectedByPreference(mantras, prefs, "mantra", (mantra) => mantra.id);
         if (winner) setSelectedMantraId(winner.id);
       }
     });
@@ -2395,7 +2404,10 @@ export default function ActNowFlowScreen({
 
   if (phase === "arc_manifest_pages" && manifestStepState) {
     const manifestMantra = resolveManifestPageMantra(manifestStepState, session.firstActionText);
-    const manifestBelowLines = resolveBodyLanguageInstructionLines(session.selectedBodyLanguageOptionIds);
+    // ARC Method Upgrade task, Part A: ARC Manifest is reached right
+    // after encoding, reinforcing the POSITIVE body language -- never
+    // the regulation one, same split as encoding's own circle.
+    const manifestBelowLines = resolveBodyLanguageInstructionLines(session.selectedPositiveBodyLanguageOptionIds);
     return (
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -2413,8 +2425,8 @@ export default function ActNowFlowScreen({
               presenceColor="#00B0FF"
               contractionRegions={[]}
               closureRegions={[]}
-              openingRegions={session.openingRegions}
-              arousalMode={resolveBodyLanguageArousalMode(session.selectedBodyLanguageOptionIds)}
+              openingRegions={session.positiveOpeningRegions}
+              arousalMode={resolveBodyLanguageArousalMode(session.selectedPositiveBodyLanguageOptionIds)}
               onAdvance={advanceArcManifestPage}
             />
           </View>
@@ -2970,6 +2982,92 @@ export default function ActNowFlowScreen({
   }
 
   /**
+   * ARC Method Upgrade task, Part B: encoding's own positive-body-
+   * language like -- a single tier (posfeel_body_language, keyed by
+   * the chosen positive feeling), exactly mirroring
+   * choose_positive_body_language's own single-tier auto-select.
+   * Independent of the regulation-body-language like above even when
+   * the trainee chose the same option at both steps (structurally
+   * separate (category, key) pairs). Uses mantraPrefs (loaded fresh
+   * on entering encoding), not bodyLanguagePrefs (loaded at an earlier
+   * step), so this always reads/writes the freshest list.
+   */
+  function isPositiveBodyLanguageLiked(optionId: BodyLanguageOptionId): boolean {
+    if (!session) return false;
+    const key = resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText);
+    return isPositiveFeelingPreferenceLiked(mantraPrefs, "posfeel_body_language", key, optionId);
+  }
+
+  async function handleLikePositiveBodyLanguage(optionId: BodyLanguageOptionId) {
+    if (!session) return;
+    const key = resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText);
+    const dedupKey = `positive_body_language:${key}:${optionId}`;
+    if (midExerciseLikedComponentKeys.has(dedupKey)) return;
+    const nowIso = new Date().toISOString();
+    const updated = incrementPositiveFeelingPreference(mantraPrefs, "posfeel_body_language", key, optionId, nowIso);
+    setMantraPrefs(updated);
+    await saveArcEnjoyPreferences(updated);
+    setMidExerciseLikedComponentKeys((prev) => new Set(prev).add(dedupKey));
+  }
+
+  /**
+   * ARC Method Upgrade task, Part B: the personal-mantra category for
+   * both this in-context like and the feedback screen's own (now
+   * removed) row used to share -- posfeel_mantra when a positive
+   * feeling is known, task_mantra for ARC Act's own no-reinforcement
+   * path (never an artificial link to an unchosen feeling), the
+   * plain, unscoped "mantra" category otherwise.
+   */
+  function resolvePersonalMantraLikeCategory(): "posfeel_mantra" | "task_mantra" | "mantra" {
+    const hasPositiveFeeling = !!(session?.selectedFeeling || session?.customFeelingText?.trim());
+    if (hasPositiveFeeling) return "posfeel_mantra";
+    if (mode === "task" && taskIdentityId) return "task_mantra";
+    return "mantra";
+  }
+
+  /**
+   * ARC Method Upgrade task, Part B: encoding's own personal-mantra
+   * like -- ALWAYS shown (the mantra is always chosen regardless of
+   * reinforcement), satisfying "still show a like button for the
+   * action-mantra" on ARC Act's own no-reinforcement path. Independent
+   * of both the regulation-body-language like and the positive-body-
+   * language like above, even when the same option/mantra is involved.
+   */
+  function isPersonalMantraLiked(): boolean {
+    if (!session || !session.personalMantraId) return false;
+    const category = resolvePersonalMantraLikeCategory();
+    if (category === "posfeel_mantra") {
+      const key = resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText);
+      return isPositiveFeelingPreferenceLiked(mantraPrefs, "posfeel_mantra", key, session.personalMantraId);
+    }
+    if (category === "task_mantra" && taskIdentityId) {
+      return isTaskPreferenceLiked(mantraPrefs, "task_mantra", taskIdentityId, session.personalMantraId);
+    }
+    return isLiked(mantraPrefs, "mantra", session.personalMantraId);
+  }
+
+  async function handleLikePersonalMantra() {
+    if (!session || !session.personalMantraId) return;
+    const mantraId = session.personalMantraId;
+    const category = resolvePersonalMantraLikeCategory();
+    const dedupKey = `personal_mantra:${category}:${mantraId}`;
+    if (midExerciseLikedComponentKeys.has(dedupKey)) return;
+    const nowIso = new Date().toISOString();
+    let updated: ArcEnjoyPreference[];
+    if (category === "posfeel_mantra") {
+      const key = resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText);
+      updated = incrementPositiveFeelingPreference(mantraPrefs, "posfeel_mantra", key, mantraId, nowIso);
+    } else if (category === "task_mantra" && taskIdentityId) {
+      updated = incrementTaskPreference(mantraPrefs, "task_mantra", taskIdentityId, mantraId, nowIso);
+    } else {
+      updated = incrementPreference(mantraPrefs, "mantra", mantraId, nowIso);
+    }
+    setMantraPrefs(updated);
+    await saveArcEnjoyPreferences(updated);
+    setMidExerciseLikedComponentKeys((prev) => new Set(prev).add(dedupKey));
+  }
+
+  /**
    * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 3:
    * the encoding step's own 2-phase (spreading -> imagery -> finish)
    * advance -- stays here, never inside the extracted
@@ -3256,6 +3354,8 @@ export default function ActNowFlowScreen({
                     resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText),
                     (mantra) => mantra.id
                   )
+                : mode === "task" && taskIdentityId
+                ? sortTaskScopedByPreferenceBoost(arcMantras, mantraPrefs, "task_mantra", taskIdentityId, (mantra) => mantra.id)
                 : sortByPreferenceBoost(arcMantras, mantraPrefs, "mantra")
             }
             mantraDraftText={mantraDraftText}
@@ -3265,6 +3365,10 @@ export default function ActNowFlowScreen({
             onConfirmMantra={() => void handleConfirmMantra()}
             isRegulationBodyLanguageLiked={isRegulationBodyLanguageLiked}
             onLikeRegulationBodyLanguage={(optionId) => void handleLikeRegulationBodyLanguage(optionId)}
+            isPositiveBodyLanguageLiked={isPositiveBodyLanguageLiked}
+            onLikePositiveBodyLanguage={(optionId) => void handleLikePositiveBodyLanguage(optionId)}
+            isPersonalMantraLiked={isPersonalMantraLiked()}
+            onLikePersonalMantra={() => void handleLikePersonalMantra()}
           />
         )}
         {/* Part E: "exit anytime" -- available throughout the capability/acceptance step graph above, never just at feedback, mirroring ArcAddictionSessionScreen's own existing ARC_SKIP/END_SESSION affordances staying reachable throughout its own stages. Writes skipped: true so ArcAddictionSessionScreen dispatches ARC_SKIP rather than ARC_COMPLETE for this run. */}

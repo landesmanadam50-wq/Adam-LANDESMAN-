@@ -940,34 +940,24 @@ export function resolveBodyLanguageArousalMode(optionIds: readonly BodyLanguageO
 }
 
 /**
- * The closing imagery mantra, built from the action text -- "אתה מדמיין
- * את עצמך <פעולה>", folding in a desired success when one happens to be
- * set (always null for a session created by the current flow -- kept
- * only for a legacy ActNowSnapshot-derived SavedArcExercise that still
- * carries one). Never invents text when firstActionText is empty.
+ * ARC Method Upgrade task, Part B: the closing imagery mantra for ARC
+ * Act, built from the action text -- "עכשיו אתה מדמיין את עצמך
+ * <פעולה>", with " מתוך התחושה הזאת" folded in whenever a positive
+ * feeling was actually reinforced this practice (the mental-
+ * preparation-for-action mechanism stays mandatory either way -- only
+ * this one clause depends on hasReinforcedFeeling), and a desired
+ * success folded in after that when one happens to be set (always
+ * null for a session created by the current flow -- kept only for a
+ * legacy ActNowSnapshot-derived SavedArcExercise that still carries
+ * one). Never invents text when firstActionText is empty.
  */
-export function resolveEncodingImageryMantra(firstActionText: string, desiredSuccessText: string | null): string {
+export function resolveEncodingImageryMantra(firstActionText: string, desiredSuccessText: string | null, hasReinforcedFeeling: boolean): string {
   const action = firstActionText.trim();
   if (!action) return "";
-  const base = `אתה מדמיין את עצמך ${action}`;
+  const reinforcedSuffix = hasReinforcedFeeling ? " מתוך התחושה הזאת" : "";
   const success = desiredSuccessText?.trim();
-  return success ? `${base}, ומגשים את ${success}` : base;
-}
-
-/**
- * ARC Feel task: the encoding step's own "imagery" phase content for a
- * task-less (mode === "feel") session -- never an action, since ARC
- * Feel has none. Connects the chosen positive feeling to the body
- * sensation/body language/mantra already built up over the rest of
- * the exercise, imagining and experiencing the feeling itself fully,
- * rather than imagining performing a task. Mirrors
- * resolveEncodingImageryMantra's own "never invent text for an empty
- * label" discipline.
- */
-export function resolveEncodingFeelingImageryMantra(feelingLabel: string): string {
-  const feeling = feelingLabel.trim();
-  if (!feeling) return "";
-  return `אתה מדמיין ומרגיש את ה${feeling} ממלא את כל הגוף שלך, ביחד עם תנוחת הגוף והמנטרה התומכת`;
+  const successSuffix = success ? `, ומגשים את ${success}` : "";
+  return `עכשיו אתה מדמיין את עצמך ${action}${reinforcedSuffix}${successSuffix}.`;
 }
 
 /**

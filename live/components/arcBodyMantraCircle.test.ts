@@ -175,7 +175,10 @@ test("Bug fix: cut_thought's own ArcBodyMantraCircle instance passes stepId keye
 test("Bug fix: the ARC Manifest pages' own ArcBodyMantraCircle instance passes stepId keyed on manifestStepState.currentPage -- stage is fixed at \"encoding\" across all 4 pages, so without this the tap that advances past page 1 would never re-arm the guard, silently swallowing every further page-advance tap", () => {
   const flowScreenSource = readSource("live/ActNowFlowScreen.tsx");
   const manifestPagesIndex = flowScreenSource.indexOf('if (phase === "arc_manifest_pages"');
-  const manifestPagesBody = flowScreenSource.slice(manifestPagesIndex, manifestPagesIndex + 900);
+  // ARC Method Upgrade task, Part A: widened (900 -> 1200) -- a new
+  // doc comment above manifestBelowLines (explaining its switch to
+  // the positive body-language field) pushed stepId further out.
+  const manifestPagesBody = flowScreenSource.slice(manifestPagesIndex, manifestPagesIndex + 1200);
   assert.ok(manifestPagesBody.includes("stepId={`arc_manifest_page_${manifestStepState.currentPage}`}"));
 });
 

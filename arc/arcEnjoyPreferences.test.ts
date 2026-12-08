@@ -189,13 +189,15 @@ test("mantra likes never collide with any other category's own entries, even for
 });
 
 // --- Contextual Learning + ARC Urge task, Part A: the 4 new categories are plain users of the SAME generic functions, confirming nothing here needed to change for them ---
+// ARC Method Upgrade task, Part B: task_mantra joins the same coverage -- a 5th plain user of the exact same generic functions.
 
-test("urge_capability_positive_feeling / urge_acceptance_positive_feeling / posfeel_body_language / posfeel_mantra all work with the existing generic functions and never collide with each other or any pre-existing category, even for the SAME literal id", () => {
+test("urge_capability_positive_feeling / urge_acceptance_positive_feeling / posfeel_body_language / posfeel_mantra / task_mantra all work with the existing generic functions and never collide with each other or any pre-existing category, even for the SAME literal id", () => {
   const newCategories: ArcEnjoyPreferenceCategory[] = [
     "urge_capability_positive_feeling",
     "urge_acceptance_positive_feeling",
     "posfeel_body_language",
     "posfeel_mantra",
+    "task_mantra",
   ];
   let prefs: ArcEnjoyPreference[] = [];
   for (const category of newCategories) {

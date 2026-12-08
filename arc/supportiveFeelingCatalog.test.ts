@@ -69,14 +69,14 @@ test("findSupportiveFeelingByKey/ByLabel return null for an unknown value, never
   assert.equal(findSupportiveFeelingByLabel(null), null);
 });
 
-test("resolveEncodingSpreadMantra defaults to 'תחושת ה<label> מתפשטת בגוף' for every single-word label", () => {
-  assert.equal(resolveEncodingSpreadMantra("רוגע"), "תחושת הרוגע מתפשטת בגוף");
-  assert.equal(resolveEncodingSpreadMantra("אומץ"), "תחושת האומץ מתפשטת בגוף");
-  assert.equal(resolveEncodingSpreadMantra("התלהבות"), "תחושת ההתלהבות מתפשטת בגוף");
+test("ARC Method Upgrade task, Part B: resolveEncodingSpreadMantra defaults to the combined 'אתה שם לב לגוף ומאפשר לתחושת ה<label> להתפשט בתוכו.' sentence for every single-word label", () => {
+  assert.equal(resolveEncodingSpreadMantra("רוגע"), "אתה שם לב לגוף ומאפשר לתחושת הרוגע להתפשט בתוכו.");
+  assert.equal(resolveEncodingSpreadMantra("אומץ"), "אתה שם לב לגוף ומאפשר לתחושת האומץ להתפשט בתוכו.");
+  assert.equal(resolveEncodingSpreadMantra("התלהבות"), "אתה שם לב לגוף ומאפשר לתחושת ההתלהבות להתפשט בתוכו.");
 });
 
 test("resolveEncodingSpreadMantra overrides the two-word 'חמלה עצמית' label so the definite article lands on both words", () => {
-  assert.equal(resolveEncodingSpreadMantra("חמלה עצמית"), "תחושת החמלה העצמית מתפשטת בגוף");
+  assert.equal(resolveEncodingSpreadMantra("חמלה עצמית"), "אתה שם לב לגוף ומאפשר לתחושת החמלה העצמית להתפשט בתוכו.");
 });
 
 test("resolveEncodingSpreadMantra returns an empty string for an empty label, never throws", () => {

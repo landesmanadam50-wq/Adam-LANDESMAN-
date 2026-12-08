@@ -86,7 +86,7 @@ test("the full 'has_feeling' path reaches encoding with the self-criticism name 
   assert.equal(resolveSelfAcceptanceFeelingLabel(session.selectedFeeling, session.customFeelingText), "חמלה עצמית");
   // self_compassion/"חמלה עצמית" deliberately reuses SUPPORTIVE_FEELINGS' own key/label/mantra, so the EXISTING
   // ENCODING_SPREAD_MANTRA_OVERRIDES entry for that label keeps applying with no new override needed.
-  assert.equal(resolveEncodingSpreadMantra(resolveSelfAcceptanceFeelingLabel(session.selectedFeeling, session.customFeelingText)), "תחושת החמלה העצמית מתפשטת בגוף");
+  assert.equal(resolveEncodingSpreadMantra(resolveSelfAcceptanceFeelingLabel(session.selectedFeeling, session.customFeelingText)), "אתה שם לב לגוף ומאפשר לתחושת החמלה העצמית להתפשט בתוכו.");
   assert.deepEqual(session.selectedBodyLanguageOptionIds, ["open_hands"]);
 });
 

@@ -5,12 +5,12 @@ import {
   ACT_NOW_BODY_LANGUAGE_OPTIONS,
   resolveBodyLanguageArousalMode,
   resolveEncodingCapabilityImageryMantra,
-  resolveEncodingFeelingImageryMantra,
   resolveEncodingImageryMantra,
 } from "../../arc/actNowFlow.ts";
 import type { ActNowStepCopy } from "../../arc/actNowCopy.ts";
 import { CUT_THOUGHT_NO_THOUGHT_MESSAGE, CUT_THOUGHT_WRITE_THOUGHT_PLACEHOLDER } from "../../arc/actNowCopy.ts";
 import { resolveEncodingSpreadMantra, resolveSupportiveFeelingLabel } from "../../arc/supportiveFeelingCatalog.ts";
+import { resolveBodyLanguageInstructionLines } from "../../arc/bodyLanguageSecondPersonCopy.ts";
 import { resolveCapabilityFeelingLabel } from "../../arc/capabilityFeelingCatalog.ts";
 import { resolveSelfAcceptanceFeelingLabel } from "../../arc/selfAcceptanceFeelingCatalog.ts";
 import type { ArcMantra } from "../../arc/arcMantra.ts";
@@ -76,9 +76,7 @@ export interface ActNowCircleStepRendererProps {
    * ARC Feel task: "task" (the default) is Need ARC's/ARC Behaviour's
    * own existing encoding imagery (resolveEncodingImageryMantra,
    * action-focused) -- every existing caller omits this prop and is
-   * completely unaffected. "feel" swaps the encoding step's own
-   * "imagery" phase to resolveEncodingFeelingImageryMantra instead
-   * (feeling-focused, never an action) -- every OTHER circle step
+   * completely unaffected. Every OTHER circle step
    * (cut_thought/widen_field/sound_awareness/acceptance/regulation) is
    * unaffected by this prop either way.
    *
@@ -87,10 +85,16 @@ export interface ActNowCircleStepRendererProps {
    * instead -- adapts to session.taskPhase (continuing/starting the
    * linked task, or performing the chosen need-answering action between
    * tasks), never session.desiredSuccessText/resolveEncodingImageryMantra's
-   * own plain-task resolver. ARC Urge self-acceptance's own mode is
-   * wired in once it exists (a later stage) -- it reuses the "feel"
-   * branch's resolver unchanged, same feeling-focused imagery as ARC
-   * Feel.
+   * own plain-task resolver. This track's own mandatory action-imagery
+   * mechanism stays completely untouched by the ARC Method Upgrade
+   * task below (confirmed with the user -- independently mandatory,
+   * predates it).
+   *
+   * ARC Method Upgrade task, Part B: "feel"/"arc_urge_acceptance" no
+   * longer have any "imagery" phase content at all (empty
+   * belowCircleLines) -- per the user's own section-6 sequence, both
+   * tracks end at the mantra. resolveEncodingFeelingImageryMantra,
+   * which used to supply this, is deleted entirely as dead code.
    */
   mode?: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance";
   /** Generic step-advance, used by every circle step EXCEPT encoding and cut_thought (widen_field/sound_awareness/acceptance/regulation/presence_dual_attention/presence_attention_transfer). */
@@ -126,6 +130,19 @@ export interface ActNowCircleStepRendererProps {
    */
   isRegulationBodyLanguageLiked: (optionId: BodyLanguageOptionId) => boolean;
   onLikeRegulationBodyLanguage: (optionId: BodyLanguageOptionId) => void;
+  /**
+   * ARC Method Upgrade task, Part B: encoding's own two independent
+   * in-context likes -- positive body language (one row per
+   * session.selectedPositiveBodyLanguageOptionIds, naturally absent
+   * when empty) and the personal mantra (always shown, regardless of
+   * reinforcement). Same "parent owns scope/storage/dedup, this
+   * component only renders + forwards taps" shape as the regulation
+   * like above.
+   */
+  isPositiveBodyLanguageLiked: (optionId: BodyLanguageOptionId) => boolean;
+  onLikePositiveBodyLanguage: (optionId: BodyLanguageOptionId) => void;
+  isPersonalMantraLiked: boolean;
+  onLikePersonalMantra: () => void;
 }
 
 export default function ActNowCircleStepRenderer({
@@ -149,6 +166,10 @@ export default function ActNowCircleStepRenderer({
   onConfirmMantra,
   isRegulationBodyLanguageLiked,
   onLikeRegulationBodyLanguage,
+  isPositiveBodyLanguageLiked,
+  onLikePositiveBodyLanguage,
+  isPersonalMantraLiked,
+  onLikePersonalMantra,
 }: ActNowCircleStepRendererProps) {
   // Contextual Learning + ARC Urge task, Part C step 20 (end-to-end
   // regression): mode-aware, same split as the encoding imagery
@@ -214,27 +235,41 @@ export default function ActNowCircleStepRenderer({
         </View>
       );
     }
-    // Presence/Encoding Upgrade task, Part B: this is the EXISTING
-    // body-sensation-spreading/imagery text -- unchanged computation,
-    // just moved out of the `mantra` prop (now the personal mantra's
-    // own slot, below) into `belowCircleLines`, additively alongside
-    // the body-language movement instructions ArcBodyMantraCircle
-    // already renders unconditionally for stage="encoding" (never
-    // touched here).
-    const existingEncodingText =
-      encodingPhase === "spreading"
-        ? resolveEncodingSpreadMantra(feelingLabel)
-        : mode === "feel" || mode === "arc_urge_acceptance"
-        ? resolveEncodingFeelingImageryMantra(feelingLabel)
+    // ARC Method Upgrade task, Part B: hasReinforcedFeeling is the one
+    // flag both phases below key off -- true the moment a positive
+    // feeling is known this session, false only on ARC Act's own
+    // no-reinforcement path (the sole way to reach encoding without
+    // one: every other mode always has one by this point).
+    const hasReinforcedFeeling = !!(session.selectedFeeling || session.customFeelingText?.trim());
+    // "spreading" now combines the chosen positive body language's own
+    // second-person state lines with the feeling-spreading sentence --
+    // together they ARE the combined, simplified encoding instruction
+    // (e.g. "הגב שלך ישר. אתה שם לב לגוף ומאפשר לתחושת המסוגלות
+    // להתפשט בתוכו."). Empty when no positive feeling was ever
+    // reinforced -- nothing to describe.
+    const spreadingLines = hasReinforcedFeeling
+      ? [...resolveBodyLanguageInstructionLines(session.selectedPositiveBodyLanguageOptionIds), resolveEncodingSpreadMantra(feelingLabel)]
+      : [];
+    // "imagery" per mode: task gets the two "עכשיו..." variants
+    // (hasReinforcedFeeling selects between them, mental preparation
+    // for action staying mandatory either way); feel/acceptance end at
+    // the mantra with nothing further (resolveEncodingFeelingImageryMantra,
+    // which used to supply this, is deleted as dead code); capability
+    // stays byte-for-byte unchanged (confirmed with the user --
+    // independently mandatory, predates this change).
+    const imageryText =
+      mode === "feel" || mode === "arc_urge_acceptance"
+        ? ""
         : mode === "arc_urge_capability"
         ? resolveEncodingCapabilityImageryMantra(session.taskPhase, session.firstActionText, session.needAnsweringActionText)
-        : resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText);
+        : resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText, hasReinforcedFeeling);
+    const belowCircleLines = encodingPhase === "spreading" ? spreadingLines : imageryText ? [imageryText] : [];
     return (
       <View style={styles.circleWrap}>
         <ArcBodyMantraCircle
           stage="encoding"
           mantra={session.personalMantraText ?? ""}
-          belowCircleLines={existingEncodingText ? [existingEncodingText] : []}
+          belowCircleLines={belowCircleLines}
           presenceColor="#00B0FF"
           contractionRegions={[]}
           closureRegions={[]}
@@ -242,6 +277,41 @@ export default function ActNowCircleStepRenderer({
           arousalMode={resolveBodyLanguageArousalMode(session.selectedPositiveBodyLanguageOptionIds)}
           onAdvance={onEncodingAdvance}
         />
+        {/*
+          ARC Method Upgrade task, Part B: the two independent in-
+          context likes -- positive body language (one row per
+          selected option, naturally absent when hasReinforcedFeeling
+          is false) and the personal mantra (always shown). Shown
+          across both "spreading" and "imagery" so liking stays
+          possible for as long as the mantra/body-language choice is
+          still on screen.
+        */}
+        {session.selectedPositiveBodyLanguageOptionIds.length > 0 && (
+          <View style={styles.regulationLikeRow}>
+            {session.selectedPositiveBodyLanguageOptionIds.map((optionId) => {
+              const option = ACT_NOW_BODY_LANGUAGE_OPTIONS.find((entry) => entry.id === optionId);
+              if (!option) return null;
+              return (
+                <Pressable key={optionId} style={styles.regulationLikeButton} onPress={() => onLikePositiveBodyLanguage(optionId)}>
+                  <Text style={styles.regulationLikeButtonText}>
+                    {isPositiveBodyLanguageLiked(optionId) ? "♥ " : "♡ "}
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+        {!!session.personalMantraId && (
+          <View style={styles.regulationLikeRow}>
+            <Pressable style={styles.regulationLikeButton} onPress={onLikePersonalMantra}>
+              <Text style={styles.regulationLikeButtonText}>
+                {isPersonalMantraLiked ? "♥ " : "♡ "}
+                {session.personalMantraText}
+              </Text>
+            </Pressable>
+          </View>
+        )}
       </View>
     );
   }
