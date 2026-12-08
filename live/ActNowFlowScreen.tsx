@@ -474,6 +474,18 @@ export default function ActNowFlowScreen({
   const [skipManifestAfterFeedback, setSkipManifestAfterFeedback] = useState(false);
   const [feedbackLikedComponentKeys, setFeedbackLikedComponentKeys] = useState<Set<string>>(new Set());
   const [pendingWholeExerciseLikePromotion, setPendingWholeExerciseLikePromotion] = useState(false);
+  /**
+   * ARC Method Upgrade task, Part A/B: the dedup guard for every "in-
+   * context, mid-exercise" like added by this task -- the regulation
+   * body-language like (this stage) and, in a later stage, encoding's
+   * own positive-body-language/mantra likes. Deliberately a SEPARATE
+   * Set from feedbackLikedComponentKeys above (which the feedback
+   * phase itself resets at several of its own entry points) -- a
+   * mid-exercise like must stay deduped for the rest of THIS practice
+   * regardless of what the feedback phase does later. Reset once per
+   * practice, in resetPerPracticeState() below.
+   */
+  const [midExerciseLikedComponentKeys, setMidExerciseLikedComponentKeys] = useState<Set<string>>(new Set());
   /** Likes Stage 4: loaded once the trainee actually reaches the feedback phase -- feeds isTaskPreferenceLiked/incrementTaskPreference for every row on that screen. */
   const [taskComponentPrefs, setTaskComponentPrefs] = useState<ArcEnjoyPreference[]>([]);
   /**
@@ -1156,6 +1168,7 @@ export default function ActNowFlowScreen({
     autoSelectedBodyLanguageAppliedRef.current = false;
     autoSelectedPositiveBodyLanguageAppliedRef.current = false;
     autoSelectedMantraAppliedRef.current = false;
+    setMidExerciseLikedComponentKeys(new Set());
     setSupportiveActionScopeKey(null);
     setSelectedSupportiveActionId(null);
     setSupportiveActionDraftText("");
@@ -2900,6 +2913,63 @@ export default function ActNowFlowScreen({
   }
 
   /**
+   * ARC Method Upgrade task, Part A: the EXACT same 3-tier scope
+   * renderChooseBodyLanguage's own sort/auto-select already resolves
+   * (feeling-scoped > task-scoped > plain global) -- shared here so the
+   * regulation-body-language like button below scores under the same
+   * category/key its auto-select reads, independent of (and never
+   * mixed with) the positive body-language/mantra likes at encoding.
+   */
+  function resolveRegulationBodyLanguageScope(
+    currentSession: ActNowSessionState
+  ): { category: "feel_body_language"; key: string } | { category: "task_body_language"; key: string } | { category: "body_language" } {
+    const negativeFeelingKey = mode === "feel" || mode === "arc_urge_acceptance" ? feelingKey : resolveArcFeelKey(currentSession.unpleasantFeelingName);
+    if (negativeFeelingKey) return { category: "feel_body_language", key: negativeFeelingKey };
+    if (taskIdentityId) return { category: "task_body_language", key: taskIdentityId };
+    return { category: "body_language" };
+  }
+
+  /** ARC Method Upgrade task, Part A: reads bodyLanguagePrefs (already loaded by the time regulation is reached -- every path to it passes through choose_body_language or choose_positive_body_language first) for the regulation like button's own ♡/♥ state. */
+  function isRegulationBodyLanguageLiked(optionId: BodyLanguageOptionId): boolean {
+    if (!session) return false;
+    const scope = resolveRegulationBodyLanguageScope(session);
+    return scope.category === "feel_body_language"
+      ? isFeelingPreferenceLiked(bodyLanguagePrefs, "feel_body_language", scope.key, optionId)
+      : scope.category === "task_body_language"
+      ? isTaskPreferenceLiked(bodyLanguagePrefs, "task_body_language", scope.key, optionId)
+      : isLiked(bodyLanguagePrefs, "body_language", optionId);
+  }
+
+  /**
+   * ARC Method Upgrade task, Part A: the regulation step's own
+   * independent learning signal (negative feeling -> regulating body
+   * language) -- separate from the picker's own generic, unscoped
+   * per-chip like (arc/arcEnjoyPreferences.ts's plain "body_language"
+   * category, shared across both body-language pickers) and from
+   * encoding's own positive-body-language like (a later stage).
+   * Deduped via midExerciseLikedComponentKeys so a repeated tap never
+   * double-counts; persists immediately, same as every other like on
+   * this screen, so it survives even if the trainee never reaches the
+   * end of the exercise.
+   */
+  async function handleLikeRegulationBodyLanguage(optionId: BodyLanguageOptionId) {
+    if (!session) return;
+    const scope = resolveRegulationBodyLanguageScope(session);
+    const key = `regulation_body_language:${scope.category}:${"key" in scope ? scope.key : "_"}:${optionId}`;
+    if (midExerciseLikedComponentKeys.has(key)) return;
+    const nowIso = new Date().toISOString();
+    const updated =
+      scope.category === "feel_body_language"
+        ? incrementFeelingPreference(bodyLanguagePrefs, "feel_body_language", scope.key, optionId, nowIso)
+        : scope.category === "task_body_language"
+        ? incrementTaskPreference(bodyLanguagePrefs, "task_body_language", scope.key, optionId, nowIso)
+        : incrementPreference(bodyLanguagePrefs, "body_language", optionId, nowIso);
+    setBodyLanguagePrefs(updated);
+    await saveArcEnjoyPreferences(updated);
+    setMidExerciseLikedComponentKeys((prev) => new Set(prev).add(key));
+  }
+
+  /**
    * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 3:
    * the encoding step's own 2-phase (spreading -> imagery -> finish)
    * advance -- stays here, never inside the extracted
@@ -3193,6 +3263,8 @@ export default function ActNowFlowScreen({
             onMantraDraftTextChange={updateMantraDraftText}
             onSelectExistingMantra={selectExistingMantra}
             onConfirmMantra={() => void handleConfirmMantra()}
+            isRegulationBodyLanguageLiked={isRegulationBodyLanguageLiked}
+            onLikeRegulationBodyLanguage={(optionId) => void handleLikeRegulationBodyLanguage(optionId)}
           />
         )}
         {/* Part E: "exit anytime" -- available throughout the capability/acceptance step graph above, never just at feedback, mirroring ArcAddictionSessionScreen's own existing ARC_SKIP/END_SESSION affordances staying reachable throughout its own stages. Writes skipped: true so ArcAddictionSessionScreen dispatches ARC_SKIP rather than ARC_COMPLETE for this run. */}

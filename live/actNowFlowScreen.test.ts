@@ -293,7 +293,10 @@ test("the mantraOptions passed to ActNowCircleStepRenderer are ranked via the EX
 test("ActNowCircleStepRenderer's own 'mantra_selection' branch neuters the circle's onAdvance (a stray tap must never skip a not-yet-made mantra choice), renders the chip row + draft TextInput + confirm button, and gates the confirm button on canConfirmMantra", () => {
   const fnIndex = circleStepRenderer.indexOf('if (encodingPhase === "mantra_selection") {');
   assert.ok(fnIndex !== -1);
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 1800);
+  // ARC Method Upgrade task, Part A: widened (1800 -> 2000) -- the
+  // openingRegions/arousalMode lines right above gained a doc comment
+  // explaining the positiveOpeningRegions/selectedPositiveBodyLanguageOptionIds swap.
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 2000);
   assert.ok(fnBody.includes("const canConfirmMantra = !!selectedMantraId || mantraDraftText.trim().length > 0;"));
   assert.ok(fnBody.includes('onAdvance={noop}'));
   assert.ok(fnBody.includes("איזו מנטרה אתה רוצה לחזק?"));
@@ -307,6 +310,41 @@ test("ActNowCircleStepRenderer's own 'mantra_selection' branch neuters the circl
 test("the mantra shown inside the circle is the trainee's own resolved supportive-feeling mantra, consistent across every mantra step (Stage 3's own documented simplification) -- the step's own distinct framing renders separately, as belowCircleLines", () => {
   assert.ok(circleStepRenderer.includes("mantra={session.resolvedFeelingMantra}"));
   assert.ok(circleStepRenderer.includes("belowCircleLines={copy.instruction ? [copy.instruction] : []}"));
+});
+
+test("ARC Method Upgrade task, Part A: regulation's own independent body-language like row is shown only when selectedBodyLanguageOptionIds is non-empty, renders one Pressable per selected option via isRegulationBodyLanguageLiked/onLikeRegulationBodyLanguage props the parent owns, and is wired at the screen's single ActNowCircleStepRenderer call site", () => {
+  const stageMapIndex = circleStepRenderer.indexOf("const stageMap:");
+  const likeRowIndex = circleStepRenderer.indexOf('session.currentStep === "regulation" && session.selectedBodyLanguageOptionIds.length > 0', stageMapIndex);
+  assert.ok(likeRowIndex !== -1);
+  const likeRowBody = circleStepRenderer.slice(likeRowIndex, likeRowIndex + 700);
+  assert.ok(likeRowBody.includes("session.selectedBodyLanguageOptionIds.map((optionId) => {"));
+  assert.ok(likeRowBody.includes("ACT_NOW_BODY_LANGUAGE_OPTIONS.find((entry) => entry.id === optionId)"));
+  assert.ok(likeRowBody.includes("onPress={() => onLikeRegulationBodyLanguage(optionId)}"));
+  assert.ok(likeRowBody.includes("isRegulationBodyLanguageLiked(optionId) ? \"♥ \" : \"♡ \""));
+  assert.ok(circleStepRenderer.includes("isRegulationBodyLanguageLiked: (optionId: BodyLanguageOptionId) => boolean;"));
+  assert.ok(circleStepRenderer.includes("onLikeRegulationBodyLanguage: (optionId: BodyLanguageOptionId) => void;"));
+  assert.ok(screen.includes("isRegulationBodyLanguageLiked={isRegulationBodyLanguageLiked}"));
+  assert.ok(screen.includes("onLikeRegulationBodyLanguage={(optionId) => void handleLikeRegulationBodyLanguage(optionId)}"));
+});
+
+test("ARC Method Upgrade task, Part A: resolveRegulationBodyLanguageScope resolves the SAME 3-tier priority as renderChooseBodyLanguage's own sort (feeling-scoped > task-scoped > plain global), and handleLikeRegulationBodyLanguage dedupes via midExerciseLikedComponentKeys -- a SEPARATE Set from feedbackLikedComponentKeys, reset once per practice in resetPerPracticeState()", () => {
+  const scopeFnIndex = screen.indexOf("function resolveRegulationBodyLanguageScope(");
+  assert.ok(scopeFnIndex !== -1);
+  const scopeFnBody = screen.slice(scopeFnIndex, screen.indexOf("\n  }", scopeFnIndex));
+  assert.ok(scopeFnBody.includes('const negativeFeelingKey = mode === "feel" || mode === "arc_urge_acceptance" ? feelingKey : resolveArcFeelKey(currentSession.unpleasantFeelingName);'));
+  assert.ok(scopeFnBody.includes('if (negativeFeelingKey) return { category: "feel_body_language", key: negativeFeelingKey };'));
+  assert.ok(scopeFnBody.includes('if (taskIdentityId) return { category: "task_body_language", key: taskIdentityId };'));
+  assert.ok(scopeFnBody.includes('return { category: "body_language" };'));
+
+  const likeFnIndex = screen.indexOf("async function handleLikeRegulationBodyLanguage(");
+  const likeFnBody = screen.slice(likeFnIndex, screen.indexOf("\n  }", likeFnIndex));
+  assert.ok(likeFnBody.includes("if (midExerciseLikedComponentKeys.has(key)) return;"));
+  assert.ok(likeFnBody.includes("setMidExerciseLikedComponentKeys((prev) => new Set(prev).add(key));"));
+
+  assert.ok(screen.includes("const [midExerciseLikedComponentKeys, setMidExerciseLikedComponentKeys] = useState<Set<string>>(new Set());"));
+  const resetFnIndex = screen.indexOf("function resetPerPracticeState()");
+  const resetFnBody = screen.slice(resetFnIndex, screen.indexOf("\n  }", resetFnIndex));
+  assert.ok(resetFnBody.includes("setMidExerciseLikedComponentKeys(new Set());"));
 });
 
 test("regulation passes an EMPTY contractionRegions array -- red must be fully gone, not merely faded, once Regulation begins", () => {
@@ -327,7 +365,10 @@ test("encoding is a two-sub-phase local flow (spreading -> imagery -> finish), n
   // Contextual Learning + ARC Urge task, Part C step 6: widened again
   // (3600 -> 3800) for the new mode === "arc_urge_capability" branch
   // (its own doc comment + ternary arm) inserted into the same ternary.
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 3800);
+  // ARC Method Upgrade task, Part A: widened again (3800 -> 4200) --
+  // the openingRegions/arousalMode lines gained a doc comment for the
+  // positiveOpeningRegions/selectedPositiveBodyLanguageOptionIds swap.
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 4200);
   // ARC Feel task: the plain single-line ternary became a 3-way,
   // multi-line one once mode === "feel" gained its own
   // resolveEncodingFeelingImageryMantra branch between the spreading
@@ -370,10 +411,14 @@ test("Contextual Learning + ARC Urge task, Part D step 22: the same encoding-sta
 
 test("Presence/Encoding Upgrade task, Part B: on the spreading/imagery phases, the circle's own `mantra` prop is the PERSONAL mantra, and the existing spreading/imagery text moves to belowCircleLines -- swapping which of the two already-existing slots each text occupies, never a new display slot, and never touching the already-working body-language movement instructions", () => {
   const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "encoding") {');
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 3600);
+  // ARC Method Upgrade task, Part A: widened (3600 -> 4200) -- same
+  // reason as the test above.
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 4200);
   assert.ok(fnBody.includes("mantra={session.personalMantraText ?? \"\"}"));
   assert.ok(fnBody.includes("belowCircleLines={existingEncodingText ? [existingEncodingText] : []}"));
   assert.ok(!fnBody.includes("mantra={mantra}"), "the old variable name/prop wiring must be gone, not left as dead code alongside the new one");
+  assert.ok(fnBody.includes("openingRegions={session.positiveOpeningRegions}"), "ARC Method Upgrade task, Part A: encoding's own circle must read the POSITIVE body-language fields, never the regulation ones");
+  assert.ok(fnBody.includes("arousalMode={resolveBodyLanguageArousalMode(session.selectedPositiveBodyLanguageOptionIds)}"));
 });
 
 test("widen_field/sound_awareness render a purely decorative, screen-level arrows layer (pointerEvents none) -- never a new prop added to the shared ArcBodyMantraCircle component", () => {
@@ -499,6 +544,10 @@ test("every ArcBodyMantraCircle call (the circle-driven steps, encoding, and the
   // (also non-bang, since it sits past `if (!session) return null;`).
   // Both sources' own occurrences count toward "every call passes
   // arousalMode."
+  // ARC Method Upgrade task, Part A: encoding's own circle now reads
+  // the POSITIVE body-language fields instead of the regulation ones
+  // -- a third, separate arousalMode spelling to count alongside the
+  // two regulation-field ones below.
   const sources = [screen, circleStepRenderer];
   let occurrences = 0;
   let arousalModeOccurrences = 0;
@@ -507,6 +556,7 @@ test("every ArcBodyMantraCircle call (the circle-driven steps, encoding, and the
     // Need ARC Competing-Urge Opening Sequence task: renderCompetingUrgeStep is a nested function closure (like renderGoalFeeling/renderChooseBodyLanguage before it), so it reads the outer `session` with the same "!" convention those already use, not the bang-less form the top-level arc_manifest_pages block uses.
     arousalModeOccurrences += source.split("arousalMode={resolveBodyLanguageArousalMode(session.selectedBodyLanguageOptionIds)}").length - 1;
     arousalModeOccurrences += source.split("arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}").length - 1;
+    arousalModeOccurrences += source.split("arousalMode={resolveBodyLanguageArousalMode(session.selectedPositiveBodyLanguageOptionIds)}").length - 1;
   }
   assert.ok(occurrences >= 3, "expected at least the circle-step, encoding, and ARC Manifest pages' ArcBodyMantraCircle calls");
   assert.equal(arousalModeOccurrences, occurrences, "every ArcBodyMantraCircle call must pass arousalMode");

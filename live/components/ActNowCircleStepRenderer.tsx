@@ -1,7 +1,13 @@
 import { Pressable, Text, TextInput, View, StyleSheet } from "react-native";
 
-import type { ActNowSessionState } from "../../arc/actNowFlow.ts";
-import { resolveBodyLanguageArousalMode, resolveEncodingCapabilityImageryMantra, resolveEncodingFeelingImageryMantra, resolveEncodingImageryMantra } from "../../arc/actNowFlow.ts";
+import type { ActNowSessionState, BodyLanguageOptionId } from "../../arc/actNowFlow.ts";
+import {
+  ACT_NOW_BODY_LANGUAGE_OPTIONS,
+  resolveBodyLanguageArousalMode,
+  resolveEncodingCapabilityImageryMantra,
+  resolveEncodingFeelingImageryMantra,
+  resolveEncodingImageryMantra,
+} from "../../arc/actNowFlow.ts";
 import type { ActNowStepCopy } from "../../arc/actNowCopy.ts";
 import { CUT_THOUGHT_NO_THOUGHT_MESSAGE, CUT_THOUGHT_WRITE_THOUGHT_PLACEHOLDER } from "../../arc/actNowCopy.ts";
 import { resolveEncodingSpreadMantra, resolveSupportiveFeelingLabel } from "../../arc/supportiveFeelingCatalog.ts";
@@ -109,6 +115,17 @@ export interface ActNowCircleStepRendererProps {
   onSelectExistingMantra: (mantra: ArcMantra) => void;
   /** Confirms the mantra (write-new or picked-from-history), persists it, and transitions the local phase to "spreading" -- all owned by the parent, same as every other confirm/advance in this component. */
   onConfirmMantra: () => void;
+  /**
+   * ARC Method Upgrade task, Part A: the regulation step's own
+   * independent body-language like row -- shown only when
+   * session.selectedBodyLanguageOptionIds is non-empty. The parent
+   * owns the actual category/scope resolution, storage and dedup
+   * (exactly like every other like signal on this screen); this
+   * component only ever renders the current liked state and forwards
+   * a tap.
+   */
+  isRegulationBodyLanguageLiked: (optionId: BodyLanguageOptionId) => boolean;
+  onLikeRegulationBodyLanguage: (optionId: BodyLanguageOptionId) => void;
 }
 
 export default function ActNowCircleStepRenderer({
@@ -130,6 +147,8 @@ export default function ActNowCircleStepRenderer({
   onMantraDraftTextChange,
   onSelectExistingMantra,
   onConfirmMantra,
+  isRegulationBodyLanguageLiked,
+  onLikeRegulationBodyLanguage,
 }: ActNowCircleStepRendererProps) {
   // Contextual Learning + ARC Urge task, Part C step 20 (end-to-end
   // regression): mode-aware, same split as the encoding imagery
@@ -161,8 +180,12 @@ export default function ActNowCircleStepRenderer({
             presenceColor="#00B0FF"
             contractionRegions={[]}
             closureRegions={[]}
-            openingRegions={session.openingRegions}
-            arousalMode={resolveBodyLanguageArousalMode(session.selectedBodyLanguageOptionIds)}
+            // ARC Method Upgrade task, Part A: encoding's own circle
+            // always reads the POSITIVE body-language fields now,
+            // never the regulation ones -- see positiveOpeningRegions'
+            // own doc comment in arc/actNowFlow.ts.
+            openingRegions={session.positiveOpeningRegions}
+            arousalMode={resolveBodyLanguageArousalMode(session.selectedPositiveBodyLanguageOptionIds)}
             onAdvance={noop}
           />
           <Text style={styles.mantraQuestionText}>איזו מנטרה אתה רוצה לחזק?</Text>
@@ -215,8 +238,8 @@ export default function ActNowCircleStepRenderer({
           presenceColor="#00B0FF"
           contractionRegions={[]}
           closureRegions={[]}
-          openingRegions={session.openingRegions}
-          arousalMode={resolveBodyLanguageArousalMode(session.selectedBodyLanguageOptionIds)}
+          openingRegions={session.positiveOpeningRegions}
+          arousalMode={resolveBodyLanguageArousalMode(session.selectedPositiveBodyLanguageOptionIds)}
           onAdvance={onEncodingAdvance}
         />
       </View>
@@ -331,6 +354,31 @@ export default function ActNowCircleStepRenderer({
       {session.currentStep === "sound_awareness" && (
         <TextInput style={styles.textInput} placeholder={copy.question} value={session.heardSoundText ?? ""} onChangeText={onHeardSoundTextChange} textAlign="right" />
       )}
+      {/*
+        ARC Method Upgrade task, Part A: the regulation step's own
+        independent body-language like row -- shown only when there's
+        something to like (selectedBodyLanguageOptionIds is non-empty,
+        which it naturally isn't on any path that never visited
+        choose_body_language at all). Separate from, and never mixed
+        with, the picker's own generic per-chip like or encoding's own
+        positive-body-language like.
+      */}
+      {session.currentStep === "regulation" && session.selectedBodyLanguageOptionIds.length > 0 && (
+        <View style={styles.regulationLikeRow}>
+          {session.selectedBodyLanguageOptionIds.map((optionId) => {
+            const option = ACT_NOW_BODY_LANGUAGE_OPTIONS.find((entry) => entry.id === optionId);
+            if (!option) return null;
+            return (
+              <Pressable key={optionId} style={styles.regulationLikeButton} onPress={() => onLikeRegulationBodyLanguage(optionId)}>
+                <Text style={styles.regulationLikeButtonText}>
+                  {isRegulationBodyLanguageLiked(optionId) ? "♥ " : "♡ "}
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
     </View>
   );
 }
@@ -361,4 +409,7 @@ const styles = StyleSheet.create({
   chipTextSelected: { color: "#fff" },
   mantraDraftInput: { width: "100%", borderWidth: 1, borderColor: "#ccc", borderRadius: 10, padding: 12, fontSize: 15 },
   mantraConfirmButtonDisabled: { opacity: 0.5 },
+  regulationLikeRow: { width: "100%", flexDirection: "row-reverse", flexWrap: "wrap", gap: 8, justifyContent: "center" },
+  regulationLikeButton: { borderWidth: 1, borderColor: "#00B0FF", borderRadius: 16, paddingVertical: 8, paddingHorizontal: 14 },
+  regulationLikeButtonText: { color: "#00B0FF", fontSize: 14 },
 });
