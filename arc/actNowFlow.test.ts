@@ -8,6 +8,7 @@ import {
   answerCompetingUrgeCheck,
   answerPresenceThoughtCheck,
   answerUnpleasantFeelingCheck,
+  applyAbilityProfileToSession,
   completeActNowSession,
   createActNowSession,
   resolveBodyLanguageArousalMode,
@@ -16,6 +17,7 @@ import {
   resolveEncodingCapabilityImageryMantra,
   resolveEncodingImageryMantra,
   resolveNextStepForSession,
+  resolveOpeningRegionsForBodyLanguageOptions,
   skipNeedAnsweringActionChoice,
   setCompetingUrgeIntensity,
   setDesiredSuccessText,
@@ -910,4 +912,49 @@ test("resolveEncodingCapabilityImageryMantra: mid_task imagines CONTINUING the a
   assert.equal(resolveEncodingCapabilityImageryMantra("between_tasks", "", null), "", "the one documented exception -- between tasks, no action chosen, skip imagery only");
   assert.equal(resolveEncodingCapabilityImageryMantra("mid_task", "", null), "", "never invented text for an empty action");
   assert.equal(resolveEncodingCapabilityImageryMantra(null, "לכתוב דוח", null), "", "defensive: a null taskPhase should never happen for a real session, but must never invent text either");
+});
+
+test("MethodUnify Stage 6: applyAbilityProfileToSession leaves a session completely unchanged when requiredMomentumLevel is null -- never inventing an ability profile for an identity that never configured one", () => {
+  const fresh = createActNowSession("t1", NOW);
+  const result = applyAbilityProfileToSession(fresh, {
+    requiredMomentumLevel: null,
+    abilityBodyLanguageOptionId: "straighten_back",
+    customAbilityBodyLanguageText: null,
+    abilityMantraId: "capable",
+    customAbilityMantraText: null,
+  });
+  assert.deepEqual(result, fresh, "a null requiredMomentumLevel must short-circuit every other field too -- there is nothing to apply");
+});
+
+test("MethodUnify Stage 6: applyAbilityProfileToSession copies a configured profile onto the session and jumps currentStep straight to ability_rating -- ARC Act rates ability FIRST", () => {
+  const fresh = createActNowSession("t1", NOW);
+  const result = applyAbilityProfileToSession(fresh, {
+    requiredMomentumLevel: 7,
+    abilityBodyLanguageOptionId: "straighten_back",
+    customAbilityBodyLanguageText: null,
+    abilityMantraId: "capable",
+    customAbilityMantraText: null,
+  });
+  assert.equal(result.currentStep, "ability_rating");
+  assert.equal(result.requiredAbilityLevel, 7);
+  assert.equal(result.selectedAbilityBodyLanguageOptionId, "straighten_back");
+  assert.equal(result.abilityMantraId, "capable");
+  assert.equal(result.abilityMantraText, "אני מסוגל");
+  assert.deepEqual(result.abilityOpeningRegions, resolveOpeningRegionsForBodyLanguageOptions(["straighten_back"]));
+});
+
+test("MethodUnify Stage 6: applyAbilityProfileToSession resolves the ability mantra's own custom text the same way a configured catalog id does", () => {
+  const fresh = createActNowSession("t1", NOW);
+  const result = applyAbilityProfileToSession(fresh, {
+    requiredMomentumLevel: 4,
+    abilityBodyLanguageOptionId: "custom",
+    customAbilityBodyLanguageText: "ידיים פתוחות",
+    abilityMantraId: "custom",
+    customAbilityMantraText: "אני עומד בזה",
+  });
+  assert.equal(result.selectedAbilityBodyLanguageOptionId, "custom");
+  assert.equal(result.customAbilityBodyLanguageText, "ידיים פתוחות");
+  assert.equal(result.abilityMantraId, "custom");
+  assert.equal(result.abilityMantraText, "אני עומד בזה");
+  assert.deepEqual(result.abilityOpeningRegions, [], "a custom body-language choice has no catalog option to derive opening regions from");
 });

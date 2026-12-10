@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import {
   advanceActNowSession,
   answerAcceptanceChoice,
+  applyAbilityProfileToSession,
   answerCompetingUrgeCheck,
   answerPresenceThoughtCheck,
   answerUnpleasantFeelingCheck,
@@ -168,8 +169,10 @@ import {
   loadFeelSupportiveActionTimerRun,
   saveFeelSupportiveActionTimerRun,
   clearFeelSupportiveActionTimerRun,
+  loadTaskArcBehaviourSettings,
 } from "../data/storage.ts";
 import { saveArcAddictionUrgeHandoff } from "../data/arcAddictionUrgeHandoff.ts";
+import { resolveTaskArcBehaviourSettings } from "../arc/taskArcBehaviourSettings.ts";
 import ArcBodyMantraCircle from "./components/ArcBodyMantraCircle.tsx";
 import ActNowBodyLanguagePicker from "./components/ActNowBodyLanguagePicker.tsx";
 import TimerDurationStepper from "./components/TimerDurationStepper.tsx";
@@ -686,6 +689,16 @@ export default function ActNowFlowScreen({
       const actionText = enjoyActionText ?? task?.title ?? "";
       let fresh = createActNowSession(taskId, new Date().toISOString());
       if (actionText) fresh = setFirstActionText(fresh, actionText);
+      // MethodUnify Stage 6: ARC Act rates ability FIRST, but only when
+      // this identity actually configured a required ability level --
+      // resolveTaskArcBehaviourSettings/applyAbilityProfileToSession
+      // never invent one for an identity that has no ability profile.
+      if (resolvedTaskIdentityId) {
+        const allBehaviourSettings = await loadTaskArcBehaviourSettings();
+        const behaviourSettings = resolveTaskArcBehaviourSettings(allBehaviourSettings, resolvedTaskIdentityId);
+        if (behaviourSettings) fresh = applyAbilityProfileToSession(fresh, behaviourSettings);
+      }
+      if (cancelled) return;
 
       if (resolvedTaskIdentityId) {
         // Both sources considered (not just need_arc) -- an

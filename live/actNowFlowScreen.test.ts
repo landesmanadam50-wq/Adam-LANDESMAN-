@@ -70,7 +70,11 @@ test("on mount, a task with a preferred saved exercise (either source) is pre-fi
   // every later line further still. Widened once more (6400 -> 7600)
   // for that same branch's own task/enjoyActionText-derived
   // firstActionText lookup (Part C step 20's own end-to-end fix).
-  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 7600);
+  // MethodUnify Stage 6: widened once more (7600 -> 8200) for the new
+  // ability-profile lookup inserted right after setFirstActionText,
+  // before the saved-exercise lookup this test's own later assertions
+  // check.
+  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 8200);
   assert.ok(mountEffectBody.includes("const task = taskId ? await getTask(taskId) : null;"));
   assert.ok(mountEffectBody.includes('const actionText = enjoyActionText ?? task?.title ?? "";'));
   assert.ok(mountEffectBody.includes("let fresh = createActNowSession(taskId, new Date().toISOString());"));

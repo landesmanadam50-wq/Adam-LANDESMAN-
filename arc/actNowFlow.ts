@@ -37,6 +37,8 @@ import type { BodyScanContractionSelection, BodyScanOpeningRole, BodyScanOpening
 import { setBodyScanOpeningRole, toggleBodyScanContraction } from "./bodyScanSelection.ts";
 import type { BodyMovementSetId } from "./bodyRegionMovements.ts";
 import { resolveBodyMovementSetForRegion, resolveMovementEligibleRegionKeys } from "./bodyRegionMovements.ts";
+import type { AbilityMantraOptionId } from "./abilityMantraCatalog.ts";
+import { resolveAbilityMantraText } from "./abilityMantraCatalog.ts";
 import type { FeelingCatalogKey } from "./feelingCatalog.ts";
 import { resolveFeelingMantra } from "./feelingCatalog.ts";
 
@@ -806,6 +808,35 @@ export function setAbilityBodyLanguage(session: ActNowSessionState, optionId: Bo
 /** MethodUnify task, Phase 2: sets both ability-mantra fields together, same shape as setPersonalMantra above. */
 export function setAbilityMantra(session: ActNowSessionState, abilityMantraId: string | null, abilityMantraText: string | null): ActNowSessionState {
   return { ...session, abilityMantraId, abilityMantraText };
+}
+
+/**
+ * MethodUnify Stage 6: the one call the screen layer makes, once, right
+ * after creating a fresh ARC Act session -- copies a task identity's
+ * configured ability profile (arc/taskArcBehaviourSettings.ts's own
+ * record) onto the session via the 3 setters above, and only then
+ * decides whether ability_rating is reachable at all: when the
+ * identity never configured a required ability level
+ * (requiredMomentumLevel === null), the session is returned completely
+ * unchanged -- ability_rating is never invented, never shown. When one
+ * IS configured, "ARC Act rates ability FIRST" (the user's own spec),
+ * so currentStep jumps there immediately, ahead of every other step.
+ */
+export function applyAbilityProfileToSession(
+  session: ActNowSessionState,
+  profile: {
+    requiredMomentumLevel: number | null;
+    abilityBodyLanguageOptionId: BodyLanguageOptionId | "custom" | null;
+    customAbilityBodyLanguageText: string | null;
+    abilityMantraId: AbilityMantraOptionId | "custom" | null;
+    customAbilityMantraText: string | null;
+  }
+): ActNowSessionState {
+  if (profile.requiredMomentumLevel === null) return session;
+  let next = setRequiredAbilityLevel(session, profile.requiredMomentumLevel);
+  next = setAbilityBodyLanguage(next, profile.abilityBodyLanguageOptionId, profile.customAbilityBodyLanguageText);
+  next = setAbilityMantra(next, profile.abilityMantraId, resolveAbilityMantraText(profile.abilityMantraId, profile.customAbilityMantraText));
+  return { ...next, currentStep: "ability_rating" };
 }
 
 /** Step "שהייה בתחושה"'s own contraction marking -- a thin wrapper over arc/bodyScanSelection.ts's existing toggle, never a second, parallel contraction-array implementation. */
