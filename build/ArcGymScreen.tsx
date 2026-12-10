@@ -78,6 +78,10 @@ export default function ArcGymScreen() {
         <Pressable style={styles.rehearsalCard} onPress={() => openRehearsal("ability", "/task-library")}>
           <Text style={styles.rehearsalCardText}>💪 תרגול מסוגלות (לפי משימה קיימת)</Text>
         </Pressable>
+
+        <Pressable style={styles.rehearsalHistoryLinkRow} onPress={() => router.push("/arc-gym/rehearsal-history")}>
+          <Text style={styles.rehearsalHistoryLinkText}>היסטוריית תרגול</Text>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -99,4 +103,6 @@ const styles = StyleSheet.create({
   rehearsalSectionTitle: { fontSize: 17, fontWeight: "700", textAlign: "right", marginBottom: 10 },
   rehearsalCard: { backgroundColor: "#F5FAFD", borderRadius: 12, padding: 14, alignItems: "flex-end", marginBottom: 10 },
   rehearsalCardText: { color: "#222", fontSize: 14, fontWeight: "600", textAlign: "right" },
+  rehearsalHistoryLinkRow: { alignItems: "flex-end", paddingVertical: 8 },
+  rehearsalHistoryLinkText: { color: "#1565C0", fontSize: 13, fontWeight: "600" },
 });

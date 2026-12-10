@@ -122,6 +122,8 @@ export default function RootLayout() {
             arc/arcFocusSession.ts's own module doc. */}
         <Stack.Screen name="arc-gym/arc-focus" options={{ title: "ARC Focus" }} />
         <Stack.Screen name="arc-gym/decision" options={{ title: "ARC Decision" }} />
+        {/* MethodUnify task, Stage 25: the Stage 23 rehearsal log's own history view. */}
+        <Stack.Screen name="arc-gym/rehearsal-history" options={{ title: "היסטוריית תרגול" }} />
         <Stack.Screen name="arc-gym/focus-exercise/index" options={{ title: "תרגילי Focus שמורים" }} />
         <Stack.Screen name="arc-gym/focus-exercise/[id]" options={{ title: "תרגיל Focus" }} />
         <Stack.Screen name="arc-gym/focus-exercise/[id]/edit" options={{ title: "עריכת תרגיל Focus" }} />
