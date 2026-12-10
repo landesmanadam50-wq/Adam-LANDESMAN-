@@ -25,6 +25,8 @@
  */
 
 import type { Task } from "./tasks.ts";
+import type { BodyLanguageOptionId } from "./actNowFlow.ts";
+import type { AbilityMantraOptionId } from "./abilityMantraCatalog.ts";
 
 export interface TaskArcBehaviourSettings {
   taskIdentityId: string;
@@ -32,6 +34,21 @@ export interface TaskArcBehaviourSettings {
   actionReactionText: string | null;
   actionReminderEnabled: boolean;
   needArcPreTaskMinutesBefore: number | null;
+  /**
+   * MethodUnify task: the ability profile ARC Behaviour configures
+   * once per taskIdentityId, auto-applied every time ARC Act starts,
+   * with no re-pick (confirmed decision). `requiredMomentumLevel` IS
+   * the required ability level directly, same 0-10 scale ("same
+   * number", per the user's own answer) -- never a separate derived
+   * value. All 4 are null until the user explicitly configures this
+   * identity's ability profile; ARC Act skips ability_rating entirely
+   * when requiredMomentumLevel is null (never invent a default).
+   */
+  requiredMomentumLevel: number | null;
+  abilityBodyLanguageOptionId: BodyLanguageOptionId | "custom" | null;
+  customAbilityBodyLanguageText: string | null;
+  abilityMantraId: AbilityMantraOptionId | "custom" | null;
+  customAbilityMantraText: string | null;
   updatedAt: string;
 }
 
@@ -48,6 +65,11 @@ export function createTaskArcBehaviourSettingsFromLegacyTask(task: Task, now: st
     actionReactionText: task.actionReactionText ?? null,
     actionReminderEnabled: task.actionReminderEnabled ?? false,
     needArcPreTaskMinutesBefore: task.needArcPreTaskMinutesBefore ?? null,
+    requiredMomentumLevel: null,
+    abilityBodyLanguageOptionId: null,
+    customAbilityBodyLanguageText: null,
+    abilityMantraId: null,
+    customAbilityMantraText: null,
     updatedAt: now,
   };
 }
@@ -68,6 +90,11 @@ export function normalizeTaskArcBehaviourSettings(raw: TaskArcBehaviourSettings)
     actionReactionText: raw.actionReactionText ?? null,
     actionReminderEnabled: raw.actionReminderEnabled ?? false,
     needArcPreTaskMinutesBefore: raw.needArcPreTaskMinutesBefore ?? null,
+    requiredMomentumLevel: raw.requiredMomentumLevel ?? null,
+    abilityBodyLanguageOptionId: raw.abilityBodyLanguageOptionId ?? null,
+    customAbilityBodyLanguageText: raw.customAbilityBodyLanguageText ?? null,
+    abilityMantraId: raw.abilityMantraId ?? null,
+    customAbilityMantraText: raw.customAbilityMantraText ?? null,
   };
 }
 

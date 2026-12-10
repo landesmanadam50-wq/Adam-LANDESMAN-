@@ -15,7 +15,19 @@ const NOW = "2026-01-05T12:00:00.000Z";
 
 test("resolveTaskArcBehaviourSettings finds by taskIdentityId, null when none exists for this identity", () => {
   const all: TaskArcBehaviourSettings[] = [
-    { taskIdentityId: "id-1", actionTriggerText: "a", actionReactionText: "b", actionReminderEnabled: true, needArcPreTaskMinutesBefore: 5, updatedAt: NOW },
+    {
+      taskIdentityId: "id-1",
+      actionTriggerText: "a",
+      actionReactionText: "b",
+      actionReminderEnabled: true,
+      needArcPreTaskMinutesBefore: 5,
+      requiredMomentumLevel: null,
+      abilityBodyLanguageOptionId: null,
+      customAbilityBodyLanguageText: null,
+      abilityMantraId: null,
+      customAbilityMantraText: null,
+      updatedAt: NOW,
+    },
   ];
   assert.equal(resolveTaskArcBehaviourSettings(all, "id-1")?.actionTriggerText, "a");
   assert.equal(resolveTaskArcBehaviourSettings(all, "id-2"), null);
@@ -30,6 +42,11 @@ test("createTaskArcBehaviourSettingsFromLegacyTask copies the task's own 4 legac
     actionReactionText: "תגובה",
     actionReminderEnabled: true,
     needArcPreTaskMinutesBefore: 10,
+    requiredMomentumLevel: null,
+    abilityBodyLanguageOptionId: null,
+    customAbilityBodyLanguageText: null,
+    abilityMantraId: null,
+    customAbilityMantraText: null,
     updatedAt: NOW,
   });
   assert.equal(task.actionTriggerText, "טריגר", "the source task itself must never be mutated");
@@ -45,11 +62,35 @@ test("createTaskArcBehaviourSettingsFromLegacyTask backfills a task with none of
 });
 
 test("upsertTaskArcBehaviourSettingsInList inserts a new identity and replaces an existing one in place, keyed by taskIdentityId", () => {
-  const first: TaskArcBehaviourSettings = { taskIdentityId: "id-1", actionTriggerText: null, actionReactionText: null, actionReminderEnabled: false, needArcPreTaskMinutesBefore: null, updatedAt: NOW };
+  const first: TaskArcBehaviourSettings = {
+    taskIdentityId: "id-1",
+    actionTriggerText: null,
+    actionReactionText: null,
+    actionReminderEnabled: false,
+    needArcPreTaskMinutesBefore: null,
+    requiredMomentumLevel: null,
+    abilityBodyLanguageOptionId: null,
+    customAbilityBodyLanguageText: null,
+    abilityMantraId: null,
+    customAbilityMantraText: null,
+    updatedAt: NOW,
+  };
   const inserted = upsertTaskArcBehaviourSettingsInList([], first);
   assert.equal(inserted.length, 1);
 
-  const second: TaskArcBehaviourSettings = { taskIdentityId: "id-2", actionTriggerText: null, actionReactionText: null, actionReminderEnabled: false, needArcPreTaskMinutesBefore: null, updatedAt: NOW };
+  const second: TaskArcBehaviourSettings = {
+    taskIdentityId: "id-2",
+    actionTriggerText: null,
+    actionReactionText: null,
+    actionReminderEnabled: false,
+    needArcPreTaskMinutesBefore: null,
+    requiredMomentumLevel: null,
+    abilityBodyLanguageOptionId: null,
+    customAbilityBodyLanguageText: null,
+    abilityMantraId: null,
+    customAbilityMantraText: null,
+    updatedAt: NOW,
+  };
   const withSecond = upsertTaskArcBehaviourSettingsInList(inserted, second);
   assert.equal(withSecond.length, 2);
 
@@ -67,12 +108,29 @@ test("normalizeTaskArcBehaviourSettings backfills a record saved before a later 
   assert.equal(normalized.actionReactionText, null);
   assert.equal(normalized.actionReminderEnabled, false);
   assert.equal(normalized.needArcPreTaskMinutesBefore, null);
+  assert.equal(normalized.requiredMomentumLevel, null);
+  assert.equal(normalized.abilityBodyLanguageOptionId, null);
+  assert.equal(normalized.customAbilityBodyLanguageText, null);
+  assert.equal(normalized.abilityMantraId, null);
+  assert.equal(normalized.customAbilityMantraText, null);
 });
 
 test("resolveEffectiveTaskArcBehaviourFields prefers a real settings record for this identity over the task's own legacy fields", () => {
   const task = { ...createEmptyTask("t1", "כותרת", "פעולה", NOW), taskIdentityId: "identity-1", actionTriggerText: "ישן", needArcPreTaskMinutesBefore: 99 };
   const settings: TaskArcBehaviourSettings[] = [
-    { taskIdentityId: "identity-1", actionTriggerText: "חדש", actionReactionText: "תגובה חדשה", actionReminderEnabled: true, needArcPreTaskMinutesBefore: 7, updatedAt: NOW },
+    {
+      taskIdentityId: "identity-1",
+      actionTriggerText: "חדש",
+      actionReactionText: "תגובה חדשה",
+      actionReminderEnabled: true,
+      needArcPreTaskMinutesBefore: 7,
+      requiredMomentumLevel: null,
+      abilityBodyLanguageOptionId: null,
+      customAbilityBodyLanguageText: null,
+      abilityMantraId: null,
+      customAbilityMantraText: null,
+      updatedAt: NOW,
+    },
   ];
   const effective = resolveEffectiveTaskArcBehaviourFields(task, settings);
   assert.equal(effective.actionTriggerText, "חדש");
