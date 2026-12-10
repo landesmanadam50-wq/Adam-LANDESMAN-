@@ -92,12 +92,29 @@ test("Unified ARC Simplification: no mood smiley remains on FeelingCube, and the
   assert.ok(!fnBody.includes("ARC Save"));
 });
 
-test("MethodUnify task, Stage 17: FeelingCube now offers TWO independent entry points -- ARC Feel (the standalone /arc-feel route) and ARC Urge (/act-now with mode: \"arc_urge_capability\", standalone, never tied to ARC Addiction's own separate hand-off route)", () => {
+test("MethodUnify task, Stage 17: FeelingCube now offers TWO independent entry points -- ARC Feel (the standalone /arc-feel route) and ARC Urge (/act-now with mode: \"arc_urge_capability\", standalone, never tied to ARC Addiction's own separate hand-off route) -- while idle", () => {
   const fnIndex = homeCubes.indexOf("export function FeelingCube()");
   const fnBody = homeCubes.slice(fnIndex, homeCubes.indexOf("const styles = StyleSheet.create("));
-  assert.ok(fnBody.includes('onPress={() => router.push("/arc-feel")}'));
-  assert.ok(fnBody.includes('onPress={() => router.push({ pathname: "/act-now", params: { mode: "arc_urge_capability" } })}'));
-  assert.equal((fnBody.match(/<Pressable style=\{styles\.feelingButton\}/g) ?? []).length, 2, "exactly 2 buttons -- ARC Feel and ARC Urge");
+  const idleRowIndex = fnBody.indexOf("<View style={styles.feelingRow}>");
+  assert.ok(idleRowIndex !== -1);
+  const idleRowBody = fnBody.slice(idleRowIndex, fnBody.indexOf("</View>", idleRowIndex) + "</View>".length);
+  assert.ok(idleRowBody.includes('onPress={() => router.push("/arc-feel")}'));
+  assert.ok(idleRowBody.includes('onPress={() => router.push({ pathname: "/act-now", params: { mode: "arc_urge_capability" } })}'));
+  assert.equal((idleRowBody.match(/<Pressable style=\{styles\.feelingButton\}/g) ?? []).length, 2, "exactly 2 buttons while idle -- ARC Feel and ARC Urge");
+});
+
+test("MethodUnify task, Stage 18: enforces the ARC button visibility rule -- idle: ARC Feel+Urge; active/paused task: ARC Act only -- reading the SAME activeRun/restRun signal TaskCube's own handlePressCurrent already reads from resolveTaskCubeData, never a second 'is a task active' computation", () => {
+  const fnIndex = homeCubes.indexOf("export function FeelingCube()");
+  const fnBody = homeCubes.slice(fnIndex, homeCubes.indexOf("const styles = StyleSheet.create("));
+  assert.ok(fnBody.includes("resolveTaskCubeData(new Date()).then((data) => {"));
+  assert.ok(fnBody.includes("const activeOrPausedTaskId = taskCubeData?.restRun?.taskId ?? taskCubeData?.activeRun?.taskId ?? null;"));
+  assert.ok(fnBody.includes("{activeOrPausedTaskId ? ("));
+  const activeButtonIndex = fnBody.indexOf("{activeOrPausedTaskId ? (");
+  const activeButtonBody = fnBody.slice(activeButtonIndex, fnBody.indexOf(") : ("));
+  assert.ok(activeButtonBody.includes('router.push({ pathname: "/act-now", params: { taskId: activeOrPausedTaskId } })'));
+  assert.ok(activeButtonBody.includes(">ARC Act<"));
+  assert.ok(!activeButtonBody.includes("/arc-feel"), "while a task is active/paused, only ARC Act renders -- never ARC Feel alongside it");
+  assert.ok(!activeButtonBody.includes("arc_urge_capability"), "while a task is active/paused, only ARC Act renders -- never ARC Urge alongside it");
 });
 
 test("MethodUnify task, Stage 17: each button shows the user's active primary habit's own name (arc/progressiveHabitFocus.ts's state, kind-matched) when one is being built for that kind, falling back to a generic label otherwise -- never a hardcoded label regardless of state", () => {

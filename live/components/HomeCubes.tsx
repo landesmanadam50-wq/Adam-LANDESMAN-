@@ -116,6 +116,15 @@ export function TaskCube() {
  * the new mode param (Stage 17), standalone (no taskId), never tied to
  * ARC Addiction's own separate hand-off route.
  *
+ * MethodUnify task, Stage 18: enforces the spec's own ARC button
+ * visibility rule -- idle: ARC Feel+Urge; active/paused task: ARC Act
+ * only -- the same rule the floating overlay already implements
+ * (urgeArcButtonView hidden, actNowButtonView's label flips to "ARC
+ * Act", while isActivelyPerformingTask). Reads the exact same
+ * activeRun/restRun signal TaskCube's own handlePressCurrent already
+ * reads from data/taskCubeData.ts's resolveTaskCubeData, never a second
+ * "is a task active" computation.
+ *
  * (Superseded history, kept for context: the 3-smiley emotional
  * check-in row was replaced by a single plain "Need ARC"/"ARC Act"
  * button opening the unified Act Now flow directly; the separate
@@ -126,12 +135,16 @@ export function TaskCube() {
 export function FeelingCube() {
   const [collapsed, setCollapsed] = useState(false);
   const [habitFocusState, setHabitFocusState] = useState<ProgressiveHabitFocusState | null>(null);
+  const [taskCubeData, setTaskCubeData] = useState<TaskCubeData | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
       loadProgressiveHabitFocusState().then((state) => {
         if (!cancelled) setHabitFocusState(state);
+      });
+      resolveTaskCubeData(new Date()).then((data) => {
+        if (!cancelled) setTaskCubeData(data);
       });
       return () => {
         cancelled = true;
@@ -146,6 +159,8 @@ export function FeelingCube() {
     return catalog.find((entry) => entry.key === habit.id)?.label ?? genericLabel;
   }
 
+  const activeOrPausedTaskId = taskCubeData?.restRun?.taskId ?? taskCubeData?.activeRun?.taskId ?? null;
+
   return (
     <View style={styles.card}>
       <Pressable style={styles.headerRow} onPress={() => setCollapsed((previous) => !previous)} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
@@ -154,14 +169,23 @@ export function FeelingCube() {
       </Pressable>
       {!collapsed && (
         <View style={styles.body}>
-          <View style={styles.feelingRow}>
-            <Pressable style={styles.feelingButton} onPress={() => router.push("/arc-feel")}>
-              <Text style={styles.feelingLabel}>{resolveActiveHabitLabel("feeling", "ARC Feel")}</Text>
+          {activeOrPausedTaskId ? (
+            <Pressable
+              style={styles.feelingButton}
+              onPress={() => router.push({ pathname: "/act-now", params: { taskId: activeOrPausedTaskId } })}
+            >
+              <Text style={styles.feelingLabel}>ARC Act</Text>
             </Pressable>
-            <Pressable style={styles.feelingButton} onPress={() => router.push({ pathname: "/act-now", params: { mode: "arc_urge_capability" } })}>
-              <Text style={styles.feelingLabel}>{resolveActiveHabitLabel("urge", "ARC Urge")}</Text>
-            </Pressable>
-          </View>
+          ) : (
+            <View style={styles.feelingRow}>
+              <Pressable style={styles.feelingButton} onPress={() => router.push("/arc-feel")}>
+                <Text style={styles.feelingLabel}>{resolveActiveHabitLabel("feeling", "ARC Feel")}</Text>
+              </Pressable>
+              <Pressable style={styles.feelingButton} onPress={() => router.push({ pathname: "/act-now", params: { mode: "arc_urge_capability" } })}>
+                <Text style={styles.feelingLabel}>{resolveActiveHabitLabel("urge", "ARC Urge")}</Text>
+              </Pressable>
+            </View>
+          )}
         </View>
       )}
     </View>
