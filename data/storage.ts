@@ -213,6 +213,8 @@ import type { NewArcLiveSessionState } from "../arc/newArcLiveTypes.ts";
 import { migrateLegacyNewArcLiveStep } from "../arc/newArcLiveSteps.ts";
 import { DEFAULT_ARC_APPEARANCE_SETTINGS } from "../arc/arcAppearanceSettings.ts";
 import type { ArcAppearanceSettings } from "../arc/arcAppearanceSettings.ts";
+import { createDefaultProgressiveHabitFocusState } from "../arc/progressiveHabitFocus.ts";
+import type { ProgressiveHabitFocusState } from "../arc/progressiveHabitFocus.ts";
 import { upsertDailyScheduleModeOverride } from "../arc/weeklyScheduleMode.ts";
 import type { DailyScheduleModeOverride, WeeklyScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import type { ManifestRunState } from "../arc/manifestTaskSteps.ts";
@@ -1279,6 +1281,25 @@ export async function loadArcAppearanceSettings(): Promise<ArcAppearanceSettings
 
 export async function saveArcAppearanceSettings(settings: ArcAppearanceSettings): Promise<void> {
   await AsyncStorage.setItem(ARC_APPEARANCE_SETTINGS_KEY, JSON.stringify(settings));
+}
+
+/**
+ * MethodUnify task, Stage 16: the one persistent progressive habit-focus
+ * state (arc/progressiveHabitFocus.ts) -- same single-blob load/save
+ * convention as ARC_APPEARANCE_SETTINGS_KEY above. A missing/partial
+ * stored blob always backfills from createDefaultProgressiveHabitFocusState().
+ */
+const PROGRESSIVE_HABIT_FOCUS_STATE_KEY = "archi.progressiveHabitFocusState.v1";
+
+export async function loadProgressiveHabitFocusState(): Promise<ProgressiveHabitFocusState> {
+  const raw = await AsyncStorage.getItem(PROGRESSIVE_HABIT_FOCUS_STATE_KEY);
+  return raw
+    ? { ...createDefaultProgressiveHabitFocusState(), ...(JSON.parse(raw) as Partial<ProgressiveHabitFocusState>) }
+    : createDefaultProgressiveHabitFocusState();
+}
+
+export async function saveProgressiveHabitFocusState(state: ProgressiveHabitFocusState): Promise<void> {
+  await AsyncStorage.setItem(PROGRESSIVE_HABIT_FOCUS_STATE_KEY, JSON.stringify(state));
 }
 
 /**

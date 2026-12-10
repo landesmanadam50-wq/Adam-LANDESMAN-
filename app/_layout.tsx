@@ -342,6 +342,8 @@ export default function RootLayout() {
         <Stack.Screen name="arc-routine" options={{ title: "ARC Routine" }} />
         {/* ARC Routine task, Stage 5: the dedicated management screen -- view/edit the next routine's own expectations and durations, start proactively during free time. Additive -- never replaces the post-3rd-task button in Task LIVE. */}
         <Stack.Screen name="arc-routine-setup" options={{ title: "ARC Routine -- תכנון" }} />
+        {/* MethodUnify task, Stage 16: the progressive one-habit-at-a-time onboarding gate's own picker + success-criteria + unlock flow. Not yet linked from Home -- additive infrastructure a later stage decides how to surface. */}
+        <Stack.Screen name="primary-habit-focus" options={{ title: "בניית הרגל בהדרגה" }} />
         {/* ARC Strategy task, Stage 4: the main entry point -- create/list/edit multiple strategies in parallel, each with a stage-progress summary. */}
         <Stack.Screen name="arc-strategy/index" options={{ title: "ARC Strategy" }} />
         {/* ARC Strategy task, Stage 5: strategy meta fields + stage add/reorder/delete/color management -- id === "new" to create, same sentinel convention as /tasks/[id]/edit. */}

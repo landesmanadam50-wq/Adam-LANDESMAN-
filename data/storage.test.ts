@@ -265,3 +265,16 @@ test("upsertArcMantra loads, upserts by id via arc/arcMantra.ts's own upsertArcM
   assert.ok(fnBody.includes("const mantras = await loadArcMantras();"));
   assert.ok(fnBody.includes("await saveArcMantras(upsertArcMantraInList(mantras, mantra));"));
 });
+
+test("MethodUnify task, Stage 16: progressive habit-focus state has its own dedicated single-blob storage key, mirroring loadArcAppearanceSettings/saveArcAppearanceSettings's exact shape", () => {
+  assert.match(storageModule, /const PROGRESSIVE_HABIT_FOCUS_STATE_KEY = "archi\.progressiveHabitFocusState\.v1";/);
+  assert.match(storageModule, /export async function loadProgressiveHabitFocusState\(\): Promise<ProgressiveHabitFocusState>/);
+  assert.match(storageModule, /export async function saveProgressiveHabitFocusState\(state: ProgressiveHabitFocusState\): Promise<void>/);
+});
+
+test("loadProgressiveHabitFocusState defensively backfills from createDefaultProgressiveHabitFocusState() on a missing or partial stored blob, never throwing", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function loadProgressiveHabitFocusState(): Promise<ProgressiveHabitFocusState> {", 500);
+  assert.ok(fnBody.includes("const raw = await AsyncStorage.getItem(PROGRESSIVE_HABIT_FOCUS_STATE_KEY);"));
+  assert.ok(fnBody.includes("...createDefaultProgressiveHabitFocusState()"));
+  assert.ok(fnBody.includes(": createDefaultProgressiveHabitFocusState();"));
+});
