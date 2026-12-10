@@ -185,6 +185,79 @@ test("MethodUnify Stage 11: sound_awareness WITHOUT hasCompetingUrge (the ordina
   assert.equal(resolveNextStepForSession(atStep("sound_awareness", { mode: "task", hasCompetingUrge: false })), "unpleasant_feeling_check");
 });
 
+// --- MethodUnify Stage 13: embedded-urge end-to-end regression ---
+
+test("MethodUnify Stage 13: a competing urge detected mid-task (intensity >=6) walks the full inline urge-coping sequence -- competing_urge_intensity -> ...presence... -> sound_awareness -> urge_body_mark -> need_selection -> acceptance_choice -> regulation -> encoding -- with mode staying \"task\" at every single step (never mutated), every step visited exactly once (no repeated presence/dwelling/acceptance/regulation), and encoding reached as a genuinely terminal step exactly like any other ARC Act completion (mode \"task\" would fall through finishFlow's own mode === \"arc_urge_capability\"-only branch straight to the normal feedback/ARC-Manifest-eligible tail)", () => {
+  const visited: string[] = [];
+  let session = createActNowSession("task-1", NOW);
+  visited.push(session.currentStep);
+  session = answerCompetingUrgeCheck(session, true);
+  visited.push(session.currentStep);
+  session = setCompetingUrgeIntensity(session, 8);
+  session = answerCompetingUrgeIntensity(session);
+  visited.push(session.currentStep);
+  assert.equal(session.hasCompetingUrge, true);
+
+  session = advanceActNowSession(session);
+  visited.push(session.currentStep);
+  assert.equal(session.currentStep, "competing_urge_awareness");
+  session = advanceActNowSession(session);
+  visited.push(session.currentStep);
+  assert.equal(session.currentStep, "competing_urge_outside_view");
+  session = advanceActNowSession(session);
+  visited.push(session.currentStep);
+  assert.equal(session.currentStep, "presence_rating");
+
+  session = setPresenceRating(session, 2); // <=5 -- walks the full presence-expansion sequence, same as the capability track's own worked example
+  session = advanceActNowSession(session);
+  visited.push(session.currentStep);
+  assert.equal(session.currentStep, "cut_thought");
+  session = advanceActNowSession(session); // presenceThoughtPresent unanswered -- skips straight to widen_field
+  visited.push(session.currentStep);
+  assert.equal(session.currentStep, "widen_field");
+  session = advanceActNowSession(session);
+  visited.push(session.currentStep);
+  assert.equal(session.currentStep, "sound_awareness");
+
+  session = advanceActNowSession(session);
+  visited.push(session.currentStep);
+  assert.equal(session.currentStep, "urge_body_mark", "the whole point of this task -- reached via hasCompetingUrge, mode staying \"task\" throughout, never a mode mutation to \"arc_urge_capability\"");
+  assert.equal(session.mode, "task");
+
+  session = advanceActNowSession(session);
+  visited.push(session.currentStep);
+  assert.equal(session.currentStep, "need_selection");
+  session = setIdentifiedNeed(session, "rest", null);
+  session = advanceActNowSession(session);
+  visited.push(session.currentStep);
+  assert.equal(session.currentStep, "acceptance_choice", "need_answering_action_choice is skipped -- taskPhase never becomes \"between_tasks\" for an embedded ARC Act session; the need itself is still identified");
+  assert.equal(session.identifiedNeedKey, "rest");
+
+  session = answerAcceptanceChoice(session, "ready_for_action"); // sets the field only, same early-exit convention as unpleasant_feeling_check's own ready_for_action
+  assert.equal(session.currentStep, "acceptance_choice", "must not auto-advance -- the screen itself calls advanceActNowSession explicitly for mode \"task\"");
+  session = advanceActNowSession(session);
+  visited.push(session.currentStep);
+  assert.equal(session.currentStep, "regulation", "mandatory action imagery's own path -- never null, never ending the flow outright");
+  assert.equal(session.mode, "task");
+
+  session = advanceActNowSession(session);
+  visited.push(session.currentStep);
+  assert.equal(session.currentStep, "encoding");
+  assert.equal(session.mode, "task", "mode never mutated across the ENTIRE walk, start to finish");
+  assert.equal(resolveNextStepForSession(session), null, "encoding is genuinely terminal here (no ability profile was ever applied in this test) -- the screen's own finishFlow takes over from here, exactly like any other ARC Act completion");
+
+  assert.equal(new Set(visited).size, visited.length, "every step in this walk was visited exactly once -- no repeated presence/dwelling/acceptance/regulation");
+});
+
+test("MethodUnify Stage 13: the ARC Addiction standalone hand-off path (createArcUrgeCapabilitySession) is completely unaffected by hasCompetingUrge -- it still forces mode \"arc_urge_capability\" unconditionally and starts at competing_urge_stop directly, with hasCompetingUrge simply left at its default false (irrelevant for this mode, since sound_awareness's own case already diverts on mode alone)", () => {
+  const standalone = createArcUrgeCapabilitySession(NOW, "mid_task");
+  assert.equal(standalone.mode, "arc_urge_capability");
+  assert.equal(standalone.currentStep, "competing_urge_stop");
+  assert.equal(standalone.hasCompetingUrge, false);
+  const atSoundAwareness = { ...standalone, currentStep: "sound_awareness" as const };
+  assert.equal(resolveNextStepForSession(atSoundAwareness), "urge_body_mark", "mode \"arc_urge_capability\" alone is still sufficient -- hasCompetingUrge being false here changes nothing");
+});
+
 test("the 'yes' competing-urge path walks intensity then all 3 steps in order before reaching presence_rating", () => {
   let session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), true);
   assert.equal(session.currentStep, "competing_urge_intensity");
