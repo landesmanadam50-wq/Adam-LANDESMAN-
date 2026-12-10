@@ -70,7 +70,10 @@ test("the former manual exercise builder and its component picker are fully reti
 
 test("the choice phase shows the trigger prominently, then the shared Need ARC / מעולה 😊 choice component -- exactly 2 buttons, no 3rd option", () => {
   const phaseIndex = screen.indexOf('if (phase === "choice")');
-  const phaseBody = screen.slice(phaseIndex, phaseIndex + 500);
+  // Window widened (500 -> 650): MethodUnify Stage 22's own "✏️ ערוך
+  // הגדרות" manual-edit entry link was inserted right after the title,
+  // before NeedArcOrGreatPathChoice, pushing it out of the old window.
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 650);
   assert.ok(phaseBody.includes("{session.triggerText}"));
   assert.ok(phaseBody.includes("<NeedArcOrGreatPathChoice onChooseNeedArc={chooseNeedArc} onChooseGreatPath={() => void chooseGreatPath()} />"));
 });
@@ -191,4 +194,46 @@ test("toggleArcBehaviourExerciseLike never navigates and never calls finishImage
   assert.ok(fnBody.includes("await saveArcEnjoyPreferences(updated)"));
   assert.ok(!fnBody.includes("router."));
   assert.ok(!fnBody.includes("finishImageryStep"));
+});
+
+// --- MethodUnify task, Stage 22: the manual field-by-field editor ---
+
+test("the manual-edit entry link is reachable from BOTH choice and imagery (whichever the trainee happens to land on once a supportive context already exists), never only from the one-shot define_trigger phase", () => {
+  assert.equal((screen.match(/onPress=\{\(\) => void enterManualEdit\(\)\}/g) ?? []).length, 2, "exactly 2 entry links -- choice and imagery");
+});
+
+test("enterManualEdit loads this task identity's existing 'arc_behaviour'-sourced SavedArcExercise (never a different source's record) and pre-fills every draft from it plus the current TaskArcBehaviourSettings", () => {
+  const fnIndex = screen.indexOf("async function enterManualEdit()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes('savedArcExercisesForTask(allExercises, identityId).find((exercise) => exercise.source === "arc_behaviour") ?? null'));
+  assert.ok(fnBody.includes("setEditTriggerText(settings?.actionTriggerText ?? \"\");"));
+  assert.ok(fnBody.includes("setEditRequiredMomentumLevel(settings?.requiredMomentumLevel ?? null);"));
+  assert.ok(fnBody.includes('setPhase("manual_edit");'));
+});
+
+test("handleManualEditSave writes the ability profile + trigger/reaction/reminder onto TaskArcBehaviourSettings, and the feeling/body-language fields onto the task's own SavedArcExercise -- never a session, never a timer", () => {
+  const fnIndex = screen.indexOf("async function handleManualEditSave()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("await upsertTaskArcBehaviourSettingsEntry(updatedSettings);"));
+  assert.ok(fnBody.includes('const resolvedMantra = resolveFeelingMantra("supportive", editSelectedFeeling, editCustomFeelingText.trim() || null);'));
+  assert.ok(fnBody.includes("await saveSavedArcExercises(upsertSavedArcExerciseInList(allExercises, updatedExercise));"));
+  assert.ok(!fnBody.includes("createArcBehaviourSession"));
+  assert.ok(!fnBody.includes("ImageryTimerRun"));
+  assert.ok(fnBody.includes("navigateAwayFromArcBehaviour();"));
+});
+
+test("handleManualEditSave never invents a needKey/supportive-action field on either data model -- 'needs'/'supportive actions' are deliberately out of scope (session-time-only concepts with no per-task-identity home)", () => {
+  const fnIndex = screen.indexOf("async function handleManualEditSave()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(!fnBody.includes("needKey"));
+  assert.ok(!fnBody.includes("NeedAnsweringAction"));
+});
+
+test("the manual_edit phase renders a feeling picker (SUPPORTIVE_FEELINGS + custom text), both body-language slots via the shared ActNowBodyLanguagePicker (never a second, hand-rolled picker), and the ability profile via the shared ArcAddictionRatingRow (0-10, same as ability_rating elsewhere)", () => {
+  const phaseIndex = screen.indexOf('if (phase === "manual_edit")');
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 6000);
+  assert.ok(phaseBody.includes("SUPPORTIVE_FEELINGS.map((feeling) =>"));
+  assert.equal((phaseBody.match(/<ActNowBodyLanguagePicker/g) ?? []).length, 2, "exactly 2 body-language pickers -- regulation and positive");
+  assert.ok(phaseBody.includes('<ArcAddictionRatingRow value={editRequiredMomentumLevel} onChange={setEditRequiredMomentumLevel} label="מסוגלות נדרשת" />'));
+  assert.ok(phaseBody.includes("ABILITY_MANTRA_OPTIONS.map((option) =>"));
 });

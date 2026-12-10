@@ -35,21 +35,34 @@ import {
   saveArcBehaviourImageryTimerRun,
   saveArcBehaviourSession,
   saveArcEnjoyPreferences,
+  saveSavedArcExercises,
   upsertTaskArcBehaviourSettingsEntry,
 } from "../data/storage.ts";
 import { syncFloatingTertiaryTimer } from "../data/floatingTimerOverlay.ts";
 import { clearNeedArcPreTaskAlert, recomputeNeedArcPreTaskAlert } from "../data/needArcPreTaskNotification.ts";
 import { isLiked, toggleLike } from "../arc/arcEnjoyPreferences.ts";
 import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
-import { savedArcExercisesForTask } from "../arc/savedArcExercise.ts";
+import {
+  generateSavedArcExerciseId,
+  savedArcExercisesForTask,
+  upsertSavedArcExerciseInList,
+} from "../arc/savedArcExercise.ts";
+import type { SavedArcExercise } from "../arc/savedArcExercise.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
+import { ACT_NOW_BODY_LANGUAGE_OPTIONS, resolveOpeningRegionsForBodyLanguageOptions } from "../arc/actNowFlow.ts";
+import type { BodyLanguageOptionId } from "../arc/actNowFlow.ts";
+import { SUPPORTIVE_FEELINGS, resolveFeelingMantra } from "../arc/feelingCatalog.ts";
+import { ABILITY_MANTRA_OPTIONS, resolveAbilityMantraText } from "../arc/abilityMantraCatalog.ts";
+import type { AbilityMantraOptionId } from "../arc/abilityMantraCatalog.ts";
 import NeedArcOrGreatPathChoice from "./components/NeedArcOrGreatPathChoice.tsx";
+import ActNowBodyLanguagePicker from "./components/ActNowBodyLanguagePicker.tsx";
+import ArcAddictionRatingRow from "./components/ArcAddictionRatingRow.tsx";
 
 const IMAGERY_TIMER_DURATION_OPTIONS_MINUTES = [2, 5, 10];
 /** A more natural starting point for "how many minutes before the task" than the generic 1-minute adjustable-timer default -- matches the existing 5-minutes-before trigger/reaction reminder's own precedent (data/taskActionReminderNotification.ts). */
 const DEFAULT_SCHEDULE_MINUTES = 5;
 
-type ScreenPhase = "loading" | "define_trigger" | "choice" | "schedule_prompt" | "imagery";
+type ScreenPhase = "loading" | "define_trigger" | "choice" | "schedule_prompt" | "imagery" | "manual_edit";
 
 /**
  * live/ArcBehaviourLiveScreen.tsx (route /tasks/[id]/arc-behaviour)
@@ -85,6 +98,17 @@ type ScreenPhase = "loading" | "define_trigger" | "choice" | "schedule_prompt" |
  * app/arc-behaviour.tsx now redirects straight to the generic `/act-now`
  * Need ARC entry (the same destination the Home screen's own "feeling"
  * button already uses), so this component is always task-linked.
+ *
+ * MethodUnify task, Stage 22: a new `manual_edit` phase, reachable via
+ * an "✏️ ערוך הגדרות" link from both `choice` and `imagery` (whichever
+ * the trainee happens to land on), lets the trainee configure this
+ * task identity's full ARC Behaviour profile by hand -- trigger,
+ * reaction, reminder, feeling, both body-language slots, and the
+ * ability profile -- with no real practice session required. Writes
+ * straight to TaskArcBehaviourSettings + the task's own
+ * "arc_behaviour"-sourced SavedArcExercise; the shared engine (ARC Act)
+ * still fills any gap live exactly as before for a trainee who never
+ * opens this editor.
  */
 export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
   const [phase, setPhase] = useState<ScreenPhase>("loading");
@@ -105,6 +129,37 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
 
   /** `schedule_prompt`'s own draft value -- pre-filled from the task's current needArcPreTaskMinutesBefore (or the default) each time that phase is entered. */
   const [scheduleMinutes, setScheduleMinutes] = useState(DEFAULT_SCHEDULE_MINUTES);
+
+  /**
+   * MethodUnify task, Stage 22: `manual_edit`'s own draft state -- lets
+   * the trainee configure this task identity's full ARC Behaviour
+   * profile by hand, with no real practice session required. Covers
+   * every field that actually has a per-task-identity home today:
+   * TaskArcBehaviourSettings' own trigger/reaction/reminder + ability
+   * profile, and the task's own "arc_behaviour"-sourced SavedArcExercise
+   * (feeling + both body-language slots). Deliberately does NOT cover
+   * "needs"/"supportive actions" -- those are session-time-only
+   * concepts for the embedded urge-coping sub-flow (arc/needCatalog.ts/
+   * arc/needAnsweringAction.ts, scoped by needKey, never by taskId),
+   * with no field on either data model this screen edits; inventing one
+   * here would be a new, unasked data shape. A personal mantra is
+   * likewise never a separate pick here -- SavedArcExercise has no
+   * personal-mantra field of its own; only the feeling-derived
+   * resolvedFeelingMantra shown below as a live preview.
+   */
+  const [existingExercise, setExistingExercise] = useState<SavedArcExercise | null>(null);
+  const [editTriggerText, setEditTriggerText] = useState("");
+  const [editReactionText, setEditReactionText] = useState("");
+  const [editReminderEnabled, setEditReminderEnabled] = useState(false);
+  const [editSelectedFeeling, setEditSelectedFeeling] = useState<string | null>(null);
+  const [editCustomFeelingText, setEditCustomFeelingText] = useState("");
+  const [editBodyLanguageOptionIds, setEditBodyLanguageOptionIds] = useState<BodyLanguageOptionId[]>([]);
+  const [editPositiveBodyLanguageOptionIds, setEditPositiveBodyLanguageOptionIds] = useState<BodyLanguageOptionId[]>([]);
+  const [editRequiredMomentumLevel, setEditRequiredMomentumLevel] = useState<number | null>(null);
+  const [editAbilityBodyLanguageOptionId, setEditAbilityBodyLanguageOptionId] = useState<BodyLanguageOptionId | "custom" | null>(null);
+  const [editCustomAbilityBodyLanguageText, setEditCustomAbilityBodyLanguageText] = useState("");
+  const [editAbilityMantraId, setEditAbilityMantraId] = useState<AbilityMantraOptionId | "custom" | null>(null);
+  const [editCustomAbilityMantraText, setEditCustomAbilityMantraText] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -217,6 +272,111 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     }
     await clearNeedArcPreTaskAlert();
     router.push({ pathname: "/great-path-choice", params: { origin: "arc_behaviour", taskId } });
+  }
+
+  /**
+   * MethodUnify task, Stage 22: reachable from both "choice" and
+   * "imagery" (whichever the trainee happens to be on once a
+   * supportive context already exists for this task) -- never only
+   * from the one-shot "define_trigger" phase, since that becomes
+   * unreachable on every later visit once a context exists.
+   */
+  async function enterManualEdit() {
+    const allExercises = await loadSavedArcExercises();
+    const identityId = task?.taskIdentityId ?? taskId;
+    const existing = savedArcExercisesForTask(allExercises, identityId).find((exercise) => exercise.source === "arc_behaviour") ?? null;
+    setExistingExercise(existing);
+    setEditTriggerText(settings?.actionTriggerText ?? "");
+    setEditReactionText(settings?.actionReactionText ?? "");
+    setEditReminderEnabled(settings?.actionReminderEnabled ?? false);
+    setEditSelectedFeeling(existing?.selectedFeeling ?? null);
+    setEditCustomFeelingText(existing?.customFeelingText ?? "");
+    setEditBodyLanguageOptionIds(existing?.selectedBodyLanguageOptionIds ?? []);
+    setEditPositiveBodyLanguageOptionIds(existing?.selectedPositiveBodyLanguageOptionIds ?? []);
+    setEditRequiredMomentumLevel(settings?.requiredMomentumLevel ?? null);
+    setEditAbilityBodyLanguageOptionId(settings?.abilityBodyLanguageOptionId ?? null);
+    setEditCustomAbilityBodyLanguageText(settings?.customAbilityBodyLanguageText ?? "");
+    setEditAbilityMantraId(settings?.abilityMantraId ?? null);
+    setEditCustomAbilityMantraText(settings?.customAbilityMantraText ?? "");
+    setPhase("manual_edit");
+  }
+
+  function toggleEditBodyLanguageOption(optionId: BodyLanguageOptionId) {
+    setEditBodyLanguageOptionIds((current) => (current.includes(optionId) ? current.filter((id) => id !== optionId) : [...current, optionId]));
+  }
+
+  function toggleEditPositiveBodyLanguageOption(optionId: BodyLanguageOptionId) {
+    setEditPositiveBodyLanguageOptionIds((current) => (current.includes(optionId) ? current.filter((id) => id !== optionId) : [...current, optionId]));
+  }
+
+  /**
+   * Writes straight to TaskArcBehaviourSettings (trigger/reaction/
+   * reminder/ability profile) and upserts the task's own
+   * "arc_behaviour"-sourced SavedArcExercise (feeling + both
+   * body-language slots) -- no session, no timer, no navigation to the
+   * engine at all. `firstActionText` is left "" on a newly-created
+   * record: applySavedArcExerciseToSession never reads it back (the
+   * action is always auto-derived fresh from the task's own current
+   * title instead), so there is nothing meaningful to seed it with
+   * here.
+   */
+  async function handleManualEditSave() {
+    if (!task || !settings) return;
+    const now = new Date().toISOString();
+    const updatedSettings: TaskArcBehaviourSettings = {
+      ...settings,
+      actionTriggerText: editTriggerText.trim() || null,
+      actionReactionText: editReactionText.trim() || null,
+      actionReminderEnabled: editReminderEnabled,
+      requiredMomentumLevel: editRequiredMomentumLevel,
+      abilityBodyLanguageOptionId: editAbilityBodyLanguageOptionId,
+      customAbilityBodyLanguageText: editAbilityBodyLanguageOptionId === "custom" ? editCustomAbilityBodyLanguageText.trim() || null : null,
+      abilityMantraId: editAbilityMantraId,
+      customAbilityMantraText: editAbilityMantraId === "custom" ? editCustomAbilityMantraText.trim() || null : null,
+      updatedAt: now,
+    };
+    await upsertTaskArcBehaviourSettingsEntry(updatedSettings);
+    setSettings(updatedSettings);
+
+    const resolvedMantra = resolveFeelingMantra("supportive", editSelectedFeeling, editCustomFeelingText.trim() || null);
+    const positiveOpeningRegions = resolveOpeningRegionsForBodyLanguageOptions(editPositiveBodyLanguageOptionIds);
+    const updatedExercise: SavedArcExercise = existingExercise
+      ? {
+          ...existingExercise,
+          selectedFeeling: editSelectedFeeling,
+          customFeelingText: editCustomFeelingText.trim() || null,
+          resolvedFeelingMantra: resolvedMantra,
+          selectedBodyLanguageOptionIds: editBodyLanguageOptionIds,
+          selectedPositiveBodyLanguageOptionIds: editPositiveBodyLanguageOptionIds,
+          openingRegions: positiveOpeningRegions,
+          updatedAt: now,
+        }
+      : {
+          id: generateSavedArcExerciseId(),
+          source: "arc_behaviour",
+          taskId,
+          feelingKey: null,
+          selectedFeeling: editSelectedFeeling,
+          customFeelingText: editCustomFeelingText.trim() || null,
+          resolvedFeelingMantra: resolvedMantra,
+          firstActionText: "",
+          desiredSuccessText: null,
+          contractionRegions: [],
+          openingRegions: positiveOpeningRegions,
+          selectedBodyLanguageOptionIds: editBodyLanguageOptionIds,
+          selectedPositiveBodyLanguageOptionIds: editPositiveBodyLanguageOptionIds,
+          triggerText: editTriggerText.trim() || null,
+          reactionText: editReactionText.trim() || null,
+          componentStepIds: null,
+          liked: false,
+          usageCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        };
+    const allExercises = await loadSavedArcExercises();
+    await saveSavedArcExercises(upsertSavedArcExerciseInList(allExercises, updatedExercise));
+    setExistingExercise(updatedExercise);
+    navigateAwayFromArcBehaviour();
   }
 
   async function handleDefineTriggerSubmit() {
@@ -375,9 +535,124 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.centered}>
           <Text style={styles.title}>🎯 ARC Behaviour</Text>
+          <Pressable onPress={() => void enterManualEdit()}>
+            <Text style={styles.linkButtonText}>✏️ ערוך הגדרות</Text>
+          </Pressable>
           <Text style={styles.prompt}>{session.triggerText}</Text>
           <NeedArcOrGreatPathChoice onChooseNeedArc={chooseNeedArc} onChooseGreatPath={() => void chooseGreatPath()} />
         </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (phase === "manual_edit") {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <Text style={styles.title}>✏️ ערוך הגדרות ARC Behaviour</Text>
+
+          <Text style={styles.hint}>טריגר</Text>
+          <TextInput style={styles.textInput} value={editTriggerText} onChangeText={setEditTriggerText} textAlign="right" />
+          <Text style={styles.hint}>תגובה רצויה</Text>
+          <TextInput style={styles.textInput} value={editReactionText} onChangeText={setEditReactionText} textAlign="right" />
+          <Text style={styles.hint}>להציג תזכורת בהתראה לפני תחילת המשימה</Text>
+          <View style={styles.row}>
+            <Pressable style={[styles.chip, editReminderEnabled && styles.chipSelected]} onPress={() => setEditReminderEnabled(true)}>
+              <Text style={styles.chipText}>כן</Text>
+            </Pressable>
+            <Pressable style={[styles.chip, !editReminderEnabled && styles.chipSelected]} onPress={() => setEditReminderEnabled(false)}>
+              <Text style={styles.chipText}>לא</Text>
+            </Pressable>
+          </View>
+
+          <Text style={styles.hint}>רגש לחיזוק</Text>
+          <View style={styles.chipRow}>
+            {SUPPORTIVE_FEELINGS.map((feeling) => (
+              <Pressable
+                key={feeling.key}
+                style={[styles.chip, editSelectedFeeling === feeling.key && styles.chipSelected]}
+                onPress={() => setEditSelectedFeeling(editSelectedFeeling === feeling.key ? null : feeling.key)}
+              >
+                <Text style={styles.chipText}>{feeling.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput
+            style={styles.textInput}
+            value={editCustomFeelingText}
+            onChangeText={setEditCustomFeelingText}
+            textAlign="right"
+            placeholder="רגש אחר (טקסט חופשי)"
+          />
+          <Text style={styles.hint}>
+            {resolveFeelingMantra("supportive", editSelectedFeeling, editCustomFeelingText.trim() || null)}
+          </Text>
+
+          <Text style={styles.hint}>שפת גוף לוויסות</Text>
+          <ActNowBodyLanguagePicker
+            eligibleOptions={ACT_NOW_BODY_LANGUAGE_OPTIONS}
+            selectedOptionIds={editBodyLanguageOptionIds}
+            onToggle={toggleEditBodyLanguageOption}
+          />
+
+          <Text style={styles.hint}>שפת גוף לחיזוק</Text>
+          <ActNowBodyLanguagePicker
+            eligibleOptions={ACT_NOW_BODY_LANGUAGE_OPTIONS}
+            selectedOptionIds={editPositiveBodyLanguageOptionIds}
+            onToggle={toggleEditPositiveBodyLanguageOption}
+          />
+
+          <Text style={styles.hint}>רמת מסוגלות נדרשת (ARC Act)</Text>
+          <ArcAddictionRatingRow value={editRequiredMomentumLevel} onChange={setEditRequiredMomentumLevel} label="מסוגלות נדרשת" />
+
+          <Text style={styles.hint}>שפת גוף למסוגלות</Text>
+          <View style={styles.chipRow}>
+            {ACT_NOW_BODY_LANGUAGE_OPTIONS.map((option) => (
+              <Pressable
+                key={option.id}
+                style={[styles.chip, editAbilityBodyLanguageOptionId === option.id && styles.chipSelected]}
+                onPress={() => setEditAbilityBodyLanguageOptionId(editAbilityBodyLanguageOptionId === option.id ? null : option.id)}
+              >
+                <Text style={styles.chipText}>{option.label}</Text>
+              </Pressable>
+            ))}
+            <Pressable
+              style={[styles.chip, editAbilityBodyLanguageOptionId === "custom" && styles.chipSelected]}
+              onPress={() => setEditAbilityBodyLanguageOptionId(editAbilityBodyLanguageOptionId === "custom" ? null : "custom")}
+            >
+              <Text style={styles.chipText}>אחר</Text>
+            </Pressable>
+          </View>
+          {editAbilityBodyLanguageOptionId === "custom" && (
+            <TextInput style={styles.textInput} value={editCustomAbilityBodyLanguageText} onChangeText={setEditCustomAbilityBodyLanguageText} textAlign="right" />
+          )}
+
+          <Text style={styles.hint}>מנטרת מסוגלות</Text>
+          <View style={styles.chipRow}>
+            {ABILITY_MANTRA_OPTIONS.map((option) => (
+              <Pressable
+                key={option.id}
+                style={[styles.chip, editAbilityMantraId === option.id && styles.chipSelected]}
+                onPress={() => setEditAbilityMantraId(editAbilityMantraId === option.id ? null : option.id)}
+              >
+                <Text style={styles.chipText}>{resolveAbilityMantraText(option.id, null)}</Text>
+              </Pressable>
+            ))}
+            <Pressable
+              style={[styles.chip, editAbilityMantraId === "custom" && styles.chipSelected]}
+              onPress={() => setEditAbilityMantraId(editAbilityMantraId === "custom" ? null : "custom")}
+            >
+              <Text style={styles.chipText}>אחר</Text>
+            </Pressable>
+          </View>
+          {editAbilityMantraId === "custom" && (
+            <TextInput style={styles.textInput} value={editCustomAbilityMantraText} onChangeText={setEditCustomAbilityMantraText} textAlign="right" />
+          )}
+
+          <Pressable style={styles.primaryButton} onPress={() => void handleManualEditSave()}>
+            <Text style={styles.primaryButtonText}>שמור</Text>
+          </Pressable>
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -417,6 +692,9 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>🎯 ARC Behaviour</Text>
+        <Pressable onPress={() => void enterManualEdit()}>
+          <Text style={styles.linkButtonText}>✏️ ערוך הגדרות</Text>
+        </Pressable>
         {/* ARC Enjoy task, section 1/7: always-visible, records a like only -- no navigation, never touches finishImageryStep(). */}
         <Pressable onPress={() => void toggleArcBehaviourExerciseLike()}>
           <Text style={styles.hint}>{isLiked(exerciseLikePrefs, "exercise_session", "arc_behaviour") ? "♥ אהבתי את ARC Behaviour" : "♡ אהבתי את ARC Behaviour"}</Text>
