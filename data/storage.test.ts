@@ -278,3 +278,24 @@ test("loadProgressiveHabitFocusState defensively backfills from createDefaultPro
   assert.ok(fnBody.includes("...createDefaultProgressiveHabitFocusState()"));
   assert.ok(fnBody.includes(": createDefaultProgressiveHabitFocusState();"));
 });
+
+test("MethodUnify task, Stage 23: ArcGymRehearsalLogEntry has its own dedicated, append-only storage key, mirroring loadArcStrategyTodoCompletions/appendArcStrategyTodoCompletion's exact shape", () => {
+  assert.match(storageModule, /const ARC_GYM_REHEARSAL_LOG_KEY = "archi\.arcGymRehearsalLog\.v1";/);
+  assert.match(storageModule, /export async function loadArcGymRehearsalLog\(\): Promise<ArcGymRehearsalLogEntry\[\]>/);
+  assert.match(storageModule, /export async function appendArcGymRehearsalLogEntry\(entry: ArcGymRehearsalLogEntry\): Promise<void>/);
+});
+
+test("appendArcGymRehearsalLogEntry only ever pushes -- it reads the full existing log, pushes the new entry, and writes back, never removing or rewriting an earlier entry", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function appendArcGymRehearsalLogEntry(entry: ArcGymRehearsalLogEntry): Promise<void> {", 300);
+  assert.ok(fnBody.includes("const existing = await loadArcGymRehearsalLog();"));
+  assert.ok(fnBody.includes("existing.push(entry);"));
+  assert.ok(fnBody.includes("await AsyncStorage.setItem(ARC_GYM_REHEARSAL_LOG_KEY, JSON.stringify(existing));"));
+});
+
+test("loadArcGymRehearsalLog defensively parses and normalizes, returning an empty list rather than crashing on corrupt storage", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function loadArcGymRehearsalLog(): Promise<ArcGymRehearsalLogEntry[]> {", 500);
+  assert.ok(fnBody.includes("const raw = await AsyncStorage.getItem(ARC_GYM_REHEARSAL_LOG_KEY);"));
+  assert.ok(fnBody.includes("if (!raw) return [];"));
+  assert.ok(fnBody.includes("return Array.isArray(parsed) ? parsed.map(normalizeArcGymRehearsalLogEntry) : [];"));
+  assert.ok(fnBody.includes("return [];"));
+});

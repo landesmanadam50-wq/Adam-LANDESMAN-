@@ -215,6 +215,8 @@ import { DEFAULT_ARC_APPEARANCE_SETTINGS } from "../arc/arcAppearanceSettings.ts
 import type { ArcAppearanceSettings } from "../arc/arcAppearanceSettings.ts";
 import { createDefaultProgressiveHabitFocusState } from "../arc/progressiveHabitFocus.ts";
 import type { ProgressiveHabitFocusState } from "../arc/progressiveHabitFocus.ts";
+import { normalizeArcGymRehearsalLogEntry } from "../arc/arcGymRehearsal.ts";
+import type { ArcGymRehearsalLogEntry } from "../arc/arcGymRehearsal.ts";
 import { upsertDailyScheduleModeOverride } from "../arc/weeklyScheduleMode.ts";
 import type { DailyScheduleModeOverride, WeeklyScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import type { ManifestRunState } from "../arc/manifestTaskSteps.ts";
@@ -1300,6 +1302,28 @@ export async function loadProgressiveHabitFocusState(): Promise<ProgressiveHabit
 
 export async function saveProgressiveHabitFocusState(state: ProgressiveHabitFocusState): Promise<void> {
   await AsyncStorage.setItem(PROGRESSIVE_HABIT_FOCUS_STATE_KEY, JSON.stringify(state));
+}
+
+const ARC_GYM_REHEARSAL_LOG_KEY = "archi.arcGymRehearsalLog.v1";
+
+/** MethodUnify task, Stage 23: exact mirror of loadArcStrategyTodoCompletions -- defensive parse, empty list on anything unexpected, never a crash. */
+export async function loadArcGymRehearsalLog(): Promise<ArcGymRehearsalLogEntry[]> {
+  const raw = await AsyncStorage.getItem(ARC_GYM_REHEARSAL_LOG_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as ArcGymRehearsalLogEntry[];
+    return Array.isArray(parsed) ? parsed.map(normalizeArcGymRehearsalLogEntry) : [];
+  } catch (error) {
+    console.warn("[storage] Stored ArcGymRehearsalLogEntry list is not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+/** Records one rehearsal-category visit -- never removes or rewrites any earlier entry, exactly mirroring appendArcStrategyTodoCompletion's own guarantees. */
+export async function appendArcGymRehearsalLogEntry(entry: ArcGymRehearsalLogEntry): Promise<void> {
+  const existing = await loadArcGymRehearsalLog();
+  existing.push(entry);
+  await AsyncStorage.setItem(ARC_GYM_REHEARSAL_LOG_KEY, JSON.stringify(existing));
 }
 
 /**
