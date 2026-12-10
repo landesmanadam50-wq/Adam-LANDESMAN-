@@ -472,11 +472,13 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
     case "competing_urge_check":
       return "presence_rating";
     case "competing_urge_intensity":
-      // ARC Urge Choice Algorithm task, Part A: this is the intensity
-      // <=5 (or defensively unanswered) branch only -- intensity 6-10's
-      // own cross-mode hand-off is performed directly by the screen,
-      // never through this function (see setCompetingUrgeIntensity's
-      // own doc comment above).
+      // MethodUnify Stage 11: intensity is now purely a captured data
+      // point, never a track-switch trigger -- every intensity value
+      // (including 6-10) continues this exact session on exactly the
+      // same track. A high intensity instead sets hasCompetingUrge
+      // (see answerCompetingUrgeIntensity below), which sound_awareness's
+      // own case later reads to divert into the inline urge-coping
+      // components, without ever mutating mode.
       return "competing_urge_stop";
     case "competing_urge_stop":
       return "competing_urge_awareness";
@@ -502,8 +504,12 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       // Contextual Learning + ARC Urge task, Part C steps 2/3: the ARC
       // Urge capability track has no unpleasant-feeling concept at all
       // -- it diverts here to urge_body_mark instead, never visiting
-      // unpleasant_feeling_check/name/dwell_in_sensation.
-      return session.mode === "arc_urge_capability" ? "urge_body_mark" : "unpleasant_feeling_check";
+      // unpleasant_feeling_check/name/dwell_in_sensation. MethodUnify
+      // Stage 11: a competing urge detected MID-TASK (hasCompetingUrge)
+      // diverts the exact same way, WITHOUT mutating mode away from
+      // "task" -- the urge-coping components run inline, in the same
+      // session, never a separate standalone exercise.
+      return session.mode === "arc_urge_capability" || session.hasCompetingUrge ? "urge_body_mark" : "unpleasant_feeling_check";
     case "urge_body_mark":
       return "need_selection";
     case "need_selection":
@@ -640,6 +646,25 @@ export function answerCompetingUrgeCheck(session: ActNowSessionState, hasCompeti
  */
 export function setCompetingUrgeIntensity(session: ActNowSessionState, competingUrgeIntensity: number | null): ActNowSessionState {
   return { ...session, competingUrgeIntensity };
+}
+
+/**
+ * MethodUnify Stage 11: the competing_urge_intensity step's own
+ * submit point -- replaces the old mode-mutating hand-off
+ * (handoffSessionToArcUrgeCapability) for this embedded-in-ARC-Act
+ * case. An intensity of 6 or more sets hasCompetingUrge (a flag, never
+ * a mode mutation), so sound_awareness's own case later diverts this
+ * exact session into the inline urge-coping components
+ * (urge_body_mark/need_selection) -- mode/taskId/firstActionText/
+ * everything else already entered stays completely untouched, so
+ * finishFlow's own normal "task"-mode tail (ARC Manifest, short-action
+ * timer, return-to-task) is always reached at the end, for every
+ * intensity value. Then advances normally, exactly like every other
+ * rating step's own submit.
+ */
+export function answerCompetingUrgeIntensity(session: ActNowSessionState): ActNowSessionState {
+  const withFlag = session.competingUrgeIntensity !== null && session.competingUrgeIntensity >= 6 ? { ...session, hasCompetingUrge: true } : session;
+  return advanceActNowSession(withFlag);
 }
 
 /** Sets the 0-10 presence rating (nullable -- re-tapping the selected value clears it, same convention as live/components/ArcAddictionRatingRow.tsx's own `allowClear`). Never advances by itself -- the screen's own separate "continue" button calls advanceActNowSession once a rating is set. */

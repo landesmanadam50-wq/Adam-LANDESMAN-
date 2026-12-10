@@ -6,6 +6,7 @@ import {
   advanceActNowSession,
   answerAcceptanceChoice,
   answerCompetingUrgeCheck,
+  answerCompetingUrgeIntensity,
   answerPresenceThoughtCheck,
   answerUnpleasantFeelingCheck,
   applyAbilityProfileToSession,
@@ -144,6 +145,44 @@ test("intensity <=5 (via advanceActNowSession) continues to competing_urge_stop 
 test("an unanswered (null) competing-urge intensity never gets stuck -- defaults to the <=5 path, same 'never get stuck' discipline as presence_rating's own unanswered case", () => {
   const session = answerCompetingUrgeCheck(createActNowSession("task-1", NOW), true);
   assert.equal(resolveNextStepForSession(session), "competing_urge_stop");
+});
+
+test("MethodUnify Stage 11: answerCompetingUrgeIntensity sets hasCompetingUrge for intensity >=6, leaves it false for <=5, and ALWAYS advances to competing_urge_stop on exactly the same session/mode either way -- never a mode mutation", () => {
+  let high = setCompetingUrgeIntensity(answerCompetingUrgeCheck(createActNowSession("task-1", NOW), true), 8);
+  high = answerCompetingUrgeIntensity(high);
+  assert.equal(high.currentStep, "competing_urge_stop");
+  assert.equal(high.hasCompetingUrge, true);
+  assert.equal(high.mode, "task", "mode must never mutate -- this is a flag, not a hand-off");
+  assert.equal(high.taskId, "task-1", "taskId/firstActionText/everything else already entered stays completely untouched");
+
+  let low = setCompetingUrgeIntensity(answerCompetingUrgeCheck(createActNowSession("task-1", NOW), true), 3);
+  low = answerCompetingUrgeIntensity(low);
+  assert.equal(low.currentStep, "competing_urge_stop");
+  assert.equal(low.hasCompetingUrge, false);
+
+  const unanswered = answerCompetingUrgeIntensity(answerCompetingUrgeCheck(createActNowSession("task-1", NOW), true));
+  assert.equal(unanswered.currentStep, "competing_urge_stop", "an unanswered intensity never gets stuck either");
+  assert.equal(unanswered.hasCompetingUrge, false, "never invented for a defensively-unanswered intensity");
+});
+
+test("MethodUnify Stage 11: hasCompetingUrge re-gates sound_awareness into the inline urge-coping components (urge_body_mark/need_selection/acceptance_choice), exactly like mode \"arc_urge_capability\" already does, with mode staying \"task\" throughout -- this is the SAME walk the old mode-mutating hand-off used to produce, now reached without ever mutating mode", () => {
+  const atSoundAwareness = atStep("sound_awareness", { mode: "task", hasCompetingUrge: true });
+  assert.equal(resolveNextStepForSession(atSoundAwareness), "urge_body_mark");
+  let session = atSoundAwareness;
+  session = { ...session, currentStep: "urge_body_mark" };
+  assert.equal(resolveNextStepForSession(session), "need_selection");
+  session = { ...session, currentStep: "need_selection" };
+  // Embedded ARC Act sessions never set taskPhase to "between_tasks" --
+  // need_answering_action_choice (the extra pick-an-answering-action+
+  // timer tail) is therefore skipped by construction, going straight
+  // to acceptance_choice; the need itself is still identified.
+  assert.equal(resolveNextStepForSession(session), "acceptance_choice");
+  session = { ...session, currentStep: "acceptance_choice" };
+  assert.equal(resolveNextStepForSession(session), "regulation", "mandatory action imagery is still reached -- mode \"task\" falls through acceptance_choice's own default case exactly like mode \"arc_urge_capability\" does");
+});
+
+test("MethodUnify Stage 11: sound_awareness WITHOUT hasCompetingUrge (the ordinary case) is completely unaffected -- still goes to unpleasant_feeling_check", () => {
+  assert.equal(resolveNextStepForSession(atStep("sound_awareness", { mode: "task", hasCompetingUrge: false })), "unpleasant_feeling_check");
 });
 
 test("the 'yes' competing-urge path walks intensity then all 3 steps in order before reaching presence_rating", () => {

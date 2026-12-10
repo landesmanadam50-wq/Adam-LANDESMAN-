@@ -8,6 +8,7 @@ import {
   answerAcceptanceChoice,
   applyAbilityProfileToSession,
   answerCompetingUrgeCheck,
+  answerCompetingUrgeIntensity,
   answerPresenceThoughtCheck,
   answerUnpleasantFeelingCheck,
   completeActNowSession,
@@ -36,7 +37,7 @@ import BodyMapMagnifier from "./components/BodyMapMagnifier.tsx";
 import { resolveOrCreateArcMantra } from "../arc/arcMantra.ts";
 import type { ArcMantra } from "../arc/arcMantra.ts";
 import { createArcFeelSession, resolveArcFeelKey } from "../arc/arcFeel.ts";
-import { createArcUrgeCapabilitySession, handoffSessionToArcUrgeCapability, resolveUrgeTaskPhase } from "../arc/arcUrgeCapability.ts";
+import { createArcUrgeCapabilitySession } from "../arc/arcUrgeCapability.ts";
 import type { ArcUrgeTaskPhase } from "../arc/arcUrgeCapability.ts";
 import { ACT_NOW_STEP_COPY, resolveGoalFeelingQuestion } from "../arc/actNowCopy.ts";
 import type { FeelingCatalogKey } from "../arc/feelingCatalog.ts";
@@ -366,12 +367,13 @@ export default function ActNowFlowScreen({
    * `mode` below reads from the SESSION once one exists, never the
    * fixed `modeProp` the screen was mounted with -- `modeProp` only
    * ever seeds a freshly-created session's own `mode` field (mount
-   * effect below). This is what lets Need ARC's own mid-flow hand-off
-   * (handleCompetingUrgeIntensitySubmit) actually switch this screen's
-   * rendering into the ARC Urge capability track's own catalogs/copy by
-   * flipping `session.mode`, with no remount and no change to
-   * `modeProp`/`returnTo` themselves. A no-op for every existing flow,
-   * since `session.mode` and `modeProp` are otherwise always equal.
+   * effect below). MethodUnify Stage 11: `session.mode` is never
+   * mutated after creation any more (handleCompetingUrgeIntensitySubmit's
+   * own old mode-mutating hand-off is gone -- a competing urge detected
+   * mid-task now sets hasCompetingUrge instead, staying on the exact
+   * same track), so `session.mode` and `modeProp` are always equal in
+   * practice; this fallback stays only for the brief "loading" phase
+   * before a session exists at all.
    */
   const mode = session?.mode ?? modeProp;
   /**
@@ -3094,30 +3096,18 @@ export default function ActNowFlowScreen({
   }
 
   /**
-   * ARC Urge Choice Algorithm task, Part A: intensity <=5 continues
-   * this exact Need ARC session on exactly the same track (the
-   * destination "yes" always led to before this step existed) -- a
-   * plain advanceActNowSession, same as every other rating step.
-   * Intensity 6-10 instead hands this SAME already-in-progress session
-   * off to the ARC Urge capability track: resolveUrgeTaskPhase reads
-   * whether there's an active TaskTimerRun for this exact task (the
-   * same computation the ARC Addiction hand-off uses), then
-   * handoffSessionToArcUrgeCapability flips mode/taskPhase/currentStep
-   * while preserving taskId/firstActionText/everything else already
-   * entered -- no restart, nothing re-asked. `returnTo` itself is
-   * untouched, so the capability track's own eventual finishFlow exits
-   * exactly where this Need ARC session would otherwise have exited
-   * (never through the returnTo === "arc_addiction" branch, since this
-   * hand-off never originated from ARC Addiction).
+   * MethodUnify Stage 11: every intensity value now continues this
+   * exact session on exactly the same track -- answerCompetingUrgeIntensity
+   * sets hasCompetingUrge (a flag, never a mode mutation) for intensity
+   * 6-10, then advances normally either way. mode/taskId/firstActionText/
+   * everything else already entered stays completely untouched -- no
+   * restart, nothing re-asked, and finishFlow's own normal "task"-mode
+   * tail (ARC Manifest, short-action timer, return-to-task) is reached
+   * normally at the end, for every intensity value.
    */
-  async function handleCompetingUrgeIntensitySubmit() {
+  function handleCompetingUrgeIntensitySubmit() {
     if (!session || session.competingUrgeIntensity === null) return;
-    if (session.competingUrgeIntensity >= 6) {
-      const taskPhase = await resolveUrgeTaskPhase(session.taskId);
-      setSession((current) => (current ? handoffSessionToArcUrgeCapability(current, taskPhase) : current));
-      return;
-    }
-    updateSession((current) => advanceActNowSession(current));
+    updateSession((current) => answerCompetingUrgeIntensity(current));
   }
 
   function renderCompetingUrgeIntensity() {
@@ -3132,7 +3122,7 @@ export default function ActNowFlowScreen({
         <Pressable
           style={[styles.primaryButton, session!.competingUrgeIntensity === null && styles.primaryButtonDisabled]}
           disabled={session!.competingUrgeIntensity === null}
-          onPress={() => void handleCompetingUrgeIntensitySubmit()}
+          onPress={handleCompetingUrgeIntensitySubmit}
         >
           <Text style={styles.primaryButtonText}>המשך</Text>
         </Pressable>

@@ -1213,18 +1213,19 @@ test("renderCompetingUrgeIntensity is wired to competing_urge_intensity in the m
   assert.ok(fnBody.includes("value={session!.competingUrgeIntensity}"));
   assert.ok(fnBody.includes('label="עוצמת הדחף"'));
   assert.ok(fnBody.includes("disabled={session!.competingUrgeIntensity === null}"));
-  assert.ok(fnBody.includes("onPress={() => void handleCompetingUrgeIntensitySubmit()}"));
+  assert.ok(fnBody.includes("onPress={handleCompetingUrgeIntensitySubmit}"));
 });
 
-test("handleCompetingUrgeIntensitySubmit: intensity <=5 (not >=6) stays on this same session via plain advanceActNowSession; intensity >=6 resolves taskPhase via the shared resolveUrgeTaskPhase and hands the SAME session off via handoffSessionToArcUrgeCapability -- never constructing a fresh session, never routing through finishFlow/returnTo", () => {
-  const fnIndex = screen.indexOf("async function handleCompetingUrgeIntensitySubmit()");
+test("MethodUnify Stage 11: handleCompetingUrgeIntensitySubmit no longer mode-mutates for any intensity value -- it unconditionally calls the shared answerCompetingUrgeIntensity (which sets hasCompetingUrge internally for 6-10, then advances), staying on this exact same session/mode throughout; handoffSessionToArcUrgeCapability/resolveUrgeTaskPhase are no longer imported or called from this screen at all", () => {
+  const fnIndex = screen.indexOf("function handleCompetingUrgeIntensitySubmit()");
   assert.ok(fnIndex !== -1);
   const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("if (!session || session.competingUrgeIntensity === null) return;"));
-  assert.ok(fnBody.includes("if (session.competingUrgeIntensity >= 6) {"));
-  assert.ok(fnBody.includes("const taskPhase = await resolveUrgeTaskPhase(session.taskId);"));
-  assert.ok(fnBody.includes("setSession((current) => (current ? handoffSessionToArcUrgeCapability(current, taskPhase) : current));"));
-  assert.ok(fnBody.includes("updateSession((current) => advanceActNowSession(current));"), "the <=5 branch falls through to the exact same advance call every other rating step uses");
+  assert.ok(fnBody.includes("updateSession((current) => answerCompetingUrgeIntensity(current));"));
+  assert.ok(!fnBody.includes("handoffSessionToArcUrgeCapability"));
+  assert.ok(!fnBody.includes("resolveUrgeTaskPhase"));
+  assert.ok(!screen.includes("handoffSessionToArcUrgeCapability"), "the whole screen must no longer import or call this mode-mutating hand-off");
+  assert.ok(screen.includes('import { createArcUrgeCapabilitySession } from "../arc/arcUrgeCapability.ts";'), "resolveUrgeTaskPhase was ONLY ever used by this one handler -- it must be dropped from the import too");
 });
 
 // --- ARC Urge self-acceptance track, Part D step 1 ---
