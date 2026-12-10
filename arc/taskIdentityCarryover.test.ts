@@ -12,7 +12,7 @@ import {
   upsertEnjoyableActionInList,
 } from "./taskEnjoyableAction.ts";
 import type { TaskEnjoyableAction } from "./taskEnjoyableAction.ts";
-import { incrementTaskPreference, isTaskPreferenceLiked, resolveTaskPreferenceLikeCount } from "./taskComponentPreferences.ts";
+import { incrementScopedPreference, isScopedPreferenceLiked, resolveScopedPreferenceLikeCount } from "./scopedPreferences.ts";
 import type { ArcEnjoyPreference } from "./arcEnjoyPreferences.ts";
 import {
   advanceGameLevel,
@@ -59,8 +59,8 @@ test("end-to-end: archiving a recurring task for today, then re-adding it from t
   enjoyableActions = upsertEnjoyableActionInList(enjoyableActions, setEnjoyableActionLiked(musicAction, true, NOW));
 
   let preferences: ArcEnjoyPreference[] = [];
-  preferences = incrementTaskPreference(preferences, "task_body_language", original.taskIdentityId, "hands_on_hips", NOW);
-  preferences = incrementTaskPreference(preferences, "task_body_language", original.taskIdentityId, "hands_on_hips", LATER);
+  preferences = incrementScopedPreference(preferences, "task_body_language", { kind: "task", id: original.taskIdentityId }, "hands_on_hips", NOW);
+  preferences = incrementScopedPreference(preferences, "task_body_language", { kind: "task", id: original.taskIdentityId }, "hands_on_hips", LATER);
 
   let game = createArcPlayGame(
     generateArcPlayGameId(),
@@ -114,8 +114,8 @@ test("end-to-end: archiving a recurring task for today, then re-adding it from t
   assert.equal(carriedActions.length, 1);
   assert.equal(resolvePreferredEnjoyableAction(carriedActions)?.text, "להדליק מוזיקה נעימה");
 
-  assert.equal(isTaskPreferenceLiked(preferences, "task_body_language", readded.taskIdentityId, "hands_on_hips"), true);
-  assert.equal(resolveTaskPreferenceLikeCount(preferences, "task_body_language", readded.taskIdentityId, "hands_on_hips"), 2);
+  assert.equal(isScopedPreferenceLiked(preferences, "task_body_language", { kind: "task", id: readded.taskIdentityId }, "hands_on_hips"), true);
+  assert.equal(resolveScopedPreferenceLikeCount(preferences, "task_body_language", { kind: "task", id: readded.taskIdentityId }, "hands_on_hips"), 2);
 
   const carriedGame = resolveArcPlayGameForTaskIdentity([game], readded.taskIdentityId);
   assert.ok(carriedGame);
@@ -132,7 +132,7 @@ test("negative control: an UNRELATED task identity never sees any of another ide
   enjoyableActions = upsertEnjoyableActionInList(enjoyableActions, createTaskEnjoyableAction("ea-1", taskA.taskIdentityId, "להדליק מוזיקה נעימה", 5, NOW));
 
   let preferences: ArcEnjoyPreference[] = [];
-  preferences = incrementTaskPreference(preferences, "task_body_language", taskA.taskIdentityId, "hands_on_hips", NOW);
+  preferences = incrementScopedPreference(preferences, "task_body_language", { kind: "task", id: taskA.taskIdentityId }, "hands_on_hips", NOW);
 
   const game = createArcPlayGame(
     generateArcPlayGameId(),
@@ -143,12 +143,12 @@ test("negative control: an UNRELATED task identity never sees any of another ide
   );
 
   assert.deepEqual(enjoyableActionsForTask(enjoyableActions, taskC.taskIdentityId), []);
-  assert.equal(isTaskPreferenceLiked(preferences, "task_body_language", taskC.taskIdentityId, "hands_on_hips"), false);
+  assert.equal(isScopedPreferenceLiked(preferences, "task_body_language", { kind: "task", id: taskC.taskIdentityId }, "hands_on_hips"), false);
   assert.equal(resolveArcPlayGameForTaskIdentity([game], taskC.taskIdentityId), null);
 
   // taskA's own identity is of course still fully intact.
   assert.equal(enjoyableActionsForTask(enjoyableActions, taskA.taskIdentityId).length, 1);
-  assert.equal(isTaskPreferenceLiked(preferences, "task_body_language", taskA.taskIdentityId, "hands_on_hips"), true);
+  assert.equal(isScopedPreferenceLiked(preferences, "task_body_language", { kind: "task", id: taskA.taskIdentityId }, "hands_on_hips"), true);
   assert.ok(resolveArcPlayGameForTaskIdentity([game], taskA.taskIdentityId));
 });
 

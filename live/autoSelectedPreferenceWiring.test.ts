@@ -63,9 +63,9 @@ test("goal_feeling's own auto-select: the negative-feeling tier (feel_positive_f
   const effectIndex = screen.indexOf('if (enteringStep === "goal_feeling" && !autoSelectedFeelingAppliedRef.current) {');
   const effectBody = screen.slice(effectIndex, screen.indexOf('if (enteringStep === "choose_body_language"', effectIndex));
   assert.ok(effectBody.includes('const negativeFeelingKey = mode === "feel" ? feelingKey : resolveArcFeelKey(session.unpleasantFeelingName);'));
-  assert.ok(effectBody.includes('resolveFeelingAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "feel_positive_feeling", negativeFeelingKey, (entry) => entry.key)'));
+  assert.ok(effectBody.includes('resolveScopedAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "feel_positive_feeling", { kind: "feeling", id: negativeFeelingKey }, (entry) => entry.key)'));
   assert.ok(effectBody.includes("taskIdentityId"));
-  assert.ok(effectBody.includes('resolveTaskAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "task_positive_feeling", taskIdentityId, (entry) => entry.key)'));
+  assert.ok(effectBody.includes('resolveScopedAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "task_positive_feeling", { kind: "task", id: taskIdentityId }, (entry) => entry.key)'));
   assert.ok(effectBody.includes("negativeFeelingWinner ??"), "the negative-feeling tier must win outright over the task-scoped tier when it has a result");
   assert.ok(effectBody.includes("if (winner) updateSession((current) => setFeelingSelection(current, winner.key, null));"));
   // Unconditional -- no "only if not already selected" guard for positive feeling, unlike body language below: a likes-winner always overrides a prior SavedArcExercise prefill.
@@ -89,12 +89,12 @@ test("choose_body_language's own auto-select applies ONLY when selectedBodyLangu
   assert.ok(effectBody.includes("if (current.selectedBodyLanguageOptionIds.length > 0) return current;"));
   assert.ok(effectBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(current.contractionRegions);"));
   assert.ok(effectBody.includes('const negativeFeelingKey = mode === "feel" || mode === "arc_urge_acceptance" ? feelingKey : resolveArcFeelKey(current.unpleasantFeelingName);'));
-  assert.ok(effectBody.includes('resolveFeelingAutoSelectedByPreference(eligibleOptions, loaded, "feel_body_language", negativeFeelingKey, (option) => option.id)'));
+  assert.ok(effectBody.includes('resolveScopedAutoSelectedByPreference(eligibleOptions, loaded, "feel_body_language", { kind: "feeling", id: negativeFeelingKey }, (option) => option.id)'));
   assert.ok(effectBody.includes("taskIdentityId"));
-  assert.ok(effectBody.includes('resolveTaskAutoSelectedByPreference(eligibleOptions, loaded, "task_body_language", taskIdentityId, (option) => option.id)'));
+  assert.ok(effectBody.includes('resolveScopedAutoSelectedByPreference(eligibleOptions, loaded, "task_body_language", { kind: "task", id: taskIdentityId }, (option) => option.id)'));
   assert.ok(effectBody.includes('resolveAutoSelectedByPreference(eligibleOptions, loaded, "body_language", (option) => option.id)'), "the truly-standalone fallback reuses the generic function directly against the plain global category -- same category renderChooseBodyLanguage's own last ternary branch already boosts by");
   assert.ok(effectBody.includes('return winner ? toggleBodyLanguageOption(current, "regulation", winner.id) : current;'));
-  assert.ok(!effectBody.includes("resolvePositiveFeelingAutoSelectedByPreference"), "the positive-feeling tier call moved wholesale to choose_positive_body_language's own auto-select");
+  assert.ok(!effectBody.includes('"posfeel_body_language"'), "the positive-feeling tier call moved wholesale to choose_positive_body_language's own auto-select");
 });
 
 test("ARC Method Upgrade task, Part A: choose_positive_body_language's own auto-select is a single tier only (posfeel_body_language, scoped by resolvePositiveFeelingKey), guarded by its own ref and 'only if not already chosen' check", () => {
@@ -105,7 +105,7 @@ test("ARC Method Upgrade task, Part A: choose_positive_body_language's own auto-
   assert.ok(effectBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(current.contractionRegions);"));
   assert.ok(
     effectBody.includes(
-      'resolvePositiveFeelingAutoSelectedByPreference(\n            eligibleOptions,\n            loaded,\n            "posfeel_body_language",\n            resolvePositiveFeelingKey(current.selectedFeeling, current.customFeelingText),\n            (option) => option.id\n          );'
+      'resolveScopedAutoSelectedByPreference(\n            eligibleOptions,\n            loaded,\n            "posfeel_body_language", { kind: "positiveFeeling", id: resolvePositiveFeelingKey(current.selectedFeeling, current.customFeelingText) },\n            (option) => option.id\n          );'
     )
   );
   assert.ok(effectBody.includes('return winner ? toggleBodyLanguageOption(current, "positive", winner.id) : current;'));
@@ -137,7 +137,7 @@ test("the mantra-loading effect's own .then() callback pre-selects (via setSelec
   const effectBody = screen.slice(effectIndex, screen.indexOf("}, [session?.currentStep]);", effectIndex));
   assert.ok(effectBody.includes("if (!autoSelectedMantraAppliedRef.current) {"));
   assert.ok(effectBody.includes("const hasPositiveFeeling = !!(session.selectedFeeling || session.customFeelingText?.trim());"));
-  assert.ok(effectBody.includes('resolvePositiveFeelingAutoSelectedByPreference(\n              mantras,\n              prefs,\n              "posfeel_mantra",'));
+  assert.ok(effectBody.includes('resolveScopedAutoSelectedByPreference(\n              mantras,\n              prefs,\n              "posfeel_mantra", { kind: "positiveFeeling", id: resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText) },'));
   assert.ok(effectBody.includes("resolveAutoSelectedByPreference(mantras, prefs, \"mantra\", (mantra) => mantra.id)"));
   assert.ok(effectBody.includes("if (winner) setSelectedMantraId(winner.id);"));
 });

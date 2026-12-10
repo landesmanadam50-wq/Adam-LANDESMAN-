@@ -285,8 +285,7 @@ test("the mantraOptions passed to ActNowCircleStepRenderer are ranked via the EX
   const fnIndex = screen.indexOf("mantraOptions={");
   const fnBody = screen.slice(fnIndex, screen.indexOf("mantraDraftText={", fnIndex));
   assert.ok(fnBody.includes('session.selectedFeeling || session.customFeelingText?.trim()'));
-  assert.ok(fnBody.includes('sortPositiveFeelingScopedByPreferenceBoost(\n                    arcMantras,\n                    mantraPrefs,\n                    "posfeel_mantra",'));
-  assert.ok(fnBody.includes('resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText)'));
+  assert.ok(fnBody.includes('sortScopedByPreferenceBoost(\n                    arcMantras,\n                    mantraPrefs,\n                    "posfeel_mantra", { kind: "positiveFeeling", id: resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText) },'));
   assert.ok(fnBody.includes('sortByPreferenceBoost(arcMantras, mantraPrefs, "mantra")'));
 });
 
@@ -881,17 +880,17 @@ test("renderChooseBodyLanguage wraps the already-eligible options with a prefere
     "ARC Method Upgrade task, Part A: the negative-feeling tier now applies to mode \"task\" too, via resolveArcFeelKey"
   );
   assert.ok(
-    fnBody.includes('sortFeelingScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", negativeFeelingKey, (option) => option.id)'),
+    fnBody.includes('sortScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", { kind: "feeling", id: negativeFeelingKey }, (option) => option.id)'),
     "the feeling-scoped boost must wrap eligibleOptions, never replace or precede its own eligibility filtering"
   );
   assert.ok(
     fnBody.includes(
-      'sortTaskScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", taskIdentityId, (option) => option.id)'
+      'sortScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", { kind: "task", id: taskIdentityId }, (option) => option.id)'
     ),
     "the task-scoped boost must wrap eligibleOptions, never replace or precede its own eligibility filtering"
   );
   assert.ok(fnBody.includes('sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language")'), "the plain, global boost must remain as the fallback for a null taskIdentityId");
-  assert.ok(!fnBody.includes("sortPositiveFeelingScopedByPreferenceBoost"), "the positive-feeling tier call is gone from this step -- it moved wholesale to choose_positive_body_language");
+  assert.ok(!fnBody.includes('"posfeel_body_language"'), "the positive-feeling tier call is gone from this step -- it moved wholesale to choose_positive_body_language");
 });
 
 test("bodyLanguagePrefs is loaded only once the trainee actually reaches choose_body_language -- never speculatively on mount, same convention as goal_first_action's own effect", () => {
@@ -912,7 +911,7 @@ test("MethodUnify task: renderChoosePositiveBodyLanguage is the independent posi
   const fnBody = screen.slice(fnIndex, fnIndex + 1600);
   assert.ok(fnBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);"));
   assert.ok(
-    fnBody.includes('sortPositiveFeelingScopedByPreferenceBoost(\n      eligibleOptions,\n      bodyLanguagePrefs,\n      "posfeel_body_language",')
+    fnBody.includes('sortScopedByPreferenceBoost(\n      eligibleOptions,\n      bodyLanguagePrefs,\n      "posfeel_body_language", { kind: "positiveFeeling", id: resolvePositiveFeelingKey(session!.selectedFeeling, session!.customFeelingText) },')
   );
   assert.ok(fnBody.includes('updateSession((current) => toggleBodyLanguageOption(current, "positive", optionId));'));
   assert.ok(fnBody.includes("selectedOptionIds={session!.selectedPositiveBodyLanguageOptionIds}"));
@@ -1035,11 +1034,11 @@ test("handleFeedbackLike's own category union is narrowed to exactly what this p
   // ARC Feel task: branches on the category's own scope before incrementing -- feel_* categories go through incrementFeelingPreference/feelingKey, task_* through the existing incrementTaskPreference/taskIdentityId, both writing into the same `updated` list either way.
   assert.ok(fnBody.includes('} else if (category === "feel_positive_feeling" || category === "feel_exercise_session" || category === "urge_acceptance_positive_feeling") {'));
   assert.ok(fnBody.includes("if (!feelingKey) return;"));
-  assert.ok(fnBody.includes("updated = incrementFeelingPreference(taskComponentPrefs, category, feelingKey, componentId, nowIso);"));
-  assert.ok(fnBody.includes("likeCount = resolveFeelingPreferenceLikeCount(updated, category, feelingKey, componentId);"));
+  assert.ok(fnBody.includes('updated = incrementScopedPreference(taskComponentPrefs, category, { kind: "feeling", id: feelingKey }, componentId, nowIso);'));
+  assert.ok(fnBody.includes('likeCount = resolveScopedPreferenceLikeCount(updated, category, { kind: "feeling", id: feelingKey }, componentId);'));
   assert.ok(fnBody.includes("if (!taskIdentityId) return;"));
-  assert.ok(fnBody.includes("updated = incrementTaskPreference(taskComponentPrefs, category, taskIdentityId, componentId, nowIso);"));
-  assert.ok(fnBody.includes("likeCount = resolveTaskPreferenceLikeCount(updated, category, taskIdentityId, componentId);"));
+  assert.ok(fnBody.includes('updated = incrementScopedPreference(taskComponentPrefs, category, { kind: "task", id: taskIdentityId }, componentId, nowIso);'));
+  assert.ok(fnBody.includes('likeCount = resolveScopedPreferenceLikeCount(updated, category, { kind: "task", id: taskIdentityId }, componentId);'));
   assert.ok(fnBody.includes('setFeedbackLikedComponentKeys((prev) => new Set(prev).add(key));'));
   assert.ok(fnBody.includes('(category === "task_exercise_session" || category === "feel_exercise_session") && likeCount === 2'));
   assert.ok(fnBody.includes("setPendingWholeExerciseLikePromotion(true);"));
@@ -1181,9 +1180,9 @@ test("goal_feeling's own auto-select effect tries the feel_positive_feeling tier
   const fnIndex = screen.indexOf('if (enteringStep === "goal_feeling" && !autoSelectedFeelingAppliedRef.current) {');
   const fnBody = screen.slice(fnIndex, screen.indexOf('if (enteringStep === "choose_body_language"', fnIndex));
   assert.ok(fnBody.includes('const negativeFeelingKey = mode === "feel" ? feelingKey : resolveArcFeelKey(session.unpleasantFeelingName);'));
-  assert.ok(fnBody.includes('resolveFeelingAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "feel_positive_feeling", negativeFeelingKey, (entry) => entry.key)'));
+  assert.ok(fnBody.includes('resolveScopedAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "feel_positive_feeling", { kind: "feeling", id: negativeFeelingKey }, (entry) => entry.key)'));
   assert.ok(fnBody.includes('negativeFeelingWinner ??'), "the negative-feeling tier must win outright over the task-scoped tier when it has a result, never the other way around");
-  assert.ok(fnBody.includes('resolveTaskAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "task_positive_feeling", taskIdentityId, (entry) => entry.key)'), "the existing task-scoped tier must survive as the fallback, unchanged");
+  assert.ok(fnBody.includes('resolveScopedAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "task_positive_feeling", { kind: "task", id: taskIdentityId }, (entry) => entry.key)'), "the existing task-scoped tier must survive as the fallback, unchanged");
 });
 
 // --- Contextual Learning + ARC Urge task, Part C step 14: renderUrgeBodyMark() ---

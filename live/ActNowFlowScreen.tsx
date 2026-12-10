@@ -118,39 +118,21 @@ import type { PurposeManifest } from "../arc/purposeManifest.ts";
 // module (arc/arcEnjoyPreferences.ts), category "manifest_behavior".
 import { incrementPreference, isLiked, pickWeightedBehavior, resolveAutoSelectedByPreference, resolvePreference, sortByPreferenceBoost, toggleLike } from "../arc/arcEnjoyPreferences.ts";
 import type { ArcEnjoyPreference } from "../arc/arcEnjoyPreferences.ts";
-// Likes Stage 4: the per-TASK-IDENTITY counterpart of the plain
-// sortByPreferenceBoost/incrementPreference pair above -- a body-
-// language option/positive feeling/whole-exercise like now
-// accumulates independently per real-world task, via
-// arc/taskComponentPreferences.ts's own composite-id wrapper, never a
-// second, parallel like-storage mechanism.
+// MethodUnify task: one generic composite-id wrapper, replacing the
+// former 3 near-identical per-dimension modules (taskComponentPreferences.ts/
+// feelingComponentPreferences.ts/positiveFeelingComponentPreferences.ts)
+// -- a body-language option/positive feeling/mantra/whole-exercise
+// like accumulates independently per scope (task identity/negative
+// feeling/positive feeling/...), via an explicit `{kind, id}` scope
+// object, never a second, parallel like-storage mechanism.
 import {
-  incrementTaskPreference,
-  isTaskPreferenceLiked,
-  resolveTaskAutoSelectedByPreference,
-  resolveTaskPreferenceLikeCount,
-  sortTaskScopedByPreferenceBoost,
-} from "../arc/taskComponentPreferences.ts";
-// ARC Feel task: the exact per-FEELING counterpart of the per-task-identity wrapper above, deliberately a separate module (see arc/feelingComponentPreferences.ts's own doc) even though both delegate to the same generic functions/storage.
-import {
-  incrementFeelingPreference,
-  isFeelingPreferenceLiked,
-  resolveFeelingAutoSelectedByPreference,
-  resolveFeelingPreferenceLikeCount,
-  sortFeelingScopedByPreferenceBoost,
-} from "../arc/feelingComponentPreferences.ts";
-// Contextual Learning + ARC Urge task, Part A item 2: the exact per-
-// POSITIVE-FEELING counterpart of the per-negative-feeling wrapper
-// above, deliberately a separate module (see
-// arc/positiveFeelingComponentPreferences.ts's own doc) even though
-// both delegate to the same generic functions/storage.
-import {
-  incrementPositiveFeelingPreference,
-  isPositiveFeelingPreferenceLiked,
-  resolvePositiveFeelingAutoSelectedByPreference,
+  incrementScopedPreference,
+  isScopedPreferenceLiked,
+  resolveScopedAutoSelectedByPreference,
+  resolveScopedPreferenceLikeCount,
   resolvePositiveFeelingKey,
-  sortPositiveFeelingScopedByPreferenceBoost,
-} from "../arc/positiveFeelingComponentPreferences.ts";
+  sortScopedByPreferenceBoost,
+} from "../arc/scopedPreferences.ts";
 import { resolveBodyLanguageInstructionLines } from "../arc/bodyLanguageSecondPersonCopy.ts";
 import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
 import {
@@ -483,7 +465,7 @@ export default function ActNowFlowScreen({
    * practice, in resetPerPracticeState() below.
    */
   const [midExerciseLikedComponentKeys, setMidExerciseLikedComponentKeys] = useState<Set<string>>(new Set());
-  /** Likes Stage 4: loaded once the trainee actually reaches the feedback phase -- feeds isTaskPreferenceLiked/incrementTaskPreference for every row on that screen. */
+  /** Likes Stage 4: loaded once the trainee actually reaches the feedback phase -- feeds isScopedPreferenceLiked/incrementScopedPreference (scope kind "task") for every row on that screen. */
   const [taskComponentPrefs, setTaskComponentPrefs] = useState<ArcEnjoyPreference[]>([]);
   /**
    * ARC Feel task: the per-feeling scoping key (arc/arcFeel.ts's own
@@ -865,7 +847,7 @@ export default function ActNowFlowScreen({
    * same convention as unpleasant_feeling_name's own effect above.
    * Feeds renderChooseBodyLanguage's own sortByPreferenceBoost wrap
    * AND (Likes Stage 4) renderGoalFeeling's own task-scoped
-   * sortTaskScopedByPreferenceBoost -- the same one flat preference
+   * sortScopedByPreferenceBoost call -- the same one flat preference
    * list backs both the plain, global "body_language" category and
    * the new per-identity "task_body_language"/"task_positive_feeling"
    * categories, so one load covers every consumer; reloaded fresh
@@ -917,7 +899,7 @@ export default function ActNowFlowScreen({
           // Feel's own feelingKey). No further fallback tier (spec: "if
           // there's no ranking either, leave it to the user").
           const winner = feelingKey
-            ? resolveFeelingAutoSelectedByPreference(SELF_ACCEPTANCE_FEELINGS, loaded, "urge_acceptance_positive_feeling", feelingKey, (entry) => entry.key)
+            ? resolveScopedAutoSelectedByPreference(SELF_ACCEPTANCE_FEELINGS, loaded, "urge_acceptance_positive_feeling", { kind: "feeling", id: feelingKey }, (entry) => entry.key)
             : null;
           if (winner) updateSession((current) => setFeelingSelection(current, winner.key, null));
         } else {
@@ -940,10 +922,10 @@ export default function ActNowFlowScreen({
           // positive, no name ever given" path already does.
           const negativeFeelingKey = mode === "feel" ? feelingKey : resolveArcFeelKey(session.unpleasantFeelingName);
           const negativeFeelingWinner = negativeFeelingKey
-            ? resolveFeelingAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "feel_positive_feeling", negativeFeelingKey, (entry) => entry.key)
+            ? resolveScopedAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "feel_positive_feeling", { kind: "feeling", id: negativeFeelingKey }, (entry) => entry.key)
             : null;
           const winner =
-            negativeFeelingWinner ?? (taskIdentityId ? resolveTaskAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "task_positive_feeling", taskIdentityId, (entry) => entry.key) : null);
+            negativeFeelingWinner ?? (taskIdentityId ? resolveScopedAutoSelectedByPreference(SUPPORTIVE_FEELINGS, loaded, "task_positive_feeling", { kind: "task", id: taskIdentityId }, (entry) => entry.key) : null);
           if (winner) updateSession((current) => setFeelingSelection(current, winner.key, null));
         }
       }
@@ -966,8 +948,8 @@ export default function ActNowFlowScreen({
           // negativeFeelingKey resolution one step later.
           const negativeFeelingKey = mode === "feel" || mode === "arc_urge_acceptance" ? feelingKey : resolveArcFeelKey(current.unpleasantFeelingName);
           const winner =
-            (negativeFeelingKey ? resolveFeelingAutoSelectedByPreference(eligibleOptions, loaded, "feel_body_language", negativeFeelingKey, (option) => option.id) : null) ??
-            (taskIdentityId ? resolveTaskAutoSelectedByPreference(eligibleOptions, loaded, "task_body_language", taskIdentityId, (option) => option.id) : null) ??
+            (negativeFeelingKey ? resolveScopedAutoSelectedByPreference(eligibleOptions, loaded, "feel_body_language", { kind: "feeling", id: negativeFeelingKey }, (option) => option.id) : null) ??
+            (taskIdentityId ? resolveScopedAutoSelectedByPreference(eligibleOptions, loaded, "task_body_language", { kind: "task", id: taskIdentityId }, (option) => option.id) : null) ??
             resolveAutoSelectedByPreference(eligibleOptions, loaded, "body_language", (option) => option.id);
           return winner ? toggleBodyLanguageOption(current, "regulation", winner.id) : current;
         });
@@ -982,11 +964,10 @@ export default function ActNowFlowScreen({
           // chosen at goal_feeling (always known by the time this step
           // is reached). No further fallback tier, matching the
           // approved plan's own single-tier spec.
-          const winner = resolvePositiveFeelingAutoSelectedByPreference(
+          const winner = resolveScopedAutoSelectedByPreference(
             eligibleOptions,
             loaded,
-            "posfeel_body_language",
-            resolvePositiveFeelingKey(current.selectedFeeling, current.customFeelingText),
+            "posfeel_body_language", { kind: "positiveFeeling", id: resolvePositiveFeelingKey(current.selectedFeeling, current.customFeelingText) },
             (option) => option.id
           );
           return winner ? toggleBodyLanguageOption(current, "positive", winner.id) : current;
@@ -1030,11 +1011,10 @@ export default function ActNowFlowScreen({
         autoSelectedMantraAppliedRef.current = true;
         const hasPositiveFeeling = !!(session.selectedFeeling || session.customFeelingText?.trim());
         const positiveFeelingWinner = hasPositiveFeeling
-          ? resolvePositiveFeelingAutoSelectedByPreference(
+          ? resolveScopedAutoSelectedByPreference(
               mantras,
               prefs,
-              "posfeel_mantra",
-              resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText),
+              "posfeel_mantra", { kind: "positiveFeeling", id: resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText) },
               (mantra) => mantra.id
             )
           : null;
@@ -1045,7 +1025,7 @@ export default function ActNowFlowScreen({
         // feeling).
         const taskMantraWinner =
           !hasPositiveFeeling && mode === "task" && taskIdentityId
-            ? resolveTaskAutoSelectedByPreference(mantras, prefs, "task_mantra", taskIdentityId, (mantra) => mantra.id)
+            ? resolveScopedAutoSelectedByPreference(mantras, prefs, "task_mantra", { kind: "task", id: taskIdentityId }, (mantra) => mantra.id)
             : null;
         const winner = positiveFeelingWinner ?? taskMantraWinner ?? resolveAutoSelectedByPreference(mantras, prefs, "mantra", (mantra) => mantra.id);
         if (winner) setSelectedMantraId(winner.id);
@@ -1390,12 +1370,12 @@ export default function ActNowFlowScreen({
       // convention as ARC Feel's feelingKey, just a separate category
       // so the two tracks' rankings never mix.
       if (!feelingKey) return;
-      updated = incrementFeelingPreference(taskComponentPrefs, category, feelingKey, componentId, nowIso);
-      likeCount = resolveFeelingPreferenceLikeCount(updated, category, feelingKey, componentId);
+      updated = incrementScopedPreference(taskComponentPrefs, category, { kind: "feeling", id: feelingKey }, componentId, nowIso);
+      likeCount = resolveScopedPreferenceLikeCount(updated, category, { kind: "feeling", id: feelingKey }, componentId);
     } else {
       if (!taskIdentityId) return;
-      updated = incrementTaskPreference(taskComponentPrefs, category, taskIdentityId, componentId, nowIso);
-      likeCount = resolveTaskPreferenceLikeCount(updated, category, taskIdentityId, componentId);
+      updated = incrementScopedPreference(taskComponentPrefs, category, { kind: "task", id: taskIdentityId }, componentId, nowIso);
+      likeCount = resolveScopedPreferenceLikeCount(updated, category, { kind: "task", id: taskIdentityId }, componentId);
     }
     setTaskComponentPrefs(updated);
     await saveArcEnjoyPreferences(updated);
@@ -2165,8 +2145,8 @@ export default function ActNowFlowScreen({
     const isLikedForScope = (category: "task_positive_feeling" | "task_exercise_session" | "feel_positive_feeling" | "feel_exercise_session", componentId: string) =>
       !!scopeKey &&
       (mode === "feel"
-        ? isFeelingPreferenceLiked(taskComponentPrefs, category as "feel_positive_feeling" | "feel_exercise_session", scopeKey, componentId)
-        : isTaskPreferenceLiked(taskComponentPrefs, category as "task_positive_feeling" | "task_exercise_session", scopeKey, componentId));
+        ? isScopedPreferenceLiked(taskComponentPrefs, category as "feel_positive_feeling" | "feel_exercise_session", { kind: "feeling", id: scopeKey }, componentId)
+        : isScopedPreferenceLiked(taskComponentPrefs, category as "task_positive_feeling" | "task_exercise_session", { kind: "task", id: scopeKey }, componentId));
     // Automatic Preference Learning task: the 4th like row, ARC-Feel-only --
     // shown only when the supportive action was actually started this
     // practice (never for a skip/cancel-without-performing). Reads its
@@ -2191,7 +2171,7 @@ export default function ActNowFlowScreen({
     // unpleasant_feeling_name) -- never positiveFeelingCategory above,
     // which would otherwise silently fall to the task_* branch with a
     // null taskIdentityId scope key.
-    const isAcceptancePositiveFeelingLiked = (componentId: string) => !!feelingKey && isFeelingPreferenceLiked(taskComponentPrefs, "urge_acceptance_positive_feeling", feelingKey, componentId);
+    const isAcceptancePositiveFeelingLiked = (componentId: string) => !!feelingKey && isScopedPreferenceLiked(taskComponentPrefs, "urge_acceptance_positive_feeling", { kind: "feeling", id: feelingKey }, componentId);
     // The need-answering action's own like row -- shown only once it's
     // actually been performed this practice (needAnsweringActionTimerRun
     // !== null), per step 8's own "the action's like is given only
@@ -2579,11 +2559,11 @@ export default function ActNowFlowScreen({
       mode === "arc_urge_capability"
         ? sortByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "urge_capability_positive_feeling", (entry) => entry.key)
         : mode === "arc_urge_acceptance" && feelingKey
-        ? sortFeelingScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "urge_acceptance_positive_feeling", feelingKey, (entry) => entry.key)
+        ? sortScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "urge_acceptance_positive_feeling", { kind: "feeling", id: feelingKey }, (entry) => entry.key)
         : mode === "feel" && feelingKey
-        ? sortFeelingScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "feel_positive_feeling", feelingKey, (entry) => entry.key)
+        ? sortScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "feel_positive_feeling", { kind: "feeling", id: feelingKey }, (entry) => entry.key)
         : taskIdentityId
-        ? sortTaskScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "task_positive_feeling", taskIdentityId, (entry) => entry.key)
+        ? sortScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "task_positive_feeling", { kind: "task", id: taskIdentityId }, (entry) => entry.key)
         : feelingCatalog;
     return (
       <View style={styles.stepBlock}>
@@ -2791,9 +2771,9 @@ export default function ActNowFlowScreen({
     const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);
     const negativeFeelingKey = mode === "feel" || mode === "arc_urge_acceptance" ? feelingKey : resolveArcFeelKey(session!.unpleasantFeelingName);
     const eligible = negativeFeelingKey
-      ? sortFeelingScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", negativeFeelingKey, (option) => option.id)
+      ? sortScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", { kind: "feeling", id: negativeFeelingKey }, (option) => option.id)
       : taskIdentityId
-      ? sortTaskScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", taskIdentityId, (option) => option.id)
+      ? sortScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", { kind: "task", id: taskIdentityId }, (option) => option.id)
       : sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language");
     function handleToggle(optionId: BodyLanguageOptionId) {
       updateSession((current) => toggleBodyLanguageOption(current, "regulation", optionId));
@@ -2823,11 +2803,10 @@ export default function ActNowFlowScreen({
    */
   function renderChoosePositiveBodyLanguage() {
     const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);
-    const eligible = sortPositiveFeelingScopedByPreferenceBoost(
+    const eligible = sortScopedByPreferenceBoost(
       eligibleOptions,
       bodyLanguagePrefs,
-      "posfeel_body_language",
-      resolvePositiveFeelingKey(session!.selectedFeeling, session!.customFeelingText),
+      "posfeel_body_language", { kind: "positiveFeeling", id: resolvePositiveFeelingKey(session!.selectedFeeling, session!.customFeelingText) },
       (option) => option.id
     );
     function handleToggle(optionId: BodyLanguageOptionId) {
@@ -2871,9 +2850,9 @@ export default function ActNowFlowScreen({
     if (!session) return false;
     const scope = resolveRegulationBodyLanguageScope(session);
     return scope.category === "feel_body_language"
-      ? isFeelingPreferenceLiked(bodyLanguagePrefs, "feel_body_language", scope.key, optionId)
+      ? isScopedPreferenceLiked(bodyLanguagePrefs, "feel_body_language", { kind: "feeling", id: scope.key }, optionId)
       : scope.category === "task_body_language"
-      ? isTaskPreferenceLiked(bodyLanguagePrefs, "task_body_language", scope.key, optionId)
+      ? isScopedPreferenceLiked(bodyLanguagePrefs, "task_body_language", { kind: "task", id: scope.key }, optionId)
       : isLiked(bodyLanguagePrefs, "body_language", optionId);
   }
 
@@ -2897,9 +2876,9 @@ export default function ActNowFlowScreen({
     const nowIso = new Date().toISOString();
     const updated =
       scope.category === "feel_body_language"
-        ? incrementFeelingPreference(bodyLanguagePrefs, "feel_body_language", scope.key, optionId, nowIso)
+        ? incrementScopedPreference(bodyLanguagePrefs, "feel_body_language", { kind: "feeling", id: scope.key }, optionId, nowIso)
         : scope.category === "task_body_language"
-        ? incrementTaskPreference(bodyLanguagePrefs, "task_body_language", scope.key, optionId, nowIso)
+        ? incrementScopedPreference(bodyLanguagePrefs, "task_body_language", { kind: "task", id: scope.key }, optionId, nowIso)
         : incrementPreference(bodyLanguagePrefs, "body_language", optionId, nowIso);
     setBodyLanguagePrefs(updated);
     await saveArcEnjoyPreferences(updated);
@@ -2920,7 +2899,7 @@ export default function ActNowFlowScreen({
   function isPositiveBodyLanguageLiked(optionId: BodyLanguageOptionId): boolean {
     if (!session) return false;
     const key = resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText);
-    return isPositiveFeelingPreferenceLiked(mantraPrefs, "posfeel_body_language", key, optionId);
+    return isScopedPreferenceLiked(mantraPrefs, "posfeel_body_language", { kind: "positiveFeeling", id: key }, optionId);
   }
 
   async function handleLikePositiveBodyLanguage(optionId: BodyLanguageOptionId) {
@@ -2929,7 +2908,7 @@ export default function ActNowFlowScreen({
     const dedupKey = `positive_body_language:${key}:${optionId}`;
     if (midExerciseLikedComponentKeys.has(dedupKey)) return;
     const nowIso = new Date().toISOString();
-    const updated = incrementPositiveFeelingPreference(mantraPrefs, "posfeel_body_language", key, optionId, nowIso);
+    const updated = incrementScopedPreference(mantraPrefs, "posfeel_body_language", { kind: "positiveFeeling", id: key }, optionId, nowIso);
     setMantraPrefs(updated);
     await saveArcEnjoyPreferences(updated);
     setMidExerciseLikedComponentKeys((prev) => new Set(prev).add(dedupKey));
@@ -2963,10 +2942,10 @@ export default function ActNowFlowScreen({
     const category = resolvePersonalMantraLikeCategory();
     if (category === "posfeel_mantra") {
       const key = resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText);
-      return isPositiveFeelingPreferenceLiked(mantraPrefs, "posfeel_mantra", key, session.personalMantraId);
+      return isScopedPreferenceLiked(mantraPrefs, "posfeel_mantra", { kind: "positiveFeeling", id: key }, session.personalMantraId);
     }
     if (category === "task_mantra" && taskIdentityId) {
-      return isTaskPreferenceLiked(mantraPrefs, "task_mantra", taskIdentityId, session.personalMantraId);
+      return isScopedPreferenceLiked(mantraPrefs, "task_mantra", { kind: "task", id: taskIdentityId }, session.personalMantraId);
     }
     return isLiked(mantraPrefs, "mantra", session.personalMantraId);
   }
@@ -2981,9 +2960,9 @@ export default function ActNowFlowScreen({
     let updated: ArcEnjoyPreference[];
     if (category === "posfeel_mantra") {
       const key = resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText);
-      updated = incrementPositiveFeelingPreference(mantraPrefs, "posfeel_mantra", key, mantraId, nowIso);
+      updated = incrementScopedPreference(mantraPrefs, "posfeel_mantra", { kind: "positiveFeeling", id: key }, mantraId, nowIso);
     } else if (category === "task_mantra" && taskIdentityId) {
-      updated = incrementTaskPreference(mantraPrefs, "task_mantra", taskIdentityId, mantraId, nowIso);
+      updated = incrementScopedPreference(mantraPrefs, "task_mantra", { kind: "task", id: taskIdentityId }, mantraId, nowIso);
     } else {
       updated = incrementPreference(mantraPrefs, "mantra", mantraId, nowIso);
     }
@@ -3272,15 +3251,14 @@ export default function ActNowFlowScreen({
             onSkipThoughtWrite={handleSkipThoughtWrite}
             mantraOptions={
               session.selectedFeeling || session.customFeelingText?.trim()
-                ? sortPositiveFeelingScopedByPreferenceBoost(
+                ? sortScopedByPreferenceBoost(
                     arcMantras,
                     mantraPrefs,
-                    "posfeel_mantra",
-                    resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText),
+                    "posfeel_mantra", { kind: "positiveFeeling", id: resolvePositiveFeelingKey(session.selectedFeeling, session.customFeelingText) },
                     (mantra) => mantra.id
                   )
                 : mode === "task" && taskIdentityId
-                ? sortTaskScopedByPreferenceBoost(arcMantras, mantraPrefs, "task_mantra", taskIdentityId, (mantra) => mantra.id)
+                ? sortScopedByPreferenceBoost(arcMantras, mantraPrefs, "task_mantra", { kind: "task", id: taskIdentityId }, (mantra) => mantra.id)
                 : sortByPreferenceBoost(arcMantras, mantraPrefs, "mantra")
             }
             mantraDraftText={mantraDraftText}

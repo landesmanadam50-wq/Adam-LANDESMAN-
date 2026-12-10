@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 
 import type { ActNowSessionState } from "./actNowFlow.ts";
 import { ARC_FEEL_GENERAL_KEY, createArcFeelSession, resolveArcFeelKey } from "./arcFeel.ts";
-import { feelingComponentPreferenceId, incrementFeelingPreference, isFeelingPreferenceLiked, resolveFeelingPreferenceLikeCount, sortFeelingScopedByPreferenceBoost } from "./feelingComponentPreferences.ts";
-import { incrementTaskPreference, isTaskPreferenceLiked, resolveTaskPreferenceLikeCount } from "./taskComponentPreferences.ts";
+import { composeScopedPreferenceId, incrementScopedPreference, isScopedPreferenceLiked, resolveScopedPreferenceLikeCount, sortScopedByPreferenceBoost } from "./scopedPreferences.ts";
 import type { ArcEnjoyPreference } from "./arcEnjoyPreferences.ts";
 import {
   applySavedArcExerciseToSession,
@@ -57,57 +56,57 @@ test("no feeling name given (null or whitespace-only / 'skip') resolves to the g
 test("feeling-scoped likes isolate completely from task-scoped likes, even when the SAME string is used as both a feelingKey and a taskIdentityId -- the category literal (feel_* vs task_*) and the separate composite-id wrapper are what actually keep them apart, not merely distinct string values", () => {
   const sharedKey = "כאב_בטן";
   let prefs: ArcEnjoyPreference[] = [];
-  prefs = incrementFeelingPreference(prefs, "feel_body_language", sharedKey, "hands_on_chest", NOW);
-  prefs = incrementFeelingPreference(prefs, "feel_body_language", sharedKey, "hands_on_chest", LATER);
+  prefs = incrementScopedPreference(prefs, "feel_body_language", { kind: "feeling", id: sharedKey }, "hands_on_chest", NOW);
+  prefs = incrementScopedPreference(prefs, "feel_body_language", { kind: "feeling", id: sharedKey }, "hands_on_chest", LATER);
 
   // A task-scoped like for the SAME key string, same component id, must remain completely unaffected and unaware of the feeling-scoped one above.
-  assert.equal(isTaskPreferenceLiked(prefs, "task_body_language", sharedKey, "hands_on_chest"), false);
-  assert.equal(resolveTaskPreferenceLikeCount(prefs, "task_body_language", sharedKey, "hands_on_chest"), 0);
+  assert.equal(isScopedPreferenceLiked(prefs, "task_body_language", { kind: "task", id: sharedKey }, "hands_on_chest"), false);
+  assert.equal(resolveScopedPreferenceLikeCount(prefs, "task_body_language", { kind: "task", id: sharedKey }, "hands_on_chest"), 0);
 
   // The feeling-scoped one is of course fully intact.
-  assert.equal(isFeelingPreferenceLiked(prefs, "feel_body_language", sharedKey, "hands_on_chest"), true);
-  assert.equal(resolveFeelingPreferenceLikeCount(prefs, "feel_body_language", sharedKey, "hands_on_chest"), 2);
+  assert.equal(isScopedPreferenceLiked(prefs, "feel_body_language", { kind: "feeling", id: sharedKey }, "hands_on_chest"), true);
+  assert.equal(resolveScopedPreferenceLikeCount(prefs, "feel_body_language", { kind: "feeling", id: sharedKey }, "hands_on_chest"), 2);
 
   // Now add a genuine task-scoped like for the same key/component and confirm it doesn't bleed back into the feeling-scoped count either.
-  prefs = incrementTaskPreference(prefs, "task_body_language", sharedKey, "hands_on_chest", NOW);
-  assert.equal(resolveFeelingPreferenceLikeCount(prefs, "feel_body_language", sharedKey, "hands_on_chest"), 2, "unaffected by the task-scoped increment just added");
-  assert.equal(resolveTaskPreferenceLikeCount(prefs, "task_body_language", sharedKey, "hands_on_chest"), 1);
+  prefs = incrementScopedPreference(prefs, "task_body_language", { kind: "task", id: sharedKey }, "hands_on_chest", NOW);
+  assert.equal(resolveScopedPreferenceLikeCount(prefs, "feel_body_language", { kind: "feeling", id: sharedKey }, "hands_on_chest"), 2, "unaffected by the task-scoped increment just added");
+  assert.equal(resolveScopedPreferenceLikeCount(prefs, "task_body_language", { kind: "task", id: sharedKey }, "hands_on_chest"), 1);
 });
 
-test("feelingComponentPreferenceId's own composite id never collides with taskComponentPreferenceId's for the same inputs -- they are built from identical shapes but travel through separate categories, which is what the isolation above actually depends on", () => {
-  assert.equal(feelingComponentPreferenceId("עצב", "hands_on_chest"), "עצב:hands_on_chest");
+test("composeScopedPreferenceId builds a plain scopeId:componentId composite regardless of scope.kind -- a feeling-scoped and a task-scoped id for the same raw inputs never collide, which is what the isolation above actually depends on (they travel through separate categories, not separate id shapes)", () => {
+  assert.equal(composeScopedPreferenceId({ kind: "feeling", id: "עצב" }, "hands_on_chest"), "עצב:hands_on_chest");
 });
 
 test("two different feelings accumulate independent like counts -- never a shared pool across feelings", () => {
   let prefs: ArcEnjoyPreference[] = [];
-  prefs = incrementFeelingPreference(prefs, "feel_positive_feeling", "עצב", "relief", NOW);
-  prefs = incrementFeelingPreference(prefs, "feel_positive_feeling", "עצב", "relief", LATER);
-  prefs = incrementFeelingPreference(prefs, "feel_positive_feeling", "כעס", "relief", NOW);
+  prefs = incrementScopedPreference(prefs, "feel_positive_feeling", { kind: "feeling", id: "עצב" }, "relief", NOW);
+  prefs = incrementScopedPreference(prefs, "feel_positive_feeling", { kind: "feeling", id: "עצב" }, "relief", LATER);
+  prefs = incrementScopedPreference(prefs, "feel_positive_feeling", { kind: "feeling", id: "כעס" }, "relief", NOW);
 
-  assert.equal(resolveFeelingPreferenceLikeCount(prefs, "feel_positive_feeling", "עצב", "relief"), 2);
-  assert.equal(resolveFeelingPreferenceLikeCount(prefs, "feel_positive_feeling", "כעס", "relief"), 1);
+  assert.equal(resolveScopedPreferenceLikeCount(prefs, "feel_positive_feeling", { kind: "feeling", id: "עצב" }, "relief"), 2);
+  assert.equal(resolveScopedPreferenceLikeCount(prefs, "feel_positive_feeling", { kind: "feeling", id: "כעס" }, "relief"), 1);
 });
 
 test("sortFeelingScopedByPreferenceBoost is a stable permutation (liked-first by count, ties preserve catalog order) -- never a filter, and scoped to one feeling only", () => {
   const catalog = [{ key: "a" }, { key: "b" }, { key: "c" }];
   let prefs: ArcEnjoyPreference[] = [];
-  prefs = incrementFeelingPreference(prefs, "feel_positive_feeling", "עצב", "c", NOW);
-  prefs = incrementFeelingPreference(prefs, "feel_positive_feeling", "עצב", "c", LATER);
-  prefs = incrementFeelingPreference(prefs, "feel_positive_feeling", "עצב", "b", NOW);
+  prefs = incrementScopedPreference(prefs, "feel_positive_feeling", { kind: "feeling", id: "עצב" }, "c", NOW);
+  prefs = incrementScopedPreference(prefs, "feel_positive_feeling", { kind: "feeling", id: "עצב" }, "c", LATER);
+  prefs = incrementScopedPreference(prefs, "feel_positive_feeling", { kind: "feeling", id: "עצב" }, "b", NOW);
 
-  const sorted = sortFeelingScopedByPreferenceBoost(catalog, prefs, "feel_positive_feeling", "עצב", (entry) => entry.key);
+  const sorted = sortScopedByPreferenceBoost(catalog, prefs, "feel_positive_feeling", { kind: "feeling", id: "עצב" }, (entry) => entry.key);
   assert.deepEqual(sorted.map((entry) => entry.key), ["c", "b", "a"]);
   // A different feeling, never having liked anything, sees the plain catalog order unchanged.
-  const unboosted = sortFeelingScopedByPreferenceBoost(catalog, prefs, "feel_positive_feeling", "פחד", (entry) => entry.key);
+  const unboosted = sortScopedByPreferenceBoost(catalog, prefs, "feel_positive_feeling", { kind: "feeling", id: "פחד" }, (entry) => entry.key);
   assert.deepEqual(unboosted.map((entry) => entry.key), ["a", "b", "c"]);
 });
 
 test("end-to-end: a SECOND like on the whole exercise (feel_exercise_session, likeCount === 2) is the trigger finishArcFeelFlow's own promotion consumes -- setSavedArcExerciseLiked(true) then makes resolvePreferredSavedArcExercise prefer this run's record over any other unliked, even more recently used, record for the SAME feeling", () => {
   const feelingKey = "עצב";
   let prefs: ArcEnjoyPreference[] = [];
-  prefs = incrementFeelingPreference(prefs, "feel_exercise_session", feelingKey, "whole_exercise", NOW);
-  prefs = incrementFeelingPreference(prefs, "feel_exercise_session", feelingKey, "whole_exercise", LATER);
-  assert.equal(resolveFeelingPreferenceLikeCount(prefs, "feel_exercise_session", feelingKey, "whole_exercise"), 2, "the exact condition finishArcFeelFlow checks (likeCount === 2) to set pendingWholeExerciseLikePromotion");
+  prefs = incrementScopedPreference(prefs, "feel_exercise_session", { kind: "feeling", id: feelingKey }, "whole_exercise", NOW);
+  prefs = incrementScopedPreference(prefs, "feel_exercise_session", { kind: "feeling", id: feelingKey }, "whole_exercise", LATER);
+  assert.equal(resolveScopedPreferenceLikeCount(prefs, "feel_exercise_session", { kind: "feeling", id: feelingKey }, "whole_exercise"), 2, "the exact condition finishArcFeelFlow checks (likeCount === 2) to set pendingWholeExerciseLikePromotion");
 
   let exercises: SavedArcExercise[] = [];
   const firstRun = createSavedArcExerciseFromSession(sessionWith({ selectedFeeling: null, customFeelingText: "רוגע" }), generateSavedArcExerciseId(), "arc_feel", NOW, { feelingKey });

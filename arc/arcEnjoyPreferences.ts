@@ -133,7 +133,18 @@ export type ArcEnjoyPreferenceCategory =
    * feeling; falls back to the plain, unscoped "mantra" category when
    * no real taskIdentityId is known either (a task-less session).
    */
-  | "task_mantra";
+  | "task_mantra"
+  /**
+   * MethodUnify task, Phase 1/2: ARC Act's own ability-encoding likes --
+   * scoped PER TASK IDENTITY, exactly like "task_body_language"/
+   * "task_mantra" above, via the same generic scoped-preference
+   * wrapper (arc/scopedPreferences.ts). Independent of every other
+   * body-language/mantra category -- a like on the ability body
+   * language/mantra never affects or is affected by the regulation,
+   * positive-feeling, or action-mantra likes.
+   */
+  | "ability_body_language"
+  | "ability_mantra";
 
 export interface ArcEnjoyPreference {
   category: ArcEnjoyPreferenceCategory;

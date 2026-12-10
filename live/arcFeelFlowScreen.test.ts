@@ -118,11 +118,11 @@ test("renderGoalFeeling's preference-boost sort prioritizes the capability track
   );
   assert.ok(fnBody.includes('sortByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "urge_capability_positive_feeling", (entry) => entry.key)'));
   assert.ok(fnBody.includes('mode === "arc_urge_acceptance" && feelingKey'));
-  assert.ok(fnBody.includes('sortFeelingScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "urge_acceptance_positive_feeling", feelingKey, (entry) => entry.key)'));
+  assert.ok(fnBody.includes('sortScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "urge_acceptance_positive_feeling", { kind: "feeling", id: feelingKey }, (entry) => entry.key)'));
   assert.ok(fnBody.includes('mode === "feel" && feelingKey'));
-  assert.ok(fnBody.includes('sortFeelingScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "feel_positive_feeling", feelingKey, (entry) => entry.key)'));
+  assert.ok(fnBody.includes('sortScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "feel_positive_feeling", { kind: "feeling", id: feelingKey }, (entry) => entry.key)'));
   assert.ok(fnBody.includes("taskIdentityId"));
-  assert.ok(fnBody.includes('sortTaskScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "task_positive_feeling", taskIdentityId, (entry) => entry.key)'));
+  assert.ok(fnBody.includes('sortScopedByPreferenceBoost(feelingCatalog, bodyLanguagePrefs, "task_positive_feeling", { kind: "task", id: taskIdentityId }, (entry) => entry.key)'));
   assert.ok(fnBody.includes(": feelingCatalog;"));
 });
 
@@ -150,7 +150,7 @@ test("the goal_feeling auto-select effect's new arc_urge_acceptance branch tries
   const acceptanceBranchBody = effectBody.slice(acceptanceBranchIndex, effectBody.indexOf("} else {", acceptanceBranchIndex));
   assert.ok(
     acceptanceBranchBody.includes(
-      'resolveFeelingAutoSelectedByPreference(SELF_ACCEPTANCE_FEELINGS, loaded, "urge_acceptance_positive_feeling", feelingKey, (entry) => entry.key)'
+      'resolveScopedAutoSelectedByPreference(SELF_ACCEPTANCE_FEELINGS, loaded, "urge_acceptance_positive_feeling", { kind: "feeling", id: feelingKey }, (entry) => entry.key)'
     )
   );
   assert.ok(acceptanceBranchBody.includes("const winner = feelingKey"));
@@ -182,7 +182,7 @@ test("isAcceptancePositiveFeelingLiked reads the urge_acceptance_positive_feelin
   const phaseBody = screen.slice(phaseIndex, phaseIndex + 5500);
   assert.ok(
     phaseBody.includes(
-      'const isAcceptancePositiveFeelingLiked = (componentId: string) => !!feelingKey && isFeelingPreferenceLiked(taskComponentPrefs, "urge_acceptance_positive_feeling", feelingKey, componentId);'
+      'const isAcceptancePositiveFeelingLiked = (componentId: string) => !!feelingKey && isScopedPreferenceLiked(taskComponentPrefs, "urge_acceptance_positive_feeling", { kind: "feeling", id: feelingKey }, componentId);'
     )
   );
 });
@@ -192,10 +192,10 @@ test("renderChooseBodyLanguage's preference-boost sort has the identical priorit
   const fnBody = screen.slice(fnIndex, fnIndex + 2200);
   assert.ok(fnBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);"));
   assert.ok(fnBody.includes('const negativeFeelingKey = mode === "feel" || mode === "arc_urge_acceptance" ? feelingKey : resolveArcFeelKey(session!.unpleasantFeelingName);'));
-  assert.ok(fnBody.includes('sortFeelingScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", negativeFeelingKey, (option) => option.id)'));
-  assert.ok(fnBody.includes('sortTaskScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", taskIdentityId, (option) => option.id)'));
+  assert.ok(fnBody.includes('sortScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", { kind: "feeling", id: negativeFeelingKey }, (option) => option.id)'));
+  assert.ok(fnBody.includes('sortScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", { kind: "task", id: taskIdentityId }, (option) => option.id)'));
   assert.ok(fnBody.includes('sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language")'));
-  assert.ok(!fnBody.includes("sortPositiveFeelingScopedByPreferenceBoost"));
+  assert.ok(!fnBody.includes('"posfeel_body_language"'));
 });
 
 test("ActNowCircleStepRenderer accepts an optional mode prop defaulting to \"task\" -- every existing caller (ARC Behaviour's own reuse included) is unaffected, and ActNowFlowScreen passes its own mode through to it", () => {
