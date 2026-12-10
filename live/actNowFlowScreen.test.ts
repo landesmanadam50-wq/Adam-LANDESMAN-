@@ -624,6 +624,31 @@ test("MethodUnify Stage 7: the ability_encoding branch reuses the EXACT SAME cir
   assert.ok(!fnBody.includes("mantra_selection"), "there is no analogous mantra-selection sub-phase here -- the ability mantra was already chosen once in ARC Behaviour");
 });
 
+test("MethodUnify Stage 9: ability_encoding's own two in-context likes are catalog-only (never shown for a custom body-language/mantra choice, which has no catalog id to attach a like to) and task-identity-scoped", () => {
+  const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "ability_encoding") {');
+  const fnBody = circleStepRenderer.slice(fnIndex, circleStepRenderer.indexOf("// Presence/Encoding Upgrade task, Part A: cut_thought is now its own", fnIndex));
+  assert.ok(fnBody.includes('session.selectedAbilityBodyLanguageOptionId && session.selectedAbilityBodyLanguageOptionId !== "custom" && ('));
+  assert.ok(fnBody.includes("onPress={() => onLikeAbilityBodyLanguage(option.id)}"));
+  assert.ok(fnBody.includes("isAbilityBodyLanguageLiked(option.id) ? \"♥ \" : \"♡ \""));
+  assert.ok(fnBody.includes('!!session.abilityMantraId && session.abilityMantraId !== "custom" && ('));
+  assert.ok(fnBody.includes("onPress={onLikeAbilityMantra}"));
+  assert.ok(fnBody.includes('isAbilityMantraLiked ? "♥ " : "♡ "'));
+  assert.ok(fnBody.includes("{session.abilityMantraText}"));
+
+  const bodyLanguageHandlerIndex = screen.indexOf("function isAbilityBodyLanguageLiked(optionId: BodyLanguageOptionId): boolean {");
+  assert.ok(bodyLanguageHandlerIndex !== -1);
+  const bodyLanguageHandlerBody = screen.slice(bodyLanguageHandlerIndex, bodyLanguageHandlerIndex + 700);
+  assert.ok(bodyLanguageHandlerBody.includes('isScopedPreferenceLiked(mantraPrefs, "ability_body_language", { kind: "task", id: taskIdentityId }, optionId)'));
+  assert.ok(bodyLanguageHandlerBody.includes('incrementScopedPreference(mantraPrefs, "ability_body_language", { kind: "task", id: taskIdentityId }, optionId, nowIso)'));
+
+  const mantraHandlerIndex = screen.indexOf("function isAbilityMantraLiked(): boolean {");
+  assert.ok(mantraHandlerIndex !== -1);
+  const mantraHandlerBody = screen.slice(mantraHandlerIndex, mantraHandlerIndex + 950);
+  assert.ok(mantraHandlerBody.includes('session.abilityMantraId === "custom"'), "a custom ability mantra has no catalog id, so it is never treated as liked/likeable");
+  assert.ok(mantraHandlerBody.includes('isScopedPreferenceLiked(mantraPrefs, "ability_mantra", { kind: "task", id: taskIdentityId }, session.abilityMantraId)'));
+  assert.ok(mantraHandlerBody.includes('incrementScopedPreference(mantraPrefs, "ability_mantra", { kind: "task", id: taskIdentityId }, mantraId, nowIso)'));
+});
+
 test("finishing the flow also captures and saves the one shared SupportiveExperienceContext (section 8's own 'one shared mechanism'), tagged with origin kind 'need_arc'", () => {
   const fnIndex = screen.indexOf("async function finishFlow(");
   const fnBody = screen.slice(fnIndex, fnIndex + 1800);

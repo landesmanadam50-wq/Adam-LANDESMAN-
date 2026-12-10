@@ -2985,6 +2985,53 @@ export default function ActNowFlowScreen({
   }
 
   /**
+   * MethodUnify Stage 9: ability_encoding's own body-language like --
+   * task-identity-scoped (never feeling-scoped: the ability profile is
+   * configured once per taskIdentityId, not per feeling), via the one
+   * shared scopedPreferences module (no parallel learning mechanism).
+   * Only ever shown for a real catalog option -- a freely-typed custom
+   * body-language choice has no catalog id to attach a like to, same
+   * discipline the regulation/positive body-language likes already
+   * follow for their own catalog-only options. Reuses mantraPrefs
+   * (loaded fresh on entering "encoding", strictly before
+   * ability_encoding is ever reached), same as the positive-body-
+   * language/personal-mantra likes right above.
+   */
+  function isAbilityBodyLanguageLiked(optionId: BodyLanguageOptionId): boolean {
+    if (!taskIdentityId) return false;
+    return isScopedPreferenceLiked(mantraPrefs, "ability_body_language", { kind: "task", id: taskIdentityId }, optionId);
+  }
+
+  async function handleLikeAbilityBodyLanguage(optionId: BodyLanguageOptionId) {
+    if (!taskIdentityId) return;
+    const dedupKey = `ability_body_language:${taskIdentityId}:${optionId}`;
+    if (midExerciseLikedComponentKeys.has(dedupKey)) return;
+    const nowIso = new Date().toISOString();
+    const updated = incrementScopedPreference(mantraPrefs, "ability_body_language", { kind: "task", id: taskIdentityId }, optionId, nowIso);
+    setMantraPrefs(updated);
+    await saveArcEnjoyPreferences(updated);
+    setMidExerciseLikedComponentKeys((prev) => new Set(prev).add(dedupKey));
+  }
+
+  /** MethodUnify Stage 9: ability_encoding's own mantra like -- mirrors isAbilityBodyLanguageLiked's own discipline exactly: task-identity-scoped, catalog-only (a custom ability mantra has no catalog id to like). */
+  function isAbilityMantraLiked(): boolean {
+    if (!session || !taskIdentityId || !session.abilityMantraId || session.abilityMantraId === "custom") return false;
+    return isScopedPreferenceLiked(mantraPrefs, "ability_mantra", { kind: "task", id: taskIdentityId }, session.abilityMantraId);
+  }
+
+  async function handleLikeAbilityMantra() {
+    if (!session || !taskIdentityId || !session.abilityMantraId || session.abilityMantraId === "custom") return;
+    const mantraId = session.abilityMantraId;
+    const dedupKey = `ability_mantra:${taskIdentityId}:${mantraId}`;
+    if (midExerciseLikedComponentKeys.has(dedupKey)) return;
+    const nowIso = new Date().toISOString();
+    const updated = incrementScopedPreference(mantraPrefs, "ability_mantra", { kind: "task", id: taskIdentityId }, mantraId, nowIso);
+    setMantraPrefs(updated);
+    await saveArcEnjoyPreferences(updated);
+    setMidExerciseLikedComponentKeys((prev) => new Set(prev).add(dedupKey));
+  }
+
+  /**
    * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 3:
    * the encoding step's own 2-phase (spreading -> imagery -> finish)
    * advance -- stays here, never inside the extracted
@@ -3315,6 +3362,10 @@ export default function ActNowFlowScreen({
             onLikePositiveBodyLanguage={(optionId) => void handleLikePositiveBodyLanguage(optionId)}
             isPersonalMantraLiked={isPersonalMantraLiked()}
             onLikePersonalMantra={() => void handleLikePersonalMantra()}
+            isAbilityBodyLanguageLiked={isAbilityBodyLanguageLiked}
+            onLikeAbilityBodyLanguage={(optionId) => void handleLikeAbilityBodyLanguage(optionId)}
+            isAbilityMantraLiked={isAbilityMantraLiked()}
+            onLikeAbilityMantra={() => void handleLikeAbilityMantra()}
           />
         )}
         {/* Part E: "exit anytime" -- available throughout the capability/acceptance step graph above, never just at feedback, mirroring ArcAddictionSessionScreen's own existing ARC_SKIP/END_SESSION affordances staying reachable throughout its own stages. Writes skipped: true so ArcAddictionSessionScreen dispatches ARC_SKIP rather than ARC_COMPLETE for this run. */}

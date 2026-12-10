@@ -144,6 +144,18 @@ export interface ActNowCircleStepRendererProps {
   onLikePositiveBodyLanguage: (optionId: BodyLanguageOptionId) => void;
   isPersonalMantraLiked: boolean;
   onLikePersonalMantra: () => void;
+  /**
+   * MethodUnify Stage 9: ability_encoding's own two independent in-
+   * context likes -- the ability body language (shown only for a real
+   * catalog option, never a custom one) and the ability mantra (same
+   * catalog-only restriction). Same "parent owns scope/storage/dedup,
+   * this component only renders + forwards taps" shape as every other
+   * like above.
+   */
+  isAbilityBodyLanguageLiked: (optionId: BodyLanguageOptionId) => boolean;
+  onLikeAbilityBodyLanguage: (optionId: BodyLanguageOptionId) => void;
+  isAbilityMantraLiked: boolean;
+  onLikeAbilityMantra: () => void;
 }
 
 export default function ActNowCircleStepRenderer({
@@ -172,6 +184,10 @@ export default function ActNowCircleStepRenderer({
   onLikePositiveBodyLanguage,
   isPersonalMantraLiked,
   onLikePersonalMantra,
+  isAbilityBodyLanguageLiked,
+  onLikeAbilityBodyLanguage,
+  isAbilityMantraLiked,
+  onLikeAbilityMantra,
 }: ActNowCircleStepRendererProps) {
   // Contextual Learning + ARC Urge task, Part C step 20 (end-to-end
   // regression): mode-aware, same split as the encoding imagery
@@ -351,6 +367,39 @@ export default function ActNowCircleStepRenderer({
           )}
           onAdvance={onAbilityEncodingAdvance}
         />
+        {/*
+          MethodUnify Stage 9: the two independent in-context likes --
+          shown only for a real catalog option/mantra (never a custom
+          one, which has no catalog id to attach a like to). Mirrors
+          the positive-body-language/personal-mantra like rows above,
+          scoped by taskIdentityId instead.
+        */}
+        {session.selectedAbilityBodyLanguageOptionId && session.selectedAbilityBodyLanguageOptionId !== "custom" && (
+          <View style={styles.regulationLikeRow}>
+            {(() => {
+              const option = ACT_NOW_BODY_LANGUAGE_OPTIONS.find((entry) => entry.id === session.selectedAbilityBodyLanguageOptionId);
+              if (!option) return null;
+              return (
+                <Pressable style={styles.regulationLikeButton} onPress={() => onLikeAbilityBodyLanguage(option.id)}>
+                  <Text style={styles.regulationLikeButtonText}>
+                    {isAbilityBodyLanguageLiked(option.id) ? "♥ " : "♡ "}
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })()}
+          </View>
+        )}
+        {!!session.abilityMantraId && session.abilityMantraId !== "custom" && (
+          <View style={styles.regulationLikeRow}>
+            <Pressable style={styles.regulationLikeButton} onPress={onLikeAbilityMantra}>
+              <Text style={styles.regulationLikeButtonText}>
+                {isAbilityMantraLiked ? "♥ " : "♡ "}
+                {session.abilityMantraText}
+              </Text>
+            </Pressable>
+          </View>
+        )}
       </View>
     );
   }
