@@ -5,7 +5,7 @@ import { router } from "expo-router";
 
 import { ACT_NOW_BODY_LANGUAGE_OPTIONS } from "../arc/actNowFlow.ts";
 import type { BodyLanguageOptionId } from "../arc/actNowFlow.ts";
-import { SUPPORTIVE_FEELINGS } from "../arc/supportiveFeelingCatalog.ts";
+import { SUPPORTIVE_FEELINGS } from "../arc/feelingCatalog.ts";
 import { createSupportiveExperienceContextFromGreatPathChoice, generateSupportiveExperienceContextId } from "../arc/supportiveExperienceContext.ts";
 import type { SupportiveExperienceOrigin } from "../arc/supportiveExperienceContext.ts";
 import { clearSupportiveExperienceContext, saveSupportiveExperienceContext } from "../data/storage.ts";

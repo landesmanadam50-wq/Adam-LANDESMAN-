@@ -20,8 +20,7 @@ import {
   toggleBodyLanguageOption,
 } from "./actNowFlow.ts";
 import type { ActNowSessionState } from "./actNowFlow.ts";
-import { resolveCapabilityFeelingLabel } from "./capabilityFeelingCatalog.ts";
-import { resolveEncodingSpreadMantra } from "./supportiveFeelingCatalog.ts";
+import { resolveEncodingSpreadMantra, resolveFeelingLabel } from "./feelingCatalog.ts";
 
 function read(rel: string): string {
   return readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), "utf8");
@@ -117,7 +116,7 @@ test("mid_task: reaches encoding with action-imagery 'ממשיך <action>' regar
   const reinforced = walkToEncoding("mid_task", { reinforceFeeling: true, chooseAction: false });
   assert.equal(resolveEncodingCapabilityImageryMantra(reinforced.taskPhase, reinforced.firstActionText, reinforced.needAnsweringActionText), "אתה מדמיין את עצמך ממשיך לקום ולכתוב את המסמך");
   assert.equal(reinforced.resolvedFeelingMantra, "אתה מאפשר לעצמך להרגיש מסוגל");
-  assert.equal(resolveEncodingSpreadMantra(resolveCapabilityFeelingLabel(reinforced.selectedFeeling, reinforced.customFeelingText)), "אתה שם לב לגוף ומאפשר לתחושת המסוגלות להתפשט בתוכו.");
+  assert.equal(resolveEncodingSpreadMantra(resolveFeelingLabel("capability", reinforced.selectedFeeling, reinforced.customFeelingText)), "אתה שם לב לגוף ומאפשר לתחושת המסוגלות להתפשט בתוכו.");
 
   const notReinforced = walkToEncoding("mid_task", { reinforceFeeling: false, chooseAction: false });
   assert.equal(resolveEncodingCapabilityImageryMantra(notReinforced.taskPhase, notReinforced.firstActionText, notReinforced.needAnsweringActionText), "אתה מדמיין את עצמך ממשיך לקום ולכתוב את המסמך", "action imagery must never depend on choosing to reinforce a positive feeling");
@@ -144,7 +143,7 @@ test("between_tasks with the action SKIPPED: reaches encoding with EMPTY action-
   assert.equal(session.needAnsweringActionSkipped, true);
   assert.equal(resolveEncodingCapabilityImageryMantra(session.taskPhase, session.firstActionText, session.needAnsweringActionText), "", "the one documented skip-imagery exception -- never invented text, never falling back to firstActionText either");
   assert.equal(session.resolvedFeelingMantra, "אתה מאפשר לעצמך להרגיש מסוגל", "mantra reinforcement is a completely independent mechanism -- the action skip must never suppress it");
-  assert.equal(resolveEncodingSpreadMantra(resolveCapabilityFeelingLabel(session.selectedFeeling, session.customFeelingText)), "אתה שם לב לגוף ומאפשר לתחושת המסוגלות להתפשט בתוכו.", "spreading text likewise stays normal");
+  assert.equal(resolveEncodingSpreadMantra(resolveFeelingLabel("capability", session.selectedFeeling, session.customFeelingText)), "אתה שם לב לגוף ומאפשר לתחושת המסוגלות להתפשט בתוכו.", "spreading text likewise stays normal");
 });
 
 test("between_tasks with neither the feeling reinforced NOR an action chosen: still reaches encoding (never gets stuck), with both action-imagery and mantra/spreading empty -- an exercise with nothing left to imagine or reinforce is still a complete, valid walk", () => {

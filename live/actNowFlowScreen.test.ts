@@ -410,20 +410,19 @@ test("ARC Method Upgrade task, Part B: encoding's own two in-context likes -- po
 });
 
 test("Contextual Learning + ARC Urge task, Part C step 20 (end-to-end regression): the encoding stage's own feelingLabel (fed into resolveEncodingSpreadMantra/resolveEncodingFeelingImageryMantra) is mode-aware -- resolveCapabilityFeelingLabel for mode arc_urge_capability, never resolveSupportiveFeelingLabel, which would silently resolve to '' for a real CAPABILITY_FEELINGS key since it's never a SUPPORTIVE_FEELINGS member", () => {
-  assert.ok(circleStepRenderer.includes('import { resolveCapabilityFeelingLabel } from "../../arc/capabilityFeelingCatalog.ts";'));
-  const feelingLabelIndex = circleStepRenderer.indexOf("const feelingLabel =");
+  assert.ok(circleStepRenderer.includes('import { resolveEncodingSpreadMantra, resolveFeelingLabel } from "../../arc/feelingCatalog.ts";'));
+  const feelingLabelIndex = circleStepRenderer.indexOf("const feelingCatalogKey:");
   const feelingLabelBody = circleStepRenderer.slice(feelingLabelIndex, circleStepRenderer.indexOf("if (session.currentStep", feelingLabelIndex));
   assert.ok(feelingLabelBody.includes('mode === "arc_urge_capability"'));
-  assert.ok(feelingLabelBody.includes("resolveCapabilityFeelingLabel(session.selectedFeeling, session.customFeelingText)"));
-  assert.ok(feelingLabelBody.includes("resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText)"), "every other mode must keep the original resolver, unchanged");
+  assert.ok(feelingLabelBody.includes('? "capability"'));
+  assert.ok(feelingLabelBody.includes("resolveFeelingLabel(feelingCatalogKey, session.selectedFeeling, session.customFeelingText)"), "every mode must resolve through the same generic resolver, keyed by catalog");
 });
 
-test("Contextual Learning + ARC Urge task, Part D step 22: the same encoding-stage feelingLabel also resolves against arc/selfAcceptanceFeelingCatalog.ts's own catalog for mode arc_urge_acceptance, independent of both the capability track's own catalog and the plain SUPPORTIVE_FEELINGS one", () => {
-  assert.ok(circleStepRenderer.includes('import { resolveSelfAcceptanceFeelingLabel } from "../../arc/selfAcceptanceFeelingCatalog.ts";'));
-  const feelingLabelIndex = circleStepRenderer.indexOf("const feelingLabel =");
+test("Contextual Learning + ARC Urge task, Part D step 22: the same encoding-stage feelingLabel also resolves against the selfAcceptance catalog for mode arc_urge_acceptance, independent of both the capability track's own catalog and the plain supportive one", () => {
+  const feelingLabelIndex = circleStepRenderer.indexOf("const feelingCatalogKey:");
   const feelingLabelBody = circleStepRenderer.slice(feelingLabelIndex, circleStepRenderer.indexOf("if (session.currentStep", feelingLabelIndex));
   assert.ok(feelingLabelBody.includes('mode === "arc_urge_acceptance"'));
-  assert.ok(feelingLabelBody.includes("resolveSelfAcceptanceFeelingLabel(session.selectedFeeling, session.customFeelingText)"));
+  assert.ok(feelingLabelBody.includes('? "selfAcceptance"'));
 });
 
 test("Presence/Encoding Upgrade task, Part B: on the spreading/imagery phases, the circle's own `mantra` prop is the PERSONAL mantra, and the computed belowCircleLines (ARC Method Upgrade task, Part B's own combined content) goes into that slot instead -- never touching the already-working body-language movement instructions", () => {

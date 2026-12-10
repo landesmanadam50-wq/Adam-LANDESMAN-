@@ -12,8 +12,7 @@ import {
   toggleBodyLanguageOption,
 } from "./actNowFlow.ts";
 import type { ActNowSessionState } from "./actNowFlow.ts";
-import { resolveSelfAcceptanceFeelingLabel, resolveSelfAcceptanceFeelingMantra } from "./selfAcceptanceFeelingCatalog.ts";
-import { resolveEncodingSpreadMantra } from "./supportiveFeelingCatalog.ts";
+import { resolveEncodingSpreadMantra, resolveFeelingLabel, resolveFeelingMantra } from "./feelingCatalog.ts";
 
 const NOW = "2026-11-10T08:00:00.000Z";
 
@@ -81,12 +80,12 @@ test("the full 'has_feeling' path reaches encoding with the self-criticism name 
   const session = walkToEncoding();
   assert.equal(session.unpleasantFeelingName, "בושה");
   assert.equal(session.selectedFeeling, "self_compassion");
-  assert.equal(resolveSelfAcceptanceFeelingMantra(session.selectedFeeling, session.customFeelingText), "אתה מאפשר לעצמך לגלות חמלה כלפי עצמך");
+  assert.equal(resolveFeelingMantra("selfAcceptance", session.selectedFeeling, session.customFeelingText), "אתה מאפשר לעצמך לגלות חמלה כלפי עצמך");
   assert.equal(session.resolvedFeelingMantra, "אתה מאפשר לעצמך לגלות חמלה כלפי עצמך", "setFeelingSelection must resolve against SELF_ACCEPTANCE_FEELINGS for this mode, not SUPPORTIVE_FEELINGS");
-  assert.equal(resolveSelfAcceptanceFeelingLabel(session.selectedFeeling, session.customFeelingText), "חמלה עצמית");
+  assert.equal(resolveFeelingLabel("selfAcceptance", session.selectedFeeling, session.customFeelingText), "חמלה עצמית");
   // self_compassion/"חמלה עצמית" deliberately reuses SUPPORTIVE_FEELINGS' own key/label/mantra, so the EXISTING
   // ENCODING_SPREAD_MANTRA_OVERRIDES entry for that label keeps applying with no new override needed.
-  assert.equal(resolveEncodingSpreadMantra(resolveSelfAcceptanceFeelingLabel(session.selectedFeeling, session.customFeelingText)), "אתה שם לב לגוף ומאפשר לתחושת החמלה העצמית להתפשט בתוכו.");
+  assert.equal(resolveEncodingSpreadMantra(resolveFeelingLabel("selfAcceptance", session.selectedFeeling, session.customFeelingText)), "אתה שם לב לגוף ומאפשר לתחושת החמלה העצמית להתפשט בתוכו.");
   assert.deepEqual(session.selectedBodyLanguageOptionIds, ["open_hands"]);
 });
 

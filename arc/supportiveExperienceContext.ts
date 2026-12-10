@@ -34,7 +34,7 @@
 import type { BodyLanguageOptionId } from "./actNowFlow.ts";
 import type { ActNowSessionState } from "./actNowFlow.ts";
 import { resolveBodyLanguageInstructionLines } from "./bodyLanguageSecondPersonCopy.ts";
-import { resolveSecondPersonFeelingStatement, resolveSupportiveFeelingMantra } from "./supportiveFeelingCatalog.ts";
+import { resolveFeelingMantra, resolveSecondPersonFeelingStatement } from "./feelingCatalog.ts";
 
 export type SupportiveExperienceOrigin =
   | { kind: "need_arc"; taskId: string | null }
@@ -105,7 +105,7 @@ export function createSupportiveExperienceContextFromGreatPathChoice(
     origin,
     selectedFeeling,
     customFeelingText,
-    resolvedFeelingMantra: resolveSupportiveFeelingMantra(selectedFeeling, customFeelingText),
+    resolvedFeelingMantra: resolveFeelingMantra("supportive", selectedFeeling, customFeelingText),
     secondPersonFeelingStatement: resolveSecondPersonFeelingStatement(selectedFeeling, customFeelingText),
     selectedBodyLanguageOptionIds,
     bodyLanguageInstructionLines: resolveBodyLanguageInstructionLines(selectedBodyLanguageOptionIds),

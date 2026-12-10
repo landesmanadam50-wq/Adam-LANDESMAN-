@@ -37,11 +37,10 @@ import { createArcFeelSession, resolveArcFeelKey } from "../arc/arcFeel.ts";
 import { createArcUrgeCapabilitySession, handoffSessionToArcUrgeCapability, resolveUrgeTaskPhase } from "../arc/arcUrgeCapability.ts";
 import type { ArcUrgeTaskPhase } from "../arc/arcUrgeCapability.ts";
 import { ACT_NOW_STEP_COPY, resolveGoalFeelingQuestion } from "../arc/actNowCopy.ts";
-import { SUPPORTIVE_FEELINGS, resolveSupportiveFeelingLabel } from "../arc/supportiveFeelingCatalog.ts";
+import type { FeelingCatalogKey } from "../arc/feelingCatalog.ts";
+import { CAPABILITY_FEELINGS, SELF_ACCEPTANCE_FEELINGS, SUPPORTIVE_FEELINGS, resolveFeelingLabel } from "../arc/feelingCatalog.ts";
 import { UNPLEASANT_FEELINGS } from "../arc/unpleasantFeelingCatalog.ts";
-import { CAPABILITY_FEELINGS, resolveCapabilityFeelingLabel } from "../arc/capabilityFeelingCatalog.ts";
 import { SELF_CRITICISM_FEELINGS } from "../arc/selfCriticismFeelingCatalog.ts";
-import { SELF_ACCEPTANCE_FEELINGS, resolveSelfAcceptanceFeelingLabel } from "../arc/selfAcceptanceFeelingCatalog.ts";
 import { NEED_CATALOG, resolveNeedKey } from "../arc/needCatalog.ts";
 import {
   createNeedAnsweringAction,
@@ -2127,12 +2126,9 @@ export default function ActNowFlowScreen({
     // a latent gap (this previously always looked up SUPPORTIVE_FEELINGS,
     // so a capability/acceptance-track key silently fell back to the
     // raw internal key instead of its real label).
-    const usedFeelingLabel =
-      mode === "arc_urge_capability"
-        ? resolveCapabilityFeelingLabel(session.selectedFeeling, session.customFeelingText)
-        : mode === "arc_urge_acceptance"
-        ? resolveSelfAcceptanceFeelingLabel(session.selectedFeeling, session.customFeelingText)
-        : resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText);
+    const usedFeelingCatalogKey: FeelingCatalogKey =
+      mode === "arc_urge_capability" ? "capability" : mode === "arc_urge_acceptance" ? "selfAcceptance" : "supportive";
+    const usedFeelingLabel = resolveFeelingLabel(usedFeelingCatalogKey, session.selectedFeeling, session.customFeelingText);
     const usedFeelingComponentId = session.selectedFeeling ?? session.customFeelingText;
     // ARC Feel task: the exact same feedback screen, every row/rule
     // unchanged -- only the underlying preference category/scoping key

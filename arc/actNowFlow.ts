@@ -37,9 +37,8 @@ import type { BodyScanContractionSelection, BodyScanOpeningRole, BodyScanOpening
 import { setBodyScanOpeningRole, toggleBodyScanContraction } from "./bodyScanSelection.ts";
 import type { BodyMovementSetId } from "./bodyRegionMovements.ts";
 import { resolveBodyMovementSetForRegion, resolveMovementEligibleRegionKeys } from "./bodyRegionMovements.ts";
-import { resolveSupportiveFeelingMantra } from "./supportiveFeelingCatalog.ts";
-import { resolveCapabilityFeelingMantra } from "./capabilityFeelingCatalog.ts";
-import { resolveSelfAcceptanceFeelingMantra } from "./selfAcceptanceFeelingCatalog.ts";
+import type { FeelingCatalogKey } from "./feelingCatalog.ts";
+import { resolveFeelingMantra } from "./feelingCatalog.ts";
 
 export type ActNowStepId =
   | "competing_urge_check"
@@ -710,12 +709,9 @@ export function answerAcceptanceChoice(session: ActNowSessionState, choice: Acce
  * resolveSupportiveFeelingMantra unchanged.
  */
 export function setFeelingSelection(session: ActNowSessionState, selectedFeeling: string | null, customFeelingText: string | null): ActNowSessionState {
-  const resolvedFeelingMantra =
-    session.mode === "arc_urge_capability"
-      ? resolveCapabilityFeelingMantra(selectedFeeling, customFeelingText)
-      : session.mode === "arc_urge_acceptance"
-      ? resolveSelfAcceptanceFeelingMantra(selectedFeeling, customFeelingText)
-      : resolveSupportiveFeelingMantra(selectedFeeling, customFeelingText);
+  const catalogKey: FeelingCatalogKey =
+    session.mode === "arc_urge_capability" ? "capability" : session.mode === "arc_urge_acceptance" ? "selfAcceptance" : "supportive";
+  const resolvedFeelingMantra = resolveFeelingMantra(catalogKey, selectedFeeling, customFeelingText);
   return {
     ...session,
     selectedFeeling,

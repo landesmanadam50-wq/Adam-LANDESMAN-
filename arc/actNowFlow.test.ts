@@ -37,7 +37,7 @@ import {
 } from "./actNowFlow.ts";
 import type { ActNowSessionState } from "./actNowFlow.ts";
 import { createArcUrgeCapabilitySession } from "./arcUrgeCapability.ts";
-import { resolveEncodingSpreadMantra, resolveSupportiveFeelingLabel } from "./supportiveFeelingCatalog.ts";
+import { resolveEncodingSpreadMantra, resolveFeelingLabel } from "./feelingCatalog.ts";
 import { resolveBodyLanguageInstructionLines } from "./bodyLanguageSecondPersonCopy.ts";
 
 const NOW = "2026-11-10T08:00:00.000Z";
@@ -479,7 +479,7 @@ test("ARC Method Upgrade task full walk: ARC Act WITH reinforcement -- regulatio
 
   const hasReinforcedFeeling = !!(session.selectedFeeling || session.customFeelingText?.trim());
   assert.equal(hasReinforcedFeeling, true);
-  const feelingLabel = resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText);
+  const feelingLabel = resolveFeelingLabel("supportive", session.selectedFeeling, session.customFeelingText);
 
   // "spreading": the POSITIVE body language's own second-person lines + the spread sentence.
   const spreadingLines = [...resolveBodyLanguageInstructionLines(session.selectedPositiveBodyLanguageOptionIds), resolveEncodingSpreadMantra(feelingLabel)];
@@ -519,7 +519,7 @@ test("ARC Method Upgrade task full walk: ARC Act WITHOUT reinforcement (the 'rea
   const hasReinforcedFeeling = !!(session.selectedFeeling || session.customFeelingText?.trim());
   assert.equal(hasReinforcedFeeling, false);
   const spreadingLines = hasReinforcedFeeling
-    ? [...resolveBodyLanguageInstructionLines(session.selectedPositiveBodyLanguageOptionIds), resolveEncodingSpreadMantra(resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText))]
+    ? [...resolveBodyLanguageInstructionLines(session.selectedPositiveBodyLanguageOptionIds), resolveEncodingSpreadMantra(resolveFeelingLabel("supportive", session.selectedFeeling, session.customFeelingText))]
     : [];
   assert.deepEqual(spreadingLines, [], "nothing to describe -- no positive feeling/body language was ever chosen on this path");
 

@@ -172,7 +172,7 @@ test("the feedback screen's usedFeelingLabel is now a 3-way mode-aware resolver 
   const phaseBody = screen.slice(phaseIndex, phaseIndex + 1400);
   assert.ok(
     phaseBody.includes(
-      'const usedFeelingLabel =\n      mode === "arc_urge_capability"\n        ? resolveCapabilityFeelingLabel(session.selectedFeeling, session.customFeelingText)\n        : mode === "arc_urge_acceptance"\n        ? resolveSelfAcceptanceFeelingLabel(session.selectedFeeling, session.customFeelingText)\n        : resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText);'
+      'const usedFeelingCatalogKey: FeelingCatalogKey =\n      mode === "arc_urge_capability" ? "capability" : mode === "arc_urge_acceptance" ? "selfAcceptance" : "supportive";\n    const usedFeelingLabel = resolveFeelingLabel(usedFeelingCatalogKey, session.selectedFeeling, session.customFeelingText);'
     )
   );
 });

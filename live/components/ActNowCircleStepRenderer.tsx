@@ -9,10 +9,9 @@ import {
 } from "../../arc/actNowFlow.ts";
 import type { ActNowStepCopy } from "../../arc/actNowCopy.ts";
 import { CUT_THOUGHT_NO_THOUGHT_MESSAGE, CUT_THOUGHT_WRITE_THOUGHT_PLACEHOLDER } from "../../arc/actNowCopy.ts";
-import { resolveEncodingSpreadMantra, resolveSupportiveFeelingLabel } from "../../arc/supportiveFeelingCatalog.ts";
+import type { FeelingCatalogKey } from "../../arc/feelingCatalog.ts";
+import { resolveEncodingSpreadMantra, resolveFeelingLabel } from "../../arc/feelingCatalog.ts";
 import { resolveBodyLanguageInstructionLines } from "../../arc/bodyLanguageSecondPersonCopy.ts";
-import { resolveCapabilityFeelingLabel } from "../../arc/capabilityFeelingCatalog.ts";
-import { resolveSelfAcceptanceFeelingLabel } from "../../arc/selfAcceptanceFeelingCatalog.ts";
 import type { ArcMantra } from "../../arc/arcMantra.ts";
 import ArcBodyMantraCircle from "./ArcBodyMantraCircle.tsx";
 
@@ -178,12 +177,9 @@ export default function ActNowCircleStepRenderer({
   // looking it up there would silently resolve to "" even when a real
   // catalog feeling was chosen, breaking resolveEncodingSpreadMantra's
   // own "normal spreading text" for this track.
-  const feelingLabel =
-    mode === "arc_urge_capability"
-      ? resolveCapabilityFeelingLabel(session.selectedFeeling, session.customFeelingText)
-      : mode === "arc_urge_acceptance"
-      ? resolveSelfAcceptanceFeelingLabel(session.selectedFeeling, session.customFeelingText)
-      : resolveSupportiveFeelingLabel(session.selectedFeeling, session.customFeelingText);
+  const feelingCatalogKey: FeelingCatalogKey =
+    mode === "arc_urge_capability" ? "capability" : mode === "arc_urge_acceptance" ? "selfAcceptance" : "supportive";
+  const feelingLabel = resolveFeelingLabel(feelingCatalogKey, session.selectedFeeling, session.customFeelingText);
   if (session.currentStep === "encoding") {
     // Presence/Encoding Upgrade task, Part B: the NEW first phase --
     // "איזו מנטרה אתה רוצה לחזק?" -- rendered on the SAME continuously-
