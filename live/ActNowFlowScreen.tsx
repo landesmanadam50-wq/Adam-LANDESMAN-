@@ -3128,12 +3128,39 @@ export default function ActNowFlowScreen({
     );
   }
 
-  function handleEncodingAdvance() {
-    if (encodingPhase === "spreading") {
-      setEncodingPhase("imagery");
+  /**
+   * MethodUnify Stage 8: the mandatory action imagery's own finish
+   * point -- but before actually finishing, checks whether a real
+   * ability gap exists (arc/actNowFlow.ts's resolveNextStepForSession,
+   * via advanceActNowSession) and, if so, moves on to the
+   * ability_encoding step instead of finishing outright. Mandatory
+   * action imagery itself already fired unconditionally by this point
+   * (it's the "imagery" phase of the ALWAYS-run "encoding" step,
+   * strictly before this check), so it's never skipped by a gap
+   * existing or not -- only what happens AFTER it depends on the gap.
+   */
+  function finishEncodingOrAdvanceToAbility() {
+    const advanced = session ? advanceActNowSession(session) : null;
+    if (advanced && advanced.currentStep === "ability_encoding") {
+      setSession(advanced);
       encodingTimeoutRef.current = setTimeout(() => void finishFlow({ skipManifest: false }), 2000);
       return;
     }
+    void finishFlow({ skipManifest: false });
+  }
+
+  function handleEncodingAdvance() {
+    if (encodingPhase === "spreading") {
+      setEncodingPhase("imagery");
+      encodingTimeoutRef.current = setTimeout(() => finishEncodingOrAdvanceToAbility(), 2000);
+      return;
+    }
+    if (encodingTimeoutRef.current) clearTimeout(encodingTimeoutRef.current);
+    finishEncodingOrAdvanceToAbility();
+  }
+
+  /** MethodUnify Stage 8: ability_encoding's own finish point -- a tap clears its own auto-finish timeout (started by finishEncodingOrAdvanceToAbility above) and finishes immediately, same "tap or 2s timeout, whichever first" discipline as encoding's own imagery phase. */
+  function handleAbilityEncodingAdvance() {
     if (encodingTimeoutRef.current) clearTimeout(encodingTimeoutRef.current);
     void finishFlow({ skipManifest: false });
   }
@@ -3258,6 +3285,7 @@ export default function ActNowFlowScreen({
             mode={mode}
             onAdvance={() => updateSession((current) => advanceActNowSession(current))}
             onEncodingAdvance={handleEncodingAdvance}
+            onAbilityEncodingAdvance={handleAbilityEncodingAdvance}
             onHeardSoundTextChange={(text) => updateSession((current) => setHeardSoundText(current, text))}
             cutThoughtPhase={cutThoughtPhase}
             onAnswerThoughtPresent={handleAnswerThoughtPresent}

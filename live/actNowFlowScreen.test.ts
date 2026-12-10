@@ -390,7 +390,27 @@ test("ARC Method Upgrade task, Part B: encoding is a two-sub-phase local flow (s
   assert.ok(handlerIndex !== -1, "the parent screen must own the 2-phase advance handler, since it needs its own encodingTimeoutRef + finishFlowAndStartTimer");
   const handlerBody = screen.slice(handlerIndex, handlerIndex + 400);
   assert.ok(handlerBody.includes('setEncodingPhase("imagery")'));
-  assert.ok(handlerBody.includes("finishFlow({ skipManifest: false })"));
+  // MethodUnify Stage 8: imagery's own finish point no longer calls
+  // finishFlow directly -- it must first check for a real ability gap
+  // (never skip mandatory action imagery itself, which already fired
+  // unconditionally by this point, but route on to ability_encoding
+  // afterward when one exists) via the shared
+  // finishEncodingOrAdvanceToAbility helper, both on the 2s timeout and
+  // on an immediate manual tap.
+  assert.ok(handlerBody.includes("finishEncodingOrAdvanceToAbility()"));
+  assert.ok(!handlerBody.includes("finishFlow({ skipManifest: false })"), "must never finish directly here -- that decision now belongs to finishEncodingOrAdvanceToAbility");
+
+  const helperIndex = screen.indexOf("function finishEncodingOrAdvanceToAbility()");
+  assert.ok(helperIndex !== -1);
+  const helperBody = screen.slice(helperIndex, screen.indexOf("function handleEncodingAdvance()", helperIndex));
+  assert.ok(helperBody.includes("const advanced = session ? advanceActNowSession(session) : null;"));
+  assert.ok(helperBody.includes('advanced.currentStep === "ability_encoding"'));
+  assert.ok(helperBody.includes("finishFlow({ skipManifest: false })"), "falls through to the normal finish when there is no ability gap");
+
+  const abilityHandlerIndex = screen.indexOf("function handleAbilityEncodingAdvance()");
+  assert.ok(abilityHandlerIndex !== -1, "ability_encoding's own terminal step needs its own tap-to-finish handler, since the generic onAdvance is a no-op for a step whose resolveNextStepForSession case always returns null");
+  const abilityHandlerBody = screen.slice(abilityHandlerIndex, abilityHandlerIndex + 200);
+  assert.ok(abilityHandlerBody.includes("finishFlow({ skipManifest: false })"));
 });
 
 test("ARC Method Upgrade task, Part B: encoding's own two in-context likes -- positive body language (one row per selectedPositiveBodyLanguageOptionIds, naturally absent when empty) and the personal mantra (always shown, guarded only on personalMantraId existing)", () => {

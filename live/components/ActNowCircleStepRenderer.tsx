@@ -100,6 +100,8 @@ export interface ActNowCircleStepRendererProps {
   onAdvance: () => void;
   /** Encoding's own 2-phase advance -- see this file's own doc above for why the parent, not this component, owns it. */
   onEncodingAdvance: () => void;
+  /** MethodUnify Stage 8: ability_encoding's own finish -- always terminal (resolveNextStepForSession's own case for it returns null), so a tap must call finishFlow directly, never the generic onAdvance (which would be a silent no-op for a terminal step). */
+  onAbilityEncodingAdvance: () => void;
   onHeardSoundTextChange: (text: string) => void;
   /** Presence/Encoding Upgrade task, Part A: cut_thought's own local phase -- see this file's own doc above. */
   cutThoughtPhase: CutThoughtPhase;
@@ -151,6 +153,7 @@ export default function ActNowCircleStepRenderer({
   mode = "task",
   onAdvance,
   onEncodingAdvance,
+  onAbilityEncodingAdvance,
   onHeardSoundTextChange,
   cutThoughtPhase,
   onAnswerThoughtPresent,
@@ -346,7 +349,7 @@ export default function ActNowCircleStepRenderer({
           arousalMode={resolveBodyLanguageArousalMode(
             session.selectedAbilityBodyLanguageOptionId && session.selectedAbilityBodyLanguageOptionId !== "custom" ? [session.selectedAbilityBodyLanguageOptionId] : []
           )}
-          onAdvance={onAdvance}
+          onAdvance={onAbilityEncodingAdvance}
         />
       </View>
     );
