@@ -127,8 +127,9 @@ test("6. Emotion selection is skipped ONLY for the new combined-shortcut entry p
   assert.equal(ordinary.currentStep, "emotion", "an ordinary session still asks -- never skipped for it");
 });
 
-test("7. The shared FeelingCube's own check-in button is unaffected by the combined shortcut's own skipEmotionSelection param. The 😄 smiley never existed on this cube -- it still exists, unchanged, on Task LIVE's own post-completion button.", () => {
-  assert.ok(feelingCubeComponent.includes('onPress={() => router.push("/act-now")}'));
+test("7. The shared FeelingCube's own check-in buttons are unaffected by the combined shortcut's own skipEmotionSelection param. The 😄 smiley never existed on this cube -- it still exists, unchanged, on Task LIVE's own post-completion button.", () => {
+  assert.ok(feelingCubeComponent.includes('onPress={() => router.push("/arc-feel")}'));
+  assert.ok(feelingCubeComponent.includes('onPress={() => router.push({ pathname: "/act-now", params: { mode: "arc_urge_capability" } })}'));
   assert.ok(!feelingCubeComponent.includes("😄"));
   const activeTaskScreen = readSource("live/ActiveTaskScreen.tsx");
   assert.ok(activeTaskScreen.includes("😄 מעולה"), "the 😄 smiley must still exist, unchanged, on Task LIVE's own post-completion button");

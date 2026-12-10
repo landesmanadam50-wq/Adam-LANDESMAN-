@@ -4,6 +4,9 @@ import { router, useFocusEffect } from "expo-router";
 
 import { resolveTaskCubeData } from "../../data/taskCubeData.ts";
 import type { TaskCubeData } from "../../data/taskCubeData.ts";
+import { CAPABILITY_FEELINGS, SUPPORTIVE_FEELINGS } from "../../arc/feelingCatalog.ts";
+import { loadProgressiveHabitFocusState } from "../../data/storage.ts";
+import type { ProgressiveHabitFocusState } from "../../arc/progressiveHabitFocus.ts";
 
 /**
  * live/components/HomeCubes.tsx
@@ -103,22 +106,45 @@ export function TaskCube() {
 }
 
 /**
- * Unified ARC Simplification: the 3-smiley emotional check-in row is
- * replaced by a single plain "Need ARC" button, opening the new
- * unified Act Now flow (/act-now, standalone) directly -- never the
- * old engine. Need ARC Expansion task, Stage 4: the separate combined
- * thought/urge secondary button (ARC Urge's own entry point here) is
- * removed too -- ARC Urge stays fully independent, reachable from its
- * other, untouched entry points. The old "+ ARC Save" quick-action is
- * removed entirely
- * (its own trigger-centric picker screen is gone; the new per-task
- * auto-apply model has no picker UI for this cube to open). The ARC
- * Perspective quick-link is removed (the feature itself is gone).
- * openUrgeArc stays the same generic dispatcher every other remaining
- * entry point already calls (ARC Urge stays independent).
+ * MethodUnify task, Stage 17: the one remaining "ARC Act" button is
+ * replaced with TWO independent entry points -- ARC Feel and ARC Urge --
+ * each showing the user's active primary habit's own name (arc/
+ * progressiveHabitFocus.ts's Stage 15 state, read-only here) when one is
+ * being built for that kind, or a generic label otherwise. ARC Feel
+ * reuses the exact same standalone /arc-feel route ARC Feel's own
+ * floating-overlay button already opens; ARC Urge opens /act-now with
+ * the new mode param (Stage 17), standalone (no taskId), never tied to
+ * ARC Addiction's own separate hand-off route.
+ *
+ * (Superseded history, kept for context: the 3-smiley emotional
+ * check-in row was replaced by a single plain "Need ARC"/"ARC Act"
+ * button opening the unified Act Now flow directly; the separate
+ * combined thought/urge secondary button, the old "+ ARC Save"
+ * quick-action, and the ARC Perspective quick-link were all removed in
+ * earlier tasks and stay removed.)
  */
 export function FeelingCube() {
   const [collapsed, setCollapsed] = useState(false);
+  const [habitFocusState, setHabitFocusState] = useState<ProgressiveHabitFocusState | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      loadProgressiveHabitFocusState().then((state) => {
+        if (!cancelled) setHabitFocusState(state);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [])
+  );
+
+  function resolveActiveHabitLabel(kind: "feeling" | "urge", genericLabel: string): string {
+    const habit = habitFocusState?.activePrimaryHabit;
+    if (!habit || habit.kind !== kind) return genericLabel;
+    const catalog = kind === "feeling" ? SUPPORTIVE_FEELINGS : CAPABILITY_FEELINGS;
+    return catalog.find((entry) => entry.key === habit.id)?.label ?? genericLabel;
+  }
 
   return (
     <View style={styles.card}>
@@ -128,9 +154,14 @@ export function FeelingCube() {
       </Pressable>
       {!collapsed && (
         <View style={styles.body}>
-          <Pressable style={styles.feelingButton} onPress={() => router.push("/act-now")}>
-            <Text style={styles.feelingLabel}>ARC Act</Text>
-          </Pressable>
+          <View style={styles.feelingRow}>
+            <Pressable style={styles.feelingButton} onPress={() => router.push("/arc-feel")}>
+              <Text style={styles.feelingLabel}>{resolveActiveHabitLabel("feeling", "ARC Feel")}</Text>
+            </Pressable>
+            <Pressable style={styles.feelingButton} onPress={() => router.push({ pathname: "/act-now", params: { mode: "arc_urge_capability" } })}>
+              <Text style={styles.feelingLabel}>{resolveActiveHabitLabel("urge", "ARC Urge")}</Text>
+            </Pressable>
+          </View>
         </View>
       )}
     </View>

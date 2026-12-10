@@ -32,7 +32,7 @@ test("renderNow() now sets actNowButtonView's own visibility unconditionally to 
   const fnBody = service.slice(fnIndex, service.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("val hasNeedArcAlert = needArcAlertTaskId.isNotEmpty()"));
   assert.ok(fnBody.includes("actNowButtonView?.visibility = View.VISIBLE"));
-  assert.ok(fnBody.includes('actNowButtonView?.text = if (isIdle && !hasNeedArcAlert) "ARC Feel" else "ARC Act"'));
+  assert.ok(fnBody.includes('actNowButtonView?.text = if (isIdle && !hasNeedArcAlert) activeFeelingHabitName.ifEmpty { "ARC Feel" } else "ARC Act"'));
   assert.ok(!fnBody.includes("actNowButtonView?.visibility = if (!isIdle || hasNeedArcAlert) View.VISIBLE else View.GONE"), "the old conditional GONE assignment must be fully replaced, not left alongside the new one");
 });
 

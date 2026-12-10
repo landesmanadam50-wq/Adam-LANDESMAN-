@@ -266,9 +266,9 @@ test("reorder buttons are disabled at the top/bottom of the resolved (and schedu
 
 // --- Unified Emotional Check-In and Task Postponement System, section 1 (ARCHI Home) ---
 
-test("Unified ARC Simplification: the FeelingCube's check-in is a single plain 'Need ARC' button opening the new unified Act Now flow (/act-now) directly -- never an emoji/smiley row, never the old engine", () => {
-  assert.ok(feelingCubeComponent.includes('onPress={() => router.push("/act-now")}'));
-  assert.ok(feelingCubeComponent.includes("Need ARC"));
+test("MethodUnify task, Stage 17: the FeelingCube's check-in is now two independent buttons -- ARC Feel (/arc-feel) and ARC Urge (/act-now, mode: \"arc_urge_capability\") -- never an emoji/smiley row, never the old single-button engine", () => {
+  assert.ok(feelingCubeComponent.includes('onPress={() => router.push("/arc-feel")}'));
+  assert.ok(feelingCubeComponent.includes('onPress={() => router.push({ pathname: "/act-now", params: { mode: "arc_urge_capability" } })}'));
   assert.ok(!feelingCubeComponent.includes("😟") && !feelingCubeComponent.includes("🙂") && !feelingCubeComponent.includes("😄"), "no mood smiley may appear in this cube any more");
 });
 

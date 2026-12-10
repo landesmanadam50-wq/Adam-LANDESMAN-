@@ -164,6 +164,12 @@ class OverlayService : Service() {
     const val EXTRA_NEED_ARC_ALERT_TASK_ID = "needArcAlertTaskId"
     const val EXTRA_NEED_ARC_ALERT_TASK_TITLE = "needArcAlertTaskTitle"
 
+    // MethodUnify task, Stage 17: IDLE-state only (both always empty on an
+    // active-task payload) -- the user's own active primary habit's name,
+    // read back via getStringExtra exactly like the two extras above.
+    const val EXTRA_ACTIVE_FEELING_HABIT_NAME = "activeFeelingHabitName"
+    const val EXTRA_ACTIVE_URGE_HABIT_NAME = "activeUrgeHabitName"
+
     private const val NOTIFICATION_CHANNEL_ID = "archi-task-timer-ongoing"
     private const val NOTIFICATION_ID = 7421
     private const val TICK_INTERVAL_MS = 1000L
@@ -385,6 +391,8 @@ class OverlayService : Service() {
   // only -- empty together means nothing is due.
   private var needArcAlertTaskId: String = ""
   private var needArcAlertTaskTitle: String = ""
+  private var activeFeelingHabitName: String = ""
+  private var activeUrgeHabitName: String = ""
   // ARCHI -- Collapsible and Expandable Modes task: loaded once in
   // onCreate (below), BEFORE ensureOverlayAdded ever runs for this
   // service instance -- never re-read from prefs on every
@@ -467,6 +475,8 @@ class OverlayService : Service() {
     nextScheduledTaskIsOverdue = intent.getBooleanExtra(EXTRA_NEXT_SCHEDULED_TASK_IS_OVERDUE, false)
     needArcAlertTaskId = intent.getStringExtra(EXTRA_NEED_ARC_ALERT_TASK_ID) ?: ""
     needArcAlertTaskTitle = intent.getStringExtra(EXTRA_NEED_ARC_ALERT_TASK_TITLE) ?: ""
+    activeFeelingHabitName = intent.getStringExtra(EXTRA_ACTIVE_FEELING_HABIT_NAME) ?: ""
+    activeUrgeHabitName = intent.getStringExtra(EXTRA_ACTIVE_URGE_HABIT_NAME) ?: ""
     anchorEpochMs = System.currentTimeMillis()
 
     startForeground(NOTIFICATION_ID, buildNotification(formatRemaining(currentRemainingSeconds())))
@@ -936,6 +946,12 @@ class OverlayService : Service() {
     // overlay reload.
     val isActivelyPerformingTask = !isIdle && !paused && !resting
     urgeArcButtonView?.visibility = if (isActivelyPerformingTask) View.GONE else View.VISIBLE
+    // MethodUnify task, Stage 17: shows the user's own active primary
+    // habit name in place of the generic "ARC Urge" label whenever one is
+    // being built -- falls back to the generic label the moment no
+    // primary habit is active, recomputed fresh on every render exactly
+    // like actNowButtonView's own label below.
+    urgeArcButtonView?.text = activeUrgeHabitName.ifEmpty { "ARC Urge" }
     // Need ARC: Adaptive Habit Preparation & Task Support task: outside
     // an active task, the "Need ARC" pill is no longer permanently
     // visible -- it appears only when a scheduled pre-task practice is
@@ -954,7 +970,11 @@ class OverlayService : Service() {
     // moment the active task ends or the alert clears -- nothing
     // sticky, never a third button alongside urgeArcButtonView.
     actNowButtonView?.visibility = View.VISIBLE
-    actNowButtonView?.text = if (isIdle && !hasNeedArcAlert) "ARC Feel" else "ARC Act"
+    // MethodUnify task, Stage 17: the idle "ARC Feel" label shows the
+    // user's own active primary habit name when one is being built for
+    // that kind, falling back to the generic label otherwise -- same
+    // fresh-every-render convention as urgeArcButtonView's own label.
+    actNowButtonView?.text = if (isIdle && !hasNeedArcAlert) activeFeelingHabitName.ifEmpty { "ARC Feel" } else "ARC Act"
     needArcAlertView?.let { view ->
       if (isIdle && hasNeedArcAlert) {
         view.text = "$needArcAlertTaskTitle · הגיע הזמן לתרגל ARC Act"
@@ -1471,7 +1491,7 @@ class OverlayService : Service() {
       // urgeArcButtonTextView right above it, which stays permanently
       // visible, completely untouched by this change.
       val actNowButtonTextView = TextView(this).apply {
-        text = "Need ARC"
+        text = "ARC Act"
         setTextColor(Color.WHITE)
         textSize = 12f
         setPadding(14, 8, 14, 8)

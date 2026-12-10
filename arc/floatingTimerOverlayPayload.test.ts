@@ -219,3 +219,26 @@ test("resolveIdleFloatingOverlayPayload: needArcAlertTaskId/needArcAlertTaskTitl
   assert.equal(withAlert.needArcAlertTaskId, "t1");
   assert.equal(withAlert.needArcAlertTaskTitle, "לכתוב דוח");
 });
+
+// --- MethodUnify task, Stage 17 ---
+
+test("activeFeelingHabitName/activeUrgeHabitName are always null on the ACTIVE-task payload (resolveFloatingTimerOverlayPayload) -- the overlay's own habit-name labels are an idle-only concept, same convention as needArcAlertTaskId/Title", () => {
+  const run = createTaskTimerRun(task.id, "run1", 25, NOW_ISO);
+  const payload = resolveFloatingTimerOverlayPayload(run, task, true, null, NOW_MS);
+  assert.equal(payload.activeFeelingHabitName, null);
+  assert.equal(payload.activeUrgeHabitName, null);
+});
+
+test("resolveIdleFloatingOverlayPayload: activeFeelingHabitName/activeUrgeHabitName default to null, and are passed through verbatim (independently of each other) when provided", () => {
+  const withoutEither = resolveIdleFloatingOverlayPayload(true);
+  assert.equal(withoutEither.activeFeelingHabitName, null);
+  assert.equal(withoutEither.activeUrgeHabitName, null);
+
+  const withFeelingOnly = resolveIdleFloatingOverlayPayload(true, null, null, "רוגע", null);
+  assert.equal(withFeelingOnly.activeFeelingHabitName, "רוגע");
+  assert.equal(withFeelingOnly.activeUrgeHabitName, null);
+
+  const withUrgeOnly = resolveIdleFloatingOverlayPayload(true, null, null, null, "להתנגד לדחף לעשן");
+  assert.equal(withUrgeOnly.activeFeelingHabitName, null);
+  assert.equal(withUrgeOnly.activeUrgeHabitName, "להתנגד לדחף לעשן");
+});

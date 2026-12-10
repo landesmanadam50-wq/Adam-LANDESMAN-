@@ -710,9 +710,12 @@ test("ARC Unified Simplification task, Stage 4: the mood row's last remaining bu
   assert.ok(!fnBody.includes('text = "🙂 סבבה"'), "the old mood-row 'סבבה' button text is gone");
   assert.ok(!fnBody.includes('text = "😄 ישר למשימה"'), "the old mood-row 'ישר למשימה' button text is gone");
   assert.ok(!fnBody.includes('text = "🧠 מחשבה / דחף"'), "the old urge-row button text is gone");
-  assert.ok(!fnBody.includes('text = "ARC Feel"') && !fnBody.includes('text = "ARC Act"'), "ARC Feel/ARC Act (removed in Stage 2) are gone");
+  assert.ok(
+    !fnBody.includes("arcFeelButtonView") && !fnBody.includes("arcActButtonView"),
+    "the old, separate ARC Feel/ARC Act button fields (removed in Stage 2) are gone -- MethodUnify task, Stage 17 reintroduces the literal text \"ARC Act\" on the SAME single actNowButtonTextView field this stage's renderUrgeBodyMark/terminology sweep already uses, never a revival of those two old fields"
+  );
   assert.ok(fnBody.includes('text = "עבור למשימה הבאה"'));
-  assert.ok(fnBody.includes('text = "Need ARC"'));
+  assert.ok(fnBody.includes('text = "ARC Act"'));
 });
 
 test("every remaining view field is nulled out on removal (removeOverlayIfAdded) and in the ensureOverlayAdded catch block -- never a stale/dangling reference left behind after a permission revoke mid-setup or a legitimate teardown; the removed mood/urge/ARC-Feel/ARC-Act button fields (moodDirectToTaskView, urgeView, arcFeelButtonView, arcActButtonView) are gone from both reset blocks too, since the fields themselves no longer exist", () => {
@@ -890,12 +893,36 @@ test("onStartCommand reads the two new extras back into their own instance field
   assert.ok(fnBody.includes('needArcAlertTaskTitle = intent.getStringExtra(EXTRA_NEED_ARC_ALERT_TASK_TITLE) ?: ""'));
 });
 
+// --- MethodUnify task, Stage 17 ---
+
+test("FloatingTimerOverlayPayload carries the two new nullable activeFeelingHabitName/activeUrgeHabitName fields, forwarded as extras (defaulting to empty string, never a Kotlin null bundle value) by startOverlayService, mirroring needArcAlertTaskId/Title's exact shape", () => {
+  assert.ok(moduleKt.includes("val activeFeelingHabitName: String? = null"));
+  assert.ok(moduleKt.includes("val activeUrgeHabitName: String? = null"));
+  const fnIndex = moduleKt.indexOf("private fun startOverlayService");
+  const fnBody = moduleKt.slice(fnIndex, moduleKt.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes('putExtra(OverlayService.EXTRA_ACTIVE_FEELING_HABIT_NAME, payload.activeFeelingHabitName ?: "")'));
+  assert.ok(fnBody.includes('putExtra(OverlayService.EXTRA_ACTIVE_URGE_HABIT_NAME, payload.activeUrgeHabitName ?: "")'));
+});
+
+test("onStartCommand reads the two new habit-name extras back into their own instance fields via getStringExtra, defaulting to empty string", () => {
+  const fnIndex = serviceKt.indexOf("override fun onStartCommand");
+  const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("anchorEpochMs = System.currentTimeMillis()", fnIndex));
+  assert.ok(fnBody.includes('activeFeelingHabitName = intent.getStringExtra(EXTRA_ACTIVE_FEELING_HABIT_NAME) ?: ""'));
+  assert.ok(fnBody.includes('activeUrgeHabitName = intent.getStringExtra(EXTRA_ACTIVE_URGE_HABIT_NAME) ?: ""'));
+});
+
+test("renderNow() shows the active primary habit's own name on urgeArcButtonView in place of the generic 'ARC Urge' label whenever one is active -- recomputed fresh every render, not a one-time assignment at construction", () => {
+  const fnIndex = serviceKt.indexOf("private fun renderNow()");
+  const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes('urgeArcButtonView?.text = activeUrgeHabitName.ifEmpty { "ARC Urge" }'));
+});
+
 test("renderNow() gates actNowButtonView's own content by state -- ARC Feel task, Stage 4: this slot is now ALWAYS visible (superseding the prior idle+no-alert GONE behavior), its label swapping between 'ARC Feel' (idle, no alert due) and 'Need ARC' (active task, or idle with an alert due) -- urgeArcButtonView's own visibility condition (ARC Urge Choice Algorithm task, Part B) is a separate, unrelated gate, never driven by isIdle/hasNeedArcAlert", () => {
   const fnIndex = serviceKt.indexOf("private fun renderNow()");
   const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("val hasNeedArcAlert = needArcAlertTaskId.isNotEmpty()"));
   assert.ok(fnBody.includes("actNowButtonView?.visibility = View.VISIBLE"));
-  assert.ok(fnBody.includes('actNowButtonView?.text = if (isIdle && !hasNeedArcAlert) "ARC Feel" else "ARC Act"'));
+  assert.ok(fnBody.includes('actNowButtonView?.text = if (isIdle && !hasNeedArcAlert) activeFeelingHabitName.ifEmpty { "ARC Feel" } else "ARC Act"'));
   assert.ok(!fnBody.includes("urgeArcButtonView?.visibility = if (isIdle"), "ARC Urge's own visibility must never be driven by isIdle/hasNeedArcAlert -- it has its own, separate isActivelyPerformingTask gate");
 });
 

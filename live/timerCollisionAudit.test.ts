@@ -92,8 +92,8 @@ test("the tertiary slot's own background color is a distinct literal from the se
   assert.equal(new Set(colors).size, colors.length, "the 4 always-visible-while-collapsed rows must each have a visually distinct background color");
 });
 
-test("the 'Need ARC' button's rendered label is the literal English string, not the old Hebrew one", () => {
-  assert.ok(overlayService.includes('text = "Need ARC"'));
+test("the 'ARC Act' button's rendered label is the literal English string, not the old Hebrew one", () => {
+  assert.ok(overlayService.includes('text = "ARC Act"'));
   assert.ok(!overlayService.includes('text = "קשה לפעול"'));
 });
 

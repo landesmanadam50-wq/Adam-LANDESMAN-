@@ -92,6 +92,17 @@ export interface FloatingTimerOverlayPayload {
    */
   needArcAlertTaskId: string | null;
   needArcAlertTaskTitle: string | null;
+  /**
+   * MethodUnify task, Stage 17: IDLE-state only (always null on the
+   * active-task payload below, same convention as needArcAlertTaskId/
+   * Title above) -- the user's own active primary habit's name (arc/
+   * progressiveHabitFocus.ts), when one is being built for that kind.
+   * null when no primary habit of that kind is currently active, in
+   * which case the native overlay shows its own generic "ARC Feel"/
+   * "ARC Urge" label instead.
+   */
+  activeFeelingHabitName: string | null;
+  activeUrgeHabitName: string | null;
 }
 
 export function resolveFloatingTimerOverlayPayload(
@@ -123,6 +134,8 @@ export function resolveFloatingTimerOverlayPayload(
     nextScheduledTaskIsOverdue: nextScheduledTask?.isOverdue ?? false,
     needArcAlertTaskId: null,
     needArcAlertTaskTitle: null,
+    activeFeelingHabitName: null,
+    activeUrgeHabitName: null,
   };
 }
 
@@ -146,7 +159,9 @@ export interface NeedArcAlertForOverlay {
 export function resolveIdleFloatingOverlayPayload(
   overlayEnabled: boolean,
   nextScheduledTask: NextScheduledTaskForOverlay | null = null,
-  needArcAlert: NeedArcAlertForOverlay | null = null
+  needArcAlert: NeedArcAlertForOverlay | null = null,
+  activeFeelingHabitName: string | null = null,
+  activeUrgeHabitName: string | null = null
 ): FloatingTimerOverlayPayload {
   return {
     taskId: "",
@@ -164,5 +179,7 @@ export function resolveIdleFloatingOverlayPayload(
     nextScheduledTaskIsOverdue: nextScheduledTask?.isOverdue ?? false,
     needArcAlertTaskId: needArcAlert?.taskId ?? null,
     needArcAlertTaskTitle: needArcAlert?.taskTitle ?? null,
+    activeFeelingHabitName,
+    activeUrgeHabitName,
   };
 }

@@ -33,8 +33,9 @@ import { resolveFloatingTimerOverlayPayload, resolveIdleFloatingOverlayPayload }
 import type { FloatingTimerOverlayPayload, NeedArcAlertForOverlay, NextScheduledTaskForOverlay } from "../arc/floatingTimerOverlayPayload.ts";
 import type { TaskTimerRun } from "../arc/taskTimer.ts";
 import type { TaskStageProgress } from "../arc/taskStageProgress.ts";
-import { getTask, loadFloatingTimerOverlayPreferences, loadNeedArcPreTaskAlertState } from "./storage.ts";
+import { getTask, loadFloatingTimerOverlayPreferences, loadNeedArcPreTaskAlertState, loadProgressiveHabitFocusState } from "./storage.ts";
 import { clearNeedArcPreTaskAlert } from "./needArcPreTaskNotification.ts";
+import { CAPABILITY_FEELINGS, SUPPORTIVE_FEELINGS } from "../arc/feelingCatalog.ts";
 import { updateHomeScreenWidget } from "./emotionalCheckInWidget.ts";
 
 interface FloatingTimerOverlayNativeModule {
@@ -208,7 +209,8 @@ export async function showIdleFloatingOverlayPanel(nextScheduledTask: NextSchedu
   try {
     const preferences = await loadFloatingTimerOverlayPreferences();
     const needArcAlert = await resolveNeedArcAlertForOverlay();
-    const payload = resolveIdleFloatingOverlayPayload(preferences.enabled, nextScheduledTask, needArcAlert);
+    const { activeFeelingHabitName, activeUrgeHabitName } = await resolveActiveFocusHabitNamesForOverlay();
+    const payload = resolveIdleFloatingOverlayPayload(preferences.enabled, nextScheduledTask, needArcAlert, activeFeelingHabitName, activeUrgeHabitName);
     native.show(payload);
     await updateHomeScreenWidget(payload);
   } catch {
@@ -235,6 +237,23 @@ async function resolveNeedArcAlertForOverlay(): Promise<NeedArcAlertForOverlay |
     return null;
   }
   return { taskId: task.id, taskTitle: task.title };
+}
+
+/**
+ * MethodUnify task, Stage 17: resolves the idle payload's own habit-name
+ * labels fresh, from arc/progressiveHabitFocus.ts's one active primary
+ * habit (never stores a catalog-derived label, so a later catalog edit is
+ * always reflected). At most one of the two is ever non-null at once
+ * (the gate is "one primary habit at a time"), but both are returned
+ * independently so the native layer never has to assume that.
+ */
+async function resolveActiveFocusHabitNamesForOverlay(): Promise<{ activeFeelingHabitName: string | null; activeUrgeHabitName: string | null }> {
+  const state = await loadProgressiveHabitFocusState();
+  const habit = state.activePrimaryHabit;
+  if (!habit || habit.kind === "task") return { activeFeelingHabitName: null, activeUrgeHabitName: null };
+  const catalog = habit.kind === "feeling" ? SUPPORTIVE_FEELINGS : CAPABILITY_FEELINGS;
+  const label = catalog.find((entry) => entry.key === habit.id)?.label ?? null;
+  return habit.kind === "feeling" ? { activeFeelingHabitName: label, activeUrgeHabitName: null } : { activeFeelingHabitName: null, activeUrgeHabitName: label };
 }
 
 // ---------------------------------------------------------------------------

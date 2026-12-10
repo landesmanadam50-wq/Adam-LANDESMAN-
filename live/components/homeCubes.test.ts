@@ -84,14 +84,31 @@ test("required: TaskCube's current-task button distinguishes a break (opens the 
   assert.ok(fnBody.includes('params: { id: currentTask.id, autoStart: "1" }'));
 });
 
-test("Unified ARC Simplification: no mood smiley remains on FeelingCube -- a single plain 'Need ARC' button opens the new unified Act Now flow, and the old '+ ARC Save' quick-action is gone entirely", () => {
+test("Unified ARC Simplification: no mood smiley remains on FeelingCube, and the old '+ ARC Save' quick-action is gone entirely", () => {
   const fnIndex = homeCubes.indexOf("export function FeelingCube()");
   const fnBody = homeCubes.slice(fnIndex, homeCubes.indexOf("const styles = StyleSheet.create("));
   assert.ok(!fnBody.includes("😄") && !fnBody.includes("😟") && !fnBody.includes("🙂"));
-  assert.ok(fnBody.includes("ARC Act"));
-  assert.ok(fnBody.includes('onPress={() => router.push("/act-now")}'));
   assert.ok(!fnBody.includes("arc-saving"));
   assert.ok(!fnBody.includes("ARC Save"));
+});
+
+test("MethodUnify task, Stage 17: FeelingCube now offers TWO independent entry points -- ARC Feel (the standalone /arc-feel route) and ARC Urge (/act-now with mode: \"arc_urge_capability\", standalone, never tied to ARC Addiction's own separate hand-off route)", () => {
+  const fnIndex = homeCubes.indexOf("export function FeelingCube()");
+  const fnBody = homeCubes.slice(fnIndex, homeCubes.indexOf("const styles = StyleSheet.create("));
+  assert.ok(fnBody.includes('onPress={() => router.push("/arc-feel")}'));
+  assert.ok(fnBody.includes('onPress={() => router.push({ pathname: "/act-now", params: { mode: "arc_urge_capability" } })}'));
+  assert.equal((fnBody.match(/<Pressable style=\{styles\.feelingButton\}/g) ?? []).length, 2, "exactly 2 buttons -- ARC Feel and ARC Urge");
+});
+
+test("MethodUnify task, Stage 17: each button shows the user's active primary habit's own name (arc/progressiveHabitFocus.ts's state, kind-matched) when one is being built for that kind, falling back to a generic label otherwise -- never a hardcoded label regardless of state", () => {
+  assert.match(homeCubes, /import \{ loadProgressiveHabitFocusState \} from "\.\.\/\.\.\/data\/storage\.ts";/);
+  assert.match(homeCubes, /import \{ CAPABILITY_FEELINGS, SUPPORTIVE_FEELINGS \} from "\.\.\/\.\.\/arc\/feelingCatalog\.ts";/);
+  const fnIndex = homeCubes.indexOf("function resolveActiveHabitLabel(");
+  const fnBody = homeCubes.slice(fnIndex, homeCubes.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("if (!habit || habit.kind !== kind) return genericLabel;"));
+  assert.ok(fnBody.includes('const catalog = kind === "feeling" ? SUPPORTIVE_FEELINGS : CAPABILITY_FEELINGS;'));
+  assert.ok(homeCubes.includes('resolveActiveHabitLabel("feeling", "ARC Feel")'));
+  assert.ok(homeCubes.includes('resolveActiveHabitLabel("urge", "ARC Urge")'));
 });
 
 test("Need ARC Expansion task, Stage 4: FeelingCube's separate '🧠 מחשבה / דחף' (ARC Urge) secondary button is removed -- ARC Urge stays independent via its other entry points", () => {
