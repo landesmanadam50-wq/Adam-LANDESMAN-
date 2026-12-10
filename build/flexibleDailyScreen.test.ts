@@ -640,3 +640,19 @@ test("required: TimePlanningModal itself is mounted unconditionally (never behin
   const precedingGate = screen.slice(Math.max(0, modalIndex - 60), modalIndex);
   assert.ok(!precedingGate.includes("hideHomeOnlyCards"));
 });
+
+test("MethodUnify task, Stage 19: ARC Routine (/arc-routine-setup) and the task library (/task-library) both get a Home link card, same convention (and same Replan-screen hiding via isTodayMode/hideHomeOnlyCards) as every other ARC route card", () => {
+  assert.ok(screen.includes('<Pressable style={styles.arcRoutineCard} onPress={() => router.push("/arc-routine-setup")}>'));
+  assert.ok(screen.includes('<Pressable style={styles.taskLibraryCard} onPress={() => router.push("/task-library")}>'));
+  const arcRoutineGateIndex = screen.lastIndexOf("{isTodayMode && !hideHomeOnlyCards && (\n          <Pressable style={styles.arcRoutineCard}");
+  assert.ok(arcRoutineGateIndex !== -1, "the ARC Routine card must be gated on isTodayMode && !hideHomeOnlyCards exactly like the other ARC route cards");
+  const taskLibraryGateIndex = screen.lastIndexOf("{isTodayMode && !hideHomeOnlyCards && (\n          <Pressable style={styles.taskLibraryCard}");
+  assert.ok(taskLibraryGateIndex !== -1, "the task library card must be gated on isTodayMode && !hideHomeOnlyCards exactly like the other ARC route cards");
+});
+
+test("MethodUnify task, Stage 19: the new /task-library route is registered and renders TaskLibraryScreen with no params", () => {
+  assert.match(layout, /<Stack\.Screen name="task-library"/);
+  const route = readSource("app/task-library.tsx");
+  assert.ok(route.includes('import TaskLibraryScreen from "../live/TaskLibraryScreen.tsx";'));
+  assert.ok(route.includes("<TaskLibraryScreen />"));
+});

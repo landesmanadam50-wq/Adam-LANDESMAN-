@@ -996,6 +996,22 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
           </Pressable>
         )}
 
+        {/* MethodUnify task, Stage 19: ARC Routine had a dedicated management screen (/arc-routine-setup, ARC Routine Stage 5) but no Home link of its own -- same card convention as every other ARC route card above. */}
+        {isTodayMode && !hideHomeOnlyCards && (
+          <Pressable style={styles.arcRoutineCard} onPress={() => router.push("/arc-routine-setup")}>
+            <Text style={styles.arcRoutineCardTitle}>🧘 ARC Routine — שגרה</Text>
+            <Text style={styles.arcRoutineCardSubtitle}>תעד חוויות חיוביות מהמשימות הקרובות, והגדר כמה זמן פנוי לנצל.</Text>
+          </Pressable>
+        )}
+
+        {/* MethodUnify task, Stage 19: the "task library" Home link -- one entry per task identity, from which ARC Behaviour/ARC Play are both reachable (neither has a sensible standalone, task-less destination of its own any more). */}
+        {isTodayMode && !hideHomeOnlyCards && (
+          <Pressable style={styles.taskLibraryCard} onPress={() => router.push("/task-library")}>
+            <Text style={styles.taskLibraryCardTitle}>📋 ספריית המשימות</Text>
+            <Text style={styles.taskLibraryCardSubtitle}>עיין בכל המשימות הקיימות שלך, ופתח את ARC Behaviour/ARC Play שלהן.</Text>
+          </Pressable>
+        )}
+
         {/* Nine Functional Improvements task, Improvement 2: a clearly
             visible entry card, additive to (never replacing) the
             check-in/Daily Visualization/ARC GYM cards above and
@@ -1283,6 +1299,12 @@ const styles = StyleSheet.create({
   arcStrategyCard: { backgroundColor: "#4527A0", borderRadius: 14, padding: 16, marginBottom: 14 },
   arcStrategyCardTitle: { color: "#fff", fontSize: 16, fontWeight: "700", textAlign: "right" },
   arcStrategyCardSubtitle: { color: "#E0D7F5", fontSize: 13, textAlign: "right", marginTop: 4 },
+  arcRoutineCard: { backgroundColor: "#00838F", borderRadius: 14, padding: 16, marginBottom: 14 },
+  arcRoutineCardTitle: { color: "#fff", fontSize: 16, fontWeight: "700", textAlign: "right" },
+  arcRoutineCardSubtitle: { color: "#D6F0F3", fontSize: 13, textAlign: "right", marginTop: 4 },
+  taskLibraryCard: { backgroundColor: "#37474F", borderRadius: 14, padding: 16, marginBottom: 14 },
+  taskLibraryCardTitle: { color: "#fff", fontSize: 16, fontWeight: "700", textAlign: "right" },
+  taskLibraryCardSubtitle: { color: "#D6DBDD", fontSize: 13, textAlign: "right", marginTop: 4 },
   overlayToggleButton: { backgroundColor: "#546E7A", borderRadius: 14, padding: 14, marginBottom: 14, alignItems: "center" },
   overlayToggleButtonActive: { backgroundColor: "#37474F" },
   overlayToggleButtonText: { color: "#fff", fontSize: 15, fontWeight: "700" },
