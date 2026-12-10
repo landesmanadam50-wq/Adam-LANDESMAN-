@@ -147,7 +147,7 @@ export async function displayNeedArcPreTaskAlertForTask(taskId: string, now: Dat
     await notifee.displayNotification({
       id: NEED_ARC_PRE_TASK_NOTIFICATION_ID,
       title: task.title,
-      body: "הגיע הזמן לתרגל Need ARC",
+      body: "הגיע הזמן לתרגל ARC Act",
       data: { kind: "needArcPreTaskAlert", taskId: task.id },
       android: {
         channelId: NOTIFEE_REMINDER_CHANNEL_ID,

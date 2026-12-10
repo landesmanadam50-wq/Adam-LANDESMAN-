@@ -21,8 +21,8 @@ const component = readSource("live/components/NeedArcOrGreatPathChoice.tsx");
 const arcFocusCheckIn = readSource("live/ArcFocusCheckInScreen.tsx");
 const arcBehaviourLive = readSource("live/ArcBehaviourLiveScreen.tsx");
 
-test("renders exactly 'Need ARC' and 'מעולה 😊' via onChooseNeedArc/onChooseGreatPath props", () => {
-  assert.ok(component.includes(">Need ARC<"));
+test("renders exactly 'ARC Act' and 'מעולה 😊' via onChooseNeedArc/onChooseGreatPath props", () => {
+  assert.ok(component.includes(">ARC Act<"));
   assert.ok(component.includes(">מעולה 😊<"));
   assert.ok(component.includes("onChooseNeedArc"));
   assert.ok(component.includes("onChooseGreatPath"));

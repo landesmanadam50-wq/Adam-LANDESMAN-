@@ -389,7 +389,7 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
         <View style={styles.centered}>
           <Text style={styles.title}>🎯 ARC Behaviour</Text>
           <Text style={styles.prompt}>
-            {alreadyScheduled ? `מתוזמן תרגול Need ARC ${settings!.needArcPreTaskMinutesBefore} דקות לפני המשימה -- לשנות?` : "כמה דקות לפני המשימה תרצה להתחיל לתרגל Need ARC?"}
+            {alreadyScheduled ? `מתוזמן תרגול ARC Act ${settings!.needArcPreTaskMinutesBefore} דקות לפני המשימה -- לשנות?` : "כמה דקות לפני המשימה תרצה להתחיל לתרגל ARC Act?"}
           </Text>
           <View style={styles.row}>
             <Pressable style={styles.secondaryButton} onPress={() => setScheduleMinutes((minutes) => decrementAdjustableTimerMinutes(minutes))}>

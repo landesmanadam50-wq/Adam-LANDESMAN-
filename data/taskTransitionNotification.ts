@@ -96,7 +96,7 @@ export async function recomputeTaskTransitionNotification(fromTaskId: string | n
         actions: allDone
           ? []
           : [
-              { title: "Need ARC", pressAction: { id: ACTION_TRANSITION_ACT_NOW } },
+              { title: "ARC Act", pressAction: { id: ACTION_TRANSITION_ACT_NOW } },
               { title: "▶ התחל משימה", pressAction: { id: ACTION_TRANSITION_START_TASK } },
             ],
       },

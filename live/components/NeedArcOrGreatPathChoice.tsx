@@ -14,7 +14,7 @@ export default function NeedArcOrGreatPathChoice({ onChooseNeedArc, onChooseGrea
   return (
     <View style={styles.checkInRow}>
       <Pressable style={styles.checkInButton} onPress={onChooseNeedArc}>
-        <Text style={styles.checkInLabel}>Need ARC</Text>
+        <Text style={styles.checkInLabel}>ARC Act</Text>
       </Pressable>
       <Pressable style={styles.checkInButton} onPress={onChooseGreatPath}>
         <Text style={styles.checkInLabel}>מעולה 😊</Text>

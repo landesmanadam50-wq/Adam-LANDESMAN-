@@ -46,7 +46,7 @@ export default function PostponementEmotionalScreen({ taskId }: { taskId: string
         <Text style={styles.taskName}>{task.title}</Text>
         <Text style={styles.title}>איך אתה מרגיש כרגע?</Text>
         <Pressable style={styles.hardToActButton} onPress={() => router.push({ pathname: "/act-now", params: { taskId } })}>
-          <Text style={styles.hardToActButtonText}>Need ARC</Text>
+          <Text style={styles.hardToActButtonText}>ARC Act</Text>
         </Pressable>
       </View>
     </SafeAreaView>

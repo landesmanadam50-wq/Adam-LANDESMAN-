@@ -42,7 +42,7 @@ test("data/proactiveSupportNotification.ts: the ACTION_URGE notification action 
   const fnIndex = proactiveSupport.indexOf("export async function displayProactiveSupportNotification");
   const actionsIndex = proactiveSupport.indexOf("actions: [", fnIndex);
   const actionsBody = proactiveSupport.slice(actionsIndex, proactiveSupport.indexOf("],", actionsIndex));
-  assert.ok(actionsBody.includes('{ title: "Need ARC", pressAction: { id: ACTION_ACT_NOW } }'));
+  assert.ok(actionsBody.includes('{ title: "ARC Act", pressAction: { id: ACTION_ACT_NOW } }'));
 });
 
 test("live/ActiveTaskScreen.tsx: handleContinuationArc no longer takes an 'urge' track, calls no openUrgeArc, and the continuation-loop chip for it is gone", () => {

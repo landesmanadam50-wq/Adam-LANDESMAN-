@@ -2697,7 +2697,7 @@ export default function ActiveTaskScreen({
                 <Text style={styles.chipText}>להקטין את המשימה</Text>
               </Pressable>
               <Pressable style={styles.chip} onPress={() => handleContinuationArc()}>
-                <Text style={styles.chipText}>Need ARC</Text>
+                <Text style={styles.chipText}>ARC Act</Text>
               </Pressable>
               <Pressable style={styles.chip} onPress={handleContinuationFinish}>
                 <Text style={styles.chipText}>סיום המשימה</Text>
@@ -2794,7 +2794,7 @@ export default function ActiveTaskScreen({
                   });
                 }}
               >
-                <Text style={styles.secondaryButtonText}>Need ARC</Text>
+                <Text style={styles.secondaryButtonText}>ARC Act</Text>
               </Pressable>
             </View>
 

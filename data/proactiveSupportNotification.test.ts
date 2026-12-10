@@ -50,7 +50,7 @@ test("Need ARC Expansion task, Stage 4: exactly ONE real action button -- 'Need 
   const fnIndex = module_.indexOf("export async function displayProactiveSupportNotification");
   const actionsIndex = module_.indexOf("actions: [", fnIndex);
   const actionsBody = module_.slice(actionsIndex, actionsIndex + 300);
-  assert.ok(actionsBody.includes('{ title: "Need ARC", pressAction: { id: ACTION_ACT_NOW } }'));
+  assert.ok(actionsBody.includes('{ title: "ARC Act", pressAction: { id: ACTION_ACT_NOW } }'));
   assert.ok(!actionsBody.includes("ACTION_URGE"));
   assert.ok(!module_.includes("ACTION_URGE"), "the ACTION_URGE constant itself must be gone");
   assert.ok(!actionsBody.includes("😟") && !actionsBody.includes("🙂") && !actionsBody.includes("😄"), "no smiley rating buttons may remain");

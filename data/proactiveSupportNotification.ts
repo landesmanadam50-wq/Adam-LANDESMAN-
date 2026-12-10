@@ -99,7 +99,7 @@ export async function displayProactiveSupportNotification(taskId: string, now: D
         autoCancel: true,
         pressAction: { id: "default" },
         actions: [
-          { title: "Need ARC", pressAction: { id: ACTION_ACT_NOW } },
+          { title: "ARC Act", pressAction: { id: ACTION_ACT_NOW } },
         ],
       },
     });

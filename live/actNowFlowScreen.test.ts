@@ -936,9 +936,9 @@ test("proceedPastArcManifest() only ever routes to the resumeEnjoyStage deep lin
   assert.ok(fnBody.includes('router.replace({ pathname: "/tasks/[id]", params: { id: taskId, resumeEnjoyStage: "1" } });'));
 });
 
-test("the title/restart-button strings are fully renamed to 'Need ARC' -- no leftover 'קשה לפעול' anywhere in this screen", () => {
+test("the title/restart-button strings are fully renamed to 'ARC Act' -- no leftover 'קשה לפעול' anywhere in this screen", () => {
   assert.ok(!screen.includes("קשה לפעול"));
-  assert.ok(screen.includes(">Need ARC<"));
+  assert.ok(screen.includes(">ARC Act<"));
 });
 
 // --- ARC Enjoy task, section 1/6: body-language preference priority ---

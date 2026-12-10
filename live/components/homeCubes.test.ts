@@ -88,7 +88,7 @@ test("Unified ARC Simplification: no mood smiley remains on FeelingCube -- a sin
   const fnIndex = homeCubes.indexOf("export function FeelingCube()");
   const fnBody = homeCubes.slice(fnIndex, homeCubes.indexOf("const styles = StyleSheet.create("));
   assert.ok(!fnBody.includes("😄") && !fnBody.includes("😟") && !fnBody.includes("🙂"));
-  assert.ok(fnBody.includes("Need ARC"));
+  assert.ok(fnBody.includes("ARC Act"));
   assert.ok(fnBody.includes('onPress={() => router.push("/act-now")}'));
   assert.ok(!fnBody.includes("arc-saving"));
   assert.ok(!fnBody.includes("ARC Save"));

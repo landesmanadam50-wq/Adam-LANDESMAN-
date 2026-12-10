@@ -954,10 +954,10 @@ class OverlayService : Service() {
     // moment the active task ends or the alert clears -- nothing
     // sticky, never a third button alongside urgeArcButtonView.
     actNowButtonView?.visibility = View.VISIBLE
-    actNowButtonView?.text = if (isIdle && !hasNeedArcAlert) "ARC Feel" else "Need ARC"
+    actNowButtonView?.text = if (isIdle && !hasNeedArcAlert) "ARC Feel" else "ARC Act"
     needArcAlertView?.let { view ->
       if (isIdle && hasNeedArcAlert) {
-        view.text = "$needArcAlertTaskTitle · הגיע הזמן לתרגל Need ARC"
+        view.text = "$needArcAlertTaskTitle · הגיע הזמן לתרגל ARC Act"
         view.visibility = View.VISIBLE
       } else {
         view.visibility = View.GONE

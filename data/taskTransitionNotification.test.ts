@@ -92,7 +92,7 @@ test("'all done' renders the fixed message with zero actions -- current === null
 test("ARCHI -- Unified ARC Simplification: exactly 2 directly-visible actions when not all-done -- Need ARC / Start task; the old 😟/🙂 smiley rating is gone", () => {
   const fnIndex = module_.indexOf("export async function recomputeTaskTransitionNotification");
   const fnBody = module_.slice(fnIndex, module_.indexOf("export async function cancelTaskTransitionNotification"));
-  assert.ok(fnBody.includes('{ title: "Need ARC", pressAction: { id: ACTION_TRANSITION_ACT_NOW } }'));
+  assert.ok(fnBody.includes('{ title: "ARC Act", pressAction: { id: ACTION_TRANSITION_ACT_NOW } }'));
   assert.ok(fnBody.includes('{ title: "▶ התחל משימה", pressAction: { id: ACTION_TRANSITION_START_TASK } }'));
   assert.ok(!fnBody.includes("😟") && !fnBody.includes("🙂") && !fnBody.includes("😄"), "no smiley rating buttons may remain");
 });

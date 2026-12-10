@@ -41,7 +41,7 @@ export default function ReplanTimeScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>תכנון זמן מחדש</Text>
         <Pressable style={styles.hardToActButton} onPress={handleHardToAct}>
-          <Text style={styles.hardToActButtonText}>Need ARC</Text>
+          <Text style={styles.hardToActButtonText}>ARC Act</Text>
         </Pressable>
       </ScrollView>
       <FlexibleDailyScreen hideHomeOnlyCards />

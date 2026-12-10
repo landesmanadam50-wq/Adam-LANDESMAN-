@@ -26,7 +26,7 @@ test("the old 3-emoji check-in's successor renders the shared Need ARC / מעו�
   assert.ok(screen.includes("onChooseGreatPath={chooseGreatPath}"));
   assert.ok(!screen.includes("קשה לי להתחיל"));
   assert.ok(!screen.includes(">אני מוכן<"));
-  assert.ok(sharedChoice.includes(">Need ARC<"));
+  assert.ok(sharedChoice.includes(">ARC Act<"));
   assert.ok(sharedChoice.includes(">מעולה 😊<"));
 });
 

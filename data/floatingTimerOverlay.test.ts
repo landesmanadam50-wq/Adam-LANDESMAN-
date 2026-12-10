@@ -895,7 +895,7 @@ test("renderNow() gates actNowButtonView's own content by state -- ARC Feel task
   const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("val hasNeedArcAlert = needArcAlertTaskId.isNotEmpty()"));
   assert.ok(fnBody.includes("actNowButtonView?.visibility = View.VISIBLE"));
-  assert.ok(fnBody.includes('actNowButtonView?.text = if (isIdle && !hasNeedArcAlert) "ARC Feel" else "Need ARC"'));
+  assert.ok(fnBody.includes('actNowButtonView?.text = if (isIdle && !hasNeedArcAlert) "ARC Feel" else "ARC Act"'));
   assert.ok(!fnBody.includes("urgeArcButtonView?.visibility = if (isIdle"), "ARC Urge's own visibility must never be driven by isIdle/hasNeedArcAlert -- it has its own, separate isActivelyPerformingTask gate");
 });
 
@@ -906,7 +906,7 @@ test("renderNow() shows the dedicated needArcAlertView row (task title + 'הגי
   assert.ok(blockIndex !== -1);
   const blockBody = fnBody.slice(blockIndex, blockIndex + 300);
   assert.ok(blockBody.includes("if (isIdle && hasNeedArcAlert) {"));
-  assert.ok(blockBody.includes("הגיע הזמן לתרגל Need ARC"));
+  assert.ok(blockBody.includes("הגיע הזמן לתרגל ARC Act"));
   assert.ok(blockBody.includes("view.visibility = View.VISIBLE"));
   assert.ok(blockBody.includes("view.visibility = View.GONE"));
 });

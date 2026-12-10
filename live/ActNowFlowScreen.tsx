@@ -2007,7 +2007,7 @@ export default function ActNowFlowScreen({
                 <Text style={styles.primaryButtonText}>המשך למשימה</Text>
               </Pressable>
               <Pressable style={styles.secondaryButton} onPress={() => void restartFlow()}>
-                <Text style={styles.secondaryButtonText}>Need ARC</Text>
+                <Text style={styles.secondaryButtonText}>ARC Act</Text>
               </Pressable>
             </View>
           )}
@@ -2285,7 +2285,7 @@ export default function ActNowFlowScreen({
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.centered}>
-          <Text style={styles.title}>Need ARC</Text>
+          <Text style={styles.title}>ARC Act</Text>
           <Text style={styles.prompt}>לבצע ARC Manifest?</Text>
           <View style={styles.row}>
             <Pressable style={styles.primaryButton} onPress={chooseArcManifest}>
@@ -2304,7 +2304,7 @@ export default function ActNowFlowScreen({
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.centered}>
-          <Text style={styles.title}>Need ARC</Text>
+          <Text style={styles.title}>ARC Act</Text>
           <Text style={styles.prompt}>בחר מניפסט</Text>
           <View style={styles.chipRow}>
             {eligibleManifests.map((manifest) => (
@@ -2327,7 +2327,7 @@ export default function ActNowFlowScreen({
     return (
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
-          <Text style={styles.title}>Need ARC</Text>
+          <Text style={styles.title}>ARC Act</Text>
           <View style={styles.circleWrap}>
             <ArcBodyMantraCircle
               stage="encoding"
@@ -2388,7 +2388,7 @@ export default function ActNowFlowScreen({
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.centered}>
-          <Text style={styles.title}>Need ARC</Text>
+          <Text style={styles.title}>ARC Act</Text>
           <Text style={styles.prompt}>הפעולה הראשונה</Text>
           <TimerDurationStepper
             minutes={shortActionMinutes}
@@ -3272,7 +3272,7 @@ export default function ActNowFlowScreen({
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.title}>Need ARC</Text>
+        <Text style={styles.title}>ARC Act</Text>
         {session.currentStep === "ability_rating" && renderAbilityRating()}
         {session.currentStep === "competing_urge_check" && renderCompetingUrgeCheck()}
         {session.currentStep === "competing_urge_intensity" && renderCompetingUrgeIntensity()}

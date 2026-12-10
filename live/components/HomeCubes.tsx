@@ -129,7 +129,7 @@ export function FeelingCube() {
       {!collapsed && (
         <View style={styles.body}>
           <Pressable style={styles.feelingButton} onPress={() => router.push("/act-now")}>
-            <Text style={styles.feelingLabel}>Need ARC</Text>
+            <Text style={styles.feelingLabel}>ARC Act</Text>
           </Pressable>
         </View>
       )}
