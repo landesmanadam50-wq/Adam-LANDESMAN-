@@ -575,9 +575,33 @@ test("every ArcBodyMantraCircle call (the circle-driven steps, encoding, and the
     arousalModeOccurrences += source.split("arousalMode={resolveBodyLanguageArousalMode(session.selectedBodyLanguageOptionIds)}").length - 1;
     arousalModeOccurrences += source.split("arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}").length - 1;
     arousalModeOccurrences += source.split("arousalMode={resolveBodyLanguageArousalMode(session.selectedPositiveBodyLanguageOptionIds)}").length - 1;
+    // MethodUnify Stage 7: ability_encoding's own circle reads the
+    // single-select ability body-language field, wrapped as a one-
+    // element array (or empty for "custom"/null) -- a fourth, separate
+    // arousalMode spelling to count alongside the three above.
+    arousalModeOccurrences += source.split(
+      'arousalMode={resolveBodyLanguageArousalMode(\n            session.selectedAbilityBodyLanguageOptionId && session.selectedAbilityBodyLanguageOptionId !== "custom" ? [session.selectedAbilityBodyLanguageOptionId] : []\n          )}'
+    ).length - 1;
   }
   assert.ok(occurrences >= 3, "expected at least the circle-step, encoding, and ARC Manifest pages' ArcBodyMantraCircle calls");
   assert.equal(arousalModeOccurrences, occurrences, "every ArcBodyMantraCircle call must pass arousalMode");
+});
+
+test("MethodUnify Stage 7: the ability_encoding branch reuses the EXACT SAME circle/body-scan machinery as positive-feeling encoding's own spreading phase -- same stage, same resolveBodyLanguageInstructionLines, the identity's pre-configured ability mantra (never a fresh mantra_selection phase), and a custom-text fallback for a non-catalog ability body-language choice", () => {
+  const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "ability_encoding") {');
+  assert.ok(fnIndex !== -1);
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 1600);
+  assert.ok(
+    fnBody.includes(
+      'session.selectedAbilityBodyLanguageOptionId && session.selectedAbilityBodyLanguageOptionId !== "custom"\n        ? resolveBodyLanguageInstructionLines([session.selectedAbilityBodyLanguageOptionId])\n        : session.customAbilityBodyLanguageText\n        ? [session.customAbilityBodyLanguageText]\n        : [];'
+    ),
+    "a known catalog option resolves its own declarative line; a custom choice falls back to the raw text; neither resolves to an empty line"
+  );
+  assert.ok(fnBody.includes('stage="encoding"'), "must reuse the exact same visual stage as positive-feeling encoding");
+  assert.ok(fnBody.includes('mantra={session.abilityMantraText ?? ""}'), "the pre-configured ability mantra, never a freshly-chosen one");
+  assert.ok(fnBody.includes("belowCircleLines={[...abilityBodyLanguageLines, copy.instruction]}"));
+  assert.ok(fnBody.includes("openingRegions={session.abilityOpeningRegions}"));
+  assert.ok(!fnBody.includes("mantra_selection"), "there is no analogous mantra-selection sub-phase here -- the ability mantra was already chosen once in ARC Behaviour");
 });
 
 test("finishing the flow also captures and saves the one shared SupportiveExperienceContext (section 8's own 'one shared mechanism'), tagged with origin kind 'need_arc'", () => {

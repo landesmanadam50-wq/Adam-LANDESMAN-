@@ -312,6 +312,46 @@ export default function ActNowCircleStepRenderer({
     );
   }
 
+  /**
+   * MethodUnify Stage 7: a dedicated, single-phase encoding exercise
+   * for the ability dimension -- reached only when a real ability gap
+   * exists (arc/actNowFlow.ts's resolveAbilityGap > 0, decided once at
+   * the "encoding" step's own case in resolveNextStepForSession), and
+   * never otherwise. Reuses the EXACT SAME circle/mantra/body-scan
+   * machinery as positive-feeling encoding's own "spreading" phase --
+   * same ArcBodyMantraCircle, same resolveBodyLanguageInstructionLines,
+   * same stage -- fed with the identity's pre-configured ability
+   * profile instead of a freshly-chosen one. There is no analogous
+   * mantra_selection sub-phase here: the ability mantra was already
+   * chosen once in ARC Behaviour (confirmed decision: "auto-applied
+   * every time with no re-pick"), never re-picked per session.
+   */
+  if (session.currentStep === "ability_encoding") {
+    const abilityBodyLanguageLines =
+      session.selectedAbilityBodyLanguageOptionId && session.selectedAbilityBodyLanguageOptionId !== "custom"
+        ? resolveBodyLanguageInstructionLines([session.selectedAbilityBodyLanguageOptionId])
+        : session.customAbilityBodyLanguageText
+        ? [session.customAbilityBodyLanguageText]
+        : [];
+    return (
+      <View style={styles.circleWrap}>
+        <ArcBodyMantraCircle
+          stage="encoding"
+          mantra={session.abilityMantraText ?? ""}
+          belowCircleLines={[...abilityBodyLanguageLines, copy.instruction]}
+          presenceColor="#00B0FF"
+          contractionRegions={[]}
+          closureRegions={[]}
+          openingRegions={session.abilityOpeningRegions}
+          arousalMode={resolveBodyLanguageArousalMode(
+            session.selectedAbilityBodyLanguageOptionId && session.selectedAbilityBodyLanguageOptionId !== "custom" ? [session.selectedAbilityBodyLanguageOptionId] : []
+          )}
+          onAdvance={onAdvance}
+        />
+      </View>
+    );
+  }
+
   // Presence/Encoding Upgrade task, Part A: cut_thought is now its own
   // parent-owned multi-phase branch (same shape as the "encoding" one
   // right above), never a plain stageMap entry -- see this file's own
