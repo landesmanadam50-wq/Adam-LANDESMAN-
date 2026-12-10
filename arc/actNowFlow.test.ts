@@ -31,7 +31,6 @@ import {
   setUnpleasantFeelingName,
   reuseRegulationBodyLanguageForPositive,
   toggleBodyLanguageOption,
-  togglePositiveBodyLanguageOption,
   toggleContractionRegion,
   toggleUrgeBodyMark,
   toggleUrgeBodyMarkRegion,
@@ -43,9 +42,9 @@ import { resolveBodyLanguageInstructionLines } from "./bodyLanguageSecondPersonC
 
 const NOW = "2026-11-10T08:00:00.000Z";
 
-test("ACT_NOW_STEP_ORDER has exactly 25 steps (the original 19, plus Contextual Learning + ARC Urge task's own urge_body_mark/need_selection/need_answering_action_choice/side_view_imagery, plus the ARC Urge Choice Algorithm task's own competing_urge_intensity, plus the ARC Method Upgrade task's own choose_positive_body_language), in the display/lookup order, with no duplicates", () => {
-  assert.equal(ACT_NOW_STEP_ORDER.length, 25);
-  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 25);
+test("ACT_NOW_STEP_ORDER has exactly 27 steps (the original 19, plus Contextual Learning + ARC Urge task's own urge_body_mark/need_selection/need_answering_action_choice/side_view_imagery, plus the ARC Urge Choice Algorithm task's own competing_urge_intensity, plus the ARC Method Upgrade task's own choose_positive_body_language, plus the MethodUnify task's own ability_encoding/ability_rating), in the display/lookup order, with no duplicates", () => {
+  assert.equal(ACT_NOW_STEP_ORDER.length, 27);
+  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 27);
   assert.deepEqual(ACT_NOW_STEP_ORDER, [
     "competing_urge_check",
     "competing_urge_intensity",
@@ -71,9 +70,11 @@ test("ACT_NOW_STEP_ORDER has exactly 25 steps (the original 19, plus Contextual 
     "choose_positive_body_language",
     "regulation",
     "encoding",
+    "ability_encoding",
     "side_view_imagery",
+    "ability_rating",
   ]);
-  // side_view_imagery is deliberately appended at the END, never [0] -- createActNowSession's own default `currentStep: ACT_NOW_STEP_ORDER[0]` must stay "competing_urge_check" for every mode; createArcUrgeAcceptanceSession overrides currentStep explicitly instead, exactly like createArcUrgeCapabilitySession already does for its own opening step.
+  // side_view_imagery/ability_rating are deliberately appended at the END, never [0] -- createActNowSession's own default `currentStep: ACT_NOW_STEP_ORDER[0]` must stay "competing_urge_check" for every mode; createArcUrgeAcceptanceSession overrides currentStep explicitly instead, exactly like createArcUrgeCapabilitySession already does for its own opening step, and the MethodUnify task's own screen layer does the same for ability_rating.
   assert.equal(ACT_NOW_STEP_ORDER[0], "competing_urge_check");
   assert.ok(!ACT_NOW_STEP_ORDER.includes("goal_first_action" as never));
   assert.ok(!ACT_NOW_STEP_ORDER.includes("goal_desired_success" as never));
@@ -387,7 +388,7 @@ test("worked example א: low presence + unpleasant feeling -> competing urge -> 
   assert.equal(session.currentStep, "dwell_in_sensation");
   session = advanceActNowSession(session);
   assert.equal(session.currentStep, "choose_body_language");
-  session = toggleBodyLanguageOption(session, "open_chest");
+  session = toggleBodyLanguageOption(session, "regulation", "open_chest");
   session = advanceActNowSession(session);
   assert.equal(session.currentStep, "acceptance");
   session = advanceActNowSession(session);
@@ -437,7 +438,7 @@ test("worked example ה: strengthening a positive feeling without ever reaching 
   session = setFeelingSelection(session, "motivation", null);
   session = advanceActNowSession(session);
   assert.equal(session.currentStep, "choose_positive_body_language", "goal_feeling always leads to the independent positive body-language step now, never back to choose_body_language");
-  session = togglePositiveBodyLanguageOption(session, "open_hands");
+  session = toggleBodyLanguageOption(session, "positive", "open_hands");
   session = advanceActNowSession(session);
   assert.equal(session.currentStep, "regulation");
   session = advanceActNowSession(session);
@@ -459,7 +460,7 @@ test("ARC Method Upgrade task full walk: ARC Act WITH reinforcement -- regulatio
   session = answerUnpleasantFeelingCheck(session, "has_feeling");
   session = advanceActNowSession(session); // -> dwell_in_sensation
   session = advanceActNowSession(session); // -> choose_body_language
-  session = toggleBodyLanguageOption(session, "relax_shoulders"); // the REGULATION choice
+  session = toggleBodyLanguageOption(session, "regulation", "relax_shoulders"); // the REGULATION choice
   session = advanceActNowSession(session); // -> acceptance
   session = advanceActNowSession(session); // -> regulation
   session = advanceActNowSession(session); // -> acceptance_choice
@@ -467,7 +468,7 @@ test("ARC Method Upgrade task full walk: ARC Act WITH reinforcement -- regulatio
   session = setFeelingSelection(session, "capability", null);
   session = advanceActNowSession(session); // -> choose_positive_body_language
   assert.equal(session.currentStep, "choose_positive_body_language");
-  session = togglePositiveBodyLanguageOption(session, "straighten_back"); // a DIFFERENT option than regulation's own
+  session = toggleBodyLanguageOption(session, "positive", "straighten_back"); // a DIFFERENT option than regulation's own
   session = advanceActNowSession(session); // -> encoding
   assert.equal(session.currentStep, "encoding");
 
@@ -500,7 +501,7 @@ test("ARC Method Upgrade task full walk: ARC Act WITHOUT reinforcement (the 'rea
   session = answerUnpleasantFeelingCheck(session, "has_feeling");
   session = advanceActNowSession(session); // -> dwell_in_sensation
   session = advanceActNowSession(session); // -> choose_body_language
-  session = toggleBodyLanguageOption(session, "relax_shoulders");
+  session = toggleBodyLanguageOption(session, "regulation", "relax_shoulders");
   session = advanceActNowSession(session); // -> acceptance
   session = advanceActNowSession(session); // -> regulation
   session = advanceActNowSession(session); // -> acceptance_choice
@@ -725,13 +726,13 @@ test("marking a region contracted excludes exactly the body-language option(s) t
 });
 
 test("toggleBodyLanguageOption sets every one of the option's own region keys as 'opening_and_supportive', and ACCUMULATES across multiple selections (multi-select, not a replacement)", () => {
-  const session1 = toggleBodyLanguageOption(createActNowSession(null, NOW), "relax_shoulders");
+  const session1 = toggleBodyLanguageOption(createActNowSession(null, NOW), "regulation", "relax_shoulders");
   const expectedKeys1 = resolveBodyLanguageOptionRegionKeys("relax_shoulders");
   assert.equal(session1.openingRegions.length, expectedKeys1.length);
   assert.deepEqual(session1.selectedBodyLanguageOptionIds, ["relax_shoulders"]);
   assert.ok(session1.openingRegions.every((entry) => entry.role === "opening_and_supportive"));
 
-  const session2 = toggleBodyLanguageOption(session1, "open_chest");
+  const session2 = toggleBodyLanguageOption(session1, "regulation", "open_chest");
   const expectedKeys2 = resolveBodyLanguageOptionRegionKeys("open_chest");
   assert.deepEqual(session2.selectedBodyLanguageOptionIds, ["relax_shoulders", "open_chest"]);
   assert.equal(
@@ -742,64 +743,64 @@ test("toggleBodyLanguageOption sets every one of the option's own region keys as
 });
 
 test("toggleBodyLanguageOption toggling an already-selected option OFF removes it (and only it) from both selectedBodyLanguageOptionIds and openingRegions", () => {
-  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "relax_shoulders");
-  session = toggleBodyLanguageOption(session, "open_chest");
-  session = toggleBodyLanguageOption(session, "relax_shoulders");
+  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "regulation", "relax_shoulders");
+  session = toggleBodyLanguageOption(session, "regulation", "open_chest");
+  session = toggleBodyLanguageOption(session, "regulation", "relax_shoulders");
   assert.deepEqual(session.selectedBodyLanguageOptionIds, ["open_chest"]);
-  assert.deepEqual(session.openingRegions, toggleBodyLanguageOption(createActNowSession(null, NOW), "open_chest").openingRegions);
+  assert.deepEqual(session.openingRegions, toggleBodyLanguageOption(createActNowSession(null, NOW), "regulation", "open_chest").openingRegions);
 });
 
 test("toggleBodyLanguageOption deduplicates overlapping region/side keys between two selected options -- never writes the same (region, side) twice", () => {
-  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "raise_head");
-  session = toggleBodyLanguageOption(session, "straighten_neck");
+  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "regulation", "raise_head");
+  session = toggleBodyLanguageOption(session, "regulation", "straighten_neck");
   assert.deepEqual(session.selectedBodyLanguageOptionIds, ["raise_head", "straighten_neck"]);
   const scanNeckEntries = session.openingRegions.filter((entry) => entry.region === "scanNeck");
   assert.equal(scanNeckEntries.length, 1, "the same region/side must never be written twice even when two selected options both resolve to it");
 });
 
 test("toggleBodyLanguageOption refuses to mix the opening and calming arousal framings -- selecting a calming option clears every currently-selected opening option, and vice versa", () => {
-  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "open_chest");
-  session = toggleBodyLanguageOption(session, "relax_chest");
+  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "regulation", "open_chest");
+  session = toggleBodyLanguageOption(session, "regulation", "relax_chest");
   assert.deepEqual(session.selectedBodyLanguageOptionIds, ["relax_chest"], "selecting a calming option must drop the prior opening-framing selection");
 
-  session = toggleBodyLanguageOption(session, "open_hands");
+  session = toggleBodyLanguageOption(session, "regulation", "open_hands");
   assert.deepEqual(session.selectedBodyLanguageOptionIds, ["open_hands"], "selecting an opening option must drop the prior calming-framing selection");
 });
 
 test("light_smile toggles into selectedBodyLanguageOptionIds but contributes nothing to openingRegions (it has no region mapping at all)", () => {
-  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "open_chest");
-  session = toggleBodyLanguageOption(session, "light_smile");
+  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "regulation", "open_chest");
+  session = toggleBodyLanguageOption(session, "regulation", "light_smile");
   assert.deepEqual(session.selectedBodyLanguageOptionIds, ["open_chest", "light_smile"]);
   assert.equal(session.openingRegions.length, resolveBodyLanguageOptionRegionKeys("open_chest").length, "light_smile must add zero opening-region entries");
 });
 
 test("togglePositiveBodyLanguageOption is the independent positive sibling of toggleBodyLanguageOption: same accumulate/dedupe/arousal-exclusivity behavior, but writes selectedPositiveBodyLanguageOptionIds/positiveOpeningRegions and never touches the regulation fields", () => {
-  const session1 = togglePositiveBodyLanguageOption(createActNowSession(null, NOW), "relax_shoulders");
+  const session1 = toggleBodyLanguageOption(createActNowSession(null, NOW), "positive", "relax_shoulders");
   const expectedKeys1 = resolveBodyLanguageOptionRegionKeys("relax_shoulders");
   assert.deepEqual(session1.selectedPositiveBodyLanguageOptionIds, ["relax_shoulders"]);
   assert.equal(session1.positiveOpeningRegions.length, expectedKeys1.length);
   assert.deepEqual(session1.selectedBodyLanguageOptionIds, [], "must never write the regulation-only field");
   assert.deepEqual(session1.openingRegions, [], "must never write the regulation-only field");
 
-  const session2 = togglePositiveBodyLanguageOption(session1, "open_chest");
+  const session2 = toggleBodyLanguageOption(session1, "positive", "open_chest");
   assert.deepEqual(session2.selectedPositiveBodyLanguageOptionIds, ["relax_shoulders", "open_chest"], "accumulates, same as toggleBodyLanguageOption");
 
-  const session3 = togglePositiveBodyLanguageOption(session2, "relax_shoulders");
+  const session3 = toggleBodyLanguageOption(session2, "positive", "relax_shoulders");
   assert.deepEqual(session3.selectedPositiveBodyLanguageOptionIds, ["open_chest"], "toggling an already-selected option off removes only it");
 
-  const session4 = togglePositiveBodyLanguageOption(session3, "relax_chest");
+  const session4 = toggleBodyLanguageOption(session3, "positive", "relax_chest");
   assert.deepEqual(session4.selectedPositiveBodyLanguageOptionIds, ["relax_chest"], "selecting a calming option must drop the prior opening-framing selection, same exclusivity rule as toggleBodyLanguageOption");
 });
 
 test("reuseRegulationBodyLanguageForPositive copies selectedBodyLanguageOptionIds/openingRegions onto the positive fields, REPLACING (not merging with) whatever positive selection already existed, and is a safe no-op when regulation chose nothing", () => {
-  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "open_chest");
-  session = togglePositiveBodyLanguageOption(session, "relax_shoulders");
+  let session = toggleBodyLanguageOption(createActNowSession(null, NOW), "regulation", "open_chest");
+  session = toggleBodyLanguageOption(session, "positive", "relax_shoulders");
   assert.deepEqual(session.selectedBodyLanguageOptionIds, ["open_chest"]);
   assert.deepEqual(session.selectedPositiveBodyLanguageOptionIds, ["relax_shoulders"]);
 
   const reused = reuseRegulationBodyLanguageForPositive(session);
   assert.deepEqual(reused.selectedPositiveBodyLanguageOptionIds, ["open_chest"], "must replace, not merge with, the prior positive selection");
-  assert.deepEqual(reused.positiveOpeningRegions, toggleBodyLanguageOption(createActNowSession(null, NOW), "open_chest").openingRegions);
+  assert.deepEqual(reused.positiveOpeningRegions, toggleBodyLanguageOption(createActNowSession(null, NOW), "regulation", "open_chest").openingRegions);
   assert.deepEqual(reused.selectedBodyLanguageOptionIds, ["open_chest"], "must never alter the regulation field it copies from");
 
   const emptySession = createActNowSession(null, NOW);

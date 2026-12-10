@@ -906,7 +906,7 @@ test("bodyLanguagePrefs is loaded only once the trainee actually reaches choose_
   assert.ok(effectBody.includes("setBodyLanguagePrefs("));
 });
 
-test("ARC Method Upgrade task, Part A: renderChoosePositiveBodyLanguage is the independent positive sibling -- single posfeel_body_language tier only, writes selectedPositiveBodyLanguageOptionIds via togglePositiveBodyLanguageOption, and offers an explicit button to reuse the regulation body language", () => {
+test("MethodUnify task: renderChoosePositiveBodyLanguage is the independent positive sibling -- single posfeel_body_language tier only, writes selectedPositiveBodyLanguageOptionIds via the generic slot-based toggleBodyLanguageOption, and offers an explicit button to reuse the regulation body language", () => {
   const fnIndex = screen.indexOf("function renderChoosePositiveBodyLanguage() {");
   assert.ok(fnIndex !== -1);
   const fnBody = screen.slice(fnIndex, fnIndex + 1600);
@@ -914,7 +914,7 @@ test("ARC Method Upgrade task, Part A: renderChoosePositiveBodyLanguage is the i
   assert.ok(
     fnBody.includes('sortPositiveFeelingScopedByPreferenceBoost(\n      eligibleOptions,\n      bodyLanguagePrefs,\n      "posfeel_body_language",')
   );
-  assert.ok(fnBody.includes("updateSession((current) => togglePositiveBodyLanguageOption(current, optionId));"));
+  assert.ok(fnBody.includes('updateSession((current) => toggleBodyLanguageOption(current, "positive", optionId));'));
   assert.ok(fnBody.includes("selectedOptionIds={session!.selectedPositiveBodyLanguageOptionIds}"));
   assert.ok(fnBody.includes("updateSession((current) => reuseRegulationBodyLanguageForPositive(current))"));
   assert.ok(fnBody.includes("session!.selectedBodyLanguageOptionIds.length > 0"), "the reuse button must only show when regulation actually chose something");

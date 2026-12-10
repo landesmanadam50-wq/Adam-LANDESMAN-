@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { createActNowSession, togglePositiveBodyLanguageOption } from "./actNowFlow.ts";
+import { createActNowSession, toggleBodyLanguageOption } from "./actNowFlow.ts";
 import type { ActNowSessionState } from "./actNowFlow.ts";
 import type { ActNowSnapshot } from "./actNowSaving.ts";
 import {
@@ -105,14 +105,14 @@ test("applySavedArcExerciseToSession reapplies only the FIXED settings (feeling/
 // --- ARC Method Upgrade task, Part A: selectedPositiveBodyLanguageOptionIds round-trip ---
 
 test("createSavedArcExerciseFromSession captures the session's own selectedPositiveBodyLanguageOptionIds too, independent of the regulation field", () => {
-  const session = togglePositiveBodyLanguageOption(seededSession("task-A"), "relax_shoulders");
+  const session = toggleBodyLanguageOption(seededSession("task-A"), "positive", "relax_shoulders");
   const exercise = createSavedArcExerciseFromSession(session, "ex1", "need_arc", "2026-11-10T08:00:00.000Z");
   assert.deepEqual(exercise.selectedPositiveBodyLanguageOptionIds, ["relax_shoulders"]);
   assert.deepEqual(exercise.selectedBodyLanguageOptionIds, ["open_chest", "light_smile"], "the regulation field must stay exactly what it was, never conflated with the positive one");
 });
 
 test("applySavedArcExerciseToSession applies selectedPositiveBodyLanguageOptionIds onto the fresh session and re-derives positiveOpeningRegions from it (never stored on the record itself), independent of the regulation openingRegions it applies alongside it", () => {
-  const original = togglePositiveBodyLanguageOption(seededSession("task-A"), "relax_shoulders");
+  const original = toggleBodyLanguageOption(seededSession("task-A"), "positive", "relax_shoulders");
   const exercise = createSavedArcExerciseFromSession(original, "ex1", "need_arc", "2026-11-10T08:00:00.000Z");
   const fresh = createActNowSession("task-A", "2026-11-12T08:00:00.000Z");
   const applied = applySavedArcExerciseToSession(fresh, exercise);

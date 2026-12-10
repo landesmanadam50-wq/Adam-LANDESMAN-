@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createActNowSession, setFeelingSelection, toggleBodyLanguageOption, togglePositiveBodyLanguageOption } from "./actNowFlow.ts";
+import { createActNowSession, setFeelingSelection, toggleBodyLanguageOption } from "./actNowFlow.ts";
 import {
   captureSupportiveExperienceContextFromActNowSession,
   createSupportiveExperienceContextFromGreatPathChoice,
@@ -18,8 +18,8 @@ function buildNeedArcSession() {
   // one -- this helper sets the positive field for every ordinary
   // test in this file; the dedicated test right below confirms the
   // regulation field is genuinely ignored.
-  session = togglePositiveBodyLanguageOption(session, "straighten_back");
-  session = togglePositiveBodyLanguageOption(session, "relax_shoulders");
+  session = toggleBodyLanguageOption(session, "positive", "straighten_back");
+  session = toggleBodyLanguageOption(session, "positive", "relax_shoulders");
   return session;
 }
 
@@ -36,14 +36,14 @@ test("captureSupportiveExperienceContextFromActNowSession projects the session's
 
 test("ARC Method Upgrade task, Part A: captureSupportiveExperienceContextFromActNowSession genuinely ignores the regulation-only selectedBodyLanguageOptionIds -- a session with a DIFFERENT regulation selection than its positive one carries only the positive one forward", () => {
   let session = buildNeedArcSession();
-  session = toggleBodyLanguageOption(session, "relax_chest");
+  session = toggleBodyLanguageOption(session, "regulation", "relax_chest");
   const context = captureSupportiveExperienceContextFromActNowSession(session, { kind: "need_arc", taskId: "task-1" }, "ctx-reg", NOW);
   assert.deepEqual(context.selectedBodyLanguageOptionIds, ["straighten_back", "relax_shoulders"], "must reflect the positive field, never the regulation one");
   assert.deepEqual(session.selectedBodyLanguageOptionIds, ["relax_chest"], "sanity check: the regulation field really does hold something different");
 });
 
 test("ARC Method Upgrade task, Part A: captureSupportiveExperienceContextFromActNowSession produces an empty body-language context for the one path that can reach it without ever reinforcing a positive feeling (ARC Feel/ARC Urge self-acceptance's own early exit) -- even when a regulation selection exists", () => {
-  let session = toggleBodyLanguageOption(createActNowSession("task-1", NOW), "open_chest");
+  let session = toggleBodyLanguageOption(createActNowSession("task-1", NOW), "regulation", "open_chest");
   const context = captureSupportiveExperienceContextFromActNowSession(session, { kind: "need_arc", taskId: "task-1" }, "ctx-empty", NOW);
   assert.deepEqual(context.selectedBodyLanguageOptionIds, []);
   assert.deepEqual(context.bodyLanguageInstructionLines, []);

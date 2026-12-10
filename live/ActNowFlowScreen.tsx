@@ -26,7 +26,6 @@ import {
   setUnpleasantFeelingName,
   skipNeedAnsweringActionChoice,
   reuseRegulationBodyLanguageForPositive,
-  togglePositiveBodyLanguageOption,
   toggleContractionRegion,
   toggleUrgeBodyMarkRegion,
 } from "../arc/actNowFlow.ts";
@@ -970,7 +969,7 @@ export default function ActNowFlowScreen({
             (negativeFeelingKey ? resolveFeelingAutoSelectedByPreference(eligibleOptions, loaded, "feel_body_language", negativeFeelingKey, (option) => option.id) : null) ??
             (taskIdentityId ? resolveTaskAutoSelectedByPreference(eligibleOptions, loaded, "task_body_language", taskIdentityId, (option) => option.id) : null) ??
             resolveAutoSelectedByPreference(eligibleOptions, loaded, "body_language", (option) => option.id);
-          return winner ? toggleBodyLanguageOption(current, winner.id) : current;
+          return winner ? toggleBodyLanguageOption(current, "regulation", winner.id) : current;
         });
       }
       if (enteringStep === "choose_positive_body_language" && !autoSelectedPositiveBodyLanguageAppliedRef.current) {
@@ -990,7 +989,7 @@ export default function ActNowFlowScreen({
             resolvePositiveFeelingKey(current.selectedFeeling, current.customFeelingText),
             (option) => option.id
           );
-          return winner ? togglePositiveBodyLanguageOption(current, winner.id) : current;
+          return winner ? toggleBodyLanguageOption(current, "positive", winner.id) : current;
         });
       }
     });
@@ -2797,7 +2796,7 @@ export default function ActNowFlowScreen({
       ? sortTaskScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", taskIdentityId, (option) => option.id)
       : sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language");
     function handleToggle(optionId: BodyLanguageOptionId) {
-      updateSession((current) => toggleBodyLanguageOption(current, optionId));
+      updateSession((current) => toggleBodyLanguageOption(current, "regulation", optionId));
     }
     return (
       <View style={styles.stepBlock}>
@@ -2815,7 +2814,8 @@ export default function ActNowFlowScreen({
    * of renderChooseBodyLanguage above -- structurally identical
    * (same eligibility filter, same ActNowBodyLanguagePicker component),
    * but sorts/selects by the single posfeel_body_language tier only
-   * and writes selectedPositiveBodyLanguageOptionIds/togglePositiveBodyLanguageOption,
+   * and writes selectedPositiveBodyLanguageOptionIds via
+   * toggleBodyLanguageOption(current, "positive", id),
    * never the regulation fields. Adds one extra affordance the
    * regulation step doesn't need: an explicit button to reuse whatever
    * body language was already chosen for regulation, shown only when
@@ -2831,7 +2831,7 @@ export default function ActNowFlowScreen({
       (option) => option.id
     );
     function handleToggle(optionId: BodyLanguageOptionId) {
-      updateSession((current) => togglePositiveBodyLanguageOption(current, optionId));
+      updateSession((current) => toggleBodyLanguageOption(current, "positive", optionId));
     }
     return (
       <View style={styles.stepBlock}>

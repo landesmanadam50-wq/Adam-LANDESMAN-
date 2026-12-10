@@ -60,7 +60,7 @@ function walkToEncoding(): ActNowSessionState {
   assert.equal(session.currentStep, "dwell_in_sensation");
   session = advanceActNowSession(session); // -> choose_body_language
   assert.equal(session.currentStep, "choose_body_language");
-  session = toggleBodyLanguageOption(session, "open_hands");
+  session = toggleBodyLanguageOption(session, "regulation", "open_hands");
   session = advanceActNowSession(session); // unpleasantFeelingChoice === "has_feeling" -> acceptance, never regulation directly
   assert.equal(session.currentStep, "acceptance");
   session = advanceActNowSession(session); // ARC Method Upgrade task, Part A: acceptance -> regulation (moved before acceptance_choice)

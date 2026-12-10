@@ -93,7 +93,7 @@ test("choose_body_language's own auto-select applies ONLY when selectedBodyLangu
   assert.ok(effectBody.includes("taskIdentityId"));
   assert.ok(effectBody.includes('resolveTaskAutoSelectedByPreference(eligibleOptions, loaded, "task_body_language", taskIdentityId, (option) => option.id)'));
   assert.ok(effectBody.includes('resolveAutoSelectedByPreference(eligibleOptions, loaded, "body_language", (option) => option.id)'), "the truly-standalone fallback reuses the generic function directly against the plain global category -- same category renderChooseBodyLanguage's own last ternary branch already boosts by");
-  assert.ok(effectBody.includes("return winner ? toggleBodyLanguageOption(current, winner.id) : current;"));
+  assert.ok(effectBody.includes('return winner ? toggleBodyLanguageOption(current, "regulation", winner.id) : current;'));
   assert.ok(!effectBody.includes("resolvePositiveFeelingAutoSelectedByPreference"), "the positive-feeling tier call moved wholesale to choose_positive_body_language's own auto-select");
 });
 
@@ -108,7 +108,7 @@ test("ARC Method Upgrade task, Part A: choose_positive_body_language's own auto-
       'resolvePositiveFeelingAutoSelectedByPreference(\n            eligibleOptions,\n            loaded,\n            "posfeel_body_language",\n            resolvePositiveFeelingKey(current.selectedFeeling, current.customFeelingText),\n            (option) => option.id\n          );'
     )
   );
-  assert.ok(effectBody.includes("return winner ? togglePositiveBodyLanguageOption(current, winner.id) : current;"));
+  assert.ok(effectBody.includes('return winner ? toggleBodyLanguageOption(current, "positive", winner.id) : current;'));
 });
 
 test("renderGoalFeeling/renderChooseBodyLanguage themselves are completely untouched by this wiring -- same chip grid, same ActNowBodyLanguagePicker, same unconditional continue button -- the screens are NEVER skipped, and no new 'change selection' control exists anywhere in either function", () => {

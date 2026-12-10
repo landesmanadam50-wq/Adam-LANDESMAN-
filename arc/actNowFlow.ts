@@ -84,6 +84,30 @@ export type ActNowStepId =
   | "regulation"
   | "encoding"
   /**
+   * MethodUnify task, Phase 1/2: ARC Act's own first question, asked
+   * before anything else in the shared choice screen -- "how able do
+   * you feel to do the task right now?" (0-10). Only reached when the
+   * task identity has a configured requiredAbilityLevel (see
+   * arc/taskArcBehaviourSettings.ts); a session for an identity with no
+   * such profile skips this step entirely and starts at
+   * "competing_urge_check" exactly as before this task (the screen
+   * layer, not this function, decides the actual starting step -- see
+   * createActNowSession's own doc comment).
+   */
+  | "ability_rating"
+  /**
+   * MethodUnify task, Phase 1/2: reached only from "encoding" when
+   * resolveAbilityGap(requiredAbilityLevel, currentAbilityRating) > 0 --
+   * i.e. only when the trainee's own self-rated current ability falls
+   * short of the task identity's required level. Reuses the exact same
+   * mantra_selection -> spreading -> imagery circle machinery "encoding"
+   * itself uses (see live/components/ActNowCircleStepRenderer.tsx), fed
+   * with the ability body-language/mantra instead of the positive-
+   * feeling ones. Independent of (never replaces) positive-feeling
+   * encoding -- a session can visit both, either, or neither.
+   */
+  | "ability_encoding"
+  /**
    * Contextual Learning + ARC Urge task, Part C steps 2/3: ARC Urge
    * capability-track-only steps, reached from `sound_awareness` instead
    * of `unpleasant_feeling_check` (this track has no unpleasant-feeling
@@ -138,7 +162,9 @@ export const ACT_NOW_STEP_ORDER: readonly ActNowStepId[] = [
   "choose_positive_body_language",
   "regulation",
   "encoding",
+  "ability_encoding",
   "side_view_imagery",
+  "ability_rating",
 ];
 
 /** The 3-way answer at `unpleasant_feeling_check`. */
@@ -224,7 +250,7 @@ export interface ActNowSessionState {
    * separate from `selectedBodyLanguageOptionIds` above, even when the
    * trainee chooses to reuse the exact same option(s) (the "same body
    * language at both steps" case the plan explicitly requires to stay
-   * independent). Written only by `togglePositiveBodyLanguageOption`.
+   * independent). Written only by `toggleBodyLanguageOption(session, "positive", id)`.
    */
   selectedPositiveBodyLanguageOptionIds: BodyLanguageOptionId[];
   /**
@@ -267,6 +293,44 @@ export interface ActNowSessionState {
   needAnsweringActionDurationMinutes: number | null;
   /** True iff the trainee explicitly chose to skip picking a need-answering action (the ONE documented exception, between_tasks only) -- step 6's encoding then skips action imagery specifically, never the rest of encoding; step 7 never starts an action timer. */
   needAnsweringActionSkipped: boolean;
+  /**
+   * MethodUnify task, Phase 3: whether a competing urge was flagged for
+   * THIS session (set alongside competingUrgeIntensity). Dormant in
+   * this stage -- resolveNextStepForSession does not yet read it; a
+   * later stage re-gates the urge-coping steps (urge_body_mark/
+   * need_selection/need_answering_action_choice) by this flag instead
+   * of by mode, so a competing urge inside ARC Act is handled inline,
+   * in the SAME session, rather than by mutating `mode` mid-flight.
+   */
+  hasCompetingUrge: boolean;
+  /**
+   * MethodUnify task, Phase 1/2: the trainee's own 0-10 self-rating at
+   * `ability_rating`, and the task identity's configured required
+   * level (copied in once, at session creation -- see
+   * arc/taskArcBehaviourSettings.ts's TaskArcBehaviourSettings). Both
+   * null when the identity has no ability profile configured, in which
+   * case `ability_rating`/`ability_encoding` are never visited. The gap
+   * itself is deliberately NOT stored -- see resolveAbilityGap below.
+   */
+  currentAbilityRating: number | null;
+  requiredAbilityLevel: number | null;
+  /**
+   * MethodUnify task, Phase 1/2: the ability-encoding body language --
+   * SINGLE-select (unlike the two multi-select slots above), reusing
+   * the same BodyLanguageOptionId catalog. "custom" means
+   * customAbilityBodyLanguageText is the real value instead (same
+   * mutual-exclusivity convention as selectedFeeling/customFeelingText).
+   * Pre-filled once from the task identity's own configured profile at
+   * session creation, changeable mid-exercise but never forced to
+   * re-pick.
+   */
+  selectedAbilityBodyLanguageOptionId: BodyLanguageOptionId | "custom" | null;
+  customAbilityBodyLanguageText: string | null;
+  /** Derived from selectedAbilityBodyLanguageOptionId exactly like openingRegions/positiveOpeningRegions above -- empty when the selection is "custom"/null (no catalog entry to resolve regions from). Read only by `ability_encoding`'s own circle step. */
+  abilityOpeningRegions: BodyScanOpeningSelection[];
+  /** MethodUnify task, Phase 2: the ability mantra, same shape/independence as personalMantraId/personalMantraText -- pre-filled from the task identity's profile, changeable mid-exercise. */
+  abilityMantraId: string | null;
+  abilityMantraText: string | null;
   startedAt: string;
   completedAt: string | null;
 }
@@ -317,6 +381,14 @@ export function createActNowSession(
     needAnsweringActionText: null,
     needAnsweringActionDurationMinutes: null,
     needAnsweringActionSkipped: false,
+    hasCompetingUrge: false,
+    currentAbilityRating: null,
+    requiredAbilityLevel: null,
+    selectedAbilityBodyLanguageOptionId: null,
+    customAbilityBodyLanguageText: null,
+    abilityOpeningRegions: [],
+    abilityMantraId: null,
+    abilityMantraText: null,
     startedAt: now,
     completedAt: null,
   };
@@ -387,6 +459,13 @@ export function createActNowSession(
  */
 export function resolveNextStepForSession(session: ActNowSessionState): ActNowStepId | null {
   switch (session.currentStep) {
+    case "ability_rating":
+      // MethodUnify task, Phase 1/2: ARC Act's own first question (when
+      // the task identity has an ability profile at all -- otherwise
+      // the screen layer never starts a session on this step to begin
+      // with) always continues into the existing competing-urge/
+      // presence/feeling chain unchanged.
+      return "competing_urge_check";
     case "side_view_imagery":
       return "presence_rating";
     case "competing_urge_check":
@@ -503,8 +582,29 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       // path already resolved it before ever reaching regulation.
       return session.unpleasantFeelingChoice === "has_feeling" ? "acceptance_choice" : "encoding";
     case "encoding":
+      // MethodUnify task, Phase 1/2: ability-encoding is independent of
+      // (never replaces) positive-feeling encoding -- it runs
+      // afterward, only when a real gap exists, for every mode that
+      // can reach "encoding" at all (today that's effectively ARC Act
+      // only, since only a "task"-mode session ever has a
+      // requiredAbilityLevel set -- see arc/taskArcBehaviourSettings.ts).
+      return resolveAbilityGap(session.requiredAbilityLevel, session.currentAbilityRating) > 0 ? "ability_encoding" : null;
+    case "ability_encoding":
       return null;
   }
+}
+
+/**
+ * MethodUnify task, Phase 1/2: the ability gap is deliberately NEVER
+ * stored on the session -- it's always re-derived from the two raw
+ * numbers, exactly like resolveBodyLanguageArousalMode re-derives its
+ * own flag from selected option ids rather than caching it. 0 (no gap,
+ * no forced ability-encoding) whenever either number is unknown or the
+ * trainee's current rating already meets/exceeds the required one.
+ */
+export function resolveAbilityGap(requiredAbilityLevel: number | null, currentAbilityRating: number | null): number {
+  if (requiredAbilityLevel === null || currentAbilityRating === null) return 0;
+  return currentAbilityRating < requiredAbilityLevel ? requiredAbilityLevel - currentAbilityRating : 0;
 }
 
 /** Advances the session to resolveNextStepForSession's result, or leaves it unchanged if there's nothing more to advance to (either genuinely at the last step, or a "ready for action" early exit -- the caller's own screen decides which, via session.currentStep/its own choice fields, and calls finishFlow accordingly). */
@@ -677,6 +777,39 @@ export function setHeardSoundText(session: ActNowSessionState, heardSoundText: s
 /** Encoding's own "mantra_selection" phase confirm -- sets BOTH fields together exactly once per session (the caller already resolved/created the real arc/arcMantra.ts record via resolveOrCreateArcMantra before calling this). Never called again afterward; nothing downstream of mantra_selection re-resolves or changes either field. */
 export function setPersonalMantra(session: ActNowSessionState, personalMantraId: string, personalMantraText: string): ActNowSessionState {
   return { ...session, personalMantraId, personalMantraText };
+}
+
+/** MethodUnify task, Phase 1/2: the 0-10 self-rating at `ability_rating` -- same nullable/re-tap-clears convention as setPresenceRating. Never advances by itself. */
+export function setCurrentAbilityRating(session: ActNowSessionState, currentAbilityRating: number | null): ActNowSessionState {
+  return { ...session, currentAbilityRating };
+}
+
+/** MethodUnify task, Phase 1/2: copies the task identity's configured required ability level onto the session -- called once, at session creation, by the screen layer (arc/taskArcBehaviourSettings.ts holds the actual per-identity value). null means the identity has no ability profile configured at all. */
+export function setRequiredAbilityLevel(session: ActNowSessionState, requiredAbilityLevel: number | null): ActNowSessionState {
+  return { ...session, requiredAbilityLevel };
+}
+
+/**
+ * MethodUnify task, Phase 1/2: single-select setter (not a toggle, unlike
+ * toggleBodyLanguageOption below) for the ability body-language slot.
+ * `optionId === "custom"` means customText is the real value; any other
+ * id re-derives abilityOpeningRegions via the same shared projection
+ * every other body-language slot uses; `null` (nothing chosen yet, or
+ * explicitly cleared) empties both.
+ */
+export function setAbilityBodyLanguage(session: ActNowSessionState, optionId: BodyLanguageOptionId | "custom" | null, customText: string | null): ActNowSessionState {
+  const abilityOpeningRegions = optionId && optionId !== "custom" ? resolveOpeningRegionsForBodyLanguageOptions([optionId]) : [];
+  return {
+    ...session,
+    selectedAbilityBodyLanguageOptionId: optionId,
+    customAbilityBodyLanguageText: optionId === "custom" ? customText?.trim() || null : null,
+    abilityOpeningRegions,
+  };
+}
+
+/** MethodUnify task, Phase 2: sets both ability-mantra fields together, same shape as setPersonalMantra above. */
+export function setAbilityMantra(session: ActNowSessionState, abilityMantraId: string | null, abilityMantraText: string | null): ActNowSessionState {
+  return { ...session, abilityMantraId, abilityMantraText };
 }
 
 /** Step "שהייה בתחושה"'s own contraction marking -- a thin wrapper over arc/bodyScanSelection.ts's existing toggle, never a second, parallel contraction-array implementation. */
@@ -871,51 +1004,47 @@ export function resolveOpeningRegionsForBodyLanguageOptions(optionIds: readonly 
  * currently-selected option of the OTHER framing, then adds the new
  * one -- never a mixed-framing selection.
  */
-export function toggleBodyLanguageOption(session: ActNowSessionState, optionId: BodyLanguageOptionId): ActNowSessionState {
-  const option = ACT_NOW_BODY_LANGUAGE_OPTIONS.find((entry) => entry.id === optionId);
-  if (!option) return session;
-
-  const alreadySelected = session.selectedBodyLanguageOptionIds.includes(optionId);
-  let nextIds: BodyLanguageOptionId[];
-  if (alreadySelected) {
-    nextIds = session.selectedBodyLanguageOptionIds.filter((id) => id !== optionId);
-  } else {
-    const isCalming = option.arousalVariant === "calming";
-    const survivors = session.selectedBodyLanguageOptionIds.filter((id) => {
-      const other = ACT_NOW_BODY_LANGUAGE_OPTIONS.find((entry) => entry.id === id);
-      return (other?.arousalVariant === "calming") === isCalming;
-    });
-    nextIds = [...survivors, optionId];
-  }
-
-  return { ...session, selectedBodyLanguageOptionIds: nextIds, openingRegions: resolveOpeningRegionsForBodyLanguageOptions(nextIds) };
-}
-
 /**
- * ARC Method Upgrade task, Part A: the independent "positive" sibling
- * of `toggleBodyLanguageOption` above -- structurally identical (same
- * arousal-framing exclusivity rule), writing
- * `selectedPositiveBodyLanguageOptionIds`/`positiveOpeningRegions`
- * instead. Never reads or writes the regulation fields.
+ * MethodUnify task, Phase 1: generic multi-select toggle, parameterized
+ * by which independent slot it operates on -- replaces the former
+ * separate toggleBodyLanguageOption/togglePositiveBodyLanguageOption
+ * pair (byte-identical logic over two field pairs), per the project's
+ * own removal mandate against copy-pasted near-duplicates. Toggles
+ * optionId in/out of the chosen slot's selection and re-derives that
+ * slot's own opening-regions field from the FULL resulting selection
+ * (never an accumulate-without-dedup union) via
+ * resolveOpeningRegionsForBodyLanguageOptions above.
+ *
+ * A selection must stay purely one arousal framing or the other --
+ * ArcBodyMantraCircle's own `arousalMode` prop is a single session-wide
+ * value, so it has no way to render a mixed "opening" + "calming"
+ * selection correctly. Selecting an option whose own arousalVariant
+ * differs from what's already selected first drops every
+ * currently-selected option of the OTHER framing, then adds the new
+ * one -- never a mixed-framing selection.
  */
-export function togglePositiveBodyLanguageOption(session: ActNowSessionState, optionId: BodyLanguageOptionId): ActNowSessionState {
+export function toggleBodyLanguageOption(session: ActNowSessionState, slot: "regulation" | "positive", optionId: BodyLanguageOptionId): ActNowSessionState {
   const option = ACT_NOW_BODY_LANGUAGE_OPTIONS.find((entry) => entry.id === optionId);
   if (!option) return session;
 
-  const alreadySelected = session.selectedPositiveBodyLanguageOptionIds.includes(optionId);
+  const idsField = slot === "regulation" ? "selectedBodyLanguageOptionIds" : "selectedPositiveBodyLanguageOptionIds";
+  const regionsField = slot === "regulation" ? "openingRegions" : "positiveOpeningRegions";
+  const currentIds = session[idsField];
+
+  const alreadySelected = currentIds.includes(optionId);
   let nextIds: BodyLanguageOptionId[];
   if (alreadySelected) {
-    nextIds = session.selectedPositiveBodyLanguageOptionIds.filter((id) => id !== optionId);
+    nextIds = currentIds.filter((id) => id !== optionId);
   } else {
     const isCalming = option.arousalVariant === "calming";
-    const survivors = session.selectedPositiveBodyLanguageOptionIds.filter((id) => {
+    const survivors = currentIds.filter((id) => {
       const other = ACT_NOW_BODY_LANGUAGE_OPTIONS.find((entry) => entry.id === id);
       return (other?.arousalVariant === "calming") === isCalming;
     });
     nextIds = [...survivors, optionId];
   }
 
-  return { ...session, selectedPositiveBodyLanguageOptionIds: nextIds, positiveOpeningRegions: resolveOpeningRegionsForBodyLanguageOptions(nextIds) };
+  return { ...session, [idsField]: nextIds, [regionsField]: resolveOpeningRegionsForBodyLanguageOptions(nextIds) };
 }
 
 /**

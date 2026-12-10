@@ -167,7 +167,7 @@ export function applySavedArcExerciseToSession(session: ActNowSessionState, exer
     // auto-select-by-likes free to run for it, never pre-filled from
     // nothing. positiveOpeningRegions is re-derived here (never stored
     // on the record itself) via the same union function the session's
-    // own togglePositiveBodyLanguageOption/reuseRegulationBodyLanguageForPositive use.
+    // own toggleBodyLanguageOption/reuseRegulationBodyLanguageForPositive use.
     selectedPositiveBodyLanguageOptionIds: exercise.selectedPositiveBodyLanguageOptionIds,
     positiveOpeningRegions: resolveOpeningRegionsForBodyLanguageOptions(exercise.selectedPositiveBodyLanguageOptionIds),
   };

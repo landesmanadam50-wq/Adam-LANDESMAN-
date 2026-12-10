@@ -82,6 +82,18 @@ export const ACT_NOW_STEP_COPY: Record<ActNowStepId, ActNowStepCopy> = {
   // the mantra prop" pattern, never ActNowCircleStepRenderer's own
   // resolvedFeelingMantra (still blank at this point in the flow).
   side_view_imagery: { instruction: "אתה מתבונן בעצמך ובמצב שבו פעלת לפי הדחף, מהצד." },
+  // MethodUnify task, Phase 1/2: ARC Act's own first question -- only
+  // ever reached when the task identity has a configured
+  // requiredAbilityLevel (the screen layer skips straight to
+  // competing_urge_check otherwise, never asking this).
+  ability_rating: { instruction: "", question: "עד כמה אתה מרגיש מסוגל לבצע את המשימה כרגע?" },
+  // MethodUnify task, Phase 1/2: reached only when a real ability gap
+  // exists. The actual combined sentence (body language + mantra +
+  // spreading) is assembled by a dedicated resolver (a later stage,
+  // mirroring resolveEncodingSpreadMantra) -- this entry's own
+  // `instruction` is only the generic fallback frame for a configured
+  // identity whose body language/mantra are both still unset.
+  ability_encoding: { instruction: "אתה שם לב לגוף ומאפשר לתחושת המסוגלות להתפשט בתוכו." },
 };
 
 /**
