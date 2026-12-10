@@ -15,11 +15,13 @@ import {
   resolveBodyLanguageOptionRegionKeys,
   resolveEligibleBodyLanguageOptions,
   resolveEncodingCapabilityImageryMantra,
+  resolveAbilityGap,
   resolveEncodingImageryMantra,
   resolveNextStepForSession,
   resolveOpeningRegionsForBodyLanguageOptions,
   skipNeedAnsweringActionChoice,
   setCompetingUrgeIntensity,
+  setCurrentAbilityRating,
   setDesiredSuccessText,
   setFeelingSelection,
   setFirstActionText,
@@ -912,6 +914,101 @@ test("resolveEncodingCapabilityImageryMantra: mid_task imagines CONTINUING the a
   assert.equal(resolveEncodingCapabilityImageryMantra("between_tasks", "", null), "", "the one documented exception -- between tasks, no action chosen, skip imagery only");
   assert.equal(resolveEncodingCapabilityImageryMantra("mid_task", "", null), "", "never invented text for an empty action");
   assert.equal(resolveEncodingCapabilityImageryMantra(null, "לכתוב דוח", null), "", "defensive: a null taskPhase should never happen for a real session, but must never invent text either");
+});
+
+// --- MethodUnify Stage 10: ability-encoding end-to-end regression ---
+
+/** Walks the real ARC Act ready-for-action path (no positive feeling reinforced) from session creation through encoding, exactly as the screen does: ability_rating (if a profile is applied) -> competing_urge_check -> presence_rating -> unpleasant_feeling_check -> regulation -> encoding. */
+function walkToEncoding(session: ActNowSessionState): ActNowSessionState {
+  let current = session;
+  if (current.currentStep === "ability_rating") {
+    current = setCurrentAbilityRating(current, current.currentAbilityRating ?? 0);
+    current = advanceActNowSession(current);
+  }
+  assert.equal(current.currentStep, "competing_urge_check");
+  current = answerCompetingUrgeCheck(current, false);
+  assert.equal(current.currentStep, "presence_rating");
+  current = setPresenceRating(current, 8);
+  current = advanceActNowSession(current);
+  assert.equal(current.currentStep, "unpleasant_feeling_check");
+  current = answerUnpleasantFeelingCheck(current, "ready_for_action");
+  current = advanceActNowSession(current); // the screen's own explicit advance for mode "task"
+  assert.equal(current.currentStep, "regulation");
+  current = advanceActNowSession(current);
+  assert.equal(current.currentStep, "encoding");
+  return current;
+}
+
+test("MethodUnify Stage 10, no-gap scenario: a task identity with NO ability profile configured never visits ability_rating/ability_encoding at all -- encoding's own case returns null directly, exactly as before this task", () => {
+  const fresh = createActNowSession("t1", NOW);
+  // applyAbilityProfileToSession is a no-op for requiredMomentumLevel === null -- confirms the screen's own session-creation call site never invents a profile.
+  const session = applyAbilityProfileToSession(fresh, {
+    requiredMomentumLevel: null,
+    abilityBodyLanguageOptionId: null,
+    customAbilityBodyLanguageText: null,
+    abilityMantraId: null,
+    customAbilityMantraText: null,
+  });
+  assert.equal(session.currentStep, "competing_urge_check", "must start at the ordinary first step, never ability_rating");
+  const atEncoding = walkToEncoding(session);
+  assert.equal(resolveNextStepForSession(atEncoding), null, "no profile was ever configured -- resolveAbilityGap is 0 by construction, so encoding is terminal");
+});
+
+test("MethodUnify Stage 10, gap-present scenario: current ability rated below the identity's required level routes from encoding on to ability_encoding, which is itself terminal -- ARC Manifest/finishFlow (screen-owned, mode/returnTo-driven, currentStep-agnostic) remains reachable either way", () => {
+  const fresh = createActNowSession("t1", NOW);
+  let session = applyAbilityProfileToSession(fresh, {
+    requiredMomentumLevel: 7,
+    abilityBodyLanguageOptionId: "straighten_back",
+    customAbilityBodyLanguageText: null,
+    abilityMantraId: "capable",
+    customAbilityMantraText: null,
+  });
+  assert.equal(session.currentStep, "ability_rating", "ARC Act rates ability FIRST when a profile is configured");
+  session = setCurrentAbilityRating(session, 3); // below the required level of 7 -- a real gap
+  const atEncoding = walkToEncoding(session);
+  assert.equal(resolveAbilityGap(atEncoding.requiredAbilityLevel, atEncoding.currentAbilityRating), 4);
+  const afterEncoding = advanceActNowSession(atEncoding);
+  assert.equal(afterEncoding.currentStep, "ability_encoding", "mandatory action imagery already fired as part of encoding's own always-run imagery phase, strictly before this transition -- it is never skipped by the gap existing");
+  assert.equal(resolveNextStepForSession(afterEncoding), null, "ability_encoding is always terminal -- a tap there calls finishFlow directly (live/ActNowFlowScreen.tsx's own handleAbilityEncodingAdvance), never a further engine transition");
+  const completed = completeActNowSession(afterEncoding, NOW);
+  assert.ok(completed.completedAt, "completeActNowSession works identically regardless of which terminal step the session finished at");
+});
+
+test("MethodUnify Stage 10, no-gap-despite-profile scenario: a configured ability profile whose current rating already meets the required level skips ability_encoding entirely, exactly like the no-profile scenario", () => {
+  const fresh = createActNowSession("t1", NOW);
+  let session = applyAbilityProfileToSession(fresh, {
+    requiredMomentumLevel: 5,
+    abilityBodyLanguageOptionId: "raise_head",
+    customAbilityBodyLanguageText: null,
+    abilityMantraId: "will_succeed",
+    customAbilityMantraText: null,
+  });
+  session = setCurrentAbilityRating(session, 5); // meets the required level exactly -- no gap
+  const atEncoding = walkToEncoding(session);
+  assert.equal(resolveAbilityGap(atEncoding.requiredAbilityLevel, atEncoding.currentAbilityRating), 0);
+  assert.equal(resolveNextStepForSession(atEncoding), null, "a current rating at or above the required level must never route to ability_encoding");
+});
+
+test("MethodUnify Stage 10, custom override scenario: a freely-typed custom ability body-language/mantra choice (overriding the fixed catalog) carries through applyAbilityProfileToSession and the full walk to ability_encoding exactly like a catalog choice does", () => {
+  const fresh = createActNowSession("t1", NOW);
+  let session = applyAbilityProfileToSession(fresh, {
+    requiredMomentumLevel: 9,
+    abilityBodyLanguageOptionId: "custom",
+    customAbilityBodyLanguageText: "ידיים פתוחות לצדדים",
+    abilityMantraId: "custom",
+    customAbilityMantraText: "אני עומד בזה",
+  });
+  assert.equal(session.selectedAbilityBodyLanguageOptionId, "custom");
+  assert.equal(session.customAbilityBodyLanguageText, "ידיים פתוחות לצדדים");
+  assert.equal(session.abilityMantraId, "custom");
+  assert.equal(session.abilityMantraText, "אני עומד בזה");
+  assert.deepEqual(session.abilityOpeningRegions, [], "a custom body-language choice has no catalog option to derive opening regions from");
+  session = setCurrentAbilityRating(session, 2);
+  const atEncoding = walkToEncoding(session);
+  const afterEncoding = advanceActNowSession(atEncoding);
+  assert.equal(afterEncoding.currentStep, "ability_encoding");
+  assert.equal(afterEncoding.customAbilityBodyLanguageText, "ידיים פתוחות לצדדים", "the custom override survives the full walk unchanged");
+  assert.equal(afterEncoding.abilityMantraText, "אני עומד בזה");
 });
 
 test("MethodUnify Stage 6: applyAbilityProfileToSession leaves a session completely unchanged when requiredMomentumLevel is null -- never inventing an ability profile for an identity that never configured one", () => {
