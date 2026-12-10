@@ -546,7 +546,7 @@ test("ActNowBodyLanguagePicker is multi-select: selectedOptionIds is a list, eac
 test("the screen imports the multi-select toggleBodyLanguageOption (never the deleted single-select selectBodyLanguageOption), and wires selectedOptionIds/onToggle into the picker", () => {
   assert.ok(screen.includes("toggleBodyLanguageOption"));
   assert.ok(!screen.includes("selectBodyLanguageOption("), "the old single-select function must be fully removed, not just unused");
-  assert.ok(screen.includes("selectedOptionIds={session!.selectedBodyLanguageOptionIds}"));
+  assert.ok(screen.includes("selectedOptionIds={selectedOptionIds}"));
   assert.ok(screen.includes("onToggle={handleToggle}"));
 });
 
@@ -870,8 +870,8 @@ test("the title/restart-button strings are fully renamed to 'Need ARC' -- no lef
 
 // --- ARC Enjoy task, section 1/6: body-language preference priority ---
 
-test("renderChooseBodyLanguage wraps the already-eligible options with a preference boost -- a STABLE boost applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering, never changing which options are eligible, only their order; ARC Method Upgrade task, Part A: this step is regulation-only now (its own posfeel_body_language tier moved to choose_positive_body_language), so the feeling-scoped tier applies via resolveArcFeelKey for mode \"task\" too, falling back to task-scoped then the plain, global boost", () => {
-  const fnIndex = screen.indexOf("function renderChooseBodyLanguage() {");
+test("renderBodyLanguagePicker wraps the already-eligible options with a preference boost -- a STABLE boost applied strictly AFTER resolveEligibleBodyLanguageOptions' own eligibility filtering, never changing which options are eligible, only their order; MethodUnify task: the regulation slot's feeling-scoped tier applies via resolveArcFeelKey for mode \"task\" too, falling back to task-scoped then the plain, global boost, while the positive slot uses its own single posfeel_body_language tier -- both in the one generic, slot-parameterized function", () => {
+  const fnIndex = screen.indexOf('function renderBodyLanguagePicker(slot: "regulation" | "positive") {');
   const fnBody = screen.slice(fnIndex, fnIndex + 2200);
   assert.ok(fnBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);"));
   assert.ok(
@@ -889,7 +889,10 @@ test("renderChooseBodyLanguage wraps the already-eligible options with a prefere
     "the task-scoped boost must wrap eligibleOptions, never replace or precede its own eligibility filtering"
   );
   assert.ok(fnBody.includes('sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language")'), "the plain, global boost must remain as the fallback for a null taskIdentityId");
-  assert.ok(!fnBody.includes('"posfeel_body_language"'), "the positive-feeling tier call is gone from this step -- it moved wholesale to choose_positive_body_language");
+  assert.ok(
+    fnBody.includes('"posfeel_body_language"'),
+    "the positive-feeling tier is still here too -- MethodUnify merged both slots into this one function, it did not delete either tier"
+  );
 });
 
 test("bodyLanguagePrefs is loaded only once the trainee actually reaches choose_body_language -- never speculatively on mount, same convention as goal_first_action's own effect", () => {
@@ -904,16 +907,16 @@ test("bodyLanguagePrefs is loaded only once the trainee actually reaches choose_
   assert.ok(effectBody.includes("setBodyLanguagePrefs("));
 });
 
-test("MethodUnify task: renderChoosePositiveBodyLanguage is the independent positive sibling -- single posfeel_body_language tier only, writes selectedPositiveBodyLanguageOptionIds via the generic slot-based toggleBodyLanguageOption, and offers an explicit button to reuse the regulation body language", () => {
-  const fnIndex = screen.indexOf("function renderChoosePositiveBodyLanguage() {");
+test("MethodUnify task: renderBodyLanguagePicker's positive slot is the independent positive sibling -- single posfeel_body_language tier only, writes selectedPositiveBodyLanguageOptionIds via the generic slot-based toggleBodyLanguageOption, and offers an explicit button to reuse the regulation body language", () => {
+  const fnIndex = screen.indexOf('function renderBodyLanguagePicker(slot: "regulation" | "positive") {');
   assert.ok(fnIndex !== -1);
-  const fnBody = screen.slice(fnIndex, fnIndex + 1600);
+  const fnBody = screen.slice(fnIndex, fnIndex + 2200);
   assert.ok(fnBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);"));
   assert.ok(
-    fnBody.includes('sortScopedByPreferenceBoost(\n      eligibleOptions,\n      bodyLanguagePrefs,\n      "posfeel_body_language", { kind: "positiveFeeling", id: resolvePositiveFeelingKey(session!.selectedFeeling, session!.customFeelingText) },')
+    fnBody.includes('sortScopedByPreferenceBoost(\n            eligibleOptions,\n            bodyLanguagePrefs,\n            "posfeel_body_language", { kind: "positiveFeeling", id: resolvePositiveFeelingKey(session!.selectedFeeling, session!.customFeelingText) },')
   );
-  assert.ok(fnBody.includes('updateSession((current) => toggleBodyLanguageOption(current, "positive", optionId));'));
-  assert.ok(fnBody.includes("selectedOptionIds={session!.selectedPositiveBodyLanguageOptionIds}"));
+  assert.ok(fnBody.includes('updateSession((current) => toggleBodyLanguageOption(current, slot, optionId));'));
+  assert.ok(fnBody.includes("selectedOptionIds={selectedOptionIds}"));
   assert.ok(fnBody.includes("updateSession((current) => reuseRegulationBodyLanguageForPositive(current))"));
   assert.ok(fnBody.includes("session!.selectedBodyLanguageOptionIds.length > 0"), "the reuse button must only show when regulation actually chose something");
 });

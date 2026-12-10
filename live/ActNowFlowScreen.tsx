@@ -21,6 +21,7 @@ import {
   setNeedAnsweringActionChoice,
   setPersonalMantra,
   setCompetingUrgeIntensity,
+  setCurrentAbilityRating,
   setPresenceRating,
   setPresenceThoughtText,
   setUnpleasantFeelingName,
@@ -2755,29 +2756,48 @@ export default function ActNowFlowScreen({
     );
   }
 
-  function renderChooseBodyLanguage() {
-    // ARC Method Upgrade task, Part A: this step is now reached ONLY on
-    // the regulation (dwelling) branch -- a positive feeling is never
-    // yet known here, so the posfeel_body_language tier that used to
-    // run first is gone (it lives at choose_positive_body_language
-    // now). The negative-feeling tier applies to mode "task" too now
-    // (via resolveArcFeelKey on the unpleasant-feeling name), matching
-    // renderGoalFeeling's own negativeFeelingKey resolution one step
-    // later -- task-scoped, then the plain global boost, as before.
+  /**
+   * MethodUnify Stage 4: the one generic picker both body-language
+   * steps render through -- "regulation" is reached ONLY on the
+   * dwelling branch (a positive feeling is never yet known there, so
+   * it sorts/auto-selects by the negative-feeling tier, falling back
+   * to task-scoped then the plain global boost); "positive" is the
+   * independent sibling reached from goal_feeling, sorting/auto-
+   * selecting by the single posfeel_body_language tier only, and
+   * offering the one extra affordance regulation doesn't need: a
+   * button to reuse whatever body language was already chosen for
+   * regulation, shown only when there is one to reuse. Both write
+   * through the one generic toggleBodyLanguageOption(current, slot, id).
+   */
+  function renderBodyLanguagePicker(slot: "regulation" | "positive") {
     const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);
     const negativeFeelingKey = mode === "feel" || mode === "arc_urge_acceptance" ? feelingKey : resolveArcFeelKey(session!.unpleasantFeelingName);
-    const eligible = negativeFeelingKey
-      ? sortScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", { kind: "feeling", id: negativeFeelingKey }, (option) => option.id)
-      : taskIdentityId
-      ? sortScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", { kind: "task", id: taskIdentityId }, (option) => option.id)
-      : sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language");
+    const eligible =
+      slot === "positive"
+        ? sortScopedByPreferenceBoost(
+            eligibleOptions,
+            bodyLanguagePrefs,
+            "posfeel_body_language", { kind: "positiveFeeling", id: resolvePositiveFeelingKey(session!.selectedFeeling, session!.customFeelingText) },
+            (option) => option.id
+          )
+        : negativeFeelingKey
+        ? sortScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "feel_body_language", { kind: "feeling", id: negativeFeelingKey }, (option) => option.id)
+        : taskIdentityId
+        ? sortScopedByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "task_body_language", { kind: "task", id: taskIdentityId }, (option) => option.id)
+        : sortByPreferenceBoost(eligibleOptions, bodyLanguagePrefs, "body_language");
+    const selectedOptionIds = slot === "positive" ? session!.selectedPositiveBodyLanguageOptionIds : session!.selectedBodyLanguageOptionIds;
     function handleToggle(optionId: BodyLanguageOptionId) {
-      updateSession((current) => toggleBodyLanguageOption(current, "regulation", optionId));
+      updateSession((current) => toggleBodyLanguageOption(current, slot, optionId));
     }
     return (
       <View style={styles.stepBlock}>
         <Text style={styles.prompt}>{copy.question}</Text>
-        <ActNowBodyLanguagePicker eligibleOptions={eligible} selectedOptionIds={session!.selectedBodyLanguageOptionIds} onToggle={handleToggle} />
+        <ActNowBodyLanguagePicker eligibleOptions={eligible} selectedOptionIds={selectedOptionIds} onToggle={handleToggle} />
+        {slot === "positive" && session!.selectedBodyLanguageOptionIds.length > 0 && (
+          <Pressable style={styles.linkButton} onPress={() => updateSession((current) => reuseRegulationBodyLanguageForPositive(current))}>
+            <Text style={styles.linkButtonText}>השתמש באותה שפת גוף שבחרתי לוויסות</Text>
+          </Pressable>
+        )}
         <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => advanceActNowSession(current))}>
           <Text style={styles.primaryButtonText}>המשך</Text>
         </Pressable>
@@ -2786,38 +2806,22 @@ export default function ActNowFlowScreen({
   }
 
   /**
-   * ARC Method Upgrade task, Part A: the independent positive sibling
-   * of renderChooseBodyLanguage above -- structurally identical
-   * (same eligibility filter, same ActNowBodyLanguagePicker component),
-   * but sorts/selects by the single posfeel_body_language tier only
-   * and writes selectedPositiveBodyLanguageOptionIds via
-   * toggleBodyLanguageOption(current, "positive", id),
-   * never the regulation fields. Adds one extra affordance the
-   * regulation step doesn't need: an explicit button to reuse whatever
-   * body language was already chosen for regulation, shown only when
-   * there is one to reuse.
+   * MethodUnify Stage 4: ARC Act's own "rate your current ability"
+   * step -- reached first, before competing_urge_check, whenever the
+   * task identity has a configured ability profile (wired at session
+   * creation in a later stage); structurally identical to
+   * renderPresenceRating's own 0-10 ArcAddictionRatingRow pattern.
    */
-  function renderChoosePositiveBodyLanguage() {
-    const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);
-    const eligible = sortScopedByPreferenceBoost(
-      eligibleOptions,
-      bodyLanguagePrefs,
-      "posfeel_body_language", { kind: "positiveFeeling", id: resolvePositiveFeelingKey(session!.selectedFeeling, session!.customFeelingText) },
-      (option) => option.id
-    );
-    function handleToggle(optionId: BodyLanguageOptionId) {
-      updateSession((current) => toggleBodyLanguageOption(current, "positive", optionId));
-    }
+  function renderAbilityRating() {
     return (
       <View style={styles.stepBlock}>
         <Text style={styles.prompt}>{copy.question}</Text>
-        <ActNowBodyLanguagePicker eligibleOptions={eligible} selectedOptionIds={session!.selectedPositiveBodyLanguageOptionIds} onToggle={handleToggle} />
-        {session!.selectedBodyLanguageOptionIds.length > 0 && (
-          <Pressable style={styles.linkButton} onPress={() => updateSession((current) => reuseRegulationBodyLanguageForPositive(current))}>
-            <Text style={styles.linkButtonText}>השתמש באותה שפת גוף שבחרתי לוויסות</Text>
-          </Pressable>
-        )}
-        <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => advanceActNowSession(current))}>
+        <ArcAddictionRatingRow value={session!.currentAbilityRating} onChange={(value) => updateSession((current) => setCurrentAbilityRating(current, value))} label="מסוגלות" />
+        <Pressable
+          style={[styles.primaryButton, session!.currentAbilityRating === null && styles.primaryButtonDisabled]}
+          disabled={session!.currentAbilityRating === null}
+          onPress={() => updateSession((current) => advanceActNowSession(current))}
+        >
           <Text style={styles.primaryButtonText}>המשך</Text>
         </Pressable>
       </View>
@@ -3192,6 +3196,7 @@ export default function ActNowFlowScreen({
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <Text style={styles.title}>Need ARC</Text>
+        {session.currentStep === "ability_rating" && renderAbilityRating()}
         {session.currentStep === "competing_urge_check" && renderCompetingUrgeCheck()}
         {session.currentStep === "competing_urge_intensity" && renderCompetingUrgeIntensity()}
         {["competing_urge_stop", "competing_urge_awareness", "competing_urge_outside_view"].includes(session.currentStep) && renderCompetingUrgeStep()}
@@ -3220,8 +3225,8 @@ export default function ActNowFlowScreen({
             onAdvance={() => void advanceFromDwellInSensation()}
           />
         )}
-        {session.currentStep === "choose_body_language" && renderChooseBodyLanguage()}
-        {session.currentStep === "choose_positive_body_language" && renderChoosePositiveBodyLanguage()}
+        {session.currentStep === "choose_body_language" && renderBodyLanguagePicker("regulation")}
+        {session.currentStep === "choose_positive_body_language" && renderBodyLanguagePicker("positive")}
         {[
           "cut_thought",
           "presence_dual_attention",
@@ -3231,6 +3236,7 @@ export default function ActNowFlowScreen({
           "acceptance",
           "regulation",
           "encoding",
+          "ability_encoding",
         ].includes(session.currentStep) && (
           <ActNowCircleStepRenderer
             session={session}

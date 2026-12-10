@@ -117,9 +117,9 @@ test("renderGoalFeeling/renderChooseBodyLanguage themselves are completely untou
   assert.ok(goalFeelingFnBody.includes("onPress={() => updateSession((current) => advanceActNowSession(current))}"));
   assert.ok(!goalFeelingFnBody.includes("שנה בחירה"), "no new inline change-selection control -- the user's own explicit decision ruled this out");
 
-  const bodyLanguageFnIndex = screen.indexOf("function renderChooseBodyLanguage()");
+  const bodyLanguageFnIndex = screen.indexOf('function renderBodyLanguagePicker(slot: "regulation" | "positive")');
   const bodyLanguageFnBody = screen.slice(bodyLanguageFnIndex, screen.indexOf("\n  /**", bodyLanguageFnIndex));
-  assert.ok(bodyLanguageFnBody.includes("<ActNowBodyLanguagePicker eligibleOptions={eligible} selectedOptionIds={session!.selectedBodyLanguageOptionIds} onToggle={handleToggle} />"));
+  assert.ok(bodyLanguageFnBody.includes("<ActNowBodyLanguagePicker eligibleOptions={eligible} selectedOptionIds={selectedOptionIds} onToggle={handleToggle} />"));
   assert.ok(!bodyLanguageFnBody.includes("שנה בחירה"));
 });
 
