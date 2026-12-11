@@ -299,7 +299,7 @@ test("ActNowCircleStepRenderer's own 'mantra_selection' branch neuters the circl
   // ARC Method Upgrade task, Part A: widened (1800 -> 2000) -- the
   // openingRegions/arousalMode lines right above gained a doc comment
   // explaining the positiveOpeningRegions/selectedPositiveBodyLanguageOptionIds swap.
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 2000);
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 2600);
   assert.ok(fnBody.includes("const canConfirmMantra = !!selectedMantraId || mantraDraftText.trim().length > 0;"));
   assert.ok(fnBody.includes('onAdvance={noop}'));
   assert.ok(fnBody.includes("איזו מנטרה אתה רוצה לחזק?"));
@@ -415,7 +415,7 @@ test("ARC Method Upgrade task, Part B: encoding is a two-sub-phase local flow (s
 
 test("ARC Method Upgrade task, Part B: encoding's own two in-context likes -- positive body language (one row per selectedPositiveBodyLanguageOptionIds, naturally absent when empty) and the personal mantra (always shown, guarded only on personalMantraId existing)", () => {
   const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "encoding") {');
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 6900);
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 7600);
   assert.ok(fnBody.includes("session.selectedPositiveBodyLanguageOptionIds.length > 0 && ("));
   assert.ok(fnBody.includes("session.selectedPositiveBodyLanguageOptionIds.map((optionId) => {"));
   assert.ok(fnBody.includes("onPress={() => onLikePositiveBodyLanguage(optionId)}"));
@@ -1496,4 +1496,19 @@ test("handleNeedAnsweringActionLike increments arc/needAnsweringAction.ts's own 
   assert.ok(fnBody.includes("await saveNeedAnsweringActions(upsertNeedAnsweringActionInList(allActions, liked));"));
   assert.ok(fnBody.includes("setFeedbackLikedComponentKeys((prev) => new Set(prev).add(key));"));
   assert.ok(!fnBody.includes("incrementPreference("), "must never route through the generic unscoped preference system either");
+});
+
+// --- Stuck-flow fix + "ready for action" skip-feeling-encoding fix ---
+
+test("every encoding sub-screen passes its own stepId to ArcBodyMantraCircle, so a tap on one sub-screen (even the neutered mantra_selection circle) can never use up the next sub-screen's one-advance guard and freeze the flow", () => {
+  assert.ok(circleStepRenderer.includes('stepId="encoding_mantra_selection"'));
+  assert.ok(circleStepRenderer.includes("stepId={`encoding_${encodingPhase}`}"));
+  assert.ok(circleStepRenderer.includes('stepId="ability_encoding"'));
+});
+
+test("with no positive feeling to reinforce (ARC Act / ARC Urge going straight to action), the screen passes an effective encoding phase of 'imagery' -- no mantra question, no empty spreading screen -- and handleEncodingAdvance reads that same effective phase", () => {
+  assert.ok(screen.includes('const effectiveEncodingPhase: EncodingPhase = session && session.currentStep === "encoding" && shouldSkipFeelingEncoding(session) ? "imagery" : encodingPhase;'));
+  assert.ok(screen.includes("encodingPhase={effectiveEncodingPhase}"));
+  const handlerIndex = screen.indexOf("function handleEncodingAdvance()");
+  assert.ok(screen.slice(handlerIndex, handlerIndex + 200).includes('if (effectiveEncodingPhase === "spreading") {'));
 });

@@ -29,6 +29,8 @@ import {
   setHeardSoundText,
   setIdentifiedNeed,
   setNeedAnsweringActionChoice,
+  resolveRegulationOrEncoding,
+  shouldSkipFeelingEncoding,
   setOpeningRegion,
   setPersonalMantra,
   setPresenceRating,
@@ -179,7 +181,7 @@ test("MethodUnify Stage 11: hasCompetingUrge re-gates sound_awareness into the i
   session = { ...session, currentStep: "need_answering_action_choice" };
   assert.equal(resolveNextStepForSession(session), "acceptance_choice");
   session = { ...session, currentStep: "acceptance_choice" };
-  assert.equal(resolveNextStepForSession(session), "regulation", "mandatory action imagery is still reached -- mode \"task\" falls through acceptance_choice's own default case exactly like mode \"arc_urge_capability\" does");
+  assert.equal(resolveNextStepForSession(session), "encoding", "mandatory action imagery is still reached -- mode \"task\" falls through acceptance_choice's own default case exactly like mode \"arc_urge_capability\" does; no regulation body language was chosen, so the regulation screen is skipped");
 });
 
 test("MethodUnify Stage 11: sound_awareness WITHOUT hasCompetingUrge (the ordinary case) is completely unaffected -- still goes to unpleasant_feeling_check", () => {
@@ -188,7 +190,7 @@ test("MethodUnify Stage 11: sound_awareness WITHOUT hasCompetingUrge (the ordina
 
 // --- MethodUnify Stage 13: embedded-urge end-to-end regression ---
 
-test("MethodUnify Stage 13: a competing urge detected mid-task (intensity >=6) walks the full inline urge-coping sequence -- competing_urge_intensity -> ...presence... -> sound_awareness -> urge_body_mark -> need_selection -> need_answering_action_choice -> acceptance_choice -> regulation -> encoding -- with mode staying \"task\" at every single step (never mutated), every step visited exactly once (no repeated presence/dwelling/acceptance/regulation), and encoding reached as a genuinely terminal step exactly like any other ARC Act completion (mode \"task\" would fall through finishFlow's own mode === \"arc_urge_capability\"-only branch straight to the normal feedback/ARC-Manifest-eligible tail)", () => {
+test("MethodUnify Stage 13: a competing urge detected mid-task (intensity >=6) walks the full inline urge-coping sequence -- competing_urge_intensity -> ...presence... -> sound_awareness -> urge_body_mark -> need_selection -> need_answering_action_choice -> acceptance_choice -> encoding -- with mode staying \"task\" at every single step (never mutated), every step visited exactly once (no repeated presence/dwelling/acceptance/regulation), and encoding reached as a genuinely terminal step exactly like any other ARC Act completion (mode \"task\" would fall through finishFlow's own mode === \"arc_urge_capability\"-only branch straight to the normal feedback/ARC-Manifest-eligible tail)", () => {
   const visited: string[] = [];
   let session = createActNowSession("task-1", NOW);
   visited.push(session.currentStep);
@@ -242,12 +244,7 @@ test("MethodUnify Stage 13: a competing urge detected mid-task (intensity >=6) w
   assert.equal(session.currentStep, "acceptance_choice", "must not auto-advance -- the screen itself calls advanceActNowSession explicitly for mode \"task\"");
   session = advanceActNowSession(session);
   visited.push(session.currentStep);
-  assert.equal(session.currentStep, "regulation", "mandatory action imagery's own path -- never null, never ending the flow outright");
-  assert.equal(session.mode, "task");
-
-  session = advanceActNowSession(session);
-  visited.push(session.currentStep);
-  assert.equal(session.currentStep, "encoding");
+  assert.equal(session.currentStep, "encoding", "mandatory action imagery's own path -- never null, never ending the flow outright; regulation is skipped (no regulation body language was chosen)");
   assert.equal(session.mode, "task", "mode never mutated across the ENTIRE walk, start to finish");
   assert.equal(resolveNextStepForSession(session), null, "encoding is genuinely terminal here (no ability profile was ever applied in this test) -- the screen's own finishFlow takes over from here, exactly like any other ARC Act completion");
 
@@ -385,7 +382,7 @@ test("setPersonalMantra sets both personalMantraId/personalMantraText together, 
 test("unpleasant_feeling_check branches on the 3-way choice: has_feeling -> unpleasant_feeling_name, strengthen_positive -> goal_feeling, ready_for_action -> regulation for mode \"task\" (Contextual Learning + ARC Urge task, Part B: action imagery is now mandatory) but still null for mode \"feel\" (unchanged -- ARC Feel has no action to imagine)", () => {
   assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_check", { unpleasantFeelingChoice: "has_feeling" })), "unpleasant_feeling_name");
   assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_check", { unpleasantFeelingChoice: "strengthen_positive" })), "goal_feeling");
-  assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_check", { unpleasantFeelingChoice: "ready_for_action" })), "regulation");
+  assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_check", { unpleasantFeelingChoice: "ready_for_action" })), "encoding", "no regulation body language chosen -- regulation skipped");
   assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_check", { unpleasantFeelingChoice: "ready_for_action", mode: "feel" })), null);
 });
 
@@ -433,8 +430,9 @@ test("acceptance always proceeds to regulation (ARC Method Upgrade task, Part A:
 
 test("acceptance_choice branches: strengthen_positive -> goal_feeling, ready_for_action (or unanswered) -> regulation for mode \"task\" (Contextual Learning + ARC Urge task, Part B), but still null for mode \"feel\" (unchanged)", () => {
   assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: "strengthen_positive" })), "goal_feeling");
-  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: "ready_for_action" })), "regulation");
-  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: null })), "regulation");
+  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: "ready_for_action" })), "encoding");
+  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: null })), "encoding");
+  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: "ready_for_action", selectedBodyLanguageOptionIds: ["straighten_back"] })), "regulation", "regulation is still shown when a regulation body language WAS chosen");
   assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: "ready_for_action", mode: "feel" })), null);
   assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { acceptanceChoice: null, mode: "feel" })), null);
 });
@@ -479,7 +477,7 @@ test("advanceActNowSession leaves the session unchanged once resolveNextStepForS
   const readyForActionFeel = atStep("acceptance_choice", { acceptanceChoice: "ready_for_action", mode: "feel" });
   assert.equal(advanceActNowSession(readyForActionFeel).currentStep, "acceptance_choice");
   const readyForActionTask = atStep("acceptance_choice", { acceptanceChoice: "ready_for_action" });
-  assert.equal(advanceActNowSession(readyForActionTask).currentStep, "regulation");
+  assert.equal(advanceActNowSession(readyForActionTask).currentStep, "encoding");
 });
 
 test("setPresenceRating sets the field (nullable, re-clearing included) and never advances by itself", () => {
@@ -1006,8 +1004,8 @@ test("need_answering_action_choice always proceeds to acceptance_choice -- selec
 });
 
 test("acceptance_choice's mandatory-imagery routing now ALSO covers mode \"arc_urge_capability\" (Part C step 6), alongside mode \"task\" -- this is the capability track's real path through this case, since unpleasantFeelingChoice stays null throughout that track", () => {
-  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { mode: "arc_urge_capability", acceptanceChoice: "ready_for_action" })), "regulation");
-  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { mode: "arc_urge_capability", acceptanceChoice: null })), "regulation");
+  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { mode: "arc_urge_capability", acceptanceChoice: "ready_for_action" })), "encoding");
+  assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { mode: "arc_urge_capability", acceptanceChoice: null })), "encoding");
   assert.equal(resolveNextStepForSession(atStep("acceptance_choice", { mode: "arc_urge_capability", acceptanceChoice: "strengthen_positive" })), "goal_feeling");
 });
 
@@ -1069,9 +1067,7 @@ function walkToEncoding(session: ActNowSessionState): ActNowSessionState {
   assert.equal(current.currentStep, "unpleasant_feeling_check");
   current = answerUnpleasantFeelingCheck(current, "ready_for_action");
   current = advanceActNowSession(current); // the screen's own explicit advance for mode "task"
-  assert.equal(current.currentStep, "regulation");
-  current = advanceActNowSession(current);
-  assert.equal(current.currentStep, "encoding");
+  assert.equal(current.currentStep, "encoding", "no regulation body language was chosen -- the regulation screen is skipped");
   return current;
 }
 
@@ -1190,4 +1186,20 @@ test("MethodUnify Stage 6: applyAbilityProfileToSession resolves the ability man
   assert.equal(result.abilityMantraId, "custom");
   assert.equal(result.abilityMantraText, "אני עומד בזה");
   assert.deepEqual(result.abilityOpeningRegions, [], "a custom body-language choice has no catalog option to derive opening regions from");
+});
+
+// --- "Ready for action" fixes: no meaningless regulation/feeling-encoding screens ---
+
+test("resolveRegulationOrEncoding: regulation only when a regulation body language was chosen, otherwise straight to encoding", () => {
+  assert.equal(resolveRegulationOrEncoding(createActNowSession(null, NOW)), "encoding");
+  assert.equal(resolveRegulationOrEncoding({ ...createActNowSession(null, NOW), selectedBodyLanguageOptionIds: ["straighten_back"] }), "regulation");
+});
+
+test("shouldSkipFeelingEncoding: ARC Act / ARC Urge capability with no positive feeling skip the mantra + spreading screens; a chosen feeling, or ARC Feel / self-acceptance, never skip", () => {
+  assert.equal(shouldSkipFeelingEncoding(createActNowSession(null, NOW, "task")), true);
+  assert.equal(shouldSkipFeelingEncoding(createActNowSession(null, NOW, "arc_urge_capability")), true);
+  assert.equal(shouldSkipFeelingEncoding({ ...createActNowSession(null, NOW, "task"), selectedFeeling: "confidence" } as ActNowSessionState), false);
+  assert.equal(shouldSkipFeelingEncoding({ ...createActNowSession(null, NOW, "task"), customFeelingText: "שקט" }), false);
+  assert.equal(shouldSkipFeelingEncoding(createActNowSession(null, NOW, "feel")), false);
+  assert.equal(shouldSkipFeelingEncoding(createActNowSession(null, NOW, "arc_urge_acceptance")), false);
 });

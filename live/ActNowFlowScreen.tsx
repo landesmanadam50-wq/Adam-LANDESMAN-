@@ -31,6 +31,7 @@ import {
   reuseRegulationBodyLanguageForPositive,
   toggleContractionRegion,
   toggleUrgeBodyMarkRegion,
+  shouldSkipFeelingEncoding,
 } from "../arc/actNowFlow.ts";
 import type { ActNowSessionState, BodyLanguageOptionId } from "../arc/actNowFlow.ts";
 import BodyMapMagnifier from "./components/BodyMapMagnifier.tsx";
@@ -419,6 +420,15 @@ export default function ActNowFlowScreen({
    */
   const [prefillSource, setPrefillSource] = useState<SavedArcExercise | null>(null);
   const [encodingPhase, setEncodingPhase] = useState<EncodingPhase>("mantra_selection");
+  /**
+   * "Ready for action" skip-feeling-encoding fix: with no positive
+   * feeling to reinforce (the trainee went straight to action), encoding
+   * shows ONLY its mandatory action imagery -- the mantra question and
+   * the empty feeling-spreading screen are skipped (arc/actNowFlow.ts's
+   * shouldSkipFeelingEncoding). A tap on the imagery then finishes, via
+   * handleEncodingAdvance's own non-"spreading" branch.
+   */
+  const effectiveEncodingPhase: EncodingPhase = session && session.currentStep === "encoding" && shouldSkipFeelingEncoding(session) ? "imagery" : encodingPhase;
   /** Presence/Encoding Upgrade task, Part A: cut_thought's own local phase -- same "not a session field, not a new ActNowStepId" convention as encodingPhase above. */
   const [cutThoughtPhase, setCutThoughtPhase] = useState<CutThoughtPhase>("question");
   /** Presence/Encoding Upgrade task, Part B: encoding's own "mantra_selection" phase state -- loaded fresh every time "encoding" is (re-)entered, same per-step-load convention as bodyLanguagePrefs/feelSupportiveActions elsewhere in this screen. */
@@ -3290,7 +3300,7 @@ export default function ActNowFlowScreen({
   }
 
   function handleEncodingAdvance() {
-    if (encodingPhase === "spreading") {
+    if (effectiveEncodingPhase === "spreading") {
       setEncodingPhase("imagery");
       encodingTimeoutRef.current = setTimeout(() => finishEncodingOrAdvanceToAbility(), 2000);
       return;
@@ -3432,7 +3442,7 @@ export default function ActNowFlowScreen({
           <ActNowCircleStepRenderer
             session={session}
             copy={copy}
-            encodingPhase={encodingPhase}
+            encodingPhase={effectiveEncodingPhase}
             mode={mode}
             onAdvance={() => updateSession((current) => advanceActNowSession(current))}
             onEncodingAdvance={handleEncodingAdvance}

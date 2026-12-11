@@ -222,6 +222,12 @@ export default function ActNowCircleStepRenderer({
             // own doc comment in arc/actNowFlow.ts.
             openingRegions={session.positiveOpeningRegions}
             arousalMode={resolveBodyLanguageArousalMode(session.selectedPositiveBodyLanguageOptionIds)}
+            // Stuck-flow fix: every encoding sub-screen shares stage
+            // "encoding", so without its own stepId a tap here (even on
+            // this neutered circle) used up ArcBodyMantraCircle's
+            // one-advance-per-stage guard and the NEXT sub-screen
+            // ("spreading") then ignored every tap -- the flow froze.
+            stepId="encoding_mantra_selection"
             onAdvance={noop}
           />
           <Text style={styles.mantraQuestionText}>איזו מנטרה אתה רוצה לחזק?</Text>
@@ -290,6 +296,7 @@ export default function ActNowCircleStepRenderer({
           closureRegions={[]}
           openingRegions={session.positiveOpeningRegions}
           arousalMode={resolveBodyLanguageArousalMode(session.selectedPositiveBodyLanguageOptionIds)}
+          stepId={`encoding_${encodingPhase}`}
           onAdvance={onEncodingAdvance}
         />
         {/*
@@ -365,6 +372,7 @@ export default function ActNowCircleStepRenderer({
           arousalMode={resolveBodyLanguageArousalMode(
             session.selectedAbilityBodyLanguageOptionId && session.selectedAbilityBodyLanguageOptionId !== "custom" ? [session.selectedAbilityBodyLanguageOptionId] : []
           )}
+          stepId="ability_encoding"
           onAdvance={onAbilityEncodingAdvance}
         />
         {/*

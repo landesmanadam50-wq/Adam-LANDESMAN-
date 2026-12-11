@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { createArcUrgeCapabilitySession } from "./arcUrgeCapability.ts";
 import {
   advanceActNowSession,
+  createActNowSession,
+  resolveNextStepForSession,
   answerAcceptanceChoice,
   resolveEncodingCapabilityImageryMantra,
   setFeelingSelection,
@@ -85,11 +87,11 @@ function walkToEncoding(
     // convention as answerUnpleasantFeelingCheck -- the screen's own
     // button handler (never this function) is what calls
     // advanceActNowSession for every mode except "feel" (Part B's own
-    // mandatory-imagery fix), landing on "regulation", never ending
-    // the flow the way mode "feel" would.
+    // mandatory-imagery fix), never ending the flow the way mode
+    // "feel" would. "Ready for action" skip-regulation fix: no
+    // regulation body language was ever chosen on this route, so the
+    // meaningless regulation screen is skipped -- straight to encoding.
     assert.equal(session.currentStep, "acceptance_choice");
-    session = advanceActNowSession(session);
-    assert.equal(session.currentStep, "regulation");
     session = advanceActNowSession(session);
     assert.equal(session.currentStep, "encoding");
     return session;
@@ -147,19 +149,27 @@ test("between_tasks with neither the feeling reinforced NOR an action chosen: st
   assert.equal(session.resolvedFeelingMantra, "");
 });
 
-test("a presenceRating above 5 skips the entire presence sub-sequence (and, as a direct consequence, this track's own urge_body_mark/need_selection/need_answering_action_choice steps too, exactly like Need ARC's own unpleasant-feeling exploration) -- but still reaches encoding, never getting stuck, confirming resolveNextStepForSession's own 'never get stuck' discipline holds for this short-circuit path too", () => {
+test("ARC Urge always-cope fix: a presenceRating above 5 skips only the presence sub-sequence -- the urge's own body location, need and replacement action are still reached (never the unpleasant-feeling question), then encoding", () => {
   let session = createArcUrgeCapabilitySession(NOW, "between_tasks");
   session = advanceActNowSession(session); // -> competing_urge_awareness
   session = advanceActNowSession(session); // -> competing_urge_outside_view
   session = advanceActNowSession(session); // -> presence_rating
   session = setPresenceRating(session, 8); // >5
   session = advanceActNowSession(session);
-  assert.equal(session.currentStep, "unpleasant_feeling_check", "presence_rating's own >5 branch always goes here directly, bypassing sound_awareness -- the one place this track's own diversion to urge_body_mark lives");
-  assert.equal(session.identifiedNeedKey, null, "need identification was never reached on this path");
-  session = advanceActNowSession(session); // unpleasantFeelingChoice stays null -> "regulation" for this mode
-  assert.equal(session.currentStep, "regulation");
+  assert.equal(session.currentStep, "urge_body_mark");
   session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "need_selection");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "need_answering_action_choice");
+  session = advanceActNowSession(skipNeedAnsweringActionChoice(session));
+  assert.equal(session.currentStep, "acceptance_choice");
+  session = advanceActNowSession(session); // unanswered -> no regulation body language chosen -> encoding
   assert.equal(session.currentStep, "encoding");
+});
+
+test("ARC Urge always-cope fix: an ARC Act competing urge (hasCompetingUrge) with high presence also goes to urge_body_mark; an ordinary ARC Act session still goes to the unpleasant-feeling question", () => {
+  assert.equal(resolveNextStepForSession({ ...createActNowSession("t1", NOW), currentStep: "presence_rating", presenceRating: 8, hasCompetingUrge: true }), "urge_body_mark");
+  assert.equal(resolveNextStepForSession({ ...createActNowSession("t1", NOW), currentStep: "presence_rating", presenceRating: 8 }), "unpleasant_feeling_check");
 });
 
 test("createArcUrgeCapabilitySession creates a task-less session (mode arc_urge_capability, taskId null), with the competing-urge gate forced unconditionally to its 'yes' branch", () => {

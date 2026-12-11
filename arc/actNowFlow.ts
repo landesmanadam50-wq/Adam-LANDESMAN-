@@ -500,7 +500,13 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
     case "competing_urge_outside_view":
       return "presence_rating";
     case "presence_rating":
-      return session.presenceRating !== null && session.presenceRating <= 5 ? "cut_thought" : "unpleasant_feeling_check";
+      if (session.presenceRating !== null && session.presenceRating <= 5) return "cut_thought";
+      // ARC Urge always-cope fix: with an urge (the ARC Urge capability
+      // track, or a competing urge >=6 inside ARC Act), high presence
+      // skips only the presence-expansion sub-sequence -- never the
+      // urge's own body location / need / replacement action, and never
+      // the unpleasant-feeling question that has no meaning for an urge.
+      return session.mode === "arc_urge_capability" || session.hasCompetingUrge ? "urge_body_mark" : "unpleasant_feeling_check";
     case "cut_thought":
       // Presence/Encoding Upgrade task, Part A: "yes" walks the two new
       // intermediate steps; "no" (or, defensively, still-unanswered --
@@ -551,7 +557,7 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       // / "arc_urge_acceptance") keep today's behavior unchanged --
       // neither has an action to imagine, so this remains their real
       // end-of-flow exit.
-      return session.mode === "task" || session.mode === "arc_urge_capability" ? "regulation" : null;
+      return session.mode === "task" || session.mode === "arc_urge_capability" ? resolveRegulationOrEncoding(session) : null;
     case "unpleasant_feeling_name":
       return "dwell_in_sensation";
     case "dwell_in_sensation":
@@ -574,7 +580,7 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       // Contextual Learning + ARC Urge task, Part B/C: the ARC Urge
       // capability track's own "ready for action"/unanswered choice
       // here continues to regulation instead of ending the flow.
-      return session.mode === "task" || session.mode === "arc_urge_capability" ? "regulation" : null;
+      return session.mode === "task" || session.mode === "arc_urge_capability" ? resolveRegulationOrEncoding(session) : null;
     case "goal_feeling":
       // ARC Method Upgrade task, Part A: ALWAYS choose_positive_body_language
       // now -- the regulation and positive body-language selections are
@@ -631,6 +637,31 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
     case "ability_encoding":
       return null;
   }
+}
+
+/**
+ * "Ready for action" skip-regulation fix: the regulation screen ("המשך
+ * להעמיק בעדינות את הפתיחה") deepens the opening of a regulation body
+ * language -- with none chosen (the trainee went straight to action
+ * without working on a negative feeling: unpleasant_feeling_check's /
+ * acceptance_choice's "ready_for_action", or ARC Urge's need route) it
+ * has nothing to deepen, so the flow goes straight to encoding.
+ */
+export function resolveRegulationOrEncoding(session: ActNowSessionState): "regulation" | "encoding" {
+  return session.selectedBodyLanguageOptionIds.length > 0 ? "regulation" : "encoding";
+}
+
+/**
+ * "Ready for action" skip-feeling-encoding fix: true when encoding has
+ * no positive feeling to reinforce (none chosen this session) in a mode
+ * whose encoding still has a mandatory action imagery (ARC Act / ARC
+ * Urge capability). The screen then shows ONLY that action imagery --
+ * never the mantra question or the (empty) feeling-spreading screen,
+ * which have no meaning once the trainee chose to go straight to action.
+ */
+export function shouldSkipFeelingEncoding(session: Pick<ActNowSessionState, "mode" | "selectedFeeling" | "customFeelingText">): boolean {
+  const hasReinforcedFeeling = !!(session.selectedFeeling || session.customFeelingText?.trim());
+  return !hasReinforcedFeeling && (session.mode === "task" || session.mode === "arc_urge_capability");
 }
 
 /**
