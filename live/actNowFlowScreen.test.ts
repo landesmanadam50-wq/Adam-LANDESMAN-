@@ -1063,7 +1063,7 @@ test("the feedback phase renders only the rows for components actually used this
   // (only ever set once the action was actually performed) -- same
   // "like granted only after performance" discipline as the supportive-
   // action row above.
-  assert.ok(phaseBody.includes('mode === "arc_urge_capability" && needAnsweringActionTimerRun && ('));
+  assert.ok(phaseBody.includes('(mode === "arc_urge_capability" || session?.hasCompetingUrge) && needAnsweringActionTimerRun && ('));
   assert.ok(phaseBody.includes("onPress={() => void handleNeedAnsweringActionLike()}"));
   // "continue" becomes "finish" for mode "feel"/"arc_urge_capability"/"arc_urge_acceptance" -- none of the three ever offers ARC Manifest/the short-action timer.
   assert.ok(
@@ -1298,7 +1298,7 @@ test("renderNeedSelection exists, is wired to session.currentStep === \"need_sel
   assert.ok(!fnBody.includes("disabled={!session!") && !fnBody.includes("primaryButtonDisabled} onPress={() => updateSession((current) => advanceActNowSession"), "identification is optional (NEED_GENERAL_KEY's own fallback exists for exactly the no-selection case) -- continue is never gated, unlike goal_feeling's own mantra-gated button");
 });
 
-test("renderNeedAnsweringActionChoice exists, is wired to session.currentStep === \"need_answering_action_choice\" in the main render chain between need_selection and goal_feeling, offers history chips + a free-text draft + its own local (non-TimerDurationStepper) duration row, confirms only via confirmNeedAnsweringActionChoice (never a timer/usage call), and lets the trainee skip without being forced to choose", () => {
+test("renderNeedAnsweringActionChoice exists, is wired to session.currentStep === \"need_answering_action_choice\" in the main render chain between need_selection and goal_feeling, offers history chips + a free-text draft and NO duration (ARC Urge replacement-action task: the timer is set at the end of the ARC Urge), confirms only via confirmNeedAnsweringActionChoice (never a timer/usage call), and lets the trainee skip without being forced to choose", () => {
   assert.ok(screen.includes("function renderNeedAnsweringActionChoice()"));
   assert.ok(screen.includes('{session.currentStep === "need_answering_action_choice" && renderNeedAnsweringActionChoice()}'));
   const needSelectionIndex = screen.indexOf('{session.currentStep === "need_selection" && renderNeedSelection()}');
@@ -1311,7 +1311,7 @@ test("renderNeedAnsweringActionChoice exists, is wired to session.currentStep ==
   assert.ok(fnBody.includes("needAnsweringActions.map((action)"), "history chips come from this identified need's own saved actions, never a second list");
   assert.ok(fnBody.includes("selectExistingNeedAnsweringAction(action)"));
   assert.ok(!fnBody.includes("<TimerDurationStepper"), "TimerDurationStepper bundles its own 'התחל' (start) button -- this step is selection only, so it must never be reused here");
-  assert.ok(fnBody.includes("decrementAdjustableTimerMinutes") && fnBody.includes("incrementAdjustableTimerMinutes"), "the duration row is a plain local +/- stepper, reusing only the shared increment/decrement helpers, never a bundled start button");
+  assert.ok(!fnBody.includes("AdjustableTimerMinutes") && !fnBody.includes("TimerTotal"), "ARC Urge replacement-action task: no duration on this step -- it's set at the end of the ARC Urge");
   assert.ok(fnBody.includes("onPress={() => void confirmNeedAnsweringActionChoice()}"), "confirming routes through confirmNeedAnsweringActionChoice, never a direct advanceActNowSession call that would skip persistence");
   assert.ok(fnBody.includes("skipNeedAnsweringActionChoice(current)"), "the skip button must be reachable -- Part C step 4's own documented exception, never forcing a between-tasks pick");
 
@@ -1362,7 +1362,7 @@ test("ActNowFlowScreen's own mode prop is widened to include both new ARC Urge t
 
 // --- Contextual Learning + ARC Urge task, Part C step 7: finishFlow's own capability-track post-encoding tail ---
 
-test("finishFlow's capability-track branch is checked AFTER the returnTo===arc_focus/arc_behaviour branches (both unreachable for this task-less mode anyway) but BEFORE the task/feel tail below -- when taskPhase is between_tasks with a real, non-skipped chosen action, it bumps that action's own usageCount, persists it, creates+persists a NeedAnsweringActionTimerRun, syncs the floating overlay, and sets phase need_answering_action_timer -- never reaching the task/feel tail's own setPhase line", () => {
+test("ARC Urge replacement-action task: finishFlow's capability-track branch is checked AFTER the returnTo===arc_focus/arc_behaviour branches but BEFORE the task/feel tail -- in EVERY task phase, a real, non-skipped chosen action opens the end-of-ARC-Urge duration screen (need_answering_action_duration); otherwise straight to feedback", () => {
   const fnIndex = screen.indexOf("async function finishFlow(");
   const behaviourBranchIndex = screen.indexOf('if (returnTo === "arc_behaviour" && taskId) {', fnIndex);
   const capabilityBranchIndex = screen.indexOf('if (mode === "arc_urge_capability") {', fnIndex);
@@ -1371,18 +1371,47 @@ test("finishFlow's capability-track branch is checked AFTER the returnTo===arc_f
   assert.ok(capabilityBranchIndex < tailIndex, "the capability branch must be checked before the task/feel tail");
 
   const capabilityBranchBody = screen.slice(capabilityBranchIndex, screen.indexOf("// Likes Stage 4 (Persistent Task Identity task", capabilityBranchIndex));
-  assert.ok(capabilityBranchBody.includes('completed.taskPhase === "between_tasks" && completed.needAnsweringActionId && !completed.needAnsweringActionSkipped'));
-  assert.ok(capabilityBranchBody.includes("incrementNeedAnsweringActionUsage(target, nowIso)"));
-  assert.ok(capabilityBranchBody.includes("await saveNeedAnsweringActions(upsertNeedAnsweringActionInList(allActions, used));"), "the bumped usage must be persisted immediately, same discipline as every other usage increment in this codebase");
-  assert.ok(capabilityBranchBody.includes("createNeedAnsweringActionTimerRun("));
-  assert.ok(capabilityBranchBody.includes("completed.needAnsweringActionDurationMinutes ?? ADJUSTABLE_TIMER_DEFAULT_MINUTES"));
-  assert.ok(capabilityBranchBody.includes("await saveNeedAnsweringActionTimerRun(run);"));
-  assert.ok(capabilityBranchBody.includes("setNeedAnsweringActionTimerRun(run);"));
-  assert.ok(capabilityBranchBody.includes('setPhase("need_answering_action_timer");'));
-  assert.ok(capabilityBranchBody.includes("void syncFloatingTertiaryTimer({"));
-  // The not-eligible fallback (mid_task/before_task, or a between-tasks skip) -- straight to feedback, same tail shape as every other mode's default, but never reaching ARC-Manifest-eligibility logic (that's continuePastFeedback's own job, never called for this mode).
+  assert.ok(capabilityBranchBody.includes("if (await openNeedAnsweringActionDurationPhase(completed)) return;"));
+  assert.ok(!capabilityBranchBody.includes("between_tasks"), "no longer limited to between_tasks -- every task phase");
+  assert.ok(!capabilityBranchBody.includes("incrementNeedAnsweringActionUsage"), "usage is bumped only once the timer actually starts");
   assert.ok(capabilityBranchBody.includes('setPhase("feedback");'));
   assert.ok(!capabilityBranchBody.includes("setSkipManifestAfterFeedback"), "the capability branch must never set skipManifestAfterFeedback -- continuePastFeedback (the only reader) is never called for this mode");
+
+  // An inline competing urge inside a Need ARC task session gets the same end-of-ARC-Urge timer before the task's own tail.
+  const tailLineStart = screen.lastIndexOf("\n", tailIndex);
+  const beforeTail = screen.slice(capabilityBranchIndex, tailLineStart);
+  assert.ok(beforeTail.includes('if (mode === "task" && completed.hasCompetingUrge && (await openNeedAnsweringActionDurationPhase(completed))) return;'));
+
+  const openIndex = screen.indexOf("async function openNeedAnsweringActionDurationPhase(");
+  const openBody = screen.slice(openIndex, screen.indexOf("\n  }", openIndex));
+  assert.ok(openBody.includes("if (!completed.needAnsweringActionId || completed.needAnsweringActionSkipped) return false;"));
+  assert.ok(openBody.includes("setNeedAnsweringActionDurationSeconds(target?.durationSeconds ?? NEED_ANSWERING_ACTION_DEFAULT_DURATION_SECONDS);"), "pre-filled with the action's own last-used duration");
+  assert.ok(openBody.includes('setPhase("need_answering_action_duration");'));
+});
+
+test("ARC Urge replacement-action task: the need_answering_action_duration screen sets minutes AND seconds, and only its 'התחל' starts the timer -- bumping usage, remembering the duration on the action, persisting the run, syncing the floating overlay", () => {
+  const phaseIndex = screen.indexOf('if (phase === "need_answering_action_duration") {');
+  assert.ok(phaseIndex !== -1);
+  const phaseBody = screen.slice(phaseIndex, screen.indexOf('if (phase === "need_answering_action_timer"', phaseIndex));
+  for (const fn of ["decrementTimerTotalMinutes", "incrementTimerTotalMinutes", "decrementTimerTotalSeconds", "incrementTimerTotalSeconds"]) {
+    assert.ok(phaseBody.includes(fn), fn);
+  }
+  assert.ok(phaseBody.includes("דקות") && phaseBody.includes("שניות"));
+  assert.ok(phaseBody.includes("onPress={() => void startNeedAnsweringActionTimer()}"));
+
+  const startIndex = screen.indexOf("async function startNeedAnsweringActionTimer()");
+  const startBody = screen.slice(startIndex, screen.indexOf("\n  }\n", startIndex));
+  assert.ok(startBody.includes("{ ...incrementNeedAnsweringActionUsage(target, nowIso), durationSeconds }"));
+  assert.ok(startBody.includes("await saveNeedAnsweringActions(upsertNeedAnsweringActionInList(allActions, used));"));
+  assert.ok(startBody.includes("createNeedAnsweringActionTimerRun(session.needAnsweringActionId, durationSeconds, nowIso"));
+  assert.ok(startBody.includes("await saveNeedAnsweringActionTimerRun(run);"));
+  assert.ok(startBody.includes('setPhase("need_answering_action_timer");'));
+  assert.ok(startBody.includes("void syncFloatingTertiaryTimer({"));
+});
+
+test("ARC Urge replacement-action task: the need-answering timer screen shows M:SS and ticks live while running", () => {
+  assert.ok(screen.includes("{`נותרו ${formatNeedAnsweringActionRemaining(status.remainingSeconds)}`}"));
+  assert.ok(screen.includes('if (phase !== "need_answering_action_timer" || !needAnsweringActionTimerRun || needAnsweringActionTimerRun.completedAt !== null) return;'));
 });
 
 test("finishArcUrgeCapabilityFlow (the feedback screen's own continue handler for mode arc_urge_capability) clears the floating timer, resets per-practice state, and navigates back -- no ARC Manifest, no SavedArcExercise, mirroring finishArcFeelFlow's own exit shape but without that function's own exercise-saving logic; for returnTo === arc_addiction it exits via exitToArcAddiction instead of a plain router.back()", () => {

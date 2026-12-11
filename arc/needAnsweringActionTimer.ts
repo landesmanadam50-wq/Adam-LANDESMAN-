@@ -3,10 +3,10 @@
  *
  * Contextual Learning + ARC Urge task, Part C step 7: the timer for
  * actually PERFORMING the chosen need-answering action -- reached only
- * after every capability-exercise step finishes (encoding included),
- * and only when the trainee is between tasks and actually chose an
- * action at need_answering_action_choice (never started at selection
- * time, per that step's own explicit "selection only" requirement).
+ * after every ARC Urge step finishes (encoding included), and only when
+ * the trainee actually chose an action at need_answering_action_choice
+ * (never started at selection time). Its duration is set right then,
+ * in minutes AND seconds (ARC Urge replacement-action task).
  *
  * A direct structural clone of arc/actNowSmallActionTimer.ts's own
  * pause-free elapsed-time math -- deliberately its own module/storage
@@ -29,15 +29,31 @@ export interface NeedAnsweringActionTimerRun {
   needAnsweringActionId: string | null;
   /** ISO timestamp -- the one anchor every elapsed-time read is computed from, same convention as arc/actNowSmallActionTimer.ts's own startedAt. */
   startedAt: string;
-  durationMinutes: number;
+  /** ARC Urge replacement-action task: total duration in SECONDS. A run persisted before this task stored `durationMinutes` instead -- resolveNeedAnsweringActionTimerRunTotalSeconds reads either. */
+  durationSeconds: number;
   /** The chosen action's own text, carried on the run itself -- rather than only in the screen's own React session state -- so it survives a cold app restart/resume mid-run. Frozen once, at creation. */
   actionText: string;
   /** Set once the trainee finishes early, or once the timer naturally completes and that completion has been acknowledged. */
   completedAt: string | null;
 }
 
-export function createNeedAnsweringActionTimerRun(needAnsweringActionId: string | null, durationMinutes: number, now: string, actionText: string): NeedAnsweringActionTimerRun {
-  return { needAnsweringActionId, startedAt: now, durationMinutes, actionText, completedAt: null };
+export function createNeedAnsweringActionTimerRun(needAnsweringActionId: string | null, durationSeconds: number, now: string, actionText: string): NeedAnsweringActionTimerRun {
+  return { needAnsweringActionId, startedAt: now, durationSeconds, actionText, completedAt: null };
+}
+
+/** Total seconds for a run -- reads `durationSeconds`, or a legacy run's `durationMinutes` * 60. */
+export function resolveNeedAnsweringActionTimerRunTotalSeconds(run: NeedAnsweringActionTimerRun): number {
+  if (typeof run.durationSeconds === "number" && Number.isFinite(run.durationSeconds)) return run.durationSeconds;
+  const legacyMinutes = (run as { durationMinutes?: number }).durationMinutes;
+  return typeof legacyMinutes === "number" && Number.isFinite(legacyMinutes) ? legacyMinutes * 60 : 0;
+}
+
+/** Remaining time as "M:SS" (e.g. 90.2 -> "1:31") -- rounds UP so the display never shows 0:00 while time is still left. */
+export function formatNeedAnsweringActionRemaining(remainingSeconds: number): string {
+  const total = Math.max(0, Math.ceil(remainingSeconds));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
 export interface NeedAnsweringActionTimerStatus {
@@ -50,7 +66,7 @@ export interface NeedAnsweringActionTimerStatus {
 export function getNeedAnsweringActionTimerStatus(run: NeedAnsweringActionTimerRun, now: number = Date.now()): NeedAnsweringActionTimerStatus {
   const startedMs = new Date(run.startedAt).getTime();
   const elapsedSeconds = Math.max(0, (now - startedMs) / 1000);
-  const totalSeconds = run.durationMinutes * 60;
+  const totalSeconds = resolveNeedAnsweringActionTimerRunTotalSeconds(run);
   const remainingSeconds = Math.max(0, totalSeconds - elapsedSeconds);
   return { elapsedSeconds, remainingSeconds, complete: run.completedAt !== null || elapsedSeconds >= totalSeconds };
 }

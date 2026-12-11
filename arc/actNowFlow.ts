@@ -286,11 +286,10 @@ export interface ActNowSessionState {
   identifiedNeedKey: string | null;
   /** The trainee's own typed need, or null if a catalog entry was chosen/neither was given. Same mutual-exclusivity convention as selectedFeeling/customFeelingText. */
   customNeedText: string | null;
-  /** Step `need_answering_action_choice` (capability track, between_tasks only): the chosen/newly-created action's own id, or null if skipped (needAnsweringActionSkipped below) or never reached (not between_tasks). Selection only -- never started/timed here (Part C step 4's own explicit "don't perform it yet" requirement). */
+  /** Step `need_answering_action_choice` (every ARC Urge track, right after need_selection): the chosen/newly-created action's own id, or null if skipped (needAnsweringActionSkipped below). Selection only -- never started/timed here; the duration (minutes + seconds) is set at the end of the ARC Urge, right before the action's own timer runs. */
   needAnsweringActionId: string | null;
   /** Carried alongside needAnsweringActionId purely so later displays (step 6's encoding imagery, the feedback screen) never need a second lookup against the full, possibly-since-changed action list. */
   needAnsweringActionText: string | null;
-  needAnsweringActionDurationMinutes: number | null;
   /** True iff the trainee explicitly chose to skip picking a need-answering action (the ONE documented exception, between_tasks only) -- step 6's encoding then skips action imagery specifically, never the rest of encoding; step 7 never starts an action timer. */
   needAnsweringActionSkipped: boolean;
   /**
@@ -379,7 +378,6 @@ export function createActNowSession(
     customNeedText: null,
     needAnsweringActionId: null,
     needAnsweringActionText: null,
-    needAnsweringActionDurationMinutes: null,
     needAnsweringActionSkipped: false,
     hasCompetingUrge: false,
     currentAbilityRating: null,
@@ -528,10 +526,14 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
     case "urge_body_mark":
       return "need_selection";
     case "need_selection":
-      // Only "between tasks" ever asks which action answers the need --
-      // mid-task/before-task already know what they're imagining
-      // (continuing/starting the task itself), per Part C step 4.
-      return session.taskPhase === "between_tasks" ? "need_answering_action_choice" : "acceptance_choice";
+      // ARC Urge replacement-action task: the action that answers the
+      // need is defined as part of defining the need itself, in EVERY
+      // task phase (before/mid/between tasks, and an embedded competing
+      // urge) -- never only between tasks. The action is only DEFINED
+      // here; its timer is set and run at the very end of the ARC Urge
+      // (live/ActNowFlowScreen.tsx's need_answering_action_duration
+      // phase).
+      return "need_answering_action_choice";
     case "need_answering_action_choice":
       return "acceptance_choice";
     case "unpleasant_feeling_check":
@@ -785,26 +787,24 @@ export function setIdentifiedNeed(session: ActNowSessionState, identifiedNeedKey
 }
 
 /**
- * Step `need_answering_action_choice` (capability track, between_tasks
- * only): confirms an existing-or-newly-created
+ * Step `need_answering_action_choice` (every ARC Urge track, right after
+ * need_selection): confirms an existing-or-newly-created
  * arc/needAnsweringAction.ts record for later imagery/execution.
- * SELECTION ONLY, per Part C step 4's own explicit requirement -- never
- * starts anything, never bumps usageCount (that happens only once the
- * action is actually performed, at the post-encoding tail added in a
- * later stage). Clears any prior skip.
+ * SELECTION ONLY -- never starts anything, never sets a duration (the
+ * timer's minutes/seconds are set at the end of the ARC Urge), never
+ * bumps usageCount (that happens only once the action is actually
+ * performed). Clears any prior skip.
  */
-export function setNeedAnsweringActionChoice(session: ActNowSessionState, actionId: string, actionText: string, durationMinutes: number): ActNowSessionState {
-  return { ...session, needAnsweringActionId: actionId, needAnsweringActionText: actionText, needAnsweringActionDurationMinutes: durationMinutes, needAnsweringActionSkipped: false };
+export function setNeedAnsweringActionChoice(session: ActNowSessionState, actionId: string, actionText: string): ActNowSessionState {
+  return { ...session, needAnsweringActionId: actionId, needAnsweringActionText: actionText, needAnsweringActionSkipped: false };
 }
 
 /**
- * The explicit "I don't want to perform anything else right now" skip
- * -- Part C step 4's one documented exception ("between tasks, if the
- * user skips choosing a need-answering action, they are not forced to
- * pick one for imagery purposes"). Clears any prior selection.
+ * The explicit "continue without choosing" skip -- the trainee is never
+ * forced to pick a need-answering action. Clears any prior selection.
  */
 export function skipNeedAnsweringActionChoice(session: ActNowSessionState): ActNowSessionState {
-  return { ...session, needAnsweringActionId: null, needAnsweringActionText: null, needAnsweringActionDurationMinutes: null, needAnsweringActionSkipped: true };
+  return { ...session, needAnsweringActionId: null, needAnsweringActionText: null, needAnsweringActionSkipped: true };
 }
 
 /** Sets the action text shown throughout the flow (mantras, imagery) -- in the new flow this is set exactly once, automatically, from the linked task's own title (live/ActNowFlowScreen.tsx's mount effect), never typed in by the trainee. Kept as a plain setter (rather than folded into createActNowSession) so it stays a pure, synchronous function while the task lookup that feeds it stays in the screen layer. */

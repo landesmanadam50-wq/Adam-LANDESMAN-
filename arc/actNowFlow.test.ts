@@ -172,10 +172,11 @@ test("MethodUnify Stage 11: hasCompetingUrge re-gates sound_awareness into the i
   session = { ...session, currentStep: "urge_body_mark" };
   assert.equal(resolveNextStepForSession(session), "need_selection");
   session = { ...session, currentStep: "need_selection" };
-  // Embedded ARC Act sessions never set taskPhase to "between_tasks" --
-  // need_answering_action_choice (the extra pick-an-answering-action+
-  // timer tail) is therefore skipped by construction, going straight
-  // to acceptance_choice; the need itself is still identified.
+  // ARC Urge replacement-action task: the action that answers the need
+  // is defined together with the need in EVERY track, including an
+  // embedded competing urge.
+  assert.equal(resolveNextStepForSession(session), "need_answering_action_choice");
+  session = { ...session, currentStep: "need_answering_action_choice" };
   assert.equal(resolveNextStepForSession(session), "acceptance_choice");
   session = { ...session, currentStep: "acceptance_choice" };
   assert.equal(resolveNextStepForSession(session), "regulation", "mandatory action imagery is still reached -- mode \"task\" falls through acceptance_choice's own default case exactly like mode \"arc_urge_capability\" does");
@@ -187,7 +188,7 @@ test("MethodUnify Stage 11: sound_awareness WITHOUT hasCompetingUrge (the ordina
 
 // --- MethodUnify Stage 13: embedded-urge end-to-end regression ---
 
-test("MethodUnify Stage 13: a competing urge detected mid-task (intensity >=6) walks the full inline urge-coping sequence -- competing_urge_intensity -> ...presence... -> sound_awareness -> urge_body_mark -> need_selection -> acceptance_choice -> regulation -> encoding -- with mode staying \"task\" at every single step (never mutated), every step visited exactly once (no repeated presence/dwelling/acceptance/regulation), and encoding reached as a genuinely terminal step exactly like any other ARC Act completion (mode \"task\" would fall through finishFlow's own mode === \"arc_urge_capability\"-only branch straight to the normal feedback/ARC-Manifest-eligible tail)", () => {
+test("MethodUnify Stage 13: a competing urge detected mid-task (intensity >=6) walks the full inline urge-coping sequence -- competing_urge_intensity -> ...presence... -> sound_awareness -> urge_body_mark -> need_selection -> need_answering_action_choice -> acceptance_choice -> regulation -> encoding -- with mode staying \"task\" at every single step (never mutated), every step visited exactly once (no repeated presence/dwelling/acceptance/regulation), and encoding reached as a genuinely terminal step exactly like any other ARC Act completion (mode \"task\" would fall through finishFlow's own mode === \"arc_urge_capability\"-only branch straight to the normal feedback/ARC-Manifest-eligible tail)", () => {
   const visited: string[] = [];
   let session = createActNowSession("task-1", NOW);
   visited.push(session.currentStep);
@@ -230,8 +231,12 @@ test("MethodUnify Stage 13: a competing urge detected mid-task (intensity >=6) w
   session = setIdentifiedNeed(session, "rest", null);
   session = advanceActNowSession(session);
   visited.push(session.currentStep);
-  assert.equal(session.currentStep, "acceptance_choice", "need_answering_action_choice is skipped -- taskPhase never becomes \"between_tasks\" for an embedded ARC Act session; the need itself is still identified");
+  assert.equal(session.currentStep, "need_answering_action_choice", "ARC Urge replacement-action task: the action that answers the need is defined right after the need, even for an embedded competing urge");
   assert.equal(session.identifiedNeedKey, "rest");
+  session = setNeedAnsweringActionChoice(session, "need-answering-action-1", "לשתות כוס מים");
+  session = advanceActNowSession(session);
+  visited.push(session.currentStep);
+  assert.equal(session.currentStep, "acceptance_choice");
 
   session = answerAcceptanceChoice(session, "ready_for_action"); // sets the field only, same early-exit convention as unpleasant_feeling_check's own ready_for_action
   assert.equal(session.currentStep, "acceptance_choice", "must not auto-advance -- the screen itself calls advanceActNowSession explicitly for mode \"task\"");
@@ -714,23 +719,21 @@ test("setIdentifiedNeed sets both fields, trims custom text to null when blank, 
   assert.equal(blanked.customNeedText, null, "blank custom text trims to null, same as every other free-text setter in this module");
 });
 
-test("setNeedAnsweringActionChoice sets all 3 fields together and clears any prior skip -- selection only, never bumps usage/starts anything", () => {
+test("setNeedAnsweringActionChoice sets the action id/text together and clears any prior skip -- selection only, no duration (set at the end of the ARC Urge), never bumps usage/starts anything", () => {
   const skippedFirst = skipNeedAnsweringActionChoice(createActNowSession(null, NOW, "arc_urge_capability"));
   assert.equal(skippedFirst.needAnsweringActionSkipped, true);
 
-  const chosen = setNeedAnsweringActionChoice(skippedFirst, "need-answering-action-1", "ללכת להליכה קצרה", 10);
+  const chosen = setNeedAnsweringActionChoice(skippedFirst, "need-answering-action-1", "ללכת להליכה קצרה");
   assert.equal(chosen.needAnsweringActionId, "need-answering-action-1");
   assert.equal(chosen.needAnsweringActionText, "ללכת להליכה קצרה");
-  assert.equal(chosen.needAnsweringActionDurationMinutes, 10);
   assert.equal(chosen.needAnsweringActionSkipped, false, "confirming a real choice must clear any prior skip");
 });
 
-test("skipNeedAnsweringActionChoice clears all 3 selection fields and sets the skip flag -- Part C step 4's own documented exception, never forcing a between-tasks pick", () => {
-  const chosen = setNeedAnsweringActionChoice(createActNowSession(null, NOW, "arc_urge_capability"), "need-answering-action-1", "ללכת להליכה קצרה", 10);
+test("skipNeedAnsweringActionChoice clears the selection fields and sets the skip flag -- the trainee is never forced to pick an action", () => {
+  const chosen = setNeedAnsweringActionChoice(createActNowSession(null, NOW, "arc_urge_capability"), "need-answering-action-1", "ללכת להליכה קצרה");
   const skipped = skipNeedAnsweringActionChoice(chosen);
   assert.equal(skipped.needAnsweringActionId, null);
   assert.equal(skipped.needAnsweringActionText, null);
-  assert.equal(skipped.needAnsweringActionDurationMinutes, null);
   assert.equal(skipped.needAnsweringActionSkipped, true);
 });
 
@@ -768,7 +771,6 @@ test("createActNowSession defaults every new ARC Urge field to its documented em
   assert.equal(session.customNeedText, null);
   assert.equal(session.needAnsweringActionId, null);
   assert.equal(session.needAnsweringActionText, null);
-  assert.equal(session.needAnsweringActionDurationMinutes, null);
   assert.equal(session.needAnsweringActionSkipped, false);
 });
 
@@ -992,11 +994,11 @@ test("urge_body_mark always proceeds to need_selection", () => {
   assert.equal(resolveNextStepForSession(atStep("urge_body_mark", { mode: "arc_urge_capability" })), "need_selection");
 });
 
-test("need_selection branches on taskPhase: only \"between_tasks\" asks which action answers the need -- mid_task/before_task/null all skip straight to acceptance_choice (Part C step 4: they already know what they're imagining)", () => {
-  assert.equal(resolveNextStepForSession(atStep("need_selection", { mode: "arc_urge_capability", taskPhase: "between_tasks" })), "need_answering_action_choice");
-  assert.equal(resolveNextStepForSession(atStep("need_selection", { mode: "arc_urge_capability", taskPhase: "mid_task" })), "acceptance_choice");
-  assert.equal(resolveNextStepForSession(atStep("need_selection", { mode: "arc_urge_capability", taskPhase: "before_task" })), "acceptance_choice");
-  assert.equal(resolveNextStepForSession(atStep("need_selection", { mode: "arc_urge_capability", taskPhase: null })), "acceptance_choice");
+test("ARC Urge replacement-action task: need_selection ALWAYS continues to need_answering_action_choice -- the action that answers the need is defined together with the need in every task phase (before/mid/between tasks, null) and for an embedded competing urge", () => {
+  for (const taskPhase of ["between_tasks", "mid_task", "before_task", null] as const) {
+    assert.equal(resolveNextStepForSession(atStep("need_selection", { mode: "arc_urge_capability", taskPhase })), "need_answering_action_choice", `taskPhase ${taskPhase}`);
+  }
+  assert.equal(resolveNextStepForSession(atStep("need_selection", { mode: "task", hasCompetingUrge: true })), "need_answering_action_choice");
 });
 
 test("need_answering_action_choice always proceeds to acceptance_choice -- selection only, never starting/timing the action here", () => {

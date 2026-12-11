@@ -50,12 +50,19 @@ import {
   generateNeedAnsweringActionId,
   incrementNeedAnsweringActionLike,
   incrementNeedAnsweringActionUsage,
+  NEED_ANSWERING_ACTION_DEFAULT_DURATION_SECONDS,
   needAnsweringActionsForNeed,
   resolveAutoSelectedNeedAnsweringAction,
   upsertNeedAnsweringActionInList,
 } from "../arc/needAnsweringAction.ts";
 import type { NeedAnsweringAction } from "../arc/needAnsweringAction.ts";
-import { createNeedAnsweringActionTimerRun, finishNeedAnsweringActionTimerRunEarly, getNeedAnsweringActionTimerStatus } from "../arc/needAnsweringActionTimer.ts";
+import {
+  createNeedAnsweringActionTimerRun,
+  finishNeedAnsweringActionTimerRunEarly,
+  formatNeedAnsweringActionRemaining,
+  getNeedAnsweringActionTimerStatus,
+  resolveNeedAnsweringActionTimerRunTotalSeconds,
+} from "../arc/needAnsweringActionTimer.ts";
 import type { NeedAnsweringActionTimerRun } from "../arc/needAnsweringActionTimer.ts";
 import ArcAddictionRatingRow from "./components/ArcAddictionRatingRow.tsx";
 // ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
@@ -136,7 +143,16 @@ import {
   sortScopedByPreferenceBoost,
 } from "../arc/scopedPreferences.ts";
 import { resolveBodyLanguageInstructionLines } from "../arc/bodyLanguageSecondPersonCopy.ts";
-import { ADJUSTABLE_TIMER_DEFAULT_MINUTES, decrementAdjustableTimerMinutes, incrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
+import {
+  ADJUSTABLE_TIMER_DEFAULT_MINUTES,
+  decrementAdjustableTimerMinutes,
+  decrementTimerTotalMinutes,
+  decrementTimerTotalSeconds,
+  incrementAdjustableTimerMinutes,
+  incrementTimerTotalMinutes,
+  incrementTimerTotalSeconds,
+  splitTimerSeconds,
+} from "../arc/adjustableTimerDuration.ts";
 import {
   addCustomNeed,
   addCustomUnpleasantFeeling,
@@ -256,12 +272,14 @@ type ScreenPhase =
    * after" ordering as supportive_action_timer above (so the action's
    * own like row can appear on that same feedback screen, per step 8's
    * "the action's like is given only after it's actually performed").
-   * Reached only when taskPhase === "between_tasks" and a real action
-   * was chosen at need_answering_action_choice (never skipped) --
-   * there is no separate "choice" sub-phase here, since that selection
-   * already happened at that step; finishFlow starts the timer
-   * directly.
+   * ARC Urge replacement-action task: reached in EVERY task phase
+   * (and for an embedded competing urge) whenever a real action was
+   * chosen at need_answering_action_choice (never skipped). The action
+   * itself was already chosen together with the need, so there is no
+   * "choice" sub-phase here -- need_answering_action_duration first
+   * sets the timer (minutes AND seconds), then the timer runs.
    */
+  | "need_answering_action_duration"
   | "need_answering_action_timer";
 
 /**
@@ -422,12 +440,13 @@ export default function ActNowFlowScreen({
   /** Contextual Learning + ARC Urge task, Part C step 3: the trainee's own previously-added custom need labels (arc/needCatalog.ts's own NEED_CATALOG is static, never loaded) -- same per-step-load convention as customUnpleasantFeelings above. */
   const [customNeeds, setCustomNeeds] = useState<string[]>([]);
   const [needDraftText, setNeedDraftText] = useState("");
-  /** Contextual Learning + ARC Urge task, Part C step 4 (capability track, between_tasks only): this identified need's own saved need-answering actions -- same loaded-once-this-step-is-reached convention as feelSupportiveActions, but SELECTION ONLY (selectedNeedAnsweringActionId/needAnsweringActionDraftText/needAnsweringActionDraftMinutes never feed a timer here -- the real action/timer begins only after all capability-exercise steps finish, a later stage). */
+  /** Contextual Learning + ARC Urge task, Part C step 4 (every ARC Urge track, right after the need is defined): this identified need's own saved need-answering actions -- SELECTION ONLY here; the duration is set at the end of the ARC Urge (needAnsweringActionDurationSeconds below), right before the action's own timer runs. */
   const [needAnsweringActions, setNeedAnsweringActions] = useState<NeedAnsweringAction[]>([]);
   const [selectedNeedAnsweringActionId, setSelectedNeedAnsweringActionId] = useState<string | null>(null);
   const [needAnsweringActionDraftText, setNeedAnsweringActionDraftText] = useState("");
-  const [needAnsweringActionDraftMinutes, setNeedAnsweringActionDraftMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
-  /** Contextual Learning + ARC Urge task, Part C step 7: set only by finishFlow's own capability-track branch, once encoding finishes AND the trainee is actually between tasks with a real (non-skipped) chosen action -- never set any other way. Its presence (rather than a separate boolean, unlike supportiveActionPerformed) is itself the "was the action actually performed this practice?" signal the feedback screen's own like row reads. */
+  /** ARC Urge replacement-action task: the end-of-ARC-Urge timer duration, in seconds (minutes + seconds steppers) -- pre-filled from the chosen action's own last-used duration when need_answering_action_duration opens. */
+  const [needAnsweringActionDurationSeconds, setNeedAnsweringActionDurationSeconds] = useState(NEED_ANSWERING_ACTION_DEFAULT_DURATION_SECONDS);
+  /** Contextual Learning + ARC Urge task, Part C step 7: set only by startNeedAnsweringActionTimer, once the ARC Urge finished with a real (non-skipped) chosen action and its duration was set -- never set any other way. Its presence (rather than a separate boolean, unlike supportiveActionPerformed) is itself the "was the action actually performed this practice?" signal the feedback screen's own like row reads. */
   const [needAnsweringActionTimerRun, setNeedAnsweringActionTimerRun] = useState<NeedAnsweringActionTimerRun | null>(null);
   /**
    * ARC Enjoy task, section 1/7: the generic, session-level "I liked
@@ -739,6 +758,13 @@ export default function ActNowFlowScreen({
     return () => clearInterval(interval);
   }, [phase, timerRun]);
 
+  /** ARC Urge replacement-action task: the need-answering action's own timer screen ticks live, same as the small-action timer above. */
+  useEffect(() => {
+    if (phase !== "need_answering_action_timer" || !needAnsweringActionTimerRun || needAnsweringActionTimerRun.completedAt !== null) return;
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, [phase, needAnsweringActionTimerRun]);
+
   /** Mirrors the small-action timer's own ticking effect above -- only while a dwell timer is actually running (never while paused/finished), so remaining time stays live without a wasted interval the rest of the time. */
   useEffect(() => {
     if (!dwellTimerRun || dwellTimerRun.pausedAt !== null || dwellTimerRun.completedAt !== null) return;
@@ -790,7 +816,8 @@ export default function ActNowFlowScreen({
    * Contextual Learning + ARC Urge task, Part C step 4: loaded once
    * reaching need_answering_action_choice -- this identified need's own
    * saved actions, with the learned winner (if any) pre-selected (never
-   * pre-performed) and its own saved duration pre-filled, editable. Same
+   * pre-performed). Its duration is NOT set here -- that happens at the
+   * end of the ARC Urge (need_answering_action_duration). Same
    * resolveAutoSelectedNeedAnsweringAction-pre-select convention as the
    * supportive-action effect above, keyed by resolveNeedKey instead of
    * feelingKey.
@@ -804,10 +831,7 @@ export default function ActNowFlowScreen({
       const forNeed = needAnsweringActionsForNeed(all, needKey);
       setNeedAnsweringActions(forNeed);
       const winner = resolveAutoSelectedNeedAnsweringAction(forNeed);
-      if (winner) {
-        setSelectedNeedAnsweringActionId(winner.id);
-        setNeedAnsweringActionDraftMinutes(winner.durationMinutes);
-      }
+      if (winner) setSelectedNeedAnsweringActionId(winner.id);
     });
     return () => {
       cancelled = true;
@@ -818,7 +842,6 @@ export default function ActNowFlowScreen({
   function selectExistingNeedAnsweringAction(action: NeedAnsweringAction) {
     setSelectedNeedAnsweringActionId(action.id);
     setNeedAnsweringActionDraftText("");
-    setNeedAnsweringActionDraftMinutes(action.durationMinutes);
   }
 
   function updateNeedAnsweringActionDraftText(text: string) {
@@ -829,8 +852,8 @@ export default function ActNowFlowScreen({
   /**
    * Contextual Learning + ARC Urge task, Part C step 4: "אישור"
    * (confirm) -- resolves whichever action is currently selected (an
-   * existing saved one, its duration possibly just edited, or a
-   * brand-new one typed into the draft field), PERSISTS it ("new
+   * existing saved one, or a brand-new one typed into the draft field),
+   * PERSISTS it ("new
    * actions save in context of the chosen need," per spec) with its
    * own usage left untouched, then only sets the session's selection
    * fields and advances -- never incrementNeedAnsweringActionUsage,
@@ -845,15 +868,14 @@ export default function ActNowFlowScreen({
     if (!existing && !trimmedDraft) return;
     const nowIso = new Date().toISOString();
     const needKey = resolveNeedKey(session.identifiedNeedKey, session.customNeedText);
-    const base = existing ?? createNeedAnsweringAction(generateNeedAnsweringActionId(), needKey, trimmedDraft, needAnsweringActionDraftMinutes, nowIso);
-    const action = { ...base, durationMinutes: needAnsweringActionDraftMinutes };
+    const action = existing ?? createNeedAnsweringAction(generateNeedAnsweringActionId(), needKey, trimmedDraft, NEED_ANSWERING_ACTION_DEFAULT_DURATION_SECONDS, nowIso);
 
     const allActions = await loadNeedAnsweringActions();
     const updatedAll = upsertNeedAnsweringActionInList(allActions, action);
     await saveNeedAnsweringActions(updatedAll);
     setNeedAnsweringActions(needAnsweringActionsForNeed(updatedAll, needKey));
 
-    updateSession((current) => advanceActNowSession(setNeedAnsweringActionChoice(current, action.id, action.text, action.durationMinutes)));
+    updateSession((current) => advanceActNowSession(setNeedAnsweringActionChoice(current, action.id, action.text)));
   }
 
   /**
@@ -1178,7 +1200,7 @@ export default function ActNowFlowScreen({
     appliedSupportiveActionCommandRef.current = null;
     setSelectedNeedAnsweringActionId(null);
     setNeedAnsweringActionDraftText("");
-    setNeedAnsweringActionDraftMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+    setNeedAnsweringActionDurationSeconds(NEED_ANSWERING_ACTION_DEFAULT_DURATION_SECONDS);
   }
 
   /**
@@ -1267,43 +1289,17 @@ export default function ActNowFlowScreen({
       return;
     }
 
-    // Contextual Learning + ARC Urge task, Part C step 7: this track's
-    // own post-encoding tail -- no ARC Manifest, no Need ARC's own
-    // first-action timer. Only when the trainee is genuinely between
-    // tasks AND actually chose (never skipped) a need-answering action
-    // at need_answering_action_choice does anything more get performed;
-    // the timer starts immediately (that step was selection-only, so
-    // there's nothing left to ask) and is reached BEFORE feedback --
-    // same ordering as ARC Feel's own supportive_action_choice/_timer
-    // tail above, so the action's own like row can appear on the SAME
-    // feedback screen once it's actually been performed, per step 8's
-    // own "the action's like is given only after it's actually
-    // performed." Mid-task/before-task, or a between-tasks skip, have
-    // nothing left to perform -- straight to feedback, same as every
-    // other mode's default tail.
+    // Contextual Learning + ARC Urge task, Part C step 7 / ARC Urge
+    // replacement-action task: this track's own post-encoding tail -- no
+    // ARC Manifest, no Need ARC's own first-action timer. In EVERY task
+    // phase, when the trainee chose (never skipped) a need-answering
+    // action together with the need, the end of the ARC Urge is where
+    // its timer is set (minutes + seconds) and then run -- BEFORE
+    // feedback, so the action's own like row can appear on the SAME
+    // feedback screen once it's actually been performed. A skip has
+    // nothing left to perform -- straight to feedback.
     if (mode === "arc_urge_capability") {
-      if (completed.taskPhase === "between_tasks" && completed.needAnsweringActionId && !completed.needAnsweringActionSkipped) {
-        const allActions = await loadNeedAnsweringActions();
-        const target = allActions.find((action) => action.id === completed.needAnsweringActionId);
-        if (target) {
-          const used = incrementNeedAnsweringActionUsage(target, nowIso);
-          await saveNeedAnsweringActions(upsertNeedAnsweringActionInList(allActions, used));
-        }
-        const run = createNeedAnsweringActionTimerRun(
-          completed.needAnsweringActionId,
-          completed.needAnsweringActionDurationMinutes ?? ADJUSTABLE_TIMER_DEFAULT_MINUTES,
-          nowIso,
-          completed.needAnsweringActionText ?? ""
-        );
-        await saveNeedAnsweringActionTimerRun(run);
-        setNeedAnsweringActionTimerRun(run);
-        setPhase("need_answering_action_timer");
-        void syncFloatingTertiaryTimer({
-          label: run.actionText,
-          endsAtMs: new Date(run.startedAt).getTime() + run.durationMinutes * 60000,
-        });
-        return;
-      }
+      if (await openNeedAnsweringActionDurationPhase(completed)) return;
       setFeedbackLikedComponentKeys(new Set());
       setPendingWholeExerciseLikePromotion(false);
       setTaskComponentPrefs(await loadArcEnjoyPreferences());
@@ -1334,7 +1330,54 @@ export default function ActNowFlowScreen({
     // Part D step 5: the self-acceptance track shares this exact same
     // tail -- "standard ARC Feel structure" per spec -- reusing
     // feelSupportiveAction.ts's own mechanism unchanged.
+    // ARC Urge replacement-action task: a competing urge handled inline
+    // inside a Need ARC task session (hasCompetingUrge) gets the same
+    // end-of-ARC-Urge replacement-action timer, before the task's own
+    // unchanged feedback/ARC-Manifest/short-action tail.
+    if (mode === "task" && completed.hasCompetingUrge && (await openNeedAnsweringActionDurationPhase(completed))) return;
     setPhase(mode === "feel" || mode === "arc_urge_acceptance" ? "supportive_action_choice" : "feedback");
+  }
+
+  /**
+   * ARC Urge replacement-action task: if a need-answering action was
+   * chosen (never skipped) together with the need, opens the end-of-ARC-
+   * Urge duration screen, pre-filled with that action's own last-used
+   * duration, and returns true. Returns false (nothing to perform) when
+   * no action was chosen.
+   */
+  async function openNeedAnsweringActionDurationPhase(completed: ActNowSessionState): Promise<boolean> {
+    if (!completed.needAnsweringActionId || completed.needAnsweringActionSkipped) return false;
+    const allActions = await loadNeedAnsweringActions();
+    const target = allActions.find((action) => action.id === completed.needAnsweringActionId);
+    setNeedAnsweringActionDurationSeconds(target?.durationSeconds ?? NEED_ANSWERING_ACTION_DEFAULT_DURATION_SECONDS);
+    setPhase("need_answering_action_duration");
+    return true;
+  }
+
+  /**
+   * "התחל" on need_answering_action_duration: remembers the chosen
+   * duration on the action itself (pre-filled next time), bumps its
+   * usage (it's actually being performed now), and starts the timer.
+   */
+  async function startNeedAnsweringActionTimer() {
+    if (!session || !session.needAnsweringActionId) return;
+    const nowIso = new Date().toISOString();
+    const durationSeconds = needAnsweringActionDurationSeconds;
+    const allActions = await loadNeedAnsweringActions();
+    const target = allActions.find((action) => action.id === session.needAnsweringActionId);
+    if (target) {
+      const used = { ...incrementNeedAnsweringActionUsage(target, nowIso), durationSeconds };
+      await saveNeedAnsweringActions(upsertNeedAnsweringActionInList(allActions, used));
+    }
+    const run = createNeedAnsweringActionTimerRun(session.needAnsweringActionId, durationSeconds, nowIso, session.needAnsweringActionText ?? "");
+    await saveNeedAnsweringActionTimerRun(run);
+    setNeedAnsweringActionTimerRun(run);
+    setNow(Date.now());
+    setPhase("need_answering_action_timer");
+    void syncFloatingTertiaryTimer({
+      label: run.actionText,
+      endsAtMs: new Date(run.startedAt).getTime() + resolveNeedAnsweringActionTimerRunTotalSeconds(run) * 1000,
+    });
   }
 
   /**
@@ -2103,6 +2146,40 @@ export default function ActNowFlowScreen({
    * doc). Reached only from finishFlow's own capability-track branch,
    * BEFORE feedback.
    */
+  if (phase === "need_answering_action_duration") {
+    const { minutes, seconds } = splitTimerSeconds(needAnsweringActionDurationSeconds);
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.centered}>
+          <Text style={styles.title}>פעולה מחליפה</Text>
+          {!!session?.needAnsweringActionText && <Text style={styles.prompt}>{session.needAnsweringActionText}</Text>}
+          <Text style={styles.hint}>כמה זמן תבצע את הפעולה?</Text>
+          <View style={styles.row}>
+            <Pressable style={styles.chip} onPress={() => setNeedAnsweringActionDurationSeconds((current) => decrementTimerTotalMinutes(current))}>
+              <Text style={styles.chipText}>−</Text>
+            </Pressable>
+            <Text style={styles.hint}>{`${minutes} דקות`}</Text>
+            <Pressable style={styles.chip} onPress={() => setNeedAnsweringActionDurationSeconds((current) => incrementTimerTotalMinutes(current))}>
+              <Text style={styles.chipText}>+</Text>
+            </Pressable>
+          </View>
+          <View style={styles.row}>
+            <Pressable style={styles.chip} onPress={() => setNeedAnsweringActionDurationSeconds((current) => decrementTimerTotalSeconds(current))}>
+              <Text style={styles.chipText}>−</Text>
+            </Pressable>
+            <Text style={styles.hint}>{`${seconds} שניות`}</Text>
+            <Pressable style={styles.chip} onPress={() => setNeedAnsweringActionDurationSeconds((current) => incrementTimerTotalSeconds(current))}>
+              <Text style={styles.chipText}>+</Text>
+            </Pressable>
+          </View>
+          <Pressable style={styles.primaryButton} onPress={() => void startNeedAnsweringActionTimer()}>
+            <Text style={styles.primaryButtonText}>התחל</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   if (phase === "need_answering_action_timer" && needAnsweringActionTimerRun) {
     const status = getNeedAnsweringActionTimerStatus(needAnsweringActionTimerRun, now);
     const finished = needAnsweringActionTimerRun.completedAt !== null || status.complete;
@@ -2111,7 +2188,7 @@ export default function ActNowFlowScreen({
         <View style={styles.centered}>
           <Text style={styles.title}>פעולה מענה לצורך</Text>
           {!!needAnsweringActionTimerRun.actionText && <Text style={styles.prompt}>{needAnsweringActionTimerRun.actionText}</Text>}
-          {!finished && <Text style={styles.hint}>{`נותרו ${Math.max(0, Math.ceil(status.remainingSeconds / 60))} דקות`}</Text>}
+          {!finished && <Text style={styles.hint}>{`נותרו ${formatNeedAnsweringActionRemaining(status.remainingSeconds)}`}</Text>}
           {!finished && (
             <Pressable style={styles.primaryButton} onPress={() => void finishNeedAnsweringActionTimerEarly()}>
               <Text style={styles.primaryButtonText}>סיימתי</Text>
@@ -2191,7 +2268,7 @@ export default function ActNowFlowScreen({
     // needAnsweringActions directly, never through the generic
     // ArcEnjoyPreference system, same reasoning as supportiveAction above.
     const needAnsweringAction =
-      mode === "arc_urge_capability" && needAnsweringActionTimerRun
+      (mode === "arc_urge_capability" || session?.hasCompetingUrge) && needAnsweringActionTimerRun
         ? needAnsweringActions.find((action) => action.id === needAnsweringActionTimerRun.needAnsweringActionId) ?? null
         : null;
     return (
@@ -2249,7 +2326,7 @@ export default function ActNowFlowScreen({
               </Pressable>
             </View>
           )}
-          {mode === "arc_urge_capability" && needAnsweringActionTimerRun && (
+          {(mode === "arc_urge_capability" || session?.hasCompetingUrge) && needAnsweringActionTimerRun && (
             <View style={styles.stepBlock}>
               <Text style={styles.hint}>פעולה מענה לצורך</Text>
               <Pressable style={styles.secondaryButton} onPress={() => void handleNeedAnsweringActionLike()}>
@@ -2487,18 +2564,13 @@ export default function ActNowFlowScreen({
   }
 
   /**
-   * Contextual Learning + ARC Urge task, Part C step 4 (capability
-   * track, between_tasks only): "what other action could answer your
-   * need?" -- write new/pick from history/confirm auto-selection/skip,
-   * same structure as renderUnpleasantFeelingCheck's own
-   * supportive_action_choice phase screen. Deliberately NEVER reuses
-   * TimerDurationStepper here -- that component bundles its own
-   * "התחל" (start) button, and this step is SELECTION ONLY (Part C
-   * step 4's own explicit requirement: the real action/timer begins
-   * only after all capability-exercise steps finish, a later stage) --
-   * so the duration row below is a plain, local +/- stepper with no
-   * start affordance at all, paired with this step's own "אישור"
-   * confirm button.
+   * Contextual Learning + ARC Urge task, Part C step 4 / ARC Urge
+   * replacement-action task: "what other action could answer your
+   * need?" -- asked right after the need itself, in EVERY ARC Urge
+   * track and task phase. Write new/pick from history/confirm
+   * auto-selection/skip. SELECTION ONLY: no duration here -- the timer
+   * (minutes + seconds) is set at the end of the ARC Urge
+   * (need_answering_action_duration), right before it runs.
    */
   function renderNeedAnsweringActionChoice() {
     const canConfirm = !!selectedNeedAnsweringActionId || needAnsweringActionDraftText.trim().length > 0;
@@ -2524,15 +2596,6 @@ export default function ActNowFlowScreen({
           onChangeText={updateNeedAnsweringActionDraftText}
           textAlign="right"
         />
-        <View style={styles.row}>
-          <Pressable style={styles.chip} onPress={() => setNeedAnsweringActionDraftMinutes((current) => decrementAdjustableTimerMinutes(current))}>
-            <Text style={styles.chipText}>−</Text>
-          </Pressable>
-          <Text style={styles.hint}>{`${needAnsweringActionDraftMinutes} דקות`}</Text>
-          <Pressable style={styles.chip} onPress={() => setNeedAnsweringActionDraftMinutes((current) => incrementAdjustableTimerMinutes(current))}>
-            <Text style={styles.chipText}>+</Text>
-          </Pressable>
-        </View>
         {!canConfirm && <Text style={styles.hint}>בחר פעולה קיימת או הגדר פעולה חדשה, או המשך בלי לבחור</Text>}
         <Pressable style={[styles.primaryButton, !canConfirm && styles.primaryButtonDisabled]} disabled={!canConfirm} onPress={() => void confirmNeedAnsweringActionChoice()}>
           <Text style={styles.primaryButtonText}>אישור</Text>

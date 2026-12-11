@@ -69,16 +69,14 @@ function walkToEncoding(
   session = advanceActNowSession(session); // -> need_selection
   assert.equal(session.currentStep, "need_selection");
   session = setIdentifiedNeed(session, "calm", null);
-  session = advanceActNowSession(session); // between_tasks -> need_answering_action_choice; else -> acceptance_choice
+  session = advanceActNowSession(session); // ARC Urge replacement-action task: every taskPhase -> need_answering_action_choice
 
-  if (taskPhase === "between_tasks") {
-    assert.equal(session.currentStep, "need_answering_action_choice");
-    session = options.chooseAction
-      ? setNeedAnsweringActionChoice(session, "need-answering-action-1", "ללכת להליכה קצרה", 10)
-      : skipNeedAnsweringActionChoice(session);
-    session = advanceActNowSession(session);
-  }
-  assert.equal(session.currentStep, "acceptance_choice", "every taskPhase must reach acceptance_choice -- between_tasks via need_answering_action_choice, mid/before_task directly from need_selection");
+  assert.equal(session.currentStep, "need_answering_action_choice");
+  session = options.chooseAction
+    ? setNeedAnsweringActionChoice(session, "need-answering-action-1", "ללכת להליכה קצרה")
+    : skipNeedAnsweringActionChoice(session);
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "acceptance_choice", "every taskPhase must reach acceptance_choice via need_answering_action_choice (the action is defined together with the need)");
 
   session = answerAcceptanceChoice(session, options.reinforceFeeling ? "strengthen_positive" : "ready_for_action");
   if (!options.reinforceFeeling) {

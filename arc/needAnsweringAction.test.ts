@@ -7,6 +7,7 @@ import {
   incrementNeedAnsweringActionUsage,
   needAnsweringActionsForNeed,
   normalizeNeedAnsweringAction,
+  NEED_ANSWERING_ACTION_DEFAULT_DURATION_SECONDS,
   removeNeedAnsweringActionFromList,
   resolveAutoSelectedNeedAnsweringAction,
   upsertNeedAnsweringActionInList,
@@ -14,10 +15,10 @@ import {
 } from "./needAnsweringAction.ts";
 
 test("createNeedAnsweringAction starts at zero likes/usage, no last-used/last-liked timestamps, and timestamps both created/updated the same", () => {
-  const action = createNeedAnsweringAction("a1", "calm", "הליכה בחוץ", 10, "2026-11-10T08:00:00.000Z");
+  const action = createNeedAnsweringAction("a1", "calm", "הליכה בחוץ", 95, "2026-11-10T08:00:00.000Z");
   assert.equal(action.needKey, "calm");
   assert.equal(action.text, "הליכה בחוץ");
-  assert.equal(action.durationMinutes, 10);
+  assert.equal(action.durationSeconds, 95);
   assert.equal(action.likeCount, 0);
   assert.equal(action.usageCount, 0);
   assert.equal(action.lastUsedAt, null);
@@ -77,8 +78,10 @@ test("removeNeedAnsweringActionFromList deletes exactly the one action by id, le
 });
 
 test("normalizeNeedAnsweringAction backfills every count/timestamp field a record saved before it existed is missing", () => {
-  const legacy = { id: "a1", needKey: "calm", text: "הליכה", durationMinutes: 10, createdAt: "2026-11-10T08:00:00.000Z", updatedAt: "2026-11-10T08:00:00.000Z" } as NeedAnsweringAction;
+  const legacy = { id: "a1", needKey: "calm", text: "הליכה", durationMinutes: 10, createdAt: "2026-11-10T08:00:00.000Z", updatedAt: "2026-11-10T08:00:00.000Z" } as unknown as NeedAnsweringAction;
   const normalized = normalizeNeedAnsweringAction(legacy);
+  assert.equal(normalized.durationSeconds, 600, "ARC Urge replacement-action task: a legacy whole-minutes duration converts to seconds");
+  assert.equal("durationMinutes" in normalized, false, "the legacy field is dropped once converted");
   assert.equal(normalized.likeCount, 0);
   assert.equal(normalized.usageCount, 0);
   assert.equal(normalized.lastUsedAt, null);
@@ -111,4 +114,11 @@ test("resolveAutoSelectedNeedAnsweringAction never considers a different need's 
   const calmWalk = incrementNeedAnsweringActionLike(createNeedAnsweringAction("a1", "calm", "הליכה", 20, "2026-11-10T08:00:00.000Z"), "2026-11-10T08:00:00.000Z");
   const reliefMusic = incrementNeedAnsweringActionLike(createNeedAnsweringAction("a2", "relief", "מוזיקה", 10, "2026-11-10T08:00:00.000Z"), "2026-11-10T09:00:00.000Z");
   assert.equal(resolveAutoSelectedNeedAnsweringAction(needAnsweringActionsForNeed([calmWalk, reliefMusic], "calm"))?.id, "a1");
+});
+
+test("ARC Urge replacement-action task: normalizeNeedAnsweringAction keeps a real durationSeconds, and falls back to the default when no duration was ever stored", () => {
+  const withSeconds = normalizeNeedAnsweringAction(createNeedAnsweringAction("a1", "calm", "הליכה", 75, "2026-11-10T08:00:00.000Z"));
+  assert.equal(withSeconds.durationSeconds, 75);
+  const none = normalizeNeedAnsweringAction({ id: "a2", needKey: "calm", text: "הליכה", createdAt: "2026-11-10T08:00:00.000Z", updatedAt: "2026-11-10T08:00:00.000Z" } as unknown as NeedAnsweringAction);
+  assert.equal(none.durationSeconds, NEED_ANSWERING_ACTION_DEFAULT_DURATION_SECONDS);
 });

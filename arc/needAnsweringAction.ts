@@ -3,7 +3,7 @@
  *
  * Contextual Learning + ARC Urge task, Part C step 4: a trainee's own
  * saved, reusable "action that answers the need behind the urge"
- * (offered only when the trainee is between tasks) -- never tied to
+ * (defined together with the need, in every ARC Urge) -- never tied to
  * any task or feeling, scoped by `needKey` instead
  * (arc/needCatalog.ts's own resolveNeedKey). Byte-for-byte structural
  * clone of arc/feelSupportiveAction.ts, a deliberate SIBLING rather
@@ -24,7 +24,13 @@ export interface NeedAnsweringAction {
   id: string;
   needKey: string;
   text: string;
-  durationMinutes: number;
+  /**
+   * ARC Urge replacement-action task: the action's last-used timer
+   * duration, in SECONDS (the end-of-ARC-Urge timer is set in minutes
+   * AND seconds). Records saved before this task stored whole minutes
+   * as `durationMinutes` -- normalizeNeedAnsweringAction converts them.
+   */
+  durationSeconds: number;
   likeCount: number;
   usageCount: number;
   lastUsedAt: string | null;
@@ -37,14 +43,25 @@ export function generateNeedAnsweringActionId(): string {
   return `need-answering-action-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function createNeedAnsweringAction(id: string, needKey: string, text: string, durationMinutes: number, now: string): NeedAnsweringAction {
-  return { id, needKey, text, durationMinutes, likeCount: 0, usageCount: 0, lastUsedAt: null, lastLikedAt: null, createdAt: now, updatedAt: now };
+/** Fallback duration for a record that never had any duration stored -- one minute, same as ADJUSTABLE_TIMER_DEFAULT_MINUTES. */
+export const NEED_ANSWERING_ACTION_DEFAULT_DURATION_SECONDS = 60;
+
+export function createNeedAnsweringAction(id: string, needKey: string, text: string, durationSeconds: number, now: string): NeedAnsweringAction {
+  return { id, needKey, text, durationSeconds, likeCount: 0, usageCount: 0, lastUsedAt: null, lastLikedAt: null, createdAt: now, updatedAt: now };
 }
 
 /** Backfills a record saved before any of these fields existed -- same backward-compatibility convention as every other normalize* function in this codebase. */
 export function normalizeNeedAnsweringAction(action: NeedAnsweringAction): NeedAnsweringAction {
+  const { durationMinutes: legacyMinutes, ...rest } = action as NeedAnsweringAction & { durationMinutes?: number };
+  const durationSeconds =
+    typeof rest.durationSeconds === "number" && rest.durationSeconds > 0
+      ? rest.durationSeconds
+      : typeof legacyMinutes === "number" && legacyMinutes > 0
+        ? legacyMinutes * 60
+        : NEED_ANSWERING_ACTION_DEFAULT_DURATION_SECONDS;
   return {
-    ...action,
+    ...rest,
+    durationSeconds,
     likeCount: action.likeCount ?? 0,
     usageCount: action.usageCount ?? 0,
     lastUsedAt: action.lastUsedAt ?? null,
