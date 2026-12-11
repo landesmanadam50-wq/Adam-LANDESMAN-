@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { createArcUrgeAcceptanceSession } from "./arcUrgeAcceptance.ts";
 import {
   advanceActNowSession,
-  answerAcceptanceChoice,
   answerUnpleasantFeelingCheck,
   setFeelingSelection,
   setPresenceRating,
@@ -34,8 +33,11 @@ test("side_view_imagery advances directly to presence_rating -- ARC Feel's own r
  * Contextual Learning + ARC Urge task, Part D step 26 (end-to-end
  * regression): walks the acceptance track's own full step graph from a
  * genuinely fresh session all the way to "encoding", via the real
- * advanceActNowSession/answerUnpleasantFeelingCheck/answerAcceptanceChoice
- * path -- never a hand-constructed session, mirroring
+ * advanceActNowSession/answerUnpleasantFeelingCheck/setFeelingSelection
+ * path (positive-feeling-right-after-regulation fix: chosen on
+ * unpleasant_feeling_name's own combined screen, never via a separate
+ * acceptance_choice/goal_feeling detour) -- never a hand-constructed
+ * session, mirroring
  * arc/arcUrgeCapability.test.ts's own walkToEncoding discipline so a
  * routing mistake in resolveNextStepForSession's own "has_feeling" path
  * would fail this walk, not just an isolated unit test of one case.
@@ -55,6 +57,10 @@ function walkToEncoding(): ActNowSessionState {
   session = answerUnpleasantFeelingCheck(session, "has_feeling");
   assert.equal(session.currentStep, "unpleasant_feeling_name");
   session = setUnpleasantFeelingName(session, "בושה"); // a SELF_CRITICISM_FEELINGS label, never a UNPLEASANT_FEELINGS one
+  // Positive-feeling-right-after-regulation fix: chosen right here, on
+  // this same combined screen -- never a separate acceptance_choice/
+  // goal_feeling detour later.
+  session = setFeelingSelection(session, "self_compassion", null);
   session = advanceActNowSession(session); // -> dwell_in_sensation
   assert.equal(session.currentStep, "dwell_in_sensation");
   session = advanceActNowSession(session); // -> choose_body_language
@@ -64,12 +70,7 @@ function walkToEncoding(): ActNowSessionState {
   assert.equal(session.currentStep, "acceptance");
   session = advanceActNowSession(session); // ARC Method Upgrade task, Part A: acceptance -> regulation (moved before acceptance_choice)
   assert.equal(session.currentStep, "regulation");
-  session = advanceActNowSession(session); // regulation: unpleasantFeelingChoice === "has_feeling" -> acceptance_choice
-  assert.equal(session.currentStep, "acceptance_choice");
-  session = answerAcceptanceChoice(session, "strengthen_positive"); // auto-advances
-  assert.equal(session.currentStep, "goal_feeling");
-  session = setFeelingSelection(session, "self_compassion", null);
-  session = advanceActNowSession(session); // goal_feeling always -> choose_positive_body_language now
+  session = advanceActNowSession(session); // regulation: a positive feeling was already chosen above -> choose_positive_body_language directly, acceptance_choice never asked
   assert.equal(session.currentStep, "choose_positive_body_language");
   session = advanceActNowSession(session); // unpleasantFeelingChoice === "has_feeling" -> encoding directly (regulation already visited)
   assert.equal(session.currentStep, "encoding");
@@ -101,23 +102,22 @@ test("Contextual Learning + ARC Urge task, Part D step 26: unlike mode 'task'/'a
   assert.equal(advanced.currentStep, "unpleasant_feeling_check", "Part B's mandatory-imagery fix must NOT apply to this mode -- advancing here is a no-op, same as mode 'feel'");
 });
 
-test("the 'ready for action' early exit at acceptance_choice likewise never advances for this mode -- the SAME mandatory-imagery-fix exclusion as unpleasant_feeling_check's own early exit above, confirming the exclusion holds at BOTH of resolveNextStepForSession's early-exit cases, not just one", () => {
+test("positive-feeling-right-after-regulation fix: when NO positive feeling was chosen on unpleasant_feeling_name's own combined screen, 'regulation' itself never advances for this mode -- the SAME mandatory-imagery-fix exclusion the OLD acceptance_choice case used to apply to its own 'ready_for_action' branch, now applied directly at 'regulation' since acceptance_choice is never reached for this path any more", () => {
   let session = createArcUrgeAcceptanceSession(NOW);
   session = advanceActNowSession(session); // -> presence_rating
   session = setPresenceRating(session, 8);
   session = advanceActNowSession(session); // -> unpleasant_feeling_check
   session = answerUnpleasantFeelingCheck(session, "has_feeling");
   session = setUnpleasantFeelingName(session, null); // "לא יודע" -- naming stays optional
+  // No setFeelingSelection call -- the optional positive-feeling picker
+  // on this same screen is left untouched too.
   session = advanceActNowSession(session); // -> dwell_in_sensation
   session = advanceActNowSession(session); // -> choose_body_language
   session = advanceActNowSession(session); // -> acceptance
   session = advanceActNowSession(session); // -> regulation (ARC Method Upgrade task, Part A: acceptance -> regulation now)
-  session = advanceActNowSession(session); // regulation: unpleasantFeelingChoice === "has_feeling" -> acceptance_choice
-  assert.equal(session.currentStep, "acceptance_choice");
-  session = answerAcceptanceChoice(session, "ready_for_action");
-  assert.equal(session.currentStep, "acceptance_choice", "answerAcceptanceChoice's own 'ready_for_action' branch only ever SETS the field, never auto-advances");
+  assert.equal(session.currentStep, "regulation");
   const advanced = advanceActNowSession(session);
-  assert.equal(advanced.currentStep, "acceptance_choice", "never regulation/encoding for this mode, matching plain ARC Feel");
+  assert.equal(advanced.currentStep, "regulation", "never choose_positive_body_language/encoding for this mode without a chosen positive feeling, matching plain ARC Feel -- the screen calls finishFlow directly instead");
 });
 
 test("a presenceRating above 5 skips the entire presence sub-sequence but still reaches unpleasant_feeling_check directly -- same short-circuit Need ARC's own unpleasant-feeling exploration already relies on, confirming resolveNextStepForSession's own 'never get stuck' discipline holds for this track's own graph too", () => {

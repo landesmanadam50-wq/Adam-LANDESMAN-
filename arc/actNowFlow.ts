@@ -425,26 +425,42 @@ export function createActNowSession(
  *     of advancing here, exactly like encoding's own 2-phase advance
  *     bypasses the generic onAdvance)
  *   unpleasant_feeling_name -> dwell_in_sensation -> choose_body_language
+ *     (unpleasant_feeling_name's own screen also offers an OPTIONAL
+ *     positive-feeling picker now, same catalog/fields goal_feeling
+ *     uses -- see the "in-line positive feeling" fix below)
  *   choose_body_language -> ("has_feeling" path) acceptance; (else --
  *     capability's own "strengthen_positive" path never reaches this
  *     step any more, see goal_feeling below) regulation
  *   acceptance -> regulation (ARC Method Upgrade task, Part A: MOVED --
  *     was acceptance_choice; regulation now always happens right after
  *     body language is chosen, before the reinforce-or-not decision)
- *   regulation -> (session.unpleasantFeelingChoice === "has_feeling",
- *     i.e. regulation was just reached from "acceptance" above and the
- *     reinforce-or-not decision hasn't been asked yet) acceptance_choice;
- *     (else -- every other path already resolved that decision before
- *     ever reaching regulation) encoding
- *   acceptance_choice -> ("strengthen_positive") goal_feeling;
- *     ("ready_for_action") session.unpleasantFeelingChoice === "has_feeling"
- *       ? mode-gated encoding/null (regulation already happened, right
- *         before this exact question)
- *       : mode-gated regulation/null (capability's own direct route --
- *         unpleasantFeelingChoice stays null throughout it -- reaches
- *         acceptance_choice WITHOUT ever visiting "acceptance"/regulation
- *         first, so regulation still needs to happen here, exactly as
- *         before this task)
+ *   regulation -> in-line positive feeling fix: the "has_feeling" path
+ *     (reached from "acceptance" above) never asks acceptance_choice
+ *     any more -- a positive feeling was already chosen, OR
+ *     deliberately left unchosen, back on unpleasant_feeling_name's own
+ *     combined screen, so that's reused directly: session.selectedFeeling
+ *     or customFeelingText set -> choose_positive_body_language (every
+ *     mode); neither set -> mode-gated encoding/null, same mode-gating
+ *     the OLD acceptance_choice case used to apply to its own
+ *     "ready_for_action" branch -- mode "task" still has mandatory
+ *     action imagery to encode regardless of reinforcement, but mode
+ *     "feel"/"arc_urge_acceptance" have nothing left to encode without a
+ *     positive feeling, so the flow still ends here exactly as before
+ *     this fix. Every path that reaches "regulation" any other way (from
+ *     choose_body_language directly when NOT has_feeling, from
+ *     choose_positive_body_language, or from acceptance_choice's own
+ *     "ready_for_action"+capability branch) already resolved the
+ *     reinforce-or-not decision before ever reaching here -> encoding,
+ *     unchanged.
+ *   acceptance_choice -> reached only by the capability track's own
+ *     direct route (via need_selection/need_answering_action_choice,
+ *     unpleasantFeelingChoice stays null throughout) and the early
+ *     "strengthen_positive"/"ready_for_action" answers at
+ *     unpleasant_feeling_check (via goal_feeling) -- the "has_feeling"
+ *     path above no longer reaches this step at all.
+ *     ("strengthen_positive") goal_feeling; ("ready_for_action")
+ *     mode-gated regulation/null (regulation never happened yet on
+ *     this route)
  *   goal_feeling -> choose_positive_body_language (ARC Method Upgrade
  *     task, Part A: ALWAYS now, independent of whether a regulation
  *     body language was ever chosen -- the two selections are fully
@@ -546,25 +562,16 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       // chosen, before the reinforce-or-not decision is ever asked.
       return "regulation";
     case "acceptance_choice":
+      // In-line positive feeling fix: the "has_feeling" path no longer
+      // ever reaches this step (see "regulation" below) -- the only
+      // route left here is the ARC Urge capability track's own direct
+      // route via need_selection/need_answering_action_choice, where
+      // unpleasantFeelingChoice stays null throughout and regulation
+      // hasn't happened yet.
       if (session.acceptanceChoice === "strengthen_positive") return "goal_feeling";
-      // Contextual Learning + ARC Urge task, Part B/C: same mandatory-
-      // imagery fix as unpleasant_feeling_check's own early exit above
-      // -- Need ARC's AND the ARC Urge capability track's own "ready
-      // for action"/unanswered choice here continues to
-      // regulation/encoding instead of ending the flow.
-      //
-      // ARC Method Upgrade task, Part A: WHICH of regulation/encoding
-      // now depends on whether regulation already happened. The
-      // "has_feeling" path visits "acceptance" -> regulation -> this
-      // exact case, so regulation is already done -- go straight to
-      // encoding. Every other path that reaches this case (capability's
-      // own direct route via need_selection/need_answering_action_choice,
-      // where unpleasantFeelingChoice stays null throughout) never
-      // visited "acceptance"/regulation first, so regulation still
-      // needs to happen here, exactly as before this task.
-      if (session.unpleasantFeelingChoice === "has_feeling") {
-        return session.mode === "task" || session.mode === "arc_urge_capability" ? "encoding" : null;
-      }
+      // Contextual Learning + ARC Urge task, Part B/C: the ARC Urge
+      // capability track's own "ready for action"/unanswered choice
+      // here continues to regulation instead of ending the flow.
       return session.mode === "task" || session.mode === "arc_urge_capability" ? "regulation" : null;
     case "goal_feeling":
       // ARC Method Upgrade task, Part A: ALWAYS choose_positive_body_language
@@ -581,12 +588,36 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       // or capability's own reinforce path) never visited regulation yet.
       return session.unpleasantFeelingChoice === "has_feeling" ? "encoding" : "regulation";
     case "regulation":
-      // ARC Method Upgrade task, Part A: WHICH next step depends on
-      // whether the reinforce-or-not decision still needs asking.
-      // "has_feeling" path reaches regulation from "acceptance" above,
-      // BEFORE that decision is ever asked -- ask it now. Every other
-      // path already resolved it before ever reaching regulation.
-      return session.unpleasantFeelingChoice === "has_feeling" ? "acceptance_choice" : "encoding";
+      // In-line positive feeling fix: the "has_feeling" path (reached
+      // from "acceptance" above) used to ask acceptance_choice here --
+      // now it never does. A positive feeling was already chosen, or
+      // deliberately left unchosen, back on unpleasant_feeling_name's
+      // own combined screen (which now offers an optional positive-
+      // feeling picker alongside the negative one), so that choice is
+      // simply reused: straight to choose_positive_body_language when
+      // one was picked, straight to encoding when it wasn't -- never
+      // asking the question twice. Every other path that reaches
+      // "regulation" (from choose_body_language directly when NOT
+      // has_feeling, from choose_positive_body_language, or from
+      // acceptance_choice's own capability-track branch) already
+      // resolved that decision before ever reaching here.
+      if (session.unpleasantFeelingChoice === "has_feeling") {
+        if (session.selectedFeeling !== null || session.customFeelingText !== null) return "choose_positive_body_language";
+        // No positive feeling was chosen -- same mode-gating the OLD
+        // acceptance_choice case used to apply to its own "ready_for_action"
+        // branch, preserved exactly: mode "task" still has mandatory
+        // action imagery to encode regardless of reinforcement, but
+        // mode "feel"/"arc_urge_acceptance" have nothing left to encode
+        // at all without a positive feeling (no mantra, no imagery) --
+        // null ends the flow here, same as before this fix, and the
+        // screen calls finishFlow directly instead of ever reaching
+        // "encoding". mode === "arc_urge_capability" never reaches this
+        // branch in practice (it never has unpleasantFeelingChoice ===
+        // "has_feeling"), included only for defensive consistency with
+        // every other mode check in this function.
+        return session.mode === "task" || session.mode === "arc_urge_capability" ? "encoding" : null;
+      }
+      return "encoding";
     case "encoding":
       // MethodUnify task, Phase 1/2: ability-encoding is independent of
       // (never replaces) positive-feeling encoding -- it runs

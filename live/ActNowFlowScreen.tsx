@@ -2690,6 +2690,28 @@ export default function ActNowFlowScreen({
     const allLabels = isSelfAcceptance
       ? SELF_CRITICISM_FEELINGS.map((entry) => entry.label)
       : [...UNPLEASANT_FEELINGS.map((entry) => entry.label), ...customUnpleasantFeelings];
+    // Positive-feeling-right-after-regulation fix: this screen now also
+    // offers the "which positive feeling would you like to strengthen?"
+    // choice -- previously a separate question asked much later, right
+    // after regulation (acceptance_choice). Picking one (or leaving it
+    // blank) here is what arc/actNowFlow.ts's "regulation" case now
+    // reads directly, instead of asking again. This screen is never
+    // reached in mode === "arc_urge_capability", so unlike
+    // renderGoalFeeling() below there's no capability-track branch
+    // here. feelingKey isn't resolved into state yet at this point for
+    // feel/arc_urge_acceptance modes (that only happens once this
+    // screen's own "continue" is pressed) -- resolveArcFeelKey
+    // recomputes the exact same value fresh from whatever negative
+    // feeling is currently selected, reactive to every change here.
+    const positiveFeelingCatalog = isSelfAcceptance ? SELF_ACCEPTANCE_FEELINGS : SUPPORTIVE_FEELINGS;
+    const effectiveFeelingKey = resolveArcFeelKey(session!.unpleasantFeelingName);
+    const orderedPositiveFeelings = isSelfAcceptance
+      ? sortScopedByPreferenceBoost(positiveFeelingCatalog, bodyLanguagePrefs, "urge_acceptance_positive_feeling", { kind: "feeling", id: effectiveFeelingKey }, (entry) => entry.key)
+      : mode === "feel"
+      ? sortScopedByPreferenceBoost(positiveFeelingCatalog, bodyLanguagePrefs, "feel_positive_feeling", { kind: "feeling", id: effectiveFeelingKey }, (entry) => entry.key)
+      : taskIdentityId
+      ? sortScopedByPreferenceBoost(positiveFeelingCatalog, bodyLanguagePrefs, "task_positive_feeling", { kind: "task", id: taskIdentityId }, (entry) => entry.key)
+      : positiveFeelingCatalog;
     return (
       <View style={styles.stepBlock}>
         <Text style={styles.prompt}>{copy.question}</Text>
@@ -2722,6 +2744,24 @@ export default function ActNowFlowScreen({
             <Text style={styles.secondaryButtonText}>הוסף</Text>
           </Pressable>
         </View>
+        <Text style={styles.prompt}>{resolveGoalFeelingQuestion(mode)}</Text>
+        <View style={styles.chipRow}>
+          {orderedPositiveFeelings.map((entry) => {
+            const selected = session!.selectedFeeling === entry.key;
+            return (
+              <Pressable key={entry.key} style={[styles.chip, selected && styles.chipSelected]} onPress={() => updateSession((current) => setFeelingSelection(current, entry.key, null))}>
+                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{entry.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <TextInput
+          style={styles.textInput}
+          placeholder="רגש חיובי אחר (רשות)"
+          value={session!.selectedFeeling ? "" : session!.customFeelingText ?? ""}
+          onChangeText={(text) => updateSession((current) => setFeelingSelection(current, null, text))}
+          textAlign="right"
+        />
         <Pressable
           style={styles.primaryButton}
           onPress={() => {
@@ -3272,7 +3312,18 @@ export default function ActNowFlowScreen({
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.title}>ARC Act</Text>
+        {/*
+         * Bug fix: this title used to be a hardcoded "ARC Act" left over
+         * from the MethodUnify terminology sweep (which only fixed
+         * user-facing BUTTON/destination strings, never checked this
+         * main-flow title for mode-awareness) -- so ARC Feel and both
+         * ARC Urge tracks' own main-flow steps (unpleasant_feeling_name,
+         * acceptance_choice, goal_feeling, dwell_in_sensation, etc.)
+         * displayed "ARC Act" even though mode !== "task". Mirrors the
+         * same mode ternary already used throughout this file (e.g. the
+         * feedback phase's own primary-button handler above).
+         */}
+        <Text style={styles.title}>{mode === "feel" ? "ARC Feel" : mode === "arc_urge_capability" || mode === "arc_urge_acceptance" ? "ARC Urge" : "ARC Act"}</Text>
         {session.currentStep === "ability_rating" && renderAbilityRating()}
         {session.currentStep === "competing_urge_check" && renderCompetingUrgeCheck()}
         {session.currentStep === "competing_urge_intensity" && renderCompetingUrgeIntensity()}
