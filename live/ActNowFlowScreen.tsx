@@ -8,7 +8,6 @@ import {
   answerAcceptanceChoice,
   applyAbilityProfileToSession,
   answerCompetingUrgeCheck,
-  answerCompetingUrgeIntensity,
   answerPresenceThoughtCheck,
   answerUnpleasantFeelingCheck,
   completeActNowSession,
@@ -22,7 +21,6 @@ import {
   setIdentifiedNeed,
   setNeedAnsweringActionChoice,
   setPersonalMantra,
-  setCompetingUrgeIntensity,
   setCurrentAbilityRating,
   setPresenceRating,
   setPresenceThoughtText,
@@ -388,12 +386,12 @@ export default function ActNowFlowScreen({
    * fixed `modeProp` the screen was mounted with -- `modeProp` only
    * ever seeds a freshly-created session's own `mode` field (mount
    * effect below). MethodUnify Stage 11: `session.mode` is never
-   * mutated after creation any more (handleCompetingUrgeIntensitySubmit's
-   * own old mode-mutating hand-off is gone -- a competing urge detected
-   * mid-task now sets hasCompetingUrge instead, staying on the exact
-   * same track), so `session.mode` and `modeProp` are always equal in
-   * practice; this fallback stays only for the brief "loading" phase
-   * before a session exists at all.
+   * mutated after creation any more (the old mode-mutating hand-off
+   * this screen used to call for a mid-task competing urge is gone --
+   * answerCompetingUrgeCheck sets hasCompetingUrge instead, staying on
+   * the exact same track), so `session.mode` and `modeProp` are always
+   * equal in practice; this fallback stays only for the brief "loading"
+   * phase before a session exists at all.
    */
   const mode = session?.mode ?? modeProp;
   /**
@@ -3204,41 +3202,6 @@ export default function ActNowFlowScreen({
   }
 
   /**
-   * MethodUnify Stage 11: every intensity value now continues this
-   * exact session on exactly the same track -- answerCompetingUrgeIntensity
-   * sets hasCompetingUrge (a flag, never a mode mutation) for intensity
-   * 6-10, then advances normally either way. mode/taskId/firstActionText/
-   * everything else already entered stays completely untouched -- no
-   * restart, nothing re-asked, and finishFlow's own normal "task"-mode
-   * tail (ARC Manifest, short-action timer, return-to-task) is reached
-   * normally at the end, for every intensity value.
-   */
-  function handleCompetingUrgeIntensitySubmit() {
-    if (!session || session.competingUrgeIntensity === null) return;
-    updateSession((current) => answerCompetingUrgeIntensity(current));
-  }
-
-  function renderCompetingUrgeIntensity() {
-    return (
-      <View style={styles.stepBlock}>
-        <Text style={styles.prompt}>{copy.question}</Text>
-        <ArcAddictionRatingRow
-          value={session!.competingUrgeIntensity}
-          onChange={(value) => updateSession((current) => setCompetingUrgeIntensity(current, value))}
-          label="עוצמת הדחף"
-        />
-        <Pressable
-          style={[styles.primaryButton, session!.competingUrgeIntensity === null && styles.primaryButtonDisabled]}
-          disabled={session!.competingUrgeIntensity === null}
-          onPress={handleCompetingUrgeIntensitySubmit}
-        >
-          <Text style={styles.primaryButtonText}>המשך</Text>
-        </Pressable>
-      </View>
-    );
-  }
-
-  /**
    * Need ARC Competing-Urge Opening Sequence task: the 3 new steps
    * ("עצירה"/"מודעות לרצון"/"התבוננות מהצד באמצעות דמיון") -- a NEW
    * sibling render function rather than an extension of the shared
@@ -3408,7 +3371,6 @@ export default function ActNowFlowScreen({
         <Text style={styles.title}>{mode === "feel" ? "ARC Feel" : mode === "arc_urge_capability" || mode === "arc_urge_acceptance" ? "ARC Urge" : "ARC Act"}</Text>
         {session.currentStep === "ability_rating" && renderAbilityRating()}
         {session.currentStep === "competing_urge_check" && renderCompetingUrgeCheck()}
-        {session.currentStep === "competing_urge_intensity" && renderCompetingUrgeIntensity()}
         {["competing_urge_stop", "competing_urge_awareness", "competing_urge_outside_view"].includes(session.currentStep) && renderCompetingUrgeStep()}
         {session.currentStep === "side_view_imagery" && renderSideViewImagery()}
         {session.currentStep === "presence_rating" && renderPresenceRating()}

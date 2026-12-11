@@ -23,13 +23,11 @@ export type ArcUrgeTaskPhase = "mid_task" | "before_task" | "between_tasks";
  * competing-urge gate's "yes" branch unconditionally (`true`), so the
  * trainee never sees -- and can never answer "no" to skip -- the
  * competing-urge check at all, per Part C step 1's own "mandatory"
- * requirement. Pins `currentStep` to "competing_urge_stop" explicitly
- * (rather than trusting answerCompetingUrgeCheck's own "yes" landing
- * spot) -- the ARC Urge Choice Algorithm task inserted a new
- * "competing_urge_intensity" sub-step between "yes" and
- * "competing_urge_stop" for Need ARC's OWN entry point only; an
- * ARC-Addiction-initiated capability session already knows it belongs
- * on the capability track and must never be asked that question.
+ * requirement. The explicit `currentStep: "competing_urge_stop"` is
+ * redundant with answerCompetingUrgeCheck's own "yes" landing spot
+ * (kept for defensive clarity, since an ARC-Addiction-initiated
+ * capability session already knows it belongs on the capability track
+ * regardless).
  */
 export function createArcUrgeCapabilitySession(now: string, taskPhase: ArcUrgeTaskPhase): ActNowSessionState {
   return { ...answerCompetingUrgeCheck(createActNowSession(null, now, "arc_urge_capability"), true), currentStep: "competing_urge_stop", taskPhase };

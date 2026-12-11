@@ -18,10 +18,6 @@ export interface ActNowStepCopy {
 
 export const ACT_NOW_STEP_COPY: Record<ActNowStepId, ActNowStepCopy> = {
   competing_urge_check: { instruction: "", question: "האם יש משהו אחר שאתה רוצה לעשות כרגע במקום הפעולה המתוכננת?" },
-  // ARC Urge Choice Algorithm task, Part A: reached only after "yes"
-  // above -- 0-5 continues to competing_urge_stop unchanged; 6-10 hands
-  // this session off to the ARC Urge capability track.
-  competing_urge_intensity: { instruction: "", question: "מה עוצמת הדחף?" },
   competing_urge_stop: { instruction: "עצור לרגע, מבלי לנסות להעלים את הרצון או לפעול לפיו באופן אוטומטי.", question: "" },
   competing_urge_awareness: { instruction: "שים לב לרצון לבצע את הפעולה האחרת. הכר בקיומו מבלי לשפוט אותו ומבלי לנסות לשנות אותו.", question: "" },
   competing_urge_outside_view: {

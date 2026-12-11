@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { advanceActNowSession, answerCompetingUrgeCheck, createActNowSession, setCompetingUrgeIntensity } from "../arc/actNowFlow.ts";
+import { advanceActNowSession, answerCompetingUrgeCheck, createActNowSession } from "../arc/actNowFlow.ts";
 
 /**
  * live/actNowFlowScreen.test.ts
@@ -1177,15 +1177,12 @@ test("renderCompetingUrgeStep exists, is wired to all 3 new steps in the main re
   assert.ok(!dwellStepRenderer.includes("competing_urge"));
 });
 
-test("the opening gate's 'yes' path walks the intensity step then all 3 new steps in order before reaching presence_rating (the flow's own real first adaptive question); the 'no' path reaches presence_rating directly, in one transition", () => {
+test("\"remove the urge-intensity question\" fix: the opening gate's 'yes' path lands directly on competing_urge_stop (no rating step) then walks the remaining 2 new steps in order before reaching presence_rating (the flow's own real first adaptive question); the 'no' path reaches presence_rating directly, in one transition", () => {
   const fresh = createActNowSession("task-1", "2026-12-05T08:00:00.000Z");
   assert.equal(fresh.currentStep, "competing_urge_check");
 
   let yesPath = answerCompetingUrgeCheck(fresh, true);
-  assert.equal(yesPath.currentStep, "competing_urge_intensity", "ARC Urge Choice Algorithm task, Part A: 'yes' now rates intensity before continuing");
-  yesPath = setCompetingUrgeIntensity(yesPath, 3);
-  yesPath = advanceActNowSession(yesPath);
-  assert.equal(yesPath.currentStep, "competing_urge_stop");
+  assert.equal(yesPath.currentStep, "competing_urge_stop", "\"remove the urge-intensity question\" fix: 'yes' lands here directly now, no 0-10 rating step in between");
   yesPath = advanceActNowSession(yesPath);
   assert.equal(yesPath.currentStep, "competing_urge_awareness");
   yesPath = advanceActNowSession(yesPath);
@@ -1204,28 +1201,12 @@ test("the screen derives its own `mode` from session.mode once a session exists,
   assert.ok(screen.includes("const mode = session?.mode ?? modeProp;"));
 });
 
-test("renderCompetingUrgeIntensity is wired to competing_urge_intensity in the main render chain, reuses ArcAddictionRatingRow (the SAME rating-row component as presence_rating, never a bespoke control), and disables its own continue button until a value is chosen", () => {
-  assert.ok(screen.includes('{session.currentStep === "competing_urge_intensity" && renderCompetingUrgeIntensity()}'));
-  const fnIndex = screen.indexOf("function renderCompetingUrgeIntensity()");
-  assert.ok(fnIndex !== -1);
-  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
-  assert.ok(fnBody.includes("<ArcAddictionRatingRow"));
-  assert.ok(fnBody.includes("value={session!.competingUrgeIntensity}"));
-  assert.ok(fnBody.includes('label="עוצמת הדחף"'));
-  assert.ok(fnBody.includes("disabled={session!.competingUrgeIntensity === null}"));
-  assert.ok(fnBody.includes("onPress={handleCompetingUrgeIntensitySubmit}"));
-});
-
-test("MethodUnify Stage 11: handleCompetingUrgeIntensitySubmit no longer mode-mutates for any intensity value -- it unconditionally calls the shared answerCompetingUrgeIntensity (which sets hasCompetingUrge internally for 6-10, then advances), staying on this exact same session/mode throughout; handoffSessionToArcUrgeCapability/resolveUrgeTaskPhase are no longer imported or called from this screen at all", () => {
-  const fnIndex = screen.indexOf("function handleCompetingUrgeIntensitySubmit()");
-  assert.ok(fnIndex !== -1);
-  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
-  assert.ok(fnBody.includes("if (!session || session.competingUrgeIntensity === null) return;"));
-  assert.ok(fnBody.includes("updateSession((current) => answerCompetingUrgeIntensity(current));"));
-  assert.ok(!fnBody.includes("handoffSessionToArcUrgeCapability"));
-  assert.ok(!fnBody.includes("resolveUrgeTaskPhase"));
+test("\"remove the urge-intensity question\" fix: renderCompetingUrgeIntensity/handleCompetingUrgeIntensitySubmit/competing_urge_intensity are completely gone from the screen, and the earlier mode-mutating hand-off this screen once called stays gone too", () => {
+  assert.ok(!screen.includes("renderCompetingUrgeIntensity"));
+  assert.ok(!screen.includes("handleCompetingUrgeIntensitySubmit"));
+  assert.ok(!screen.includes("competing_urge_intensity"));
   assert.ok(!screen.includes("handoffSessionToArcUrgeCapability"), "the whole screen must no longer import or call this mode-mutating hand-off");
-  assert.ok(screen.includes('import { createArcUrgeCapabilitySession } from "../arc/arcUrgeCapability.ts";'), "resolveUrgeTaskPhase was ONLY ever used by this one handler -- it must be dropped from the import too");
+  assert.ok(screen.includes('import { createArcUrgeCapabilitySession } from "../arc/arcUrgeCapability.ts";'), "resolveUrgeTaskPhase was ONLY ever used by the now-deleted handler -- it must stay dropped from the import too");
 });
 
 // --- ARC Urge self-acceptance track, Part D step 1 ---

@@ -44,18 +44,6 @@ import { resolveFeelingMantra } from "./feelingCatalog.ts";
 
 export type ActNowStepId =
   | "competing_urge_check"
-  /**
-   * ARC Urge Choice Algorithm task, Part A: reached only after
-   * answering "yes" at `competing_urge_check`. Rates the competing
-   * urge's own intensity 0-10; 0-5 continues to `competing_urge_stop`
-   * exactly as before this step existed, 6-10 sets `hasCompetingUrge`
-   * (via `answerCompetingUrgeIntensity` below) -- MethodUnify task,
-   * Stage 11: this session's own `mode` never changes any more; the
-   * embedded urge-coping steps (`urge_body_mark`/`need_selection`) are
-   * reached inline, on this exact same "task"-mode session, gated by
-   * `hasCompetingUrge` inside `sound_awareness`'s own case below.
-   */
-  | "competing_urge_intensity"
   | "competing_urge_stop"
   | "competing_urge_awareness"
   | "competing_urge_outside_view"
@@ -139,7 +127,6 @@ export type ActNowStepId =
  */
 export const ACT_NOW_STEP_ORDER: readonly ActNowStepId[] = [
   "competing_urge_check",
-  "competing_urge_intensity",
   "competing_urge_stop",
   "competing_urge_awareness",
   "competing_urge_outside_view",
@@ -199,16 +186,6 @@ export interface ActNowSessionState {
    */
   mode: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance";
   currentStep: ActNowStepId;
-  /**
-   * ARC Urge Choice Algorithm task, Part A: set at
-   * `competing_urge_intensity` (0-10), reached only after answering
-   * "yes" at `competing_urge_check`. null until answered. 0-5 continues
-   * this session's own mode unchanged; 6-10 hands the session off to
-   * the ARC Urge capability track (mode flips, this field itself is
-   * simply carried along unchanged). Never persisted onto a
-   * SavedArcExercise -- fresh every session, same as presenceRating.
-   */
-  competingUrgeIntensity: number | null;
   /** Set at `presence_rating` (0-10). null until answered; decides whether the presence steps (cut_thought/widen_field/sound_awareness) are walked (<=5) or skipped (6-10). Never persisted onto a SavedArcExercise -- fresh every session. */
   presenceRating: number | null;
   /**
@@ -294,12 +271,13 @@ export interface ActNowSessionState {
   needAnsweringActionSkipped: boolean;
   /**
    * MethodUnify task, Phase 3: whether a competing urge was flagged for
-   * THIS session (set alongside competingUrgeIntensity). Dormant in
-   * this stage -- resolveNextStepForSession does not yet read it; a
-   * later stage re-gates the urge-coping steps (urge_body_mark/
-   * need_selection/need_answering_action_choice) by this flag instead
-   * of by mode, so a competing urge inside ARC Act is handled inline,
-   * in the SAME session, rather than by mutating `mode` mid-flight.
+   * THIS session -- set directly from the `competing_urge_check` yes/no
+   * answer (the "עוצמת הדחף" intensity-rating step this used to also
+   * depend on was removed; "yes" always sets this now). Re-gates the
+   * urge-coping steps (urge_body_mark/need_selection/
+   * need_answering_action_choice) by this flag instead of by mode, so a
+   * competing urge inside ARC Act is handled inline, in the SAME
+   * session, rather than by mutating `mode` mid-flight.
    */
   hasCompetingUrge: boolean;
   /**
@@ -352,7 +330,6 @@ export function createActNowSession(
     taskId,
     mode,
     currentStep: ACT_NOW_STEP_ORDER[0],
-    competingUrgeIntensity: null,
     presenceRating: null,
     presenceThoughtPresent: null,
     presenceThoughtText: null,
@@ -400,14 +377,11 @@ export function createActNowSession(
  * Part B mandatory-imagery fix below:
  *
  *   competing_urge_check -> (answerCompetingUrgeCheck sets currentStep
- *     directly; this function's own case for it below is a defensive
- *     fallback only, never actually reached via advanceActNowSession)
- *   competing_urge_intensity -> (ARC Urge Choice Algorithm task, Part A;
- *     answered via setCompetingUrgeIntensity, not advanced here --
- *     intensity <=5 reaches this function's own case below, which
- *     returns competing_urge_stop; intensity 6-10 is instead a
- *     cross-mode hand-off the screen performs directly, never via this
- *     function)
+ *     AND hasCompetingUrge directly; this function's own case for it
+ *     below is a defensive fallback only, never actually reached via
+ *     advanceActNowSession. "Remove the urge-intensity question" fix:
+ *     "yes" always sets hasCompetingUrge and lands on
+ *     competing_urge_stop -- no 0-10 rating step in between any more.)
  *   competing_urge_stop -> competing_urge_awareness -> competing_urge_outside_view -> presence_rating
  *   presence_rating -> (<=5) cut_thought; (6-10 or unanswered) unpleasant_feeling_check
  *   cut_thought -> (presenceThoughtPresent === true) presence_dual_attention;
@@ -484,15 +458,6 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       return "presence_rating";
     case "competing_urge_check":
       return "presence_rating";
-    case "competing_urge_intensity":
-      // MethodUnify Stage 11: intensity is now purely a captured data
-      // point, never a track-switch trigger -- every intensity value
-      // (including 6-10) continues this exact session on exactly the
-      // same track. A high intensity instead sets hasCompetingUrge
-      // (see answerCompetingUrgeIntensity below), which sound_awareness's
-      // own case later reads to divert into the inline urge-coping
-      // components, without ever mutating mode.
-      return "competing_urge_stop";
     case "competing_urge_stop":
       return "competing_urge_awareness";
     case "competing_urge_awareness":
@@ -694,42 +659,19 @@ export function advanceActNowSession(session: ActNowSessionState): ActNowSession
 }
 
 /**
- * The opening yes/no gate. `true` lands on "competing_urge_intensity"
- * (ARC Urge Choice Algorithm task, Part A: the trainee must rate the
- * urge's intensity before continuing -- see setCompetingUrgeIntensity
- * below); `false` jumps straight to "presence_rating" -- the flow's own
+ * The opening yes/no gate. "Remove the urge-intensity question" fix:
+ * `true` used to land on a "competing_urge_intensity" 0-10 rating step
+ * (ARC Urge Choice Algorithm task, Part A), with only 6-10 actually
+ * diverting the session into the inline urge-coping components
+ * (urge_body_mark/need_selection/need_answering_action_choice) -- that
+ * rating step is gone; "yes" now sets hasCompetingUrge directly and
+ * always diverts, same mode-mutation-free mechanism (MethodUnify Stage
+ * 11) just no longer gated by a number the trainee had to supply
+ * first. `false` jumps straight to "presence_rating" -- the flow's own
  * real first adaptive question, unchanged.
  */
 export function answerCompetingUrgeCheck(session: ActNowSessionState, hasCompetingUrge: boolean): ActNowSessionState {
-  return { ...session, currentStep: hasCompetingUrge ? "competing_urge_intensity" : "presence_rating" };
-}
-
-/**
- * ARC Urge Choice Algorithm task, Part A: sets the 0-10 competing-urge
- * intensity rating (nullable -- same re-tap-clears convention as
- * setPresenceRating). Never advances by itself -- the screen's own
- * submit handler reads this value via answerCompetingUrgeIntensity
- * below, which sets hasCompetingUrge for 6-10 and then advances.
- */
-export function setCompetingUrgeIntensity(session: ActNowSessionState, competingUrgeIntensity: number | null): ActNowSessionState {
-  return { ...session, competingUrgeIntensity };
-}
-
-/**
- * MethodUnify Stage 11: the competing_urge_intensity step's own
- * submit point. An intensity of 6 or more sets hasCompetingUrge (a
- * flag, never a mode mutation), so sound_awareness's own case later
- * diverts this exact session into the inline urge-coping components
- * (urge_body_mark/need_selection) -- mode/taskId/firstActionText/
- * everything else already entered stays completely untouched, so
- * finishFlow's own normal "task"-mode tail (ARC Manifest, short-action
- * timer, return-to-task) is always reached at the end, for every
- * intensity value. Then advances normally, exactly like every other
- * rating step's own submit.
- */
-export function answerCompetingUrgeIntensity(session: ActNowSessionState): ActNowSessionState {
-  const withFlag = session.competingUrgeIntensity !== null && session.competingUrgeIntensity >= 6 ? { ...session, hasCompetingUrge: true } : session;
-  return advanceActNowSession(withFlag);
+  return { ...session, hasCompetingUrge, currentStep: hasCompetingUrge ? "competing_urge_stop" : "presence_rating" };
 }
 
 /** Sets the 0-10 presence rating (nullable -- re-tapping the selected value clears it, same convention as live/components/ArcAddictionRatingRow.tsx's own `allowClear`). Never advances by itself -- the screen's own separate "continue" button calls advanceActNowSession once a rating is set. */
