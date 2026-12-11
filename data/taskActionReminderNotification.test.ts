@@ -70,14 +70,11 @@ test("handleTaskMemoryReminderAlarmFired and the notification-press handler are 
   assert.ok(!module_.includes("Inert:"));
 });
 
-test("handleTaskMemoryReminderNotificationEvent routes to /tasks/[id]/arc-behaviour when the task's own IDENTITY STILL qualifies at tap time (re-fetched fresh, resolved via resolveEffectiveTaskArcBehaviourFields), falling back to the ordinary /tasks/[id] open otherwise", () => {
+test("handleTaskMemoryReminderNotificationEvent always opens the task itself (ARC Behaviour was removed)", () => {
   const fnIndex = module_.indexOf("export async function handleTaskMemoryReminderNotificationEvent(event: Event): Promise<void> {");
-  const fnBody = module_.slice(fnIndex, fnIndex + 900);
-  assert.ok(fnBody.includes("const task = await getTask(taskId);"));
-  assert.ok(fnBody.includes("resolveEffectiveTaskArcBehaviourFields(task, allSettings)"));
-  assert.ok(fnBody.includes("if (effective?.actionTriggerText && effective?.actionReactionText) {"));
-  assert.ok(fnBody.includes('router.push({ pathname: "/tasks/[id]/arc-behaviour", params: { id: taskId } });'));
-  assert.ok(fnBody.includes('router.push({ pathname: "/tasks/[id]", params: { id: taskId } });'), "the fallback open must still exist for a task that no longer qualifies");
+  const fnBody = module_.slice(fnIndex, module_.indexOf("\n}\n", fnIndex));
+  assert.ok(!fnBody.includes("arc-behaviour"));
+  assert.ok(fnBody.includes('router.push({ pathname: "/tasks/[id]", params: { id: taskId } });'));
 });
 
 test("every call site across the app imports from the renamed file path, never the old one", () => {

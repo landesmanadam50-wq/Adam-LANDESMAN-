@@ -357,6 +357,8 @@ export default function RootLayout() {
         <Stack.Screen name="tasks/[id]/arc-focus" options={{ title: "ARC Focus" }} />
         {/* "Need ARC" / ARC Focus / ARC Behaviour Expansion task, Stage 6: the new interactive exercise for a task with actionTriggerText/actionReactionText set. */}
         <Stack.Screen name="tasks/[id]/arc-behaviour" options={{ title: "ARC Behaviour" }} />
+        {/* The per-task momentum rating, opened from the "⚡ מומנטום" button on each task row in the flexible day and the fixed week (replaces the removed ARC Behaviour editor). */}
+        <Stack.Screen name="tasks/[id]/momentum" options={{ title: "דירוג מומנטום" }} />
         {/* ARCPlay Stage 6: the dedicated game screen, same route convention as ARC Behaviour above. */}
         <Stack.Screen name="tasks/[id]/arc-play" options={{ title: "ARC Play" }} />
         {/* ARC Learning + ARC Creativity + Integrated Spaced Repetition

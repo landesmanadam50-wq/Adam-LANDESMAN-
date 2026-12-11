@@ -22,7 +22,7 @@ test("reload() loads the 3 new ARC Strategy collections alongside the existing o
   assert.match(screen, /const \[arcStrategyStages, setArcStrategyStages\] = useState<ArcStrategyStage\[\]>\(\[\]\);/);
   assert.match(screen, /const \[arcStrategyTodoItems, setArcStrategyTodoItems\] = useState<ArcStrategyTodoItem\[\]>\(\[\]\);/);
   const reloadIndex = screen.indexOf("const reload = useCallback");
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 700);
+  const reloadBody = screen.slice(reloadIndex, reloadIndex + 1000);
   assert.ok(reloadBody.includes("loadArcStrategies()"));
   assert.ok(reloadBody.includes("loadArcStrategyStages()"));
   assert.ok(reloadBody.includes("loadArcStrategyTodoItems()"));

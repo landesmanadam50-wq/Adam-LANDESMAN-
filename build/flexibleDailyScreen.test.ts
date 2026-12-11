@@ -40,7 +40,7 @@ test("resolves the GIVEN date's plan via resolveDailyPlan, reading tasks/overrid
   const fnIndex = screen.indexOf("const reload = useCallback");
   // ARC Saving, Trigger Management & Quick-Action Buttons task: widened
   // (1600 -> 1900) to fit the new active-triggers load this reload() grew.
-  const fnBody = screen.slice(fnIndex, fnIndex + 1900);
+  const fnBody = screen.slice(fnIndex, fnIndex + 2100);
   assert.ok(fnBody.includes("resolveDailyPlan(tasks, overrides, completions, dateLocal, dateObj)"));
   assert.ok(fnBody.includes("applyScheduleMode(plan, effectiveMode)"));
   assert.ok(fnBody.includes("resolveEffectiveScheduleMode(weekday, dateLocal, weekdaySettings, dateModeOverrides)"));
@@ -112,7 +112,7 @@ test("required test: resolving 'today' never writes or clears any per-date overr
 // changes to the alarm engine itself.
 test("writes back every flexible weekly-origin entry's own computed effective time via resolveAutoScheduleWriteBacks, with timeIsManual=false, and reconciles alarms afterward", () => {
   const fnIndex = screen.indexOf("const reload = useCallback");
-  const fnBody = screen.slice(fnIndex, fnIndex + 2600);
+  const fnBody = screen.slice(fnIndex, fnIndex + 2800);
   assert.ok(fnBody.includes("resolveAutoScheduleWriteBacks(computed)"));
   assert.ok(fnBody.includes("timeIsManual: false"));
   assert.ok(fnBody.includes("reconcileTaskAlarms()"));

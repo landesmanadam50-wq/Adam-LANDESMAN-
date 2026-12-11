@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 
@@ -457,20 +457,6 @@ export default function TaskEditorScreen({
     // re-syncs right away, same "re-sync right after save" discipline as
     // the two calls above.
     await recomputeAllScheduleDependentNotifications(new Date());
-    // Need ARC: Adaptive Habit Preparation & Task Support task, section
-    // 2: a brand-new task offers to set up its own ARC Behaviour right
-    // away -- purely additive, never shown when editing an existing
-    // task, and declining keeps today's exact existing navigation.
-    // ArcBehaviourLiveScreen itself already starts at "define_trigger"
-    // for a task with no trigger/reaction set yet, so no further
-    // wiring is needed on that side.
-    if (isNew) {
-      Alert.alert("הכנה רגשית למשימה", "להגדיר הכנה רגשית (ARC Behaviour) למשימה הזו?", [
-        { text: "לא כעת", style: "cancel", onPress: () => router.replace({ pathname: "/tasks/[id]", params: { id: saved.id } }) },
-        { text: "כן", onPress: () => router.replace({ pathname: "/tasks/[id]/arc-behaviour", params: { id: saved.id } }) },
-      ]);
-      return;
-    }
     router.replace({ pathname: "/tasks/[id]", params: { id: saved.id } });
   }
 
@@ -569,7 +555,7 @@ export default function TaskEditorScreen({
             </View>
             {pickedTaskIdentityId && (
               <View style={styles.taskLibraryPickedRow}>
-                <Text style={styles.hint}>המשימה מבוססת על הגדרות/היסטוריה קיימת -- ARC Behaviour, ARC Enjoy ו-ARC Play שלה יישמרו.</Text>
+                <Text style={styles.hint}>המשימה מבוססת על הגדרות/היסטוריה קיימת -- דירוג המומנטום, ARC Enjoy ו-ARC Play שלה יישמרו.</Text>
                 <Pressable onPress={openTaskLibraryPicker}>
                   <Text style={styles.taskLibraryChangeLink}>החלפה</Text>
                 </Pressable>
@@ -580,7 +566,7 @@ export default function TaskEditorScreen({
         {/* ARC Strategy task, Stage 10: forcedTaskIdentityId means this strategic todo was already scheduled before -- the identity is reused silently, never re-offered as a choice (the mechanical guarantee against minting a second taskIdentityId for the same real-world action). */}
         {isNew && forcedTaskIdentityId && (
           <View style={styles.taskLibraryPickedRow}>
-            <Text style={styles.hint}>המשימה מבוססת על משימה אסטרטגית שתוזמנה בעבר -- ARC Behaviour, ARC Enjoy ו-ARC Play שלה יישמרו.</Text>
+            <Text style={styles.hint}>המשימה מבוססת על משימה אסטרטגית שתוזמנה בעבר -- דירוג המומנטום, ARC Enjoy ו-ARC Play שלה יישמרו.</Text>
           </View>
         )}
 

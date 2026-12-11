@@ -47,17 +47,12 @@ test("TaskEditorScreen validates before saving and never saves when there are va
   assert.ok(saveBody.includes("if (validationErrors.length > 0) return;"));
 });
 
-test("Need ARC: Adaptive Habit Preparation & Task Support task, section 2: handleSave's own isNew path offers a confirm dialog to set up ARC Behaviour for the brand-new task, before the existing router.replace to /tasks/[id] -- accepting navigates to /tasks/[id]/arc-behaviour instead; declining (or editing an EXISTING task) keeps the exact existing navigation unchanged", () => {
+test("ARC Behaviour was removed: saving a brand-new task goes straight to /tasks/[id], with no ARC Behaviour offer", () => {
   const saveIndex = editorScreen.indexOf("async function handleSave");
   const saveBody = editorScreen.slice(saveIndex, editorScreen.indexOf("\n  }", saveIndex));
-  assert.ok(saveBody.includes("if (isNew) {"), "the confirm dialog must only ever show for a brand-new task");
-  assert.ok(saveBody.includes('Alert.alert("הכנה רגשית למשימה"'));
-  assert.ok(saveBody.includes('onPress: () => router.replace({ pathname: "/tasks/[id]", params: { id: saved.id } })'), "declining must keep today's exact existing navigation");
-  assert.ok(saveBody.includes('onPress: () => router.replace({ pathname: "/tasks/[id]/arc-behaviour", params: { id: saved.id } })'), "accepting must navigate straight into ARC Behaviour for this task");
-  assert.ok(saveBody.includes("return;"), "the isNew branch must return, never falling through to the plain navigation below it too");
-  // The plain, unconditional navigation (an existing task's own save path) must still exist, unchanged, after the isNew branch.
-  const afterIsNewIndex = saveBody.indexOf("return;\n    }");
-  assert.ok(saveBody.slice(afterIsNewIndex).includes('router.replace({ pathname: "/tasks/[id]", params: { id: saved.id } });'));
+  assert.ok(!saveBody.includes("arc-behaviour"));
+  assert.ok(!saveBody.includes("ARC Behaviour"));
+  assert.ok(saveBody.includes('router.replace({ pathname: "/tasks/[id]", params: { id: saved.id } });'));
 });
 
 test("TaskEditorScreen offers archive (arc/tasks.ts's archiveTask), never a hard delete, and only for an existing task", () => {

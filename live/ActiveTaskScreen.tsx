@@ -157,8 +157,7 @@ import { listEnjoyableActionsForTask, recordEnjoyableActionUsage, saveNewEnjoyab
 import { loadPurposeManifests } from "../data/storage.ts";
 import { loadArcBookChapters } from "../data/storage.ts";
 // ARCPlay Stage 6: this task identity's own game, if one exists --
-// feeds the new "🎮 ARC Play" entry point button below, the exact
-// same convention as the pre-existing "🎯 תרגול ARC Behaviour" button.
+// feeds the "🎮 ARC Play" entry point button below.
 import { appendArcPlayLevelCompletionEntry, loadArcPlayGames, upsertArcPlayGameEntry } from "../data/storage.ts";
 import {
   advanceGameLevel,
@@ -2826,19 +2825,7 @@ export default function ActiveTaskScreen({
               <Text style={styles.secondaryButtonText}>{task.taskIsOnPhone ? "✓ המשימה היא בטלפון" : "המשימה היא בטלפון"}</Text>
             </Pressable>
 
-            {/* Bug fix: this button already exists in the "not yet
-                started" render block below (Stage 10's "unconditional on
-                every task" fix), but that block is itself gated on
-                `!timerRun` -- so once a task is actually started (the
-                exact moment a competing urge/trigger is most likely to
-                come up), the button disappeared entirely. Added here too
-                so it's reachable for the whole lifetime of the task, not
-                only before pressing "התחלה". */}
-            <Pressable style={styles.secondaryButton} onPress={() => router.push({ pathname: "/tasks/[id]/arc-behaviour", params: { id: task.id } })}>
-              <Text style={styles.secondaryButtonText}>🎯 תרגול ARC Behaviour</Text>
-            </Pressable>
-
-            {/* ARCPlay Stage 6: same convention as the ARC Behaviour button above -- only once this task identity actually has a game. */}
+            {/* ARCPlay Stage 6: only once this task identity actually has a game. */}
             {arcPlayGame && (
               <Pressable style={styles.secondaryButton} onPress={() => router.push({ pathname: "/tasks/[id]/arc-play", params: { id: task.id } })}>
                 <Text style={styles.secondaryButtonText}>🎮 ARC Play</Text>
@@ -2991,26 +2978,7 @@ export default function ActiveTaskScreen({
                 <Text style={styles.secondaryButtonText}>פתח את הכתיבה</Text>
               </Pressable>
             )}
-            {/* Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 6:
-                visible on ANY task (not gated on taskKind, unlike the two
-                buttons above).
-                ARC Behaviour / Need ARC Shared Exercise Templates task,
-                Stage 10: the earlier actionTriggerText/actionReactionText
-                gate is removed -- this button is now unconditional on
-                every task, per the user's own explicit requirement that
-                it appear on every task (fixed/weekly/flexible/To-Do), not
-                only ones that already have a trigger defined.
-                live/ArcBehaviourLiveScreen.tsx's own "define_trigger"
-                phase (Stage 7) already handles the "not set yet" case
-                inline, so there is nothing left for this gate to protect.
-                data/taskActionReminderNotification.ts's own, separate
-                taskQualifiesForActionReminder gate is untouched -- it
-                governs the 5-minutes-before notification, not this
-                button. */}
-            <Pressable style={styles.secondaryButton} onPress={() => router.push({ pathname: "/tasks/[id]/arc-behaviour", params: { id: task.id } })}>
-              <Text style={styles.secondaryButtonText}>🎯 תרגול ARC Behaviour</Text>
-            </Pressable>
-            {/* ARCPlay Stage 6: same convention as the ARC Behaviour button above -- only once this task identity actually has a game. */}
+            {/* ARCPlay Stage 6: only once this task identity actually has a game. */}
             {arcPlayGame && (
               <Pressable style={styles.secondaryButton} onPress={() => router.push({ pathname: "/tasks/[id]/arc-play", params: { id: task.id } })}>
                 <Text style={styles.secondaryButtonText}>🎮 ARC Play</Text>

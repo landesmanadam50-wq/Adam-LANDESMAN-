@@ -21,6 +21,7 @@ import {
   loadArcStrategies,
   loadArcStrategyStages,
   loadArcStrategyTodoItems,
+  loadTaskArcBehaviourSettings,
   loadDailyScheduleModeOverrides,
   loadFloatingTimerOverlayPreferences,
   loadShowHomeInsightButtonSetting,
@@ -36,6 +37,8 @@ import {
   upsertTask,
   upsertTaskOccurrenceOverrideEntry,
 } from "../data/storage.ts";
+import { resolveTaskMomentumButtonLabel, resolveTaskMomentumLevel } from "../arc/taskMomentum.ts";
+import type { TaskArcBehaviourSettings } from "../arc/taskArcBehaviourSettings.ts";
 import { deleteContinuousRoutineGroup, loadContinuousRoutineGroupsForDate, saveNewContinuousRoutineGroup } from "../data/continuousRoutineGroup.ts";
 import { isConsecutiveSelection, type ContinuousRoutineGroup } from "../arc/continuousRoutineGroup.ts";
 import { reconcilePlannedArcAlarms, reconcileTaskAlarms } from "../data/taskAlarm.ts";
@@ -155,6 +158,7 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
   const [arcStrategies, setArcStrategies] = useState<ArcStrategy[]>([]);
   const [arcStrategyStages, setArcStrategyStages] = useState<ArcStrategyStage[]>([]);
   const [arcStrategyTodoItems, setArcStrategyTodoItems] = useState<ArcStrategyTodoItem[]>([]);
+  const [taskArcBehaviourSettings, setTaskArcBehaviourSettings] = useState<TaskArcBehaviourSettings[]>([]);
 
   /**
    * "גרירה חופשית של השורה במסך" (free dragging): a To-Do row's drag
@@ -278,6 +282,7 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
       arcStrategyList,
       arcStrategyStageList,
       arcStrategyTodoItemList,
+      taskArcBehaviourSettingsList,
     ] = await Promise.all([
       loadTasks(),
       loadTaskOccurrenceOverrides(),
@@ -290,7 +295,9 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
       loadArcStrategies(),
       loadArcStrategyStages(),
       loadArcStrategyTodoItems(),
+      loadTaskArcBehaviourSettings(),
     ]);
+    setTaskArcBehaviourSettings(taskArcBehaviourSettingsList);
     setShowHomeInsightButton(showInsightButton);
     setOverlayActive(overlayPreferences.enabled);
     setContinuousGroups(groupsForDate);
@@ -1033,7 +1040,7 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
         {isTodayMode && !hideHomeOnlyCards && (
           <Pressable style={styles.taskLibraryCard} onPress={() => router.push("/task-library")}>
             <Text style={styles.taskLibraryCardTitle}>📋 ספריית המשימות</Text>
-            <Text style={styles.taskLibraryCardSubtitle}>עיין בכל המשימות הקיימות שלך, ופתח את ARC Behaviour/ARC Play שלהן.</Text>
+            <Text style={styles.taskLibraryCardSubtitle}>עיין בכל המשימות הקיימות שלך, ופתח את ARC Play שלהן.</Text>
           </Pressable>
         )}
 
@@ -1247,6 +1254,15 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
               </Pressable>
               {!selectingContinuousGroup && (
                 <View style={styles.entryActions}>
+                  <Pressable
+                    style={styles.momentumButton}
+                    accessibilityLabel={`דירוג מומנטום: ${entry.task.title}`}
+                    onPress={() => router.push({ pathname: "/tasks/[id]/momentum", params: { id: entry.task.id } })}
+                  >
+                    <Text style={styles.momentumButtonText}>
+                      {resolveTaskMomentumButtonLabel(resolveTaskMomentumLevel(taskArcBehaviourSettings, entry.task.taskIdentityId))}
+                    </Text>
+                  </Pressable>
                   <Pressable style={styles.entryActionButton} onPress={() => handleEdit(entry)}>
                     <Text style={styles.entryActionText}>ערוך</Text>
                   </Pressable>
@@ -1413,6 +1429,8 @@ const styles = StyleSheet.create({
   selectionCheckbox: { fontSize: 18, color: "#0a7ea4" },
   entryActions: { flexDirection: "row-reverse", gap: 16, marginTop: 8 },
   entryActionButton: { paddingVertical: 4 },
+  momentumButton: { borderWidth: 1, borderColor: "#F9A825", backgroundColor: "#FFF8E1", borderRadius: 12, paddingVertical: 3, paddingHorizontal: 8 },
+  momentumButtonText: { color: "#8D6E00", fontSize: 12, fontWeight: "700" },
   entryActionText: { color: "#0a7ea4", fontSize: 13 },
   entryActionTextRemove: { color: "#b00020", fontSize: 13 },
   reorderArrow: { fontSize: 15, color: "#0a7ea4", paddingVertical: 2 },

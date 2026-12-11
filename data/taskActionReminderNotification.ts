@@ -213,12 +213,6 @@ export async function handleTaskMemoryReminderNotificationEvent(event: Event): P
   } catch {
     // Best-effort.
   }
-  const task = await getTask(taskId);
-  const allSettings = task ? await loadTaskArcBehaviourSettings() : [];
-  const effective = task ? resolveEffectiveTaskArcBehaviourFields(task, allSettings) : null;
-  if (effective?.actionTriggerText && effective?.actionReactionText) {
-    router.push({ pathname: "/tasks/[id]/arc-behaviour", params: { id: taskId } });
-    return;
-  }
+  // ARC Behaviour was removed: the reminder always opens the task itself.
   router.push({ pathname: "/tasks/[id]", params: { id: taskId } });
 }

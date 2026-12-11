@@ -30,10 +30,10 @@ const route = readSource("app/tasks/[id]/arc-behaviour.tsx");
 const standaloneRoute = readSource("app/arc-behaviour.tsx");
 const layout = readSource("app/_layout.tsx");
 
-test("the route is registered and forwards taskId straight through", () => {
+test("ARC Behaviour was removed: the per-task route stays registered only to redirect old deep links to the task itself", () => {
   assert.ok(layout.includes('name="tasks/[id]/arc-behaviour"'));
-  assert.ok(route.includes("ArcBehaviourLiveScreen"));
-  assert.ok(route.includes("taskId={id}"));
+  assert.ok(!route.includes("ArcBehaviourLiveScreen"));
+  assert.ok(route.includes('router.replace({ pathname: "/tasks/[id]", params: { id } })'));
 });
 
 test("the standalone route (/arc-behaviour) is registered and redirects straight to /act-now -- the task-less entry point is retired, the Home screen's own 'feeling' button already reaches the same destination", () => {

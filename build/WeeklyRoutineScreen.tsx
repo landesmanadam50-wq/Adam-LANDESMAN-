@@ -32,6 +32,7 @@ import {
   loadArcStrategies,
   loadArcStrategyStages,
   loadArcStrategyTodoItems,
+  loadTaskArcBehaviourSettings,
   loadDailyScheduleModeOverrides,
   loadTaskOccurrenceCompletions,
   loadTaskOccurrenceOverrides,
@@ -43,6 +44,8 @@ import {
   saveWeeklyScheduleModeSettings,
   upsertTask,
 } from "../data/storage.ts";
+import { resolveTaskMomentumButtonLabel, resolveTaskMomentumLevel } from "../arc/taskMomentum.ts";
+import type { TaskArcBehaviourSettings } from "../arc/taskArcBehaviourSettings.ts";
 import { reconcileTaskAlarms } from "../data/taskAlarm.ts";
 import { todayLocalDateString } from "../program/dateUtils.ts";
 import PersistentTaskControls from "../live/PersistentTaskControls.tsx";
@@ -93,10 +96,19 @@ export default function WeeklyRoutineScreen() {
   const [arcStrategies, setArcStrategies] = useState<ArcStrategy[]>([]);
   const [arcStrategyStages, setArcStrategyStages] = useState<ArcStrategyStage[]>([]);
   const [arcStrategyTodoItems, setArcStrategyTodoItems] = useState<ArcStrategyTodoItem[]>([]);
+  const [taskArcBehaviourSettings, setTaskArcBehaviourSettings] = useState<TaskArcBehaviourSettings[]>([]);
 
   const reload = useCallback(() => {
-    Promise.all([loadTasks(), loadWeeklyScheduleModeSettings(), loadArcStrategies(), loadArcStrategyStages(), loadArcStrategyTodoItems()]).then(
-      ([loaded, settings, strategies, stages, todoItems]) => {
+    Promise.all([
+      loadTasks(),
+      loadWeeklyScheduleModeSettings(),
+      loadArcStrategies(),
+      loadArcStrategyStages(),
+      loadArcStrategyTodoItems(),
+      loadTaskArcBehaviourSettings(),
+    ]).then(
+      ([loaded, settings, strategies, stages, todoItems, behaviourSettings]) => {
+        setTaskArcBehaviourSettings(behaviourSettings);
         setTasks(loaded.filter((task) => task.status !== "archived"));
         setWeekdaySettings(settings);
         setArcStrategies(strategies);
@@ -450,6 +462,13 @@ export default function WeeklyRoutineScreen() {
                       {task.scheduledTime && <Text style={styles.taskMeta}>{task.scheduledTime}</Text>}
                       {task.expectedDurationMinutes !== null && <Text style={styles.taskMeta}>{task.expectedDurationMinutes} דק&apos;</Text>}
                     </Pressable>
+                    <Pressable
+                      style={styles.momentumButton}
+                      accessibilityLabel={`דירוג מומנטום: ${task.title}`}
+                      onPress={() => router.push({ pathname: "/tasks/[id]/momentum", params: { id: task.id } })}
+                    >
+                      <Text style={styles.momentumButtonText}>{resolveTaskMomentumButtonLabel(resolveTaskMomentumLevel(taskArcBehaviourSettings, task.taskIdentityId))}</Text>
+                    </Pressable>
                     <View style={styles.reorderColumn}>
                       <Pressable disabled={position === 0} onPress={() => handleReorder(dayTasks, task.id, "up")}>
                         <Text style={[styles.reorderArrow, position === 0 && styles.reorderArrowDisabled]}>▲</Text>
@@ -521,6 +540,8 @@ const styles = StyleSheet.create({
   customGapInput: { borderWidth: 1, borderColor: "#ccc", borderRadius: 8, paddingVertical: 4, paddingHorizontal: 8, fontSize: 12, width: 60, textAlign: "center" },
   taskCard: { flexDirection: "row-reverse", alignItems: "center", backgroundColor: "#F5FAFD", borderRadius: 10, padding: 10, marginTop: 8 },
   taskCardMain: { flex: 1 },
+  momentumButton: { borderWidth: 1, borderColor: "#F9A825", backgroundColor: "#FFF8E1", borderRadius: 12, paddingVertical: 4, paddingHorizontal: 8, marginHorizontal: 6 },
+  momentumButtonText: { color: "#8D6E00", fontSize: 12, fontWeight: "700" },
   taskTitle: { fontSize: 16, fontWeight: "600", textAlign: "right" },
   taskMeta: { fontSize: 13, color: "#555", textAlign: "right" },
   taskGoalBadge: { fontSize: 11, color: "#C2410C", textAlign: "right", marginTop: 2 },
