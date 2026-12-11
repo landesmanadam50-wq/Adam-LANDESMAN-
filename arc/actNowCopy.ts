@@ -116,6 +116,21 @@ export const CUT_THOUGHT_WRITE_THOUGHT_PLACEHOLDER = "כתוב את המחשבה
  * Both ARC Urge tracks share the same wording (the spec names one
  * question for "ARC Urge," not one per track).
  */
+/** Unified feeling question task: the heading right above the positive feelings on the combined negative+positive feelings screen -- the same in every ARC track. */
+export const POSITIVE_FEELING_TO_STRENGTHEN_QUESTION = "איזה רגש חיובי לחזק?";
+
+/**
+ * Unified feeling question task: the one body-language question asked
+ * right after dwelling -- which body language strengthens the positive
+ * feeling the trainee chose (acceptance, regulation and encoding all
+ * follow it). Falls back to the old balance question when no positive
+ * feeling was chosen.
+ */
+export function resolveChooseBodyLanguageQuestion(positiveFeelingLabel: string | null): string {
+  const label = positiveFeelingLabel?.trim();
+  return label ? `איזו שפת גוף מחזקת את הרגש החיובי – ${label}?` : "איזה שינוי בשפת הגוף יכול לעזור לך להרגיש מאוזן יותר כרגע?";
+}
+
 export function resolveGoalFeelingQuestion(mode: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance"): string {
   if (mode === "feel") return "איזה רגש תרצה לחזק כרגע?";
   if (mode === "arc_urge_capability" || mode === "arc_urge_acceptance") return "איזה רגש תרצה לחזק כדי להתמודד עם הדחף?";

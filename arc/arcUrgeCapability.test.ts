@@ -8,7 +8,7 @@ import {
   advanceActNowSession,
   createActNowSession,
   resolveNextStepForSession,
-  answerAcceptanceChoice,
+  answerUnpleasantFeelingCheck,
   resolveEncodingCapabilityImageryMantra,
   setFeelingSelection,
   setFirstActionText,
@@ -78,34 +78,33 @@ function walkToEncoding(
     ? setNeedAnsweringActionChoice(session, "need-answering-action-1", "ללכת להליכה קצרה")
     : skipNeedAnsweringActionChoice(session);
   session = advanceActNowSession(session);
-  assert.equal(session.currentStep, "acceptance_choice", "every taskPhase must reach acceptance_choice via need_answering_action_choice (the action is defined together with the need)");
+  assert.equal(session.currentStep, "unpleasant_feeling_check", "Unified feeling question task: ARC Urge asks the same yes/no unpleasant-feeling question as every other ARC track, right after the need and its replacement action");
 
-  session = answerAcceptanceChoice(session, options.reinforceFeeling ? "strengthen_positive" : "ready_for_action");
   if (!options.reinforceFeeling) {
-    // answerAcceptanceChoice's own "ready_for_action" branch only ever
-    // SETS the field, same "set + advance, except for the early exit"
-    // convention as answerUnpleasantFeelingCheck -- the screen's own
-    // button handler (never this function) is what calls
-    // advanceActNowSession for every mode except "feel" (Part B's own
-    // mandatory-imagery fix), never ending the flow the way mode
-    // "feel" would. "Ready for action" skip-regulation fix: no
-    // regulation body language was ever chosen on this route, so the
-    // meaningless regulation screen is skipped -- straight to encoding.
-    assert.equal(session.currentStep, "acceptance_choice");
+    // "לא": no feeling work -- the screen advances (ARC Urge has an
+    // action to imagine); no body language was chosen, so the
+    // regulation screen is skipped, straight to encoding.
+    session = answerUnpleasantFeelingCheck(session, "ready_for_action");
     session = advanceActNowSession(session);
     assert.equal(session.currentStep, "encoding");
     return session;
   }
-  // "strengthen_positive" auto-advances to goal_feeling (answerAcceptanceChoice's own behavior).
-  assert.equal(session.currentStep, "goal_feeling");
+  // "כן": the combined negative + positive feelings screen.
+  session = answerUnpleasantFeelingCheck(session, "has_feeling");
+  assert.equal(session.currentStep, "unpleasant_feeling_name");
   session = setFeelingSelection(session, "self_efficacy", null);
-  session = advanceActNowSession(session); // goal_feeling always -> choose_positive_body_language now (ARC Method Upgrade task, Part A: capability never visits the regulation-only choose_body_language)
-  assert.equal(session.currentStep, "choose_positive_body_language");
-  session = toggleBodyLanguageOption(session, "positive", "open_hands");
-  session = advanceActNowSession(session); // unpleasantFeelingChoice stays null throughout this track -> regulation
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "dwell_in_sensation");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "choose_body_language");
+  session = toggleBodyLanguageOption(session, "regulation", "open_hands");
+  assert.deepEqual(session.selectedPositiveBodyLanguageOptionIds, ["open_hands"], "the one body language after dwelling strengthens the positive feeling -- mirrored into the positive slot for encoding");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "acceptance");
+  session = advanceActNowSession(session);
   assert.equal(session.currentStep, "regulation");
-  session = advanceActNowSession(session); // unpleasantFeelingChoice stays null -> encoding directly (never "acceptance_choice" again)
-  assert.equal(session.currentStep, "encoding");
+  session = advanceActNowSession(session);
+  assert.equal(session.currentStep, "encoding", "never a second body-language question");
   return session;
 }
 
@@ -149,7 +148,7 @@ test("between_tasks with neither the feeling reinforced NOR an action chosen: st
   assert.equal(session.resolvedFeelingMantra, "");
 });
 
-test("ARC Urge always-cope fix: a presenceRating above 5 skips only the presence sub-sequence -- the urge's own body location, need and replacement action are still reached (never the unpleasant-feeling question), then encoding", () => {
+test("ARC Urge always-cope fix: a presenceRating above 5 skips only the presence sub-sequence -- the urge's own body location, need and replacement action are still reached, then the unified unpleasant-feeling question, then encoding", () => {
   let session = createArcUrgeCapabilitySession(NOW, "between_tasks");
   session = advanceActNowSession(session); // -> competing_urge_awareness
   session = advanceActNowSession(session); // -> competing_urge_outside_view
@@ -162,8 +161,8 @@ test("ARC Urge always-cope fix: a presenceRating above 5 skips only the presence
   session = advanceActNowSession(session);
   assert.equal(session.currentStep, "need_answering_action_choice");
   session = advanceActNowSession(skipNeedAnsweringActionChoice(session));
-  assert.equal(session.currentStep, "acceptance_choice");
-  session = advanceActNowSession(session); // unanswered -> no regulation body language chosen -> encoding
+  assert.equal(session.currentStep, "unpleasant_feeling_check");
+  session = advanceActNowSession(answerUnpleasantFeelingCheck(session, "ready_for_action")); // "לא" -> no body language chosen -> encoding
   assert.equal(session.currentStep, "encoding");
 });
 

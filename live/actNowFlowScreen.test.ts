@@ -983,7 +983,7 @@ test("bodyLanguagePrefs is loaded only once the trainee actually reaches choose_
 test("MethodUnify task: renderBodyLanguagePicker's positive slot is the independent positive sibling -- single posfeel_body_language tier only, writes selectedPositiveBodyLanguageOptionIds via the generic slot-based toggleBodyLanguageOption, and offers an explicit button to reuse the regulation body language", () => {
   const fnIndex = screen.indexOf('function renderBodyLanguagePicker(slot: "regulation" | "positive") {');
   assert.ok(fnIndex !== -1);
-  const fnBody = screen.slice(fnIndex, fnIndex + 2200);
+  const fnBody = screen.slice(fnIndex, fnIndex + 3400);
   assert.ok(fnBody.includes("const eligibleOptions = resolveEligibleBodyLanguageOptions(session!.contractionRegions);"));
   assert.ok(
     fnBody.includes('sortScopedByPreferenceBoost(\n            eligibleOptions,\n            bodyLanguagePrefs,\n            "posfeel_body_language", { kind: "positiveFeeling", id: resolvePositiveFeelingKey(session!.selectedFeeling, session!.customFeelingText) },')

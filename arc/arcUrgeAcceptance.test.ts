@@ -70,10 +70,9 @@ function walkToEncoding(): ActNowSessionState {
   assert.equal(session.currentStep, "acceptance");
   session = advanceActNowSession(session); // ARC Method Upgrade task, Part A: acceptance -> regulation (moved before acceptance_choice)
   assert.equal(session.currentStep, "regulation");
-  session = advanceActNowSession(session); // regulation: a positive feeling was already chosen above -> choose_positive_body_language directly, acceptance_choice never asked
-  assert.equal(session.currentStep, "choose_positive_body_language");
-  session = advanceActNowSession(session); // unpleasantFeelingChoice === "has_feeling" -> encoding directly (regulation already visited)
+  session = advanceActNowSession(session); // Unified feeling question task: the body language chosen after dwelling already strengthens the positive feeling -> encoding directly, no second body-language question
   assert.equal(session.currentStep, "encoding");
+  assert.deepEqual(session.selectedPositiveBodyLanguageOptionIds, ["open_hands"], "encoding follows the same body language");
   return session;
 }
 
@@ -117,7 +116,7 @@ test("positive-feeling-right-after-regulation fix: when NO positive feeling was 
   session = advanceActNowSession(session); // -> regulation (ARC Method Upgrade task, Part A: acceptance -> regulation now)
   assert.equal(session.currentStep, "regulation");
   const advanced = advanceActNowSession(session);
-  assert.equal(advanced.currentStep, "regulation", "never choose_positive_body_language/encoding for this mode without a chosen positive feeling, matching plain ARC Feel -- the screen calls finishFlow directly instead");
+  assert.equal(advanced.currentStep, "regulation", "never encoding for this mode without a chosen positive feeling, matching plain ARC Feel -- the screen's circle tap (handleCircleAdvance) sees no next step and calls finishFlow instead of freezing");
 });
 
 test("a presenceRating above 5 skips the entire presence sub-sequence but still reaches unpleasant_feeling_check directly -- same short-circuit Need ARC's own unpleasant-feeling exploration already relies on, confirming resolveNextStepForSession's own 'never get stuck' discipline holds for this track's own graph too", () => {

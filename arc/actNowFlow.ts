@@ -541,7 +541,11 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       // phase).
       return "need_answering_action_choice";
     case "need_answering_action_choice":
-      return "acceptance_choice";
+      // Unified feeling question task: every ARC track asks the same
+      // yes/no "האם אתה חווה רגש לא נעים כרגע?" -- ARC Urge included,
+      // right after the need and its replacement action (replacing the
+      // old "מה עכשיו? מוכן לפעולה / לחזק רגש חיובי" question).
+      return "unpleasant_feeling_check";
     case "unpleasant_feeling_check":
       if (session.unpleasantFeelingChoice === "has_feeling") return "unpleasant_feeling_name";
       if (session.unpleasantFeelingChoice === "strengthen_positive") return "goal_feeling";
@@ -610,7 +614,12 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       // acceptance_choice's own capability-track branch) already
       // resolved that decision before ever reaching here.
       if (session.unpleasantFeelingChoice === "has_feeling") {
-        if (session.selectedFeeling !== null || session.customFeelingText !== null) return "choose_positive_body_language";
+        // Unified feeling question task: the body language chosen right
+      // after dwelling already IS the positive feeling's own body
+      // language (toggleBodyLanguageOption mirrors it into the
+      // positive slot on this path), so acceptance, regulation AND
+      // encoding all follow it -- never a second body-language question.
+      if (session.selectedFeeling !== null || session.customFeelingText !== null) return "encoding";
         // No positive feeling was chosen -- same mode-gating the OLD
         // acceptance_choice case used to apply to its own "ready_for_action"
         // branch, preserved exactly: mode "task" still has mandatory
@@ -1150,7 +1159,15 @@ export function toggleBodyLanguageOption(session: ActNowSessionState, slot: "reg
     nextIds = [...survivors, optionId];
   }
 
-  return { ...session, [idsField]: nextIds, [regionsField]: resolveOpeningRegionsForBodyLanguageOptions(nextIds) };
+  const nextRegions = resolveOpeningRegionsForBodyLanguageOptions(nextIds);
+  // Unified feeling question task: on the "has_feeling" path the one
+  // body-language question after dwelling is "which body language
+  // strengthens the positive feeling?" -- so the same choice drives
+  // acceptance/regulation (regulation slot) AND encoding (positive slot).
+  if (slot === "regulation" && session.unpleasantFeelingChoice === "has_feeling") {
+    return { ...session, selectedBodyLanguageOptionIds: nextIds, openingRegions: nextRegions, selectedPositiveBodyLanguageOptionIds: nextIds, positiveOpeningRegions: nextRegions };
+  }
+  return { ...session, [idsField]: nextIds, [regionsField]: nextRegions };
 }
 
 /**

@@ -32,6 +32,7 @@ import {
   toggleContractionRegion,
   toggleUrgeBodyMarkRegion,
   shouldSkipFeelingEncoding,
+  resolveNextStepForSession,
 } from "../arc/actNowFlow.ts";
 import type { ActNowSessionState, BodyLanguageOptionId } from "../arc/actNowFlow.ts";
 import BodyMapMagnifier from "./components/BodyMapMagnifier.tsx";
@@ -40,7 +41,7 @@ import type { ArcMantra } from "../arc/arcMantra.ts";
 import { createArcFeelSession, resolveArcFeelKey } from "../arc/arcFeel.ts";
 import { createArcUrgeCapabilitySession } from "../arc/arcUrgeCapability.ts";
 import type { ArcUrgeTaskPhase } from "../arc/arcUrgeCapability.ts";
-import { ACT_NOW_STEP_COPY, resolveGoalFeelingQuestion } from "../arc/actNowCopy.ts";
+import { ACT_NOW_STEP_COPY, POSITIVE_FEELING_TO_STRENGTHEN_QUESTION, resolveChooseBodyLanguageQuestion, resolveGoalFeelingQuestion } from "../arc/actNowCopy.ts";
 import type { FeelingCatalogKey } from "../arc/feelingCatalog.ts";
 import { CAPABILITY_FEELINGS, SELF_ACCEPTANCE_FEELINGS, SUPPORTIVE_FEELINGS, resolveFeelingLabel } from "../arc/feelingCatalog.ts";
 import { UNPLEASANT_FEELINGS } from "../arc/unpleasantFeelingCatalog.ts";
@@ -2698,42 +2699,28 @@ export default function ActNowFlowScreen({
     );
   }
 
+  /**
+   * Unified feeling question task: the SAME yes/no question in every
+   * ARC track (ARC Act, ARC Feel, both ARC Urge tracks) -- the old third
+   * option "אני רוצה לחזק רגש חיובי" is gone: a positive feeling is
+   * chosen on the very next screen, together with the negative one.
+   * "כן" -> the combined negative + positive feelings screen.
+   * "לא" -> no feeling work: ARC Act / ARC Urge go on to the action
+   * imagery; ARC Feel / ARC Urge self-acceptance (no action to imagine)
+   * finish here.
+   */
   function renderUnpleasantFeelingCheck() {
     return (
       <View style={styles.stepBlock}>
         <Text style={styles.prompt}>{copy.question}</Text>
         <View style={styles.row}>
           <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => answerUnpleasantFeelingCheck(current, "has_feeling"))}>
-            <Text style={styles.primaryButtonText}>יש רגש לא נעים</Text>
-          </Pressable>
-          <Pressable
-            style={styles.secondaryButton}
-            onPress={() => {
-              const updated = answerUnpleasantFeelingCheck(session!, "strengthen_positive");
-              // ARC Feel/ARC Urge self-acceptance tasks: chosen directly
-              // from this question, never visiting unpleasant_feeling_name
-              // at all -- so this is the ONLY point this path ever
-              // learns its scoping key, and it always lands on the
-              // general bucket (no name was ever given).
-              if (mode === "feel" || mode === "arc_urge_acceptance") void resolveArcFeelKeyAndPrefill(updated);
-              else setSession(updated);
-            }}
-          >
-            <Text style={styles.secondaryButtonText}>אני רוצה לחזק רגש חיובי</Text>
+            <Text style={styles.primaryButtonText}>כן</Text>
           </Pressable>
           <Pressable
             style={styles.secondaryButton}
             onPress={() => {
               const updated = answerUnpleasantFeelingCheck(session!, "ready_for_action");
-              // Contextual Learning + ARC Urge task, Part B: mode
-              // "task"/"arc_urge_capability" now continues to
-              // regulation/encoding instead of ending the flow here --
-              // action imagery is mandatory, independent of
-              // reinforcing a positive feeling. ARC Feel and ARC Urge
-              // self-acceptance (mode === "feel" / "arc_urge_acceptance")
-              // keep today's behavior exactly: neither has an action to
-              // imagine, so this is still their real end-of-flow exit
-              // via finishFlow.
               if (mode === "feel" || mode === "arc_urge_acceptance") {
                 setSession(updated);
                 void finishFlow({ skipManifest: true, sessionOverride: updated });
@@ -2742,8 +2729,7 @@ export default function ActNowFlowScreen({
               }
             }}
           >
-            {/* ARC Feel/ARC Urge self-acceptance tasks: this early-exit choice means "I want to finish" here, never "I'm ready to act" (neither has an action to be ready for) -- same underlying "ready_for_action" value/transition either way, label only. */}
-            <Text style={styles.secondaryButtonText}>{mode === "feel" || mode === "arc_urge_acceptance" ? "אני רוצה לסיים" : "אני מוכן לפעולה"}</Text>
+            <Text style={styles.secondaryButtonText}>לא</Text>
           </Pressable>
         </View>
       </View>
@@ -2768,17 +2754,18 @@ export default function ActNowFlowScreen({
     // choice -- previously a separate question asked much later, right
     // after regulation (acceptance_choice). Picking one (or leaving it
     // blank) here is what arc/actNowFlow.ts's "regulation" case now
-    // reads directly, instead of asking again. This screen is never
-    // reached in mode === "arc_urge_capability", so unlike
-    // renderGoalFeeling() below there's no capability-track branch
-    // here. feelingKey isn't resolved into state yet at this point for
+    // reads directly, instead of asking again. Unified feeling question
+    // task: ARC Urge (capability) reaches this screen too now, with its
+    // own CAPABILITY_FEELINGS catalog/ranking. feelingKey isn't resolved into state yet at this point for
     // feel/arc_urge_acceptance modes (that only happens once this
     // screen's own "continue" is pressed) -- resolveArcFeelKey
     // recomputes the exact same value fresh from whatever negative
     // feeling is currently selected, reactive to every change here.
-    const positiveFeelingCatalog = isSelfAcceptance ? SELF_ACCEPTANCE_FEELINGS : SUPPORTIVE_FEELINGS;
+    const positiveFeelingCatalog = isSelfAcceptance ? SELF_ACCEPTANCE_FEELINGS : mode === "arc_urge_capability" ? CAPABILITY_FEELINGS : SUPPORTIVE_FEELINGS;
     const effectiveFeelingKey = resolveArcFeelKey(session!.unpleasantFeelingName);
-    const orderedPositiveFeelings = isSelfAcceptance
+    const orderedPositiveFeelings = mode === "arc_urge_capability"
+      ? sortByPreferenceBoost(positiveFeelingCatalog, bodyLanguagePrefs, "urge_capability_positive_feeling", (entry) => entry.key)
+      : isSelfAcceptance
       ? sortScopedByPreferenceBoost(positiveFeelingCatalog, bodyLanguagePrefs, "urge_acceptance_positive_feeling", { kind: "feeling", id: effectiveFeelingKey }, (entry) => entry.key)
       : mode === "feel"
       ? sortScopedByPreferenceBoost(positiveFeelingCatalog, bodyLanguagePrefs, "feel_positive_feeling", { kind: "feeling", id: effectiveFeelingKey }, (entry) => entry.key)
@@ -2817,7 +2804,7 @@ export default function ActNowFlowScreen({
             <Text style={styles.secondaryButtonText}>הוסף</Text>
           </Pressable>
         </View>
-        <Text style={styles.prompt}>{resolveGoalFeelingQuestion(mode)}</Text>
+        <Text style={styles.prompt}>{POSITIVE_FEELING_TO_STRENGTHEN_QUESTION}</Text>
         <View style={styles.chipRow}>
           {orderedPositiveFeelings.map((entry) => {
             const selected = session!.selectedFeeling === entry.key;
@@ -2917,9 +2904,17 @@ export default function ActNowFlowScreen({
     function handleToggle(optionId: BodyLanguageOptionId) {
       updateSession((current) => toggleBodyLanguageOption(current, slot, optionId));
     }
+    // Unified feeling question task: after dwelling, the one body-
+    // language question is about the POSITIVE feeling chosen on the
+    // feelings screen -- acceptance, regulation and encoding follow it.
+    const positiveFeelingCatalogKey: FeelingCatalogKey = mode === "arc_urge_capability" ? "capability" : mode === "arc_urge_acceptance" ? "selfAcceptance" : "supportive";
+    const bodyLanguageQuestion =
+      slot === "regulation" && session!.unpleasantFeelingChoice === "has_feeling"
+        ? resolveChooseBodyLanguageQuestion(resolveFeelingLabel(positiveFeelingCatalogKey, session!.selectedFeeling, session!.customFeelingText) || null)
+        : copy.question;
     return (
       <View style={styles.stepBlock}>
-        <Text style={styles.prompt}>{copy.question}</Text>
+        <Text style={styles.prompt}>{bodyLanguageQuestion}</Text>
         <ActNowBodyLanguagePicker eligibleOptions={eligible} selectedOptionIds={selectedOptionIds} onToggle={handleToggle} />
         {slot === "positive" && session!.selectedBodyLanguageOptionIds.length > 0 && (
           <Pressable style={styles.linkButton} onPress={() => updateSession((current) => reuseRegulationBodyLanguageForPositive(current))}>
@@ -3299,6 +3294,20 @@ export default function ActNowFlowScreen({
     void finishFlow({ skipManifest: false });
   }
 
+  /**
+   * Stuck-flow fix: the generic circle tap. When the current step has no
+   * next step (e.g. ARC Feel / ARC Urge self-acceptance regulation with
+   * no positive feeling chosen -- nothing left to encode), advancing was
+   * a silent no-op and the flow froze. It now finishes the flow instead.
+   */
+  function handleCircleAdvance() {
+    if (session && resolveNextStepForSession(session) === null) {
+      void finishFlow({ skipManifest: false });
+      return;
+    }
+    updateSession((current) => advanceActNowSession(current));
+  }
+
   function handleEncodingAdvance() {
     if (effectiveEncodingPhase === "spreading") {
       setEncodingPhase("imagery");
@@ -3444,7 +3453,7 @@ export default function ActNowFlowScreen({
             copy={copy}
             encodingPhase={effectiveEncodingPhase}
             mode={mode}
-            onAdvance={() => updateSession((current) => advanceActNowSession(current))}
+            onAdvance={handleCircleAdvance}
             onEncodingAdvance={handleEncodingAdvance}
             onAbilityEncodingAdvance={handleAbilityEncodingAdvance}
             onHeardSoundTextChange={(text) => updateSession((current) => setHeardSoundText(current, text))}

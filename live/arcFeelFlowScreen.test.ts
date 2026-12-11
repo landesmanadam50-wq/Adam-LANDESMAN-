@@ -51,12 +51,15 @@ test("the mount effect's mode === \"feel\" branch is checked and returns BEFORE 
   assert.ok(feelBranchBody.includes("return;"));
 });
 
-test("the two 'ready_for_action' early-exit buttons (unpleasant_feeling_check's and acceptance_choice's own) relabel to 'אני רוצה לסיים' for mode === \"feel\"/\"arc_urge_acceptance\", 'אני מוכן לפעולה' otherwise -- the SAME underlying session transition either way, label only", () => {
-  // Contextual Learning + ARC Urge task, Part D step 4: widened to also
-  // match the self-acceptance track, which keeps this same early-exit
-  // label (neither mode has an action to be ready for).
+test("Unified feeling question task: unpleasant_feeling_check is the same yes/no question in every ARC track -- 'כן' / 'לא' only, the old 'אני רוצה לחזק רגש חיובי' third option is gone; acceptance_choice's own early exit keeps its mode-aware label", () => {
+  const fnIndex = screen.indexOf("function renderUnpleasantFeelingCheck()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderUnpleasantFeelingName", fnIndex));
+  assert.ok(fnBody.includes(">כן</Text>"));
+  assert.ok(fnBody.includes(">לא</Text>"));
+  assert.ok(!fnBody.includes("אני רוצה לחזק רגש חיובי"));
+  assert.ok(!fnBody.includes('"strengthen_positive"'));
   const occurrences = [...screen.matchAll(/\{mode === "feel" \|\| mode === "arc_urge_acceptance" \? "אני רוצה לסיים" : "אני מוכן לפעולה"\}/g)];
-  assert.equal(occurrences.length, 2, "exactly the two early-exit buttons must carry this ternary -- never a third, never fewer");
+  assert.equal(occurrences.length, 1, "only acceptance_choice's own early exit keeps this ternary now");
 });
 
 test("Contextual Learning + ARC Urge task, Part B/D: the two 'ready_for_action' early-exit buttons keep calling finishFlow directly ONLY for mode === \"feel\"/\"arc_urge_acceptance\" -- for every other mode they now advance the session instead (regulation, then encoding), never ending the flow here", () => {
@@ -71,12 +74,24 @@ test("Contextual Learning + ARC Urge task, Part B/D: the two 'ready_for_action' 
   assert.ok(choiceFnBody.includes('if (mode === "feel" || mode === "arc_urge_acceptance") {\n                setSession(updated);\n                void finishFlow({ skipManifest: true, sessionOverride: updated });\n              } else {\n                setSession(advanceActNowSession(updated));\n              }'));
 });
 
-test("unpleasant_feeling_check's 'strengthen_positive' button resolves feelingKey (via resolveArcFeelKeyAndPrefill) for mode === \"feel\"/\"arc_urge_acceptance\" -- the ONLY point either path ever learns its scoping key, since it never visits unpleasant_feeling_name at all", () => {
-  const fnIndex = screen.indexOf("function renderUnpleasantFeelingCheck()");
-  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderUnpleasantFeelingName", fnIndex));
-  assert.ok(fnBody.includes('answerUnpleasantFeelingCheck(session!, "strengthen_positive")'));
-  assert.ok(fnBody.includes('if (mode === "feel" || mode === "arc_urge_acceptance") void resolveArcFeelKeyAndPrefill(updated);'));
-  assert.ok(fnBody.includes("else setSession(updated);"));
+test("Unified feeling question task: the combined feelings screen shows the heading 'איזה רגש חיובי לחזק?' right above the positive feelings, with ARC Urge's own capability catalog, and the body-language question after dwelling names the chosen positive feeling", () => {
+  const nameIndex = screen.indexOf("function renderUnpleasantFeelingName()");
+  const nameBody = screen.slice(nameIndex, screen.indexOf("function renderAcceptanceChoice", nameIndex));
+  assert.ok(nameBody.includes("<Text style={styles.prompt}>{POSITIVE_FEELING_TO_STRENGTHEN_QUESTION}</Text>"));
+  assert.ok(nameBody.includes('mode === "arc_urge_capability" ? CAPABILITY_FEELINGS : SUPPORTIVE_FEELINGS'));
+  const pickerIndex = screen.indexOf('function renderBodyLanguagePicker(slot: "regulation" | "positive") {');
+  const pickerBody = screen.slice(pickerIndex, pickerIndex + 3400);
+  assert.ok(pickerBody.includes('slot === "regulation" && session!.unpleasantFeelingChoice === "has_feeling"'));
+  assert.ok(pickerBody.includes("resolveChooseBodyLanguageQuestion("));
+  assert.ok(pickerBody.includes("<Text style={styles.prompt}>{bodyLanguageQuestion}</Text>"));
+});
+
+test("Stuck-flow fix: the generic circle tap finishes the flow when the current step has no next step, instead of silently doing nothing", () => {
+  const fnIndex = screen.indexOf("function handleCircleAdvance()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("if (session && resolveNextStepForSession(session) === null) {"));
+  assert.ok(fnBody.includes("void finishFlow({ skipManifest: false });"));
+  assert.ok(screen.includes("onAdvance={handleCircleAdvance}"));
 });
 
 test("unpleasant_feeling_name's own 'continue' button resolves feelingKey (via resolveArcFeelKeyAndPrefill) for mode === \"feel\"/\"arc_urge_acceptance\" -- the other point either track's session can first learn its scoping key, from whatever name was given or the general-bucket skip", () => {
