@@ -48,13 +48,12 @@ export type ActNowStepId =
    * ARC Urge Choice Algorithm task, Part A: reached only after
    * answering "yes" at `competing_urge_check`. Rates the competing
    * urge's own intensity 0-10; 0-5 continues to `competing_urge_stop`
-   * exactly as before this step existed, 6-10 hands this same
-   * already-in-progress session off to the ARC Urge capability track
-   * (see live/ActNowFlowScreen.tsx's own handler and
-   * arc/arcUrgeCapability.ts's handoffSessionToArcUrgeCapability) --
-   * that hand-off is a cross-mode transform, never expressible as a
-   * plain ActNowStepId, so it is NOT decided inside
-   * resolveNextStepForSession below.
+   * exactly as before this step existed, 6-10 sets `hasCompetingUrge`
+   * (via `answerCompetingUrgeIntensity` below) -- MethodUnify task,
+   * Stage 11: this session's own `mode` never changes any more; the
+   * embedded urge-coping steps (`urge_body_mark`/`need_selection`) are
+   * reached inline, on this exact same "task"-mode session, gated by
+   * `hasCompetingUrge` inside `sound_awareness`'s own case below.
    */
   | "competing_urge_intensity"
   | "competing_urge_stop"
@@ -635,14 +634,9 @@ export function answerCompetingUrgeCheck(session: ActNowSessionState, hasCompeti
 /**
  * ARC Urge Choice Algorithm task, Part A: sets the 0-10 competing-urge
  * intensity rating (nullable -- same re-tap-clears convention as
- * setPresenceRating). Never advances by itself and never decides the
- * mode-switch -- the screen's own submit handler reads this value right
- * after setting it: <=5 calls advanceActNowSession (lands on
- * "competing_urge_stop", same destination "yes" always led to before
- * this step existed); 6-10 instead calls
- * arc/arcUrgeCapability.ts's handoffSessionToArcUrgeCapability, a
- * cross-mode transform resolveNextStepForSession itself can never
- * express.
+ * setPresenceRating). Never advances by itself -- the screen's own
+ * submit handler reads this value via answerCompetingUrgeIntensity
+ * below, which sets hasCompetingUrge for 6-10 and then advances.
  */
 export function setCompetingUrgeIntensity(session: ActNowSessionState, competingUrgeIntensity: number | null): ActNowSessionState {
   return { ...session, competingUrgeIntensity };
@@ -650,11 +644,9 @@ export function setCompetingUrgeIntensity(session: ActNowSessionState, competing
 
 /**
  * MethodUnify Stage 11: the competing_urge_intensity step's own
- * submit point -- replaces the old mode-mutating hand-off
- * (handoffSessionToArcUrgeCapability) for this embedded-in-ARC-Act
- * case. An intensity of 6 or more sets hasCompetingUrge (a flag, never
- * a mode mutation), so sound_awareness's own case later diverts this
- * exact session into the inline urge-coping components
+ * submit point. An intensity of 6 or more sets hasCompetingUrge (a
+ * flag, never a mode mutation), so sound_awareness's own case later
+ * diverts this exact session into the inline urge-coping components
  * (urge_body_mark/need_selection) -- mode/taskId/firstActionText/
  * everything else already entered stays completely untouched, so
  * finishFlow's own normal "task"-mode tail (ARC Manifest, short-action

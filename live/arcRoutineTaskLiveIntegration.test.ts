@@ -8,11 +8,19 @@ import { fileURLToPath } from "node:url";
  *
  * ARC Routine task, Stage 4: source-text regression guard for the
  * Task LIVE completion block's new always-visible documentation link
- * and 4-option post-3rd-task menu (live/ActiveTaskScreen.tsx), the new
- * resolveArcRoutineTaskLiveContext IO wrapper (data/dailyPlan.ts), and
- * the proactive entry point on build/TodayScreen.tsx. No React Native
- * component test renderer exists in this codebase, same convention as
- * every other screen test.
+ * and 4-option post-3rd-task menu (live/ActiveTaskScreen.tsx), and the
+ * new resolveArcRoutineTaskLiveContext IO wrapper (data/dailyPlan.ts).
+ * No React Native component test renderer exists in this codebase,
+ * same convention as every other screen test.
+ *
+ * MethodUnify task, Stage 29 (mandatory removal pass): the dedicated
+ * proactive-entry-point tests for build/TodayScreen.tsx are gone along
+ * with the screen itself (unreachable from any real navigation) --
+ * MethodUnify task, Stage 19 already gave build/FlexibleDailyScreen.tsx
+ * its own, simpler, UNCONDITIONAL Home link to /arc-routine-setup
+ * (see build/flexibleDailyScreen.test.ts), which reaches the exact
+ * same destination without needing TodayScreen's own conditional
+ * visibility logic at all.
  */
 function readSource(relativePath: string): string {
   const path = fileURLToPath(new URL(`../${relativePath}`, import.meta.url));
@@ -26,7 +34,6 @@ function sliceFn(source: string, fnStart: string, windowSize: number): string {
 }
 
 const activeTaskScreen = readSource("live/ActiveTaskScreen.tsx");
-const todayScreen = readSource("build/TodayScreen.tsx");
 
 test("the documentation link is always rendered, unconditionally, inside the completion block -- before the rest of the block's own conditional content", () => {
   const blockIndex = activeTaskScreen.indexOf('{!showIdentityInsightPrompt && (task.status === "completed" || taskCompleting) ? (');
@@ -75,18 +82,6 @@ test("the arcRoutineContext loader is gated on the exact same condition as the c
 test("every pre-existing option in the completion block survives this change -- the single-button path for the ordinary (not-just-finished-a-routine) case still renders handleNextTask unconditionally", () => {
   const menuBody = sliceFn(activeTaskScreen, "{arcRoutineContext?.progress.justFinishedRoutineOfThree", 2200);
   assert.ok(menuBody.includes(") : (\n              <Pressable style={styles.secondaryButton} onPress={handleNextTask}>"));
-});
-
-test("build/TodayScreen.tsx: the proactive ARC Routine entry point is visible whenever at least one real upcoming task exists, built from the SAME resolveArcRoutineTaskLiveContext reuse (never a second scheduling engine), and opens the dedicated Stage 5 planning screen (which resolves its own next-routine tasks independently, so no taskIds param is needed here)", () => {
-  assert.match(todayScreen, /import \{ resolveArcRoutineTaskLiveContext \} from "\.\.\/data\/dailyPlan\.ts";/);
-  assert.ok(todayScreen.includes("resolveArcRoutineTaskLiveContext(null)"));
-  assert.ok(todayScreen.includes("{nextRoutineTasks.length > 0 && ("));
-  const buttonBody = sliceFn(todayScreen, "{nextRoutineTasks.length > 0 && (", 300);
-  assert.ok(buttonBody.includes('router.push("/arc-routine-setup")'));
-});
-
-test("build/TodayScreen.tsx: this new entry point never replaces the existing Task LIVE post-3rd-task button -- it is additive, a completely separate screen/button", () => {
-  assert.ok(!todayScreen.includes("justFinishedRoutineOfThree"), "TodayScreen's own proactive entry point never gates on the routine-just-finished flag -- that belongs only to Task LIVE's completion block");
 });
 
 // --- ARC Routine task, Stage 6 regression item 8: every new "create a rest run" call site goes through the EXISTING single-slot saveTaskTimerRun path, never a second storage key ---

@@ -8,11 +8,17 @@ import { fileURLToPath } from "node:url";
  *
  * ARC Strategy task, Stage 7: source-text regression guard for
  * data/arcStrategyProgressRecording.ts and its own fan-out into the
- * FIVE existing task-completion call sites this codebase has (there is
- * no single centralized "task completed" hook to subscribe to instead)
- * -- same "not callable from a plain `node --test` run, source-text
- * only" convention every other data/*.ts AsyncStorage-orchestration
- * file in this codebase already uses.
+ * task-completion call sites this codebase has (there is no single
+ * centralized "task completed" hook to subscribe to instead) -- same
+ * "not callable from a plain `node --test` run, source-text only"
+ * convention every other data/*.ts AsyncStorage-orchestration file in
+ * this codebase already uses.
+ *
+ * MethodUnify task, Stage 29 (mandatory removal pass): the two
+ * checkpoint tests for build/TodayScreen.tsx/build/DailyScheduleScreen.tsx
+ * (both deleted -- unreachable from any real navigation) are gone. They
+ * were always redundant with the checkpoint for live/ActiveTaskScreen.tsx
+ * below, which is the one real, always-reachable completion path.
  */
 function readSource(relativePath: string): string {
   const path = fileURLToPath(new URL(`../${relativePath}`, import.meta.url));
@@ -22,8 +28,6 @@ function readSource(relativePath: string): string {
 const module_ = readSource("data/arcStrategyProgressRecording.ts");
 const activeTaskScreen = readSource("live/ActiveTaskScreen.tsx");
 const manifestTaskLiveScreen = readSource("live/ManifestTaskLiveScreen.tsx");
-const todayScreen = readSource("build/TodayScreen.tsx");
-const dailyScheduleScreen = readSource("build/DailyScheduleScreen.tsx");
 const manifestGoalsScreen = readSource("build/ManifestGoalsScreen.tsx");
 
 test("recordArcStrategyProgressIfLinked is a no-op for an ordinary task with no arcStrategyTodoItemId -- never touches storage for the overwhelming majority of completions", () => {
@@ -53,23 +57,6 @@ test("checkpoint: live/ActiveTaskScreen.tsx's own handleComplete calls recordArc
   assert.ok(callIndex !== -1);
   const afterCall = activeTaskScreen.slice(callIndex, callIndex + 200);
   assert.ok(afterCall.includes("void recordArcStrategyProgressIfLinked(task, new Date(now));"));
-});
-
-test("checkpoint: build/TodayScreen.tsx's own handleComplete calls recordArcStrategyProgressIfLinked right after its complete/recurring branch, before the continuous-routine check", () => {
-  assert.ok(todayScreen.includes('import { recordArcStrategyProgressIfLinked } from "../data/arcStrategyProgressRecording.ts";'));
-  const fnIndex = todayScreen.indexOf("async function handleComplete(task: Task) {");
-  const fnBody = todayScreen.slice(fnIndex, todayScreen.indexOf("\n  }\n", fnIndex));
-  const callIndex = fnBody.indexOf("void recordArcStrategyProgressIfLinked(task, new Date());");
-  const continuousIndex = fnBody.indexOf("resolveContinuousRoutineOutcome");
-  assert.ok(callIndex !== -1 && continuousIndex !== -1);
-  assert.ok(callIndex < continuousIndex, "the fan-out must run before the continuous-routine check, not after");
-});
-
-test("checkpoint: build/DailyScheduleScreen.tsx's own handleComplete calls recordArcStrategyProgressIfLinked, same shape as TodayScreen", () => {
-  assert.ok(dailyScheduleScreen.includes('import { recordArcStrategyProgressIfLinked } from "../data/arcStrategyProgressRecording.ts";'));
-  const fnIndex = dailyScheduleScreen.indexOf("async function handleComplete(task: Task) {");
-  const fnBody = dailyScheduleScreen.slice(fnIndex, dailyScheduleScreen.indexOf("\n  }\n", fnIndex));
-  assert.ok(fnBody.includes("void recordArcStrategyProgressIfLinked(task, new Date());"));
 });
 
 test("checkpoint: live/ManifestTaskLiveScreen.tsx's own finishRun calls recordArcStrategyProgressIfLinked right after its complete/recurring branch, before router.replace", () => {

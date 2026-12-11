@@ -171,14 +171,11 @@ export default function RootLayout() {
         <Stack.Screen name="arc-creativity/overview" options={{ title: "סקירות ממתינות" }} />
         <Stack.Screen name="self-development/index" options={{ title: "התפתחות אישית" }} />
         <Stack.Screen name="self-development/build" options={{ title: "בניית תוכנית חדשה" }} />
-        <Stack.Screen name="today" options={{ title: "תכנון משימות" }} />
         <Stack.Screen name="routine-week" options={{ title: "שבוע קבוע" }} />
         <Stack.Screen name="routine-day" options={{ title: "היום הגמיש" }} />
         {/* ARCHI -- Replan Time task: reached from the "תכנון זמן מחדש" notification (data/replanTimeNotification.ts) when a task's full allocated window elapsed with nothing started. */}
         <Stack.Screen name="replan-time" options={{ title: "תכנון זמן מחדש" }} />
         <Stack.Screen name="todo-bank" options={{ title: "מאגר To-Do" }} />
-        <Stack.Screen name="daily-schedule-legacy" options={{ title: "לוח יומי (ישן)" }} />
-        <Stack.Screen name="routine-setup-legacy" options={{ title: "בניית שגרה (ישן)" }} />
         <Stack.Screen name="build/index" options={{ title: "ARC Builds" }} />
         <Stack.Screen name="build/[id]" options={{ title: "עריכת ARC Build" }} />
         <Stack.Screen name="arc-state-composition/[id]" options={{ title: "הרכבת ARC State" }} />
@@ -254,11 +251,6 @@ export default function RootLayout() {
         <Stack.Screen name="manifest-today" options={{ title: "חזון היום" }} />
         {/* Daily Visualization, Body Awareness & Morning Preparation task. */}
         <Stack.Screen name="daily-visualization" options={{ title: "הוויזואליזציה היומית שלי" }} />
-        {/* Hebrew BUILD/LIVE rework spec, page 4: Goals/Tasks/Timer -- not
-            yet linked from Home or any existing dashboard, reachable only
-            at these own routes for now. */}
-        <Stack.Screen name="routine-plan/setup" options={{ title: "בניית התכנית היומית" }} />
-        <Stack.Screen name="routine-plan/task" options={{ title: "משימת שגרה" }} />
         <Stack.Screen name="tasks/index" options={{ title: "המשימות שלי" }} />
         <Stack.Screen name="tasks/insights" options={{ title: "תובנות" }} />
         {/* Task-start alarm vibration task, requirement 7. */}

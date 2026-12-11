@@ -38,7 +38,8 @@ import {
 } from "../data/storage.ts";
 import { deleteContinuousRoutineGroup, loadContinuousRoutineGroupsForDate, saveNewContinuousRoutineGroup } from "../data/continuousRoutineGroup.ts";
 import { isConsecutiveSelection, type ContinuousRoutineGroup } from "../arc/continuousRoutineGroup.ts";
-import { reconcileTaskAlarms } from "../data/taskAlarm.ts";
+import { reconcilePlannedArcAlarms, reconcileTaskAlarms } from "../data/taskAlarm.ts";
+import { reconcileDailyVisualizationAlarm } from "../data/dailyVisualizationAlarm.ts";
 import { recomputeTaskNotStartedNotification } from "../data/taskNotStartedNotification.ts";
 import { recomputeReplanTimeNotification } from "../data/replanTimeNotification.ts";
 import { recomputeTaskMemoryReminderNotification } from "../data/taskActionReminderNotification.ts";
@@ -347,6 +348,21 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
     // safe and idempotent to call unconditionally here too.
     if (isTodayMode) {
       await resyncFloatingOverlayToCurrentState();
+      // MethodUnify task, Stage 29 (mandatory removal pass): ported from
+      // the now-deleted build/TodayScreen.tsx/build/DailyScheduleScreen.tsx,
+      // both of which reconciled planned-ARC alarms on every focus
+      // alongside reconcileTaskAlarms (ARC alarm task, section 7) -- a
+      // "before_task" ARC alarm must stay in sync with its own linked
+      // task's time/recurrence/deletion/archival without waiting for
+      // that specific exercise's own editor to be reopened. The only
+      // other remaining call site (build/TaskEditorScreen.tsx) only
+      // reconciles right after a save/archive, never on a plain focus.
+      void reconcilePlannedArcAlarms();
+      // Same removal-pass porting as reconcilePlannedArcAlarms above --
+      // the Daily Visualization alarm (Daily Visualization task, section
+      // 7) must also keep reconciling on every focus now that the
+      // deleted screens' own reload no longer does it.
+      void reconcileDailyVisualizationAlarm();
       void topUpRemindersIfNeeded();
       void recomputeTaskNotStartedNotification();
       void recomputeReplanTimeNotification();
@@ -934,6 +950,15 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
              */}
             <Pressable style={styles.settingsLink} onPress={() => router.push("/purpose-manifests")}>
               <Text style={styles.settingsLinkText}>📜 מניפסט</Text>
+            </Pressable>
+            {/*
+             * MethodUnify Stage 29: build/DailyScheduleScreen.tsx (deleted as
+             * part of the mandatory removal pass) was the only navigation
+             * path to /manifest-today ("חזון היום") -- ported here so the
+             * screen stays reachable, not just linked from the daily popup.
+             */}
+            <Pressable style={styles.settingsLink} onPress={() => router.push("/manifest-today")}>
+              <Text style={styles.settingsLinkText}>🔮 חזון היום</Text>
             </Pressable>
             <Pressable style={styles.settingsLink} onPress={() => router.push("/insights")}>
               <Text style={styles.settingsLinkText}>📚 אוסף תובנות</Text>

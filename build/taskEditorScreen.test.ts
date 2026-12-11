@@ -22,7 +22,6 @@ const editRoute = readSource("app/tasks/[id]/edit.tsx");
 const layout = readSource("app/_layout.tsx");
 const listScreen = readSource("build/TasksListScreen.tsx");
 const activeTaskScreen = readSource("live/ActiveTaskScreen.tsx");
-const todayScreen = readSource("build/TodayScreen.tsx");
 
 test("the edit route is registered in app/_layout.tsx", () => {
   assert.match(layout, /<Stack\.Screen name="tasks\/\[id\]\/edit"/);
@@ -119,10 +118,6 @@ test("TasksListScreen has a real Pressable to the full editor for a NEW task", (
 
 test("ActiveTaskScreen has a real Pressable to the full editor for the current task", () => {
   assert.match(activeTaskScreen, /pathname:\s*"\/tasks\/\[id\]\/edit",\s*params:\s*\{\s*id:\s*task\.id\s*\}/);
-});
-
-test("TodayScreen's cards also link to the full editor", () => {
-  assert.match(todayScreen, /pathname:\s*"\/tasks\/\[id\]\/edit",\s*params:\s*\{\s*id:\s*task\.id\s*\}/);
 });
 
 // --- Unified Task Stages task: the editor's own stage UI ---

@@ -190,8 +190,8 @@ export interface Task {
    * between tasks, only ever set per-task by the trainee in
    * build/TaskEditorScreen.tsx (spec: "אין להוסיף חלון ARC אוטומטי לאחר
    * כל משימה"). The window itself never requires an unpleasant/distinct
-   * ARC build linked to it -- it only governs whether live/ActiveTaskScreen.tsx
-   * and build/TodayScreen.tsx offer the ARC-window chooser
+   * ARC build linked to it -- it only governs whether
+   * live/ActiveTaskScreen.tsx offers the ARC-window chooser
    * (live/ArcWindowScreen.tsx) before this task; it is purely advisory
    * and skippable, never a gate on starting or completing the task.
    */

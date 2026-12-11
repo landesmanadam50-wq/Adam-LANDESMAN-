@@ -1268,8 +1268,8 @@ export async function snoozePlannedArcAlarm(item: PlannedArc, now: Date = new Da
 
 /**
  * Same lazy "reconcile on next relevant touch" pattern as
- * reconcileTaskAlarms -- called wherever Today gains focus
- * (build/TodayScreen.tsx), so a linked task's own time change,
+ * reconcileTaskAlarms -- called wherever Home gains focus
+ * (build/FlexibleDailyScreen.tsx), so a linked task's own time change,
  * recurrence change, deletion, or archival is reflected on every
  * "before_task" ARC alarm without the trainee having to reopen that
  * exercise's own editor. One batched savePlannedArcs call, same as
@@ -1604,8 +1604,8 @@ export async function handleTaskAlarmAction(actionId: string, taskId: string): P
     // above); disarming here is the same "this specific ring has been
     // handled" bookkeeping turnOffTaskAlarm does, and a still-planned
     // recurring task is re-armed for its next occurrence the next time
-    // reconcileTaskAlarms runs (Today/DailyScheduleScreen's own focus
-    // reload), exactly like every other action here.
+    // reconcileTaskAlarms runs (build/FlexibleDailyScreen.tsx's own
+    // focus reload), exactly like every other action here.
     await disarmTaskAlarm(task).then(async (cleared) => {
       const tasks = await loadTasks();
       await saveTasks(tasks.map((candidate) => (candidate.id === cleared.id ? cleared : candidate)));

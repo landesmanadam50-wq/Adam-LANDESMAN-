@@ -50,8 +50,8 @@ export async function rescheduleTaskStartNotification(task: Task, now: Date = ne
 
 /**
  * Brings every "planned" task's start alarm back in sync with a
- * freshly-computed next occurrence -- called when Today gains focus
- * (build/TodayScreen.tsx), the same "lazily reconcile on next relevant
+ * freshly-computed next occurrence -- meant to be called when the
+ * home screen gains focus, the same "lazily reconcile on next relevant
  * touch" pattern reconcileRoutineNotifications already uses, so a
  * recurring task's alarm keeps advancing to its next qualifying day
  * without requiring the trainee to reopen the editor. A task that

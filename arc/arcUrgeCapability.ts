@@ -51,21 +51,3 @@ export async function resolveUrgeTaskPhase(returnToTaskId: string | null): Promi
   const activeRun = await loadTaskTimerRun();
   return activeRun && activeRun.taskId === returnToTaskId ? "mid_task" : "before_task";
 }
-
-/**
- * ARC Urge Choice Algorithm task, Part A: hands an already-in-progress
- * Need ARC ("task" mode) session off to the ARC Urge capability track
- * once the trainee rates their competing urge's intensity 6-10, right
- * after answering "yes" to the competing-urge check. Preserves EVERY
- * already-entered field on the session (taskId, firstActionText,
- * taskIdentityId, competingUrgeIntensity, ...) -- only `mode`/
- * `taskPhase`/`currentStep` change, so nothing is re-asked and nothing
- * restarts. `currentStep` is pinned to "competing_urge_stop" for the
- * exact same reason as createArcUrgeCapabilitySession above: the
- * capability track's own 3-step competing-urge sequence still runs
- * (now under its own mode's catalogs/copy), it just never re-asks "yes/
- * no" or the intensity question again.
- */
-export function handoffSessionToArcUrgeCapability(session: ActNowSessionState, taskPhase: ArcUrgeTaskPhase): ActNowSessionState {
-  return { ...session, mode: "arc_urge_capability", taskPhase, currentStep: "competing_urge_stop" };
-}

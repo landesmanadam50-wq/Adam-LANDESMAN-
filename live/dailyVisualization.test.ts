@@ -25,7 +25,7 @@ const route = readSource("app/daily-visualization.tsx");
 const layout = readSource("app/_layout.tsx");
 const overlay = readSource("live/DailyStartupSequenceOverlay.tsx");
 const activeTaskScreen = readSource("live/ActiveTaskScreen.tsx");
-const dailyScheduleScreen = readSource("build/DailyScheduleScreen.tsx");
+const flexibleDailyScreen = readSource("build/FlexibleDailyScreen.tsx");
 const manifestMeditationScreen = readSource("live/ManifestMeditationScreen.tsx");
 const manifestMeditationModule = readSource("arc/manifestMeditation.ts");
 
@@ -212,8 +212,13 @@ test("the gate is presented through a real Modal (the proven top-of-screen prese
 
 // --- Alarm reconciliation wired into the daily schedule's own existing reload ---
 
-test("build/DailyScheduleScreen.tsx reconciles the Daily Visualization alarm on every focus, alongside the existing task/ARC alarm reconciles -- never a separate, un-reconciled code path", () => {
-  assert.ok(dailyScheduleScreen.includes("reconcileDailyVisualizationAlarm()"));
+// MethodUnify Stage 29: build/DailyScheduleScreen.tsx was deleted as part of
+// the mandatory removal pass; it was the only real screen that reconciled
+// this alarm on every focus, so the call was ported to
+// build/FlexibleDailyScreen.tsx (the actual current home screen) to avoid a
+// silent regression.
+test("build/FlexibleDailyScreen.tsx reconciles the Daily Visualization alarm on every focus, alongside the existing task/ARC alarm reconciles -- never a separate, un-reconciled code path", () => {
+  assert.ok(flexibleDailyScreen.includes("reconcileDailyVisualizationAlarm()"));
 });
 
 // --- Manifest Meditation stays untouched and separate (requirement 7) ---

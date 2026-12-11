@@ -20,7 +20,6 @@ const screen = readSource("live/PreparationScreen.tsx");
 const route = readSource("app/tasks/[id]/prepare.tsx");
 const layout = readSource("app/_layout.tsx");
 const activeTaskScreen = readSource("live/ActiveTaskScreen.tsx");
-const todayScreen = readSource("build/TodayScreen.tsx");
 const taskEditorScreen = readSource("build/TaskEditorScreen.tsx");
 
 test("the prepare route is registered in app/_layout.tsx", () => {
@@ -32,9 +31,13 @@ test("the route passes the id param straight through to PreparationScreen", () =
   assert.ok(route.includes("PreparationScreen taskId={id}"));
 });
 
-test("Simplified-architecture task, Phase 1: neither ActiveTaskScreen nor TodayScreen links to the prepare route anymore -- it is hidden from normal navigation, never deleted (the route itself stays registered, see the test above)", () => {
+// Simplified-architecture task, Phase 1 removed both ActiveTaskScreen's and
+// TodayScreen's links to the prepare route (hidden from normal navigation,
+// never deleted -- the route itself stays registered, see the test above).
+// MethodUnify Stage 29 deleted build/TodayScreen.tsx itself as part of the
+// mandatory removal pass; ActiveTaskScreen's own half of this guard stays.
+test("Simplified-architecture task, Phase 1: ActiveTaskScreen does not link to the prepare route -- it is hidden from normal navigation, never deleted (the route itself stays registered, see the test above)", () => {
   assert.ok(!activeTaskScreen.includes('pathname: "/tasks/[id]/prepare"'));
-  assert.ok(!todayScreen.includes('pathname: "/tasks/[id]/prepare"'));
 });
 
 test("every protocol ends by opening the active task with autoStart -- never a dead end, never leaving the trainee stuck in the preparation screen", () => {

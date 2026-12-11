@@ -8,12 +8,18 @@ import { fileURLToPath } from "node:url";
  *
  * ARC-system upgrade task ("ARC ספונטני ויצירת ARC מתוכנן"), Part 2:
  * source-text regression guard for the optional ARC-window feature --
- * the editor field, the Today-screen row, the Task LIVE pre-start
- * button, the post-completion redirect, the chooser screen itself, and
- * its route/registration. The underlying data (arc/tasks.ts,
+ * the editor field, the Task LIVE pre-start button, the
+ * post-completion redirect, the chooser screen itself, and its
+ * route/registration. The underlying data (arc/tasks.ts,
  * arc/taskDraft.ts, arc/todaySchedule.ts) and the planned-ARC prefill
  * mechanism (arc/newArcLiveSteps.ts, arc/plannedArc.ts) are covered by
  * their own test files.
+ *
+ * MethodUnify task, Stage 29 (mandatory removal pass): the dedicated
+ * Today-screen row test is gone along with build/TodayScreen.tsx
+ * itself (unreachable from any real navigation, so this was never a
+ * live shortcut) -- the real, always-reachable path (Task LIVE's own
+ * pre-start button, below) was never affected.
  */
 function readSource(relativePath: string): string {
   const path = fileURLToPath(new URL(`../${relativePath}`, import.meta.url));
@@ -21,7 +27,6 @@ function readSource(relativePath: string): string {
 }
 
 const editorScreen = readSource("build/TaskEditorScreen.tsx");
-const todayScreen = readSource("build/TodayScreen.tsx");
 const activeTaskScreen = readSource("live/ActiveTaskScreen.tsx");
 const windowScreen = readSource("live/ArcWindowScreen.tsx");
 const windowRoute = readSource("app/tasks/[id]/arc-window.tsx");
@@ -37,12 +42,6 @@ test("the ARC-window route is registered and passes the id param straight throug
   assert.match(layout, /<Stack\.Screen name="tasks\/\[id\]\/arc-window"/);
   assert.match(windowRoute, /from ["']\.\.\/\.\.\/\.\.\/live\/ArcWindowScreen\.tsx["']/);
   assert.ok(windowRoute.includes("ArcWindowScreen taskId={id}"));
-});
-
-test("Today shows the ARC window as its own tappable row, computed from resolveArcWindowClockTime -- never rendered when the task has no window", () => {
-  assert.ok(todayScreen.includes("resolveArcWindowClockTime(task, entry.occurrenceDateLocal)"));
-  assert.ok(todayScreen.includes("{arcWindowClock && ("));
-  assert.ok(todayScreen.includes('pathname: "/tasks/[id]/arc-window"'));
 });
 
 test("Task LIVE's pre-start block offers the ARC-window button ONLY when the task has one set, and the plain 'התחלה' button is never gated behind it", () => {

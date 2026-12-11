@@ -8,10 +8,12 @@
  * -- there is no single centralized "task completed" hook anywhere in
  * this codebase (confirmed: `completeTask`/the recurring-occurrence
  * equivalent is independently called from live/ActiveTaskScreen.tsx,
- * live/ManifestTaskLiveScreen.tsx, build/TodayScreen.tsx,
- * build/DailyScheduleScreen.tsx, and build/ManifestGoalsScreen.tsx),
- * so a new post-completion concern is added the same way every other
- * one already is: as its own sibling call at each site.
+ * live/ManifestTaskLiveScreen.tsx, and build/ManifestGoalsScreen.tsx --
+ * build/TodayScreen.tsx/build/DailyScheduleScreen.tsx also called it
+ * before MethodUnify task, Stage 29 deleted both as unreachable from
+ * any real navigation), so a new post-completion concern is added the
+ * same way every other one already is: as its own sibling call at
+ * each site.
  *
  * A no-op whenever the completed Task has no `arcStrategyTodoItemId`
  * link (true of the overwhelming majority of ordinary tasks) or the

@@ -3,14 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { createArcUrgeCapabilitySession, handoffSessionToArcUrgeCapability } from "./arcUrgeCapability.ts";
+import { createArcUrgeCapabilitySession } from "./arcUrgeCapability.ts";
 import {
   advanceActNowSession,
   answerAcceptanceChoice,
-  answerCompetingUrgeCheck,
-  createActNowSession,
   resolveEncodingCapabilityImageryMantra,
-  setCompetingUrgeIntensity,
   setFeelingSelection,
   setFirstActionText,
   setIdentifiedNeed,
@@ -185,7 +182,13 @@ test("each of the 3 taskPhase values is carried through verbatim, and nothing el
   }
 });
 
-// --- ARC Urge Choice Algorithm task, Part A: resolveUrgeTaskPhase + handoffSessionToArcUrgeCapability ---
+// --- ARC Urge Choice Algorithm task, Part A: resolveUrgeTaskPhase ---
+// MethodUnify task, Stage 29 (mandatory removal pass): handoffSessionToArcUrgeCapability
+// is gone -- Stage 11 replaced its one real call site with the
+// hasCompetingUrge flag, and it had no other caller post-Phase-3 (confirmed
+// by grep across the whole repo). Its own dedicated tests above went with
+// it; the embedded-urge end-to-end walk now lives in arc/actNowFlow.test.ts
+// (MethodUnify Stage 13), exercising the real, current mechanism instead.
 
 test("resolveUrgeTaskPhase is exported here (moved from live/ArcAddictionSessionScreen.tsx's own module-local copy) and resolves between_tasks for a task-less call, mid_task when the active TaskTimerRun matches the given taskId, before_task otherwise -- computed by the CALLER, never inside the shared engine", () => {
   const fnIndex = source.indexOf("export async function resolveUrgeTaskPhase(returnToTaskId: string | null)");
@@ -194,75 +197,4 @@ test("resolveUrgeTaskPhase is exported here (moved from live/ArcAddictionSession
   assert.ok(fnBody.includes('if (!returnToTaskId) return "between_tasks";'));
   assert.ok(fnBody.includes("const activeRun = await loadTaskTimerRun();"));
   assert.ok(fnBody.includes('return activeRun && activeRun.taskId === returnToTaskId ? "mid_task" : "before_task";'));
-});
-
-test("handoffSessionToArcUrgeCapability flips mode/taskPhase/currentStep but preserves every already-entered field verbatim -- no restart, nothing re-asked", () => {
-  let taskSession = createActNowSession("task-77", NOW, "task");
-  taskSession = setFirstActionText(taskSession, "לקום ולכתוב את המסמך");
-  taskSession = answerCompetingUrgeCheck(taskSession, true);
-
-  const handed = handoffSessionToArcUrgeCapability(taskSession, "mid_task");
-
-  assert.equal(handed.mode, "arc_urge_capability");
-  assert.equal(handed.taskPhase, "mid_task");
-  assert.equal(handed.currentStep, "competing_urge_stop", "the capability track's own competing-urge sub-steps still run, under its own catalogs, but never re-ask yes/no or intensity");
-  assert.equal(handed.taskId, "task-77", "the real task this urge is about must never be dropped");
-  assert.equal(handed.firstActionText, "לקום ולכתוב את המסמך", "already-entered action text must never be re-asked");
-  assert.equal(handed.id, taskSession.id, "this is the SAME session instance continuing, never a freshly constructed one");
-  assert.equal(handed.startedAt, taskSession.startedAt);
-});
-
-test("handoffSessionToArcUrgeCapability works for all 3 taskPhase values", () => {
-  const taskSession = answerCompetingUrgeCheck(createActNowSession("task-1", NOW, "task"), true);
-  for (const taskPhase of ["mid_task", "before_task", "between_tasks"] as const) {
-    const handed = handoffSessionToArcUrgeCapability(taskSession, taskPhase);
-    assert.equal(handed.taskPhase, taskPhase);
-    assert.equal(handed.mode, "arc_urge_capability");
-  }
-});
-
-test("Part E, end to end: a Need ARC ('task' mode) session that answers 'yes' to competing_urge_check, rates intensity 8 (>=6), and hands off -- continues through the capability track's own full step graph (urge_body_mark/need_selection/need_answering_action_choice) all the way to encoding, with taskId/firstActionText preserved verbatim throughout and mode never reverting to 'task'", () => {
-  let session = createActNowSession("task-77", NOW, "task");
-  session = setFirstActionText(session, "לקום ולכתוב את המסמך");
-  session = answerCompetingUrgeCheck(session, true);
-  assert.equal(session.currentStep, "competing_urge_intensity", "the intensity question must be reached before any mode switch");
-  session = setCompetingUrgeIntensity(session, 8);
-
-  // The screen's own handleCompetingUrgeIntensitySubmit does exactly
-  // this for intensity >= 6 (taskPhase itself comes from
-  // resolveUrgeTaskPhase, simulated here as "mid_task" -- a real
-  // TaskTimerRun for task-77 is in flight).
-  session = handoffSessionToArcUrgeCapability(session, "mid_task");
-  assert.equal(session.mode, "arc_urge_capability");
-  assert.equal(session.taskPhase, "mid_task");
-  assert.equal(session.currentStep, "competing_urge_stop", "never re-asks the competing-urge yes/no or the intensity question again");
-  assert.equal(session.taskId, "task-77", "the real task this urge is about must never be dropped by the hand-off");
-  assert.equal(session.firstActionText, "לקום ולכתוב את המסמך", "already-entered action text must never be re-asked");
-  assert.equal(session.competingUrgeIntensity, 8, "the rated intensity itself is also carried over, not discarded");
-
-  session = advanceActNowSession(session);
-  assert.equal(session.currentStep, "competing_urge_awareness");
-  session = advanceActNowSession(session);
-  assert.equal(session.currentStep, "competing_urge_outside_view");
-  session = advanceActNowSession(session);
-  assert.equal(session.currentStep, "presence_rating");
-  session = setPresenceRating(session, 3);
-  session = advanceActNowSession(session); // -> cut_thought
-  session = advanceActNowSession(session); // no thought -> widen_field
-  session = advanceActNowSession(session); // -> sound_awareness
-  session = advanceActNowSession(session); // -> urge_body_mark (capability track's own diversion -- proves mode genuinely switched, "task" mode would have gone to unpleasant_feeling_check instead)
-  assert.equal(session.currentStep, "urge_body_mark");
-  assert.equal(session.mode, "arc_urge_capability", "mode must still read arc_urge_capability this far into the walk -- never reverting");
-  session = advanceActNowSession(session);
-  assert.equal(session.currentStep, "need_selection");
-  session = setIdentifiedNeed(session, "calm", null);
-  session = advanceActNowSession(session); // mid_task -> straight to acceptance_choice, never need_answering_action_choice
-  assert.equal(session.currentStep, "acceptance_choice", "mid_task skips need_answering_action_choice entirely, same as a capability session created directly by ARC Addiction");
-  session = answerAcceptanceChoice(session, "ready_for_action");
-  session = advanceActNowSession(session);
-  assert.equal(session.currentStep, "regulation");
-  session = advanceActNowSession(session);
-  assert.equal(session.currentStep, "encoding", "reaches encoding -- never gets stuck");
-  assert.equal(resolveEncodingCapabilityImageryMantra(session.taskPhase, session.firstActionText, session.needAnsweringActionText), "אתה מדמיין את עצמך ממשיך לקום ולכתוב את המסמך");
-  assert.equal(session.taskId, "task-77", "still the same real task at the very end of the walk");
 });

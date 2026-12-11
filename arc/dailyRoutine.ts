@@ -359,9 +359,9 @@ function isPendingToday(task: Task, completions: TaskOccurrenceCompletion[], tod
  * Continuous vs. Spaced Routines task: the next not-yet-completed-today
  * task in `periodId`, excluding `excludeTaskId` (the one just
  * completed) -- sorted by scheduledTime, the same chronological order
- * build/DailyScheduleScreen.tsx already displays a period's tasks in.
- * null means `excludeTaskId` was the LAST remaining task in this
- * period for today -- the signal data/dailyRoutine.ts's
+ * a period's tasks are displayed in. null means `excludeTaskId` was
+ * the LAST remaining task in this period for today -- the signal
+ * data/dailyRoutine.ts's
  * resolveContinuousRoutineOutcome uses to decide "show the one summary
  * reflection now" instead of "skip straight to the next task".
  */

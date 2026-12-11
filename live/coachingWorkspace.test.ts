@@ -21,7 +21,6 @@ const indexRoute = readSource("app/coaching/index.tsx");
 const prepareRoute = readSource("app/coaching/prepare.tsx");
 const workspaceScreen = readSource("live/CoachingWorkspaceScreen.tsx");
 const prepScreen = readSource("live/CoachingSessionPrepScreen.tsx");
-const todayScreen = readSource("build/TodayScreen.tsx");
 
 test("both coaching routes are registered in app/_layout.tsx", () => {
   assert.match(layout, /<Stack\.Screen name="coaching\/index"/);
@@ -33,9 +32,13 @@ test("both routes render the correct screens", () => {
   assert.match(prepareRoute, /from ["']\.\.\/\.\.\/live\/CoachingSessionPrepScreen\.tsx["']/);
 });
 
-test("Simplified-architecture task, Phase 1: Today no longer links to the coaching workspace -- hidden from normal navigation, never deleted (the routes themselves stay registered, see the test above)", () => {
-  assert.ok(!todayScreen.includes('router.push("/coaching")'));
-});
+// Simplified-architecture task, Phase 1 removed Today's link to the coaching
+// workspace (hidden from normal navigation, never deleted -- the routes
+// themselves stay registered, see the test above). MethodUnify Stage 29
+// deleted build/TodayScreen.tsx itself as part of the mandatory removal
+// pass; confirmed via repo-wide grep that no screen links to "/coaching" --
+// that remains true, so there is no longer a dedicated screen to assert it
+// against.
 
 test("the workspace screen saves through upsertCoachingWorkspaceEntry (one entry per session, history preserved), never a single overwritten record", () => {
   assert.match(workspaceScreen, /import\s*\{[\s\S]*?upsertCoachingWorkspaceEntry[\s\S]*?\}\s*from\s*["']\.\.\/data\/storage\.ts["']/);

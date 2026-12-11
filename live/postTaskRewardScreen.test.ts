@@ -21,7 +21,6 @@ function readSource(relativePath: string): string {
 const screen = readSource("live/PostTaskRewardScreen.tsx");
 const route = readSource("app/tasks/[id]/post-task-reward.tsx");
 const layout = readSource("app/_layout.tsx");
-const todayScreen = readSource("build/TodayScreen.tsx");
 const reflectionScreen = readSource("live/SessionReflectionScreen.tsx");
 const manifestScreen = readSource("live/ManifestTaskLiveScreen.tsx");
 
@@ -92,11 +91,6 @@ test("a global 'דלג על הכל' link is available on every phase except the 
 });
 
 // --- Integration: both completion paths reach this screen -----------------
-
-test("Today's quick-complete (build/TodayScreen.tsx) opens this screen with source=\"today\" -- Continuous vs. Spaced Routines task: both the recurring-occurrence and one-time branches now share ONE final navigation (unless a continuous-routine period intercepts it first), rather than each branch duplicating the same push", () => {
-  const occurrences = (todayScreen.match(/pathname: "\/tasks\/\[id\]\/post-task-reward", params: \{ id: task\.id, source: "today" \}/g) ?? []).length;
-  assert.equal(occurrences, 1, "the non-continuous fallback path is now a single shared navigation, reached after either completion branch");
-});
 
 test("the full Task LIVE flow reaches this screen via SessionReflectionScreen's own finish/skip, both calling goToPostTaskReward, never the old direct advance", () => {
   assert.ok(reflectionScreen.includes("function goToPostTaskReward()"));

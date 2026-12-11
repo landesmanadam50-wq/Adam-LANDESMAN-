@@ -26,7 +26,7 @@ const card = readSource("live/ManifestVisualizationCard.tsx");
 const todayScreen = readSource("live/ManifestTodayScreen.tsx");
 const listScreen = readSource("build/PurposeManifestListScreen.tsx");
 const editorScreen = readSource("build/PurposeManifestEditorScreen.tsx");
-const dailyScheduleScreen = readSource("build/DailyScheduleScreen.tsx");
+const flexibleDailyScreen = readSource("build/FlexibleDailyScreen.tsx");
 const goalsScreen = readSource("build/ManifestGoalsScreen.tsx");
 const manifestMeditationScreen = readSource("live/ManifestMeditationScreen.tsx");
 const manifestMeditationModule = readSource("arc/manifestMeditation.ts");
@@ -216,9 +216,14 @@ test("live/ManifestTodayScreen.tsx (requirement 6: manually reopen today's visua
   assert.ok(todayScreen.includes("<ManifestVisualizationCard"));
 });
 
-test("build/DailyScheduleScreen.tsx links to both the manual reopen screen and the manifest list -- the new feature is reachable from the main screen, not just the daily popup", () => {
-  assert.ok(dailyScheduleScreen.includes('router.push("/manifest-today")'));
-  assert.ok(dailyScheduleScreen.includes('router.push("/purpose-manifests")'));
+// MethodUnify Stage 29: build/DailyScheduleScreen.tsx was deleted as part of
+// the mandatory removal pass (unreachable from real navigation). Its link to
+// the manual reopen screen was the ONLY path to /manifest-today, so it was
+// ported to build/FlexibleDailyScreen.tsx -- the manifest list link already
+// existed there from an earlier task.
+test("build/FlexibleDailyScreen.tsx links to both the manual reopen screen and the manifest list -- the feature stays reachable from the main screen, not just the daily popup", () => {
+  assert.ok(flexibleDailyScreen.includes('router.push("/manifest-today")'));
+  assert.ok(flexibleDailyScreen.includes('router.push("/purpose-manifests")'));
 });
 
 // --- Connecting visualization to daily action (creating a Task) ---

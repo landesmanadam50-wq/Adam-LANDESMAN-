@@ -7,8 +7,7 @@ import { fileURLToPath } from "node:url";
  * live/continuousRoutine.test.ts
  *
  * Continuous vs. Spaced Routines task: source-text regression guard
- * for the three completion call sites (live/ActiveTaskScreen.tsx,
- * build/DailyScheduleScreen.tsx, build/TodayScreen.tsx) and
+ * for the completion call site (live/ActiveTaskScreen.tsx) and
  * live/SessionReflectionScreen.tsx's own continuous-summary exit path
  * -- these touch AsyncStorage/navigation, which isn't callable from a
  * plain `node --test` run, same convention as every other screen test
@@ -16,6 +15,17 @@ import { fileURLToPath } from "node:url";
  * exercised in arc/dailyRoutine.test.ts, and the resolution I/O
  * (including the "default to spaced, never continuous by accident"
  * rule) in data/dailyRoutine.test.ts.
+ *
+ * MethodUnify Stage 29 (mandatory removal pass) deleted
+ * build/DailyScheduleScreen.tsx, build/TodayScreen.tsx and
+ * build/RoutineSetupScreen.tsx -- all three were already unreachable
+ * from real navigation before this pass (build/FlexibleDailyScreen.tsx
+ * is the real, current home screen and never implements its own
+ * handleComplete at all; tapping a task there always opens Task LIVE,
+ * i.e. live/ActiveTaskScreen.tsx, for actual completion). Their own
+ * dedicated tests below were removed along with them -- ActiveTaskScreen's
+ * own coverage (which stays) already proves the real, always-reachable
+ * path.
  */
 function readSource(relativePath: string): string {
   const path = fileURLToPath(new URL(`../${relativePath}`, import.meta.url));
@@ -23,13 +33,10 @@ function readSource(relativePath: string): string {
 }
 
 const activeTaskScreen = readSource("live/ActiveTaskScreen.tsx");
-const dailyScheduleScreen = readSource("build/DailyScheduleScreen.tsx");
-const todayScreen = readSource("build/TodayScreen.tsx");
 const reflectionScreen = readSource("live/SessionReflectionScreen.tsx");
 const reflectRoute = readSource("app/tasks/[id]/reflect.tsx");
-const setupScreen = readSource("build/RoutineSetupScreen.tsx");
 
-// --- Each of the three completion call sites: silent reward, skip or summarize ---
+// --- The one real completion call site: silent reward, skip or summarize ---
 
 for (const [name, source, fnStart, windowSize] of [
   // Unified ARC & Productivity Update task, requirement 9: widened for
@@ -40,8 +47,6 @@ for (const [name, source, fnStart, windowSize] of [
   // + conditional sound call) -- those sit BEFORE this continuous-
   // routine block, pushing it further into the function body.
   ["live/ActiveTaskScreen.tsx's handleComplete", activeTaskScreen, "async function handleComplete()", 11500],
-  ["build/DailyScheduleScreen.tsx's handleComplete", dailyScheduleScreen, "async function handleComplete(task: Task)", 2000],
-  ["build/TodayScreen.tsx's handleComplete", todayScreen, "async function handleComplete(task: Task)", 2000],
 ] as const) {
   test(`${name} resolves the continuous-routine outcome and, when continuous, records the smile reward silently (never opening the smiling-exercise screen)`, () => {
     const fnIndex = source.indexOf(fnStart);
@@ -76,30 +81,13 @@ test("ActiveTaskScreen's continuous branch navigates DIRECTLY to the next task i
   assert.ok(fnBody.includes('router.replace({ pathname: "/tasks/[id]", params: { id: continuousOutcome.nextTaskInPeriod.id } });'));
 });
 
-test("DailyScheduleScreen/TodayScreen's continuous branch with a remaining next task does NOT navigate away at all -- the trainee simply stays on the list (already reflecting the completion via local state)", () => {
-  for (const source of [dailyScheduleScreen, todayScreen]) {
-    const fnIndex = source.indexOf("async function handleComplete(task: Task)");
-    const fnBody = source.slice(fnIndex, fnIndex + 2000);
-    const continuousBlockIndex = fnBody.indexOf("if (continuousOutcome.isContinuous)");
-    const continuousBlock = fnBody.slice(continuousBlockIndex, fnBody.indexOf("return;", continuousBlockIndex));
-    assert.ok(!continuousBlock.includes("router.push") || continuousBlock.includes('continuousRoutineSummary'), "any navigation inside the continuous branch must be the summary-reflection push, never an unconditional one");
-  }
-});
-
 // --- Incomplete routines resume without losing progress ---
 
 test("the 'next task in period' calculation (arc/dailyRoutine.ts's resolveNextContinuousTaskInPeriod) is recomputed fresh from live Task/completion data every time -- there is no separate 'routine progress' record that could desync or need resuming", () => {
-  for (const source of [activeTaskScreen, dailyScheduleScreen, todayScreen]) {
-    assert.ok(!source.includes("RoutineProgress"), "no separate progress-tracking entity exists for continuous routines -- completion state lives on the Tasks/TaskOccurrenceCompletion themselves, already durable and already resumable");
-  }
+  assert.ok(!activeTaskScreen.includes("RoutineProgress"), "no separate progress-tracking entity exists for continuous routines -- completion state lives on the Tasks/TaskOccurrenceCompletion themselves, already durable and already resumable");
 });
 
 // --- Spaced routines: unaffected, exact pre-existing behavior ---
-
-test("a non-continuous completion (isContinuous false) falls through to the exact pre-existing post-task-reward/reflect navigation, unchanged, in the two Today/DailySchedule call sites -- ActiveTaskScreen's own non-continuous fallback changed by the ARC Reminders task (see its own dedicated test below)", () => {
-  assert.ok(dailyScheduleScreen.includes('router.push({ pathname: "/tasks/[id]/post-task-reward", params: { id: task.id, source: "today" } });'));
-  assert.ok(todayScreen.includes('router.push({ pathname: "/tasks/[id]/post-task-reward", params: { id: task.id, source: "today" } });'));
-});
 
 // ARC Reminders task, requirement 8: ActiveTaskScreen's own non-continuous
 // fallback no longer force-navigates to reflect at all -- it records the
@@ -142,13 +130,17 @@ test("the reflect route passes continuousRoutineSummary straight through from it
   assert.ok(reflectRoute.includes('continuousRoutineSummary === "1"'));
 });
 
-// --- Configuring the mode, and switching it later without losing task data ---
-
-test("RoutineSetupScreen offers a mode toggle per period, writing through setPeriodRoutineMode -- never touching that period's own tasks", () => {
-  assert.ok(setupScreen.includes("ROUTINE_MODES.map((mode) =>"));
-  assert.ok(setupScreen.includes("setPeriodRoutineMode(template, periodId, mode, now)"));
-});
-
-test("RoutineSetupScreen also doubles as the later full-routine editor (per its own doc), so switching a period's mode after initial setup uses the exact same toggle -- no second screen", () => {
-  assert.ok(setupScreen.includes("doubles as the FULL routine editor reachable later"));
-});
+// MethodUnify Stage 29 (mandatory removal pass) deleted
+// build/RoutineSetupScreen.tsx, the only UI that ever called
+// setPeriodRoutineMode -- it was already unreachable from real
+// navigation (only build/DailyScheduleScreen.tsx, itself already dead,
+// ever linked to it) before this pass, so this is not a new
+// regression. The underlying data/logic this screen edited is
+// untouched: a pre-existing DailyRoutineTemplate with a period already
+// set to "continuous" keeps working exactly as before (grandfathered),
+// read by data/dailyRoutine.ts's resolveContinuousRoutineOutcome
+// (tested above) exactly as it always was. Only editing that setting
+// for NEW tasks is gone, and no current screen ever assigns a new task
+// a non-null routinePeriodId any more (arc/tasks.ts defaults it to
+// null) -- the ad-hoc ContinuousRoutineGroup mechanism tested
+// elsewhere is the real, current replacement.

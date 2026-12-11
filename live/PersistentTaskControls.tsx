@@ -11,11 +11,13 @@ import { loadTaskTimerRun } from "../data/storage.ts";
  *
  * Unified Task Stages task, requirement 5: originally two persistent
  * controls -- "ARC" and "התחל משימה" -- shown near the top of ARCHI's
- * own main hub screens (build/DailyScheduleScreen.tsx,
- * build/TasksListScreen.tsx, build/FlexibleDailyScreen.tsx,
- * build/WeeklyRoutineScreen.tsx), available throughout ordinary
- * navigation, independently of whether a task timer happens to be
- * running right now.
+ * own main hub screens (build/TasksListScreen.tsx,
+ * build/FlexibleDailyScreen.tsx, build/WeeklyRoutineScreen.tsx),
+ * available throughout ordinary navigation, independently of whether
+ * a task timer happens to be running right now. (build/DailyScheduleScreen.tsx
+ * also mounted this before MethodUnify Stage 29 deleted it as part of
+ * the mandatory removal pass -- it was already unreachable from real
+ * navigation.)
  *
  * ARCHI -- Consolidated Implementation Request, Part 10 ("Remove
  * standalone ARC button... center 'התחל משימה'"): the standalone "ARC"

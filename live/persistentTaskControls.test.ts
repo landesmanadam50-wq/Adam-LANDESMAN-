@@ -17,12 +17,16 @@ function readSource(relativePath: string): string {
 }
 
 const controls = readSource("live/PersistentTaskControls.tsx");
-const dailyScheduleScreen = readSource("build/DailyScheduleScreen.tsx");
+const flexibleDailyScreen = readSource("build/FlexibleDailyScreen.tsx");
 const tasksListScreen = readSource("build/TasksListScreen.tsx");
 
-test("mounted near the top of both main hub screens -- Daily Schedule and Tasks List -- so it's available throughout ordinary navigation", () => {
-  assert.ok(dailyScheduleScreen.includes('import PersistentTaskControls from "../live/PersistentTaskControls.tsx";'));
-  assert.match(dailyScheduleScreen, /<Text style=\{styles\.title\}>התכנית היומית שלי<\/Text>\s*<PersistentTaskControls \/>/);
+// MethodUnify task, Stage 29 (mandatory removal pass): build/DailyScheduleScreen.tsx
+// (unreachable from any real navigation) is gone -- build/FlexibleDailyScreen.tsx
+// is, and always was, the real current home/daily hub screen, and it
+// already mounts this same component.
+test("mounted near the top of both main hub screens -- the daily home screen and Tasks List -- so it's available throughout ordinary navigation", () => {
+  assert.ok(flexibleDailyScreen.includes('import PersistentTaskControls from "../live/PersistentTaskControls.tsx";'));
+  assert.ok(flexibleDailyScreen.includes("<PersistentTaskControls />"));
   assert.ok(tasksListScreen.includes('import PersistentTaskControls from "../live/PersistentTaskControls.tsx";'));
   assert.match(tasksListScreen, /<Text style=\{styles\.title\}>המשימות שלי<\/Text>\s*<PersistentTaskControls \/>/);
 });

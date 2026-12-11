@@ -19,7 +19,7 @@ import { TASK_TIMER_END_CHOICE_LABELS } from "../arc/taskTimerEndChoice.ts";
  * remain; ARC never opens BUILD; Rest returns to the same task;
  * Continue preserves/advances the task correctly. Per-screen wiring
  * detail for each hidden area still lives in that area's own test file
- * (build/todayScreenNavigation.test.ts, live/reactiveFactorRoutes.test.ts,
+ * (live/reactiveFactorRoutes.test.ts,
  * live/preparationScreen.test.ts, live/postponementAndReflection.test.ts,
  * live/taskInsightsScreen.test.ts, live/coachingWorkspace.test.ts,
  * live/returnToTaskWiring.test.ts) -- this file does not repeat those,
@@ -34,7 +34,6 @@ function sourcePath(relativePath: string): string {
 }
 
 const home = readSource("app/index.tsx");
-const today = readSource("build/TodayScreen.tsx");
 const activeTaskScreen = readSource("live/ActiveTaskScreen.tsx");
 const layout = readSource("app/_layout.tsx");
 const storage = readSource("data/storage.ts");
@@ -97,12 +96,9 @@ test("legacy routes were not deleted -- every one stays registered in app/_layou
   }
 });
 
-test("legacy cards are absent from normal navigation -- Home no longer offers the mode-chooser, Today no longer links to BUILD/LIVE-gate/Manifest-Meditation/Insights/Coaching, ActiveTaskScreen no longer offers the reactive chooser/ad-hoc-ARC/prepare", () => {
+test("legacy cards are absent from normal navigation -- Home no longer offers the mode-chooser, ActiveTaskScreen no longer offers the reactive chooser/ad-hoc-ARC/prepare", () => {
   assert.ok(!home.includes('href="/self-development"'));
   assert.ok(!home.includes('href="/reach-your-goal"'));
-  for (const legacyPush of ['"/build"', '"/live/gate"', '"/manifest-meditation"', '"/tasks/insights"', '"/coaching"']) {
-    assert.ok(!today.includes(`router.push(${legacyPush})`), `TodayScreen must no longer push to ${legacyPush}`);
-  }
   // "/tasks/[id]/reflect" was intentionally re-linked by the alarm-timer
   // integration task, requirement 6 -- see live/postponementAndReflection.test.ts
   // for that screen's own, current wiring tests.
@@ -114,11 +110,11 @@ test("legacy cards are absent from normal navigation -- Home no longer offers th
 // Open Today's Schedule Automatically task: the root route now
 // unconditionally opens TODAY's own Flexible Daily Timetable -- the
 // Fixed Weekly Timetable moved to its own direct route, /routine-week
-// (build/weeklyRoutineScreen.test.ts), and the Automatic Routine
-// Builder's own daily schedule/setup wizard this test used to describe
-// are no longer linked from "/" at all (see build/dailyRoutineUi.test.ts's
-// own updated coverage of that), while remaining fully intact at their
-// own direct routes, /daily-schedule-legacy and /routine-setup-legacy.
+// (build/weeklyRoutineScreen.test.ts). The Automatic Routine Builder's
+// own daily schedule/setup wizard this test used to describe, along
+// with build/TodayScreen.tsx itself and both their own "-legacy"
+// routes, were never linked from "/" and were fully deleted as
+// unreachable dead code by MethodUnify task, Stage 29.
 test("the root route opens today's Flexible Daily Timetable unconditionally -- never a first-time-setup gate, never the weekly overview itself", () => {
   assert.match(home, /import FlexibleDailyScreen from ["']\.\.\/build\/FlexibleDailyScreen\.tsx["']/);
   assert.ok(home.includes("<FlexibleDailyScreen />"));
@@ -131,11 +127,6 @@ test("the root route opens today's Flexible Daily Timetable unconditionally -- n
     !home.includes("<DailyScheduleScreen") && !home.includes("<RoutineSetupScreen") && !home.includes("<WeeklyRoutineScreen"),
     "the old Automatic Routine Builder and the Weekly overview must no longer be RENDERED by Home"
   );
-});
-
-test("starting a task opens Task LIVE -- Today's card 'start' action and the timer-end 'next task' choice both land on /tasks/[id]", () => {
-  assert.match(today, /pathname:\s*"\/tasks\/\[id\]",\s*params:\s*\{\s*id:\s*task\.id,\s*autoStart:\s*"1"\s*\}/);
-  assert.match(layout, /<Stack\.Screen name="tasks\/\[id\]"/);
 });
 
 // ARC Reminders task, requirement 5/8, superseded again by ARCHI --

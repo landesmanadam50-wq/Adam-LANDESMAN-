@@ -36,9 +36,8 @@ const ENCOURAGEMENT_LINE = "חיוך קטן יכול לשנות את כל התח
  * Psychology/Smiling/Positive-Reinforcement task, features 2+3+4: the
  * ONE shared post-completion experience for every task-completion path
  * in the app -- reached from live/SessionReflectionScreen.tsx's own
- * finish/skip (the Task LIVE flow) and from build/TodayScreen.tsx's
- * quick-complete button (`source=today`), never a second, duplicated
- * screen per path. The actual reward (arc/postTaskRewards.ts's
+ * finish/skip (the Task LIVE flow), never a second, duplicated screen
+ * per path. The actual reward (arc/postTaskRewards.ts's
  * recordTaskCompletion) is recorded ONCE, here, on mount -- guarded by
  * a ref against React re-invoking the effect, and idempotent at the
  * data layer besides (resolveTaskCompletionEventId) -- so it is
@@ -46,10 +45,13 @@ const ENCOURAGEMENT_LINE = "חיוך קטן יכול לשנות את כל התח
  * or skips the physical smiling exercise itself (spec: "allow
  * skipping/pausing/ending... without penalties").
  *
- * `source="today"` (TodayScreen's own quick-complete, which never
- * navigated anywhere before this task) returns to Today when finished,
- * never pulling the trainee into a different task's own live screen
- * just because they tapped a checkbox in a list. `source="tasksList"`
+ * `source="today"` (now reached only via live/SessionReflectionScreen.tsx's
+ * continuousRoutineSummary exit -- its original caller,
+ * build/TodayScreen.tsx's own quick-complete button, was deleted by
+ * MethodUnify Stage 29's mandatory removal pass) returns via a plain
+ * router.back(), never pulling the trainee into a different task's
+ * own live screen just because they tapped a checkbox in a list.
+ * `source="tasksList"`
  * (live/ManifestTaskLiveScreen.tsx's own finishRun, which used to
  * `router.replace("/tasks")` directly) preserves that exact destination.
  * Every other entry (the full Task LIVE -> reflect -> here flow) keeps

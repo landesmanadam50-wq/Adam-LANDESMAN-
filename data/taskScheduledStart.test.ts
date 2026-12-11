@@ -35,7 +35,6 @@ const module_ = readSource("data/taskScheduledStart.ts");
 const storage = readSource("data/storage.ts");
 const layout = readSource("app/_layout.tsx");
 const taskEditorScreen = readSource("build/TaskEditorScreen.tsx");
-const todayScreen = readSource("build/TodayScreen.tsx");
 
 test("ReminderKind gained 'taskScheduledStart'", () => {
   assert.match(storage, /\|\s*"taskScheduledStart"/);
@@ -99,8 +98,4 @@ test("app/_layout.tsx still recognizes a (now unused) 'taskScheduledStart' notif
 // data/taskAlarm.test.ts for the equivalent assertions on that module.
 test("TaskEditorScreen no longer imports from this (superseded) module -- it schedules the real alarm via data/taskAlarm.ts instead", () => {
   assert.ok(!taskEditorScreen.includes('from "../data/taskScheduledStart.ts"'));
-});
-
-test("TodayScreen no longer imports from this (superseded) module -- it reconciles real alarms via data/taskAlarm.ts instead", () => {
-  assert.ok(!todayScreen.includes('from "../data/taskScheduledStart.ts"'));
 });

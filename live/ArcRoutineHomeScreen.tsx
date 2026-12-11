@@ -26,9 +26,11 @@ import TimerDurationStepper from "./components/TimerDurationStepper.tsx";
  * every piece of real logic with the in-session flow rather than
  * duplicating it:
  *  - data/dailyPlan.ts's resolveArcRoutineTaskLiveContext for the
- *    next-routine tasks (the SAME reuse of the real Flexible Daily
- *    Schedule build/TodayScreen.tsx's own proactive entry point and
- *    live/ActiveTaskScreen.tsx's completion block already use).
+ *    next-routine tasks (the SAME data live/ActiveTaskScreen.tsx's
+ *    completion block already uses; build/FlexibleDailyScreen.tsx's
+ *    own unconditional "ARC Routine" Home card, added by the
+ *    MethodUnify task, reaches the same /arc-routine-setup
+ *    destination without needing this context at all).
  *  - arc/arcRoutineFlow.ts's resolveArcRoutineSeededExpectations for
  *    the history-derived suggestions.
  *  - live/components/ArcRoutineExpectationEditor.tsx for the actual
