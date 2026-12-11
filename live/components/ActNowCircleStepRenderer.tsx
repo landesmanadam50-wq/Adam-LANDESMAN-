@@ -281,24 +281,25 @@ export default function ActNowCircleStepRenderer({
       : hasReinforcedFeeling
       ? [...resolveBodyLanguageInstructionLines(session.selectedPositiveBodyLanguageOptionIds), resolveEncodingSpreadMantra(feelingLabel)]
       : [];
-    // "imagery" per mode: task gets the two "עכשיו..." variants
-    // (hasReinforcedFeeling selects between them, mental preparation
-    // for action staying mandatory either way); feel ends at the
-    // mantra with nothing further (resolveEncodingFeelingImageryMantra,
-    // which used to supply this, is deleted as dead code); capability
-    // stays byte-for-byte unchanged (confirmed with the user --
-    // independently mandatory, predates this change). ARC Acceptance
-    // Redesign task: arc_urge_acceptance's own imagery is the merged
-    // self-observation-from-outside + compassion/acceptance line (the
-    // old standalone "side_view_imagery" step's content, now folded in
-    // here per the redesigned 7-stage spec's own closing stage).
+    // "imagery" per mode: feel ends at the mantra with nothing further
+    // (resolveEncodingFeelingImageryMantra, which used to supply this,
+    // is deleted as dead code); capability stays byte-for-byte
+    // unchanged (confirmed with the user -- independently mandatory,
+    // predates this change). ARC Acceptance Redesign task:
+    // arc_urge_acceptance's own imagery is the merged self-observation-
+    // from-outside + compassion/acceptance line (the old standalone
+    // "side_view_imagery" step's content, now folded in here per the
+    // redesigned 7-stage spec's own closing stage). ARC Act Restructure
+    // task: mode "task" has NO imagery content here at all any more --
+    // action imagery moved into the new ability-rating tail (merged
+    // into "ability_encoding"'s own "imagery" sub-phase, or the
+    // standalone "action_imagery" step), reached after this step
+    // finishes, never shown here or twice.
     const imageryText = isSelfAcceptance
       ? ARC_ACCEPTANCE_ENCODING_IMAGERY_TEXT
-      : mode === "feel"
-      ? ""
       : mode === "arc_urge_capability"
       ? resolveEncodingCapabilityImageryMantra(session.taskPhase, session.firstActionText, session.needAnsweringActionText)
-      : resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText, hasReinforcedFeeling);
+      : "" /* mode "feel" ends at the mantra; mode "task" has its own action imagery moved to the new ability-rating tail below -- never shown here */;
     const belowCircleLines = encodingPhase === "spreading" ? spreadingLines : imageryText ? [imageryText] : [];
     // ARC Acceptance Redesign task: this track's own fixed body
     // language lives in the REGULATION slot (openingRegions/
@@ -360,18 +361,23 @@ export default function ActNowCircleStepRenderer({
   }
 
   /**
-   * MethodUnify Stage 7: a dedicated, single-phase encoding exercise
-   * for the ability dimension -- reached only when a real ability gap
-   * exists (arc/actNowFlow.ts's resolveAbilityGap > 0, decided once at
-   * the "encoding" step's own case in resolveNextStepForSession), and
+   * MethodUnify Stage 7, ARC Act Restructure task: the ability-
+   * dimension encoding exercise -- reached only when a real ability
+   * gap exists (arc/actNowFlow.ts's resolveAbilityGap > 0, decided at
+   * the "ability_rating" step's own case in resolveNextStepForSession),
    * never otherwise. Reuses the EXACT SAME circle/mantra/body-scan
    * machinery as positive-feeling encoding's own "spreading" phase --
    * same ArcBodyMantraCircle, same resolveBodyLanguageInstructionLines,
    * same stage -- fed with the identity's pre-configured ability
-   * profile instead of a freshly-chosen one. There is no analogous
-   * mantra_selection sub-phase here: the ability mantra was already
-   * chosen once in ARC Behaviour (confirmed decision: "auto-applied
-   * every time with no re-pick"), never re-picked per session.
+   * profile instead of a freshly-chosen one. No mantra_selection
+   * sub-phase (the ability mantra is pre-configured, never re-picked),
+   * but NOW 2-phase like regular "encoding": "spreading" is this
+   * step's own original content (body-language lines + the fixed
+   * instruction sentence, unchanged); "imagery" is the ACTION imagery
+   * merged in here (resolveEncodingImageryMantra, `hasReinforcedFeeling`
+   * always true -- a configured ability mantra always exists on this
+   * path) -- never shown a second time at regular "encoding," which
+   * has no imagery content of its own for mode "task" any more.
    */
   if (session.currentStep === "ability_encoding") {
     const abilityBodyLanguageLines =
@@ -380,20 +386,22 @@ export default function ActNowCircleStepRenderer({
         : session.customAbilityBodyLanguageText
         ? [session.customAbilityBodyLanguageText]
         : [];
+    const abilityArousalOptionIds: BodyLanguageOptionId[] =
+      session.selectedAbilityBodyLanguageOptionId && session.selectedAbilityBodyLanguageOptionId !== "custom" ? [session.selectedAbilityBodyLanguageOptionId] : [];
+    const abilityImageryText = resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText, true);
+    const abilityBelowCircleLines = encodingPhase === "spreading" ? [...abilityBodyLanguageLines, copy.instruction] : abilityImageryText ? [abilityImageryText] : [];
     return (
       <View style={styles.circleWrap}>
         <ArcBodyMantraCircle
           stage="encoding"
           mantra={session.abilityMantraText ?? ""}
-          belowCircleLines={[...abilityBodyLanguageLines, copy.instruction]}
+          belowCircleLines={abilityBelowCircleLines}
           presenceColor="#00B0FF"
           contractionRegions={[]}
           closureRegions={[]}
           openingRegions={session.abilityOpeningRegions}
-          arousalMode={resolveBodyLanguageArousalMode(
-            session.selectedAbilityBodyLanguageOptionId && session.selectedAbilityBodyLanguageOptionId !== "custom" ? [session.selectedAbilityBodyLanguageOptionId] : []
-          )}
-          stepId="ability_encoding"
+          arousalMode={resolveBodyLanguageArousalMode(abilityArousalOptionIds)}
+          stepId={`ability_encoding_${encodingPhase}`}
           onAdvance={onAbilityEncodingAdvance}
         />
         {/*

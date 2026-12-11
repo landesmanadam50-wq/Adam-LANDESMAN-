@@ -72,29 +72,63 @@ export type ActNowStepId =
   | "regulation"
   | "encoding"
   /**
-   * MethodUnify task, Phase 1/2: ARC Act's own first question, asked
-   * before anything else in the shared choice screen -- "how able do
-   * you feel to do the task right now?" (0-10). Only reached when the
-   * task identity has a configured requiredAbilityLevel (see
-   * arc/taskArcBehaviourSettings.ts); a session for an identity with no
-   * such profile skips this step entirely and starts at
-   * "competing_urge_check" exactly as before this task (the screen
-   * layer, not this function, decides the actual starting step -- see
-   * createActNowSession's own doc comment).
+   * ARC Act Restructure task: the INITIAL ability rating -- "how able
+   * do you feel to do the task right now?" (0-10), asked right after
+   * the emotional-coping chain finishes (via "encoding"'s own case
+   * below), never at session start any more. Every ARC Act session
+   * reaches this (momentum-definition, handled entirely by the screen
+   * layer before this step is ever shown, guarantees
+   * requiredAbilityLevel is already non-null by the time it is).
+   * Decides (via resolveAbilityGap) whether "ability_encoding" or
+   * "action_imagery" comes next. Kept fully separate from
+   * "ability_rating_final" below -- two independent fields
+   * (currentAbilityRating/finalAbilityRating), never confused.
    */
   | "ability_rating"
   /**
-   * MethodUnify task, Phase 1/2: reached only from "encoding" when
-   * resolveAbilityGap(requiredAbilityLevel, currentAbilityRating) > 0 --
-   * i.e. only when the trainee's own self-rated current ability falls
-   * short of the task identity's required level. Reuses the exact same
-   * mantra_selection -> spreading -> imagery circle machinery "encoding"
-   * itself uses (see live/components/ActNowCircleStepRenderer.tsx), fed
-   * with the ability body-language/mantra instead of the positive-
-   * feeling ones. Independent of (never replaces) positive-feeling
-   * encoding -- a session can visit both, either, or neither.
+   * ARC Act Restructure task: reached only when
+   * resolveAbilityGap(requiredAbilityLevel, currentAbilityRating) > 0
+   * -- i.e. only when the trainee's own self-rated current ability
+   * falls short of the task identity's required level. 2-phase, like
+   * "encoding" itself (mantra_selection is skipped -- the ability
+   * mantra/body-language are pre-configured, never chosen here):
+   * "spreading" shows the ability body-language/mantra (unchanged
+   * content); "imagery" is the ACTION imagery merged in here (never
+   * shown a second time at regular "encoding", which has none of its
+   * own for mode "task" any more) -- see
+   * live/components/ActNowCircleStepRenderer.tsx. Always followed by
+   * "ability_rating_final".
    */
   | "ability_encoding"
+  /**
+   * ARC Act Restructure task: the standalone action-imagery step --
+   * reached only when resolveAbilityGap(...) === 0 at "ability_rating"
+   * (no ability-reinforcement needed), so the action imagery that
+   * would otherwise have been merged into "ability_encoding"'s own
+   * "imagery" sub-phase gets its own single-phase circle instead.
+   * Same resolveEncodingImageryMantra content either way -- never
+   * shown twice in a single session.
+   */
+  | "action_imagery"
+  /**
+   * ARC Act Restructure task: the FINAL ability rating -- asked after
+   * ability-reinforcement (merged action imagery) or the standalone
+   * action-imagery step, whichever ran. Stored on its own field
+   * (finalAbilityRating), kept independent of the initial rating
+   * above. Always followed by "task_completion".
+   */
+  | "ability_rating_final"
+  /**
+   * ARC Act Restructure task: the exercise's own genuine final screen
+   * -- a plain circle with closing copy, terminal (resolveNextStepForSession
+   * returns null), advanced ONLY by an explicit tap -- never an
+   * auto-close timer (the user's own explicit requirement). The
+   * screen's own tap handler, not this engine, decides afterward
+   * whether to show the shorten-or-keep-the-task choice (only when
+   * resolveAbilityGap(requiredAbilityLevel, finalAbilityRating) > 0)
+   * before finally calling finishFlow.
+   */
+  | "task_completion"
   /**
    * Contextual Learning + ARC Urge task, Part C steps 2/3: ARC Urge
    * capability-track-only steps, reached from `sound_awareness` instead
@@ -154,8 +188,11 @@ export const ACT_NOW_STEP_ORDER: readonly ActNowStepId[] = [
   "choose_positive_body_language",
   "regulation",
   "encoding",
-  "ability_encoding",
   "ability_rating",
+  "ability_encoding",
+  "action_imagery",
+  "ability_rating_final",
+  "task_completion",
 ];
 
 /** The 3-way answer at `unpleasant_feeling_check`. */
@@ -297,16 +334,32 @@ export interface ActNowSessionState {
    */
   hasCompetingUrge: boolean;
   /**
-   * MethodUnify task, Phase 1/2: the trainee's own 0-10 self-rating at
-   * `ability_rating`, and the task identity's configured required
-   * level (copied in once, at session creation -- see
-   * arc/taskArcBehaviourSettings.ts's TaskArcBehaviourSettings). Both
-   * null when the identity has no ability profile configured, in which
-   * case `ability_rating`/`ability_encoding` are never visited. The gap
-   * itself is deliberately NOT stored -- see resolveAbilityGap below.
+   * ARC Act Restructure task: the trainee's own 0-10 self-rating at
+   * `ability_rating` (the INITIAL rating, asked right after the
+   * emotional-coping chain finishes), and the task identity's
+   * configured required level -- pre-filled once, at session creation,
+   * from arc/taskArcBehaviourSettings.ts's TaskArcBehaviourSettings
+   * when already configured, or defined inline by the trainee (and
+   * persisted back onto that same settings record) at the screen's own
+   * momentum-definition phase when it isn't. `requiredAbilityLevel` is
+   * therefore always non-null by the time `ability_rating` itself is
+   * ever shown. The gap itself is deliberately NOT stored -- see
+   * resolveAbilityGap below.
    */
   currentAbilityRating: number | null;
   requiredAbilityLevel: number | null;
+  /**
+   * ARC Act Restructure task: the trainee's own 0-10 self-rating at
+   * `ability_rating_final` -- the FINAL rating, asked after
+   * ability-reinforcement (merged into `ability_encoding`) or the
+   * standalone `action_imagery` step, whichever ran. Kept fully
+   * independent of `currentAbilityRating` above (never overwrites or
+   * reads it) so the change between the two can be measured. Read
+   * again, against the SAME `requiredAbilityLevel`, at `task_completion`'s
+   * own tap handler to decide whether to offer the shorten-or-keep-the-
+   * task choice.
+   */
+  finalAbilityRating: number | null;
   /**
    * MethodUnify task, Phase 1/2: the ability-encoding body language --
    * SINGLE-select (unlike the two multi-select slots above), reusing
@@ -376,6 +429,7 @@ export function createActNowSession(
     needAnsweringActionSkipped: false,
     hasCompetingUrge: false,
     currentAbilityRating: null,
+    finalAbilityRating: null,
     requiredAbilityLevel: null,
     selectedAbilityBodyLanguageOptionId: null,
     customAbilityBodyLanguageText: null,
@@ -471,17 +525,36 @@ export function createActNowSession(
  *     : regulation (every other path -- direct strengthen_positive, or
  *       capability's own reinforce path -- never visited regulation yet)
  *   regulation -> encoding (see above, folded into the one case)
- *   encoding -> null (the existing ARC-Manifest-eligibility tail takes over)
+ *   encoding -> mode "task": ability_rating (ARC Act Restructure task --
+ *     unconditional now, every ARC Act session reaches the initial
+ *     ability rating here; the screen's own momentum-definition phase,
+ *     plus the ARC Manifest choice before it, both sit BETWEEN encoding
+ *     finishing and this step actually being shown, entirely outside
+ *     this engine); every other mode -> null unchanged (the existing
+ *     ARC-Manifest-eligibility tail takes over, also unchanged for them)
+ *   ability_rating -> (gap > 0) ability_encoding; (gap === 0) action_imagery
+ *   ability_encoding -> ability_rating_final (its own spreading ->
+ *     IMAGERY sub-phase now carries the merged action imagery -- see
+ *     live/components/ActNowCircleStepRenderer.tsx)
+ *   action_imagery -> ability_rating_final
+ *   ability_rating_final -> task_completion (terminal, tap-only --
+ *     the screen's own tap handler decides whether to show the
+ *     shorten-or-keep-the-task choice before finally calling finishFlow)
  */
 export function resolveNextStepForSession(session: ActNowSessionState): ActNowStepId | null {
   switch (session.currentStep) {
     case "ability_rating":
-      // MethodUnify task, Phase 1/2: ARC Act's own first question (when
-      // the task identity has an ability profile at all -- otherwise
-      // the screen layer never starts a session on this step to begin
-      // with) always continues into the existing competing-urge/
-      // presence/feeling chain unchanged.
-      return "competing_urge_check";
+      // ARC Act Restructure task: reached at the END of the emotional-
+      // coping chain now (via "encoding"'s own case below), never at
+      // session start -- decides whether "ability_encoding" (gap > 0)
+      // or the standalone "action_imagery" (gap === 0) comes next.
+      return resolveAbilityGap(session.requiredAbilityLevel, session.currentAbilityRating) > 0 ? "ability_encoding" : "action_imagery";
+    case "action_imagery":
+      return "ability_rating_final";
+    case "ability_rating_final":
+      return "task_completion";
+    case "task_completion":
+      return null;
     case "competing_urge_check":
       return "presence_rating";
     case "competing_urge_stop":
@@ -646,15 +719,20 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       }
       return "encoding";
     case "encoding":
-      // MethodUnify task, Phase 1/2: ability-encoding is independent of
-      // (never replaces) positive-feeling encoding -- it runs
-      // afterward, only when a real gap exists, for every mode that
-      // can reach "encoding" at all (today that's effectively ARC Act
-      // only, since only a "task"-mode session ever has a
-      // requiredAbilityLevel set -- see arc/taskArcBehaviourSettings.ts).
-      return resolveAbilityGap(session.requiredAbilityLevel, session.currentAbilityRating) > 0 ? "ability_encoding" : null;
+      // ARC Act Restructure task: mode "task" ALWAYS continues into
+      // "ability_rating" now, unconditionally -- the initial ability
+      // rating (and everything after it: the gap check, merged or
+      // standalone action imagery, the final rating, the tap-only
+      // finish screen) is mandatory for every ARC Act session, never
+      // gated on whether a profile happens to be pre-configured (the
+      // screen's own momentum-definition phase fills that gap inline,
+      // before this step is ever shown, so requiredAbilityLevel is
+      // already guaranteed non-null by now). Every other mode is
+      // unaffected -- unchanged terminal null (requiredAbilityLevel is
+      // never set for them, so this was always trivially null anyway).
+      return session.mode === "task" ? "ability_rating" : null;
     case "ability_encoding":
-      return null;
+      return "ability_rating_final";
   }
 }
 
@@ -857,7 +935,23 @@ export function setCurrentAbilityRating(session: ActNowSessionState, currentAbil
   return { ...session, currentAbilityRating };
 }
 
-/** MethodUnify task, Phase 1/2: copies the task identity's configured required ability level onto the session -- called once, at session creation, by the screen layer (arc/taskArcBehaviourSettings.ts holds the actual per-identity value). null means the identity has no ability profile configured at all. */
+/** ARC Act Restructure task: the 0-10 self-rating at `ability_rating_final` -- same shape/convention as setCurrentAbilityRating, writing the fully independent `finalAbilityRating` field instead. */
+export function setFinalAbilityRating(session: ActNowSessionState, finalAbilityRating: number | null): ActNowSessionState {
+  return { ...session, finalAbilityRating };
+}
+
+/**
+ * MethodUnify task, Phase 1/2: copies the task identity's configured
+ * required ability level onto the session -- called once, at session
+ * creation, by the screen layer (arc/taskArcBehaviourSettings.ts holds
+ * the actual per-identity value). null means the identity has no
+ * ability profile configured at all. ARC Act Restructure task: ALSO
+ * reused by the screen's own momentum-definition phase, mid-session,
+ * to write the trainee's own just-chosen value onto an until-then-null
+ * session the moment it's persisted back onto that same settings
+ * record -- same setter, same shape, no new engine code needed for
+ * that second call site.
+ */
 export function setRequiredAbilityLevel(session: ActNowSessionState, requiredAbilityLevel: number | null): ActNowSessionState {
   return { ...session, requiredAbilityLevel };
 }
@@ -897,6 +991,18 @@ export function setAbilityMantra(session: ActNowSessionState, abilityMantraId: s
  * IS configured, "ARC Act rates ability FIRST" (the user's own spec),
  * so currentStep jumps there immediately, ahead of every other step.
  */
+/**
+ * ARC Act Restructure task: pre-fills the task identity's configured
+ * ability profile onto a freshly-created session -- called once, at
+ * session creation, by the screen layer. No longer touches
+ * `currentStep` at all (it used to force the session to start at
+ * "ability_rating," skipping straight past the entire emotional-coping
+ * chain) -- `ability_rating` is now reached naturally, at the END of
+ * that chain, via `resolveNextStepForSession`'s own "encoding" case,
+ * for every ARC Act session, whether or not a profile was configured
+ * here (the screen's own momentum-definition phase fills the gap
+ * inline, mid-session, when it wasn't).
+ */
 export function applyAbilityProfileToSession(
   session: ActNowSessionState,
   profile: {
@@ -911,7 +1017,7 @@ export function applyAbilityProfileToSession(
   let next = setRequiredAbilityLevel(session, profile.requiredMomentumLevel);
   next = setAbilityBodyLanguage(next, profile.abilityBodyLanguageOptionId, profile.customAbilityBodyLanguageText);
   next = setAbilityMantra(next, profile.abilityMantraId, resolveAbilityMantraText(profile.abilityMantraId, profile.customAbilityMantraText));
-  return { ...next, currentStep: "ability_rating" };
+  return next;
 }
 
 /** Step "שהייה בתחושה"'s own contraction marking -- a thin wrapper over arc/bodyScanSelection.ts's existing toggle, never a second, parallel contraction-array implementation. */

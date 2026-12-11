@@ -378,10 +378,12 @@ test("ARC Method Upgrade task, Part B: encoding is a two-sub-phase local flow (s
     )
   );
   assert.ok(fnBody.includes("const imageryText = isSelfAcceptance\n      ? ARC_ACCEPTANCE_ENCODING_IMAGERY_TEXT"));
-  assert.ok(fnBody.includes(': mode === "feel"\n      ? ""'));
   assert.ok(fnBody.includes(': mode === "arc_urge_capability"'));
   assert.ok(fnBody.includes("? resolveEncodingCapabilityImageryMantra(session.taskPhase, session.firstActionText, session.needAnsweringActionText)"));
-  assert.ok(fnBody.includes(": resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText, hasReinforcedFeeling);"));
+  assert.ok(
+    !fnBody.includes("resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText, hasReinforcedFeeling)"),
+    "ARC Act Restructure task: regular encoding no longer has any imagery content of its own for mode \"task\" (or \"feel\") -- action imagery moved into the new ability-rating tail (ability_encoding's own merged \"imagery\" sub-phase, or the standalone action_imagery step), reached after encoding finishes, never here"
+  );
   assert.ok(fnBody.includes('const belowCircleLines = encodingPhase === "spreading" ? spreadingLines : imageryText ? [imageryText] : [];'));
   assert.ok(fnBody.includes("const encodingOpeningRegions = isSelfAcceptance ? session.openingRegions : session.positiveOpeningRegions;"));
   assert.ok(fnBody.includes("const encodingArousalOptionIds = isSelfAcceptance ? session.selectedBodyLanguageOptionIds : session.selectedPositiveBodyLanguageOptionIds;"));
@@ -394,30 +396,34 @@ test("ARC Method Upgrade task, Part B: encoding is a two-sub-phase local flow (s
   assert.ok(fnBody.includes("onAdvance={onEncodingAdvance}"), "the encoding stage's own advance must be handled by the parent screen (which owns the timeout ref + finishFlowAndStartTimer), never duplicated here");
 
   const handlerIndex = screen.indexOf("function handleEncodingAdvance()");
-  assert.ok(handlerIndex !== -1, "the parent screen must own the 2-phase advance handler, since it needs its own encodingTimeoutRef + finishFlowAndStartTimer");
-  const handlerBody = screen.slice(handlerIndex, handlerIndex + 400);
-  assert.ok(handlerBody.includes('setEncodingPhase("imagery")'));
-  // MethodUnify Stage 8: imagery's own finish point no longer calls
-  // finishFlow directly -- it must first check for a real ability gap
-  // (never skip mandatory action imagery itself, which already fired
-  // unconditionally by this point, but route on to ability_encoding
-  // afterward when one exists) via the shared
-  // finishEncodingOrAdvanceToAbility helper, both on the 2s timeout and
-  // on an immediate manual tap.
-  assert.ok(handlerBody.includes("finishEncodingOrAdvanceToAbility()"));
-  assert.ok(!handlerBody.includes("finishFlow({ skipManifest: false })"), "must never finish directly here -- that decision now belongs to finishEncodingOrAdvanceToAbility");
+  assert.ok(handlerIndex !== -1, "the parent screen must own the 2-phase advance handler");
+  const handlerBody = screen.slice(handlerIndex, handlerIndex + 700);
+  assert.ok(handlerBody.includes('if (mode === "task") {'));
+  assert.ok(
+    handlerBody.includes("void advanceTaskPastEncoding();"),
+    "ARC Act Restructure task: mode \"task\" has no \"imagery\" sub-phase of its own any more -- the spreading tap goes straight into the relocated ARC-Manifest/momentum-definition/ability-rating tail instead"
+  );
+  assert.ok(handlerBody.includes('setEncodingPhase("imagery")'), "every other mode still walks the ordinary spreading -> imagery sub-phase");
+  assert.ok(handlerBody.includes("finishEncodingOrAdvanceToAbility();"));
 
   const helperIndex = screen.indexOf("function finishEncodingOrAdvanceToAbility()");
   assert.ok(helperIndex !== -1);
-  const helperBody = screen.slice(helperIndex, screen.indexOf("function handleEncodingAdvance()", helperIndex));
-  assert.ok(helperBody.includes("const advanced = session ? advanceActNowSession(session) : null;"));
-  assert.ok(helperBody.includes('advanced.currentStep === "ability_encoding"'));
-  assert.ok(helperBody.includes("finishFlow({ skipManifest: false })"), "falls through to the normal finish when there is no ability gap");
+  const helperBody = screen.slice(helperIndex, helperIndex + 200);
+  assert.ok(
+    helperBody.includes("void finishFlow({ skipManifest: false });"),
+    "ARC Act Restructure task: this helper is now trivial -- the engine itself owns the gap-routing decision at the \"ability_rating\" step's own case now, and mode \"task\" never reaches this function at all any more (kept only for feel/arc_urge_capability/arc_urge_acceptance's own unchanged ending)"
+  );
+  assert.ok(!helperBody.includes("setTimeout"), "no auto-close timer anywhere in this function tree any more -- fixes the \"the last screen disappears by itself\" bug");
 
   const abilityHandlerIndex = screen.indexOf("function handleAbilityEncodingAdvance()");
-  assert.ok(abilityHandlerIndex !== -1, "ability_encoding's own terminal step needs its own tap-to-finish handler, since the generic onAdvance is a no-op for a step whose resolveNextStepForSession case always returns null");
-  const abilityHandlerBody = screen.slice(abilityHandlerIndex, abilityHandlerIndex + 200);
-  assert.ok(abilityHandlerBody.includes("finishFlow({ skipManifest: false })"));
+  assert.ok(abilityHandlerIndex !== -1);
+  const abilityHandlerBody = screen.slice(abilityHandlerIndex, abilityHandlerIndex + 250);
+  assert.ok(abilityHandlerBody.includes('setEncodingPhase("imagery")'));
+  assert.ok(
+    abilityHandlerBody.includes("updateSession((current) => advanceActNowSession(current));"),
+    "ARC Act Restructure task: ability_encoding is no longer terminal -- its own \"imagery\" tap now advances generically into ability_rating_final, same tap-only discipline as every other mid-flow step, no auto-close timer"
+  );
+  assert.ok(!abilityHandlerBody.includes("finishFlow"), "must never finish directly from ability_encoding any more -- it continues on to ability_rating_final/task_completion instead");
 });
 
 test("ARC Method Upgrade task, Part B: encoding's own two in-context likes -- positive body language (one row per selectedPositiveBodyLanguageOptionIds, naturally absent when empty) and the personal mantra (always shown, guarded only on personalMantraId existing)", () => {
@@ -607,24 +613,31 @@ test("every ArcBodyMantraCircle call (the circle-driven steps, encoding, and the
     // single-select ability body-language field, wrapped as a one-
     // element array (or empty for "custom"/null) -- a fourth, separate
     // arousalMode spelling to count alongside the three above.
-    arousalModeOccurrences += source.split(
-      'arousalMode={resolveBodyLanguageArousalMode(\n            session.selectedAbilityBodyLanguageOptionId && session.selectedAbilityBodyLanguageOptionId !== "custom" ? [session.selectedAbilityBodyLanguageOptionId] : []\n          )}'
-    ).length - 1;
+    // ARC Act Restructure task: this is now a local `abilityArousalOptionIds`
+    // variable (extracted alongside the Stage 5 2-phase split), never
+    // the old inline multi-line expression.
+    arousalModeOccurrences += source.split("arousalMode={resolveBodyLanguageArousalMode(abilityArousalOptionIds)}").length - 1;
     // ARC Acceptance Redesign task: encoding's own circle now reads
     // from a LOCAL derived variable (mode-aware -- the regulation slot
     // for arc_urge_acceptance, the positive slot for every other mode)
     // instead of a literal session field path -- a fifth, separate
     // arousalMode spelling to count alongside the four above.
     arousalModeOccurrences += source.split("arousalMode={resolveBodyLanguageArousalMode(encodingArousalOptionIds)}").length - 1;
+    // ARC Act Restructure task: the new standalone action_imagery/
+    // task_completion render functions (live/ActNowFlowScreen.tsx) both
+    // read the positive-feeling slot too, but through the screen's own
+    // "session!" (non-null-asserted) convention -- a sixth, separate
+    // arousalMode spelling to count alongside the five above.
+    arousalModeOccurrences += source.split("arousalMode={resolveBodyLanguageArousalMode(session!.selectedPositiveBodyLanguageOptionIds)}").length - 1;
   }
   assert.ok(occurrences >= 3, "expected at least the circle-step, encoding, and ARC Manifest pages' ArcBodyMantraCircle calls");
   assert.equal(arousalModeOccurrences, occurrences, "every ArcBodyMantraCircle call must pass arousalMode");
 });
 
-test("MethodUnify Stage 7: the ability_encoding branch reuses the EXACT SAME circle/body-scan machinery as positive-feeling encoding's own spreading phase -- same stage, same resolveBodyLanguageInstructionLines, the identity's pre-configured ability mantra (never a fresh mantra_selection phase), and a custom-text fallback for a non-catalog ability body-language choice", () => {
+test("MethodUnify Stage 7: the ability_encoding branch reuses the EXACT SAME circle/body-scan machinery as positive-feeling encoding's own spreading phase -- same stage, same resolveBodyLanguageInstructionLines, the identity's pre-configured ability mantra (never a fresh mantra_selection phase), and a custom-text fallback for a non-catalog ability body-language choice; ARC Act Restructure task: now 2-phase, with the merged action imagery as its own second (\"imagery\") sub-phase", () => {
   const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "ability_encoding") {');
   assert.ok(fnIndex !== -1);
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 1600);
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 2000);
   assert.ok(
     fnBody.includes(
       'session.selectedAbilityBodyLanguageOptionId && session.selectedAbilityBodyLanguageOptionId !== "custom"\n        ? resolveBodyLanguageInstructionLines([session.selectedAbilityBodyLanguageOptionId])\n        : session.customAbilityBodyLanguageText\n        ? [session.customAbilityBodyLanguageText]\n        : [];'
@@ -633,7 +646,17 @@ test("MethodUnify Stage 7: the ability_encoding branch reuses the EXACT SAME cir
   );
   assert.ok(fnBody.includes('stage="encoding"'), "must reuse the exact same visual stage as positive-feeling encoding");
   assert.ok(fnBody.includes('mantra={session.abilityMantraText ?? ""}'), "the pre-configured ability mantra, never a freshly-chosen one");
-  assert.ok(fnBody.includes("belowCircleLines={[...abilityBodyLanguageLines, copy.instruction]}"));
+  // ARC Act Restructure task: "spreading" keeps the original content
+  // (body-language lines + the fixed instruction sentence); "imagery"
+  // is the merged action imagery (resolveEncodingImageryMantra,
+  // hasReinforcedFeeling always true -- a configured ability mantra
+  // always exists on this path), never shown a second time at regular
+  // "encoding" any more.
+  assert.ok(fnBody.includes("const abilityImageryText = resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText, true);"));
+  assert.ok(
+    fnBody.includes('const abilityBelowCircleLines = encodingPhase === "spreading" ? [...abilityBodyLanguageLines, copy.instruction] : abilityImageryText ? [abilityImageryText] : [];')
+  );
+  assert.ok(fnBody.includes("belowCircleLines={abilityBelowCircleLines}"));
   assert.ok(fnBody.includes("openingRegions={session.abilityOpeningRegions}"));
   assert.ok(!fnBody.includes("mantra_selection"), "there is no analogous mantra-selection sub-phase here -- the ability mantra was already chosen once in ARC Behaviour");
 });
@@ -1510,14 +1533,28 @@ test("handleNeedAnsweringActionLike increments arc/needAnsweringAction.ts's own 
 test("every encoding sub-screen passes its own stepId to ArcBodyMantraCircle, so a tap on one sub-screen (even the neutered mantra_selection circle) can never use up the next sub-screen's one-advance guard and freeze the flow", () => {
   assert.ok(circleStepRenderer.includes('stepId="encoding_mantra_selection"'));
   assert.ok(circleStepRenderer.includes("stepId={`encoding_${encodingPhase}`}"));
-  assert.ok(circleStepRenderer.includes('stepId="ability_encoding"'));
+  // ARC Act Restructure task: ability_encoding is now 2-phase, same as
+  // regular encoding -- its own stepId must be phase-qualified too
+  // (never the old static "ability_encoding"), so a tap on its
+  // "spreading" circle can never use up "imagery"'s own one-advance
+  // guard and freeze the flow, same stuck-flow-fix precedent as
+  // regular encoding's own stepId above.
+  assert.ok(circleStepRenderer.includes("stepId={`ability_encoding_${encodingPhase}`}"));
+  assert.ok(!circleStepRenderer.includes('stepId="ability_encoding"'), "the old static, non-phase-qualified stepId must be fully gone");
 });
 
-test("with no positive feeling to reinforce (ARC Act / ARC Urge going straight to action), the screen passes an effective encoding phase of 'imagery' -- no mantra question, no empty spreading screen -- and handleEncodingAdvance reads that same effective phase; ARC Acceptance Redesign task: mode arc_urge_acceptance instead gets an effective phase of 'spreading' while still on the raw 'mantra_selection' state, since its own mantra is fixed and never chosen", () => {
+test("with no positive feeling to reinforce (ARC Act / ARC Urge going straight to action), the screen passes an effective encoding phase of 'imagery' -- no mantra question, no empty spreading screen -- and handleEncodingAdvance reads that same effective phase; ARC Acceptance Redesign task: mode arc_urge_acceptance instead gets an effective phase of 'spreading' while still on the raw 'mantra_selection' state, since its own mantra is fixed and never chosen; ARC Act Restructure task: ability_encoding gets a THIRD override, always starting fresh at 'spreading' regardless of whatever raw state the prior 'encoding' step left behind", () => {
+  assert.ok(
+    screen.includes('session && session.currentStep === "encoding" && shouldSkipFeelingEncoding(session)\n      ? "imagery"')
+  );
   assert.ok(
     screen.includes(
-      'const effectiveEncodingPhase: EncodingPhase =\n    session && session.currentStep === "encoding" && shouldSkipFeelingEncoding(session)\n      ? "imagery"\n      : session && session.currentStep === "encoding" && session.mode === "arc_urge_acceptance" && encodingPhase === "mantra_selection"\n      ? "spreading"\n      : encodingPhase;'
+      'session && session.currentStep === "encoding" && session.mode === "arc_urge_acceptance" && encodingPhase === "mantra_selection"\n      ? "spreading"'
     )
+  );
+  assert.ok(
+    screen.includes('session && session.currentStep === "ability_encoding" && encodingPhase !== "imagery"\n      ? "spreading"'),
+    "ability_encoding never has its own mantra_selection sub-phase either -- it always starts fresh at spreading, only its own explicit tap (handleAbilityEncodingAdvance) ever moves it to imagery"
   );
   assert.ok(screen.includes("encodingPhase={effectiveEncodingPhase}"));
   const handlerIndex = screen.indexOf("function handleEncodingAdvance()");

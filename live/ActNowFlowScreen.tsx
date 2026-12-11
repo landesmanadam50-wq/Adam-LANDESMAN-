@@ -22,6 +22,10 @@ import {
   setNeedAnsweringActionChoice,
   setPersonalMantra,
   setCurrentAbilityRating,
+  setFinalAbilityRating,
+  setRequiredAbilityLevel,
+  resolveAbilityGap,
+  resolveEncodingImageryMantra,
   setPresenceRating,
   setPresenceThoughtText,
   setUnpleasantFeelingName,
@@ -47,7 +51,15 @@ import {
   resolveGoalFeelingQuestion,
   resolveAcceptanceInstruction,
   resolveRegulationInstruction,
+  MOMENTUM_DEFINITION_QUESTION,
+  SHORTEN_TASK_QUESTION,
+  SHORTEN_TASK_BUTTON_LABEL_PREFIX,
+  SHORTEN_TASK_BUTTON_LABEL_SUFFIX,
+  KEEP_TASK_AS_IS_BUTTON_LABEL,
 } from "../arc/actNowCopy.ts";
+import { buildTaskOccurrenceOverride, findTaskOccurrenceOverride, resolveEffectiveOccurrence } from "../arc/taskOccurrenceOverride.ts";
+import { suggestHalvedDuration } from "../arc/taskAdaptation.ts";
+import { todayLocalDateString } from "../program/dateUtils.ts";
 import type { FeelingCatalogKey } from "../arc/feelingCatalog.ts";
 import { CAPABILITY_FEELINGS, SELF_ACCEPTANCE_FEELINGS, SUPPORTIVE_FEELINGS, resolveFeelingLabel } from "../arc/feelingCatalog.ts";
 import { UNPLEASANT_FEELINGS } from "../arc/unpleasantFeelingCatalog.ts";
@@ -195,6 +207,11 @@ import {
   saveFeelSupportiveActionTimerRun,
   clearFeelSupportiveActionTimerRun,
   loadTaskArcBehaviourSettings,
+  resolveOrMigrateTaskArcBehaviourSettings,
+  upsertTaskArcBehaviourSettingsEntry,
+  upsertTask,
+  loadTaskOccurrenceOverrides,
+  upsertTaskOccurrenceOverrideEntry,
 } from "../data/storage.ts";
 import { saveArcAddictionUrgeHandoff } from "../data/arcAddictionUrgeHandoff.ts";
 import { resolveTaskArcBehaviourSettings } from "../arc/taskArcBehaviourSettings.ts";
@@ -288,7 +305,25 @@ type ScreenPhase =
    * sets the timer (minutes AND seconds), then the timer runs.
    */
   | "need_answering_action_duration"
-  | "need_answering_action_timer";
+  | "need_answering_action_timer"
+  /**
+   * ARC Act Restructure task: mode "task" only -- shown once, inline,
+   * the first time ARC Act reaches the (now mandatory) ability-rating
+   * tail for a task identity that has never had a required momentum
+   * level configured. Sits between the relocated ARC Manifest choice
+   * and `ability_rating` itself; skipped entirely once a value exists
+   * (pre-configured via the "⚡ מומנטום" button, or defined here once).
+   */
+  | "momentum_definition"
+  /**
+   * ARC Act Restructure task: mode "task" only -- shown only when
+   * `task_completion`'s own tap reveals the FINAL ability rating still
+   * falls short of the required level (the ability-reinforcement
+   * "didn't work"). Offers shortening today's occurrence by half
+   * (arc/taskOccurrenceOverride.ts/a plain Task update) or keeping it
+   * as planned; either way, finishFlow runs right after.
+   */
+  | "shorten_or_keep_task";
 
 /**
  * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
@@ -450,6 +485,16 @@ export default function ActNowFlowScreen({
       ? "imagery"
       : session && session.currentStep === "encoding" && session.mode === "arc_urge_acceptance" && encodingPhase === "mantra_selection"
       ? "spreading"
+      : // ARC Act Restructure task: ability_encoding never has its own
+      // mantra_selection phase either (same pre-configured-mantra
+      // convention as arc_urge_acceptance's own encoding skip above) --
+      // whatever the raw state was left at by the PRIOR "encoding" step
+      // (mantra_selection, or a leftover "spreading" -- mode "task"
+      // never reaches raw "imagery" at regular encoding any more), this
+      // step always starts fresh at "spreading"; only its own explicit
+      // tap (handleAbilityEncodingAdvance) ever moves it to "imagery".
+      session && session.currentStep === "ability_encoding" && encodingPhase !== "imagery"
+      ? "spreading"
       : encodingPhase;
   /** Presence/Encoding Upgrade task, Part A: cut_thought's own local phase -- same "not a session field, not a new ActNowStepId" convention as encodingPhase above. */
   const [cutThoughtPhase, setCutThoughtPhase] = useState<CutThoughtPhase>("question");
@@ -537,6 +582,10 @@ export default function ActNowFlowScreen({
    */
   const [feelingKey, setFeelingKey] = useState<string | null>(null);
   const [shortActionMinutes, setShortActionMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
+  /** ARC Act Restructure task: the momentum-definition phase's own 0-10 draft value, reset to 5 right before that phase is shown. */
+  const [momentumDraftLevel, setMomentumDraftLevel] = useState(5);
+  /** ARC Act Restructure task: today's effective duration (minutes), snapshotted right before showing "shorten_or_keep_task" so that phase's own "קיצור ל-X דקות" button label can show the real halved value without an async fetch mid-render. null when the task has no duration configured at all (hides the shorten option -- nothing to halve). */
+  const [shortenTaskEffectiveMinutes, setShortenTaskEffectiveMinutes] = useState<number | null>(null);
   const [dwellDurationMinutes, setDwellDurationMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   /**
    * Automatic Preference Learning task: ARC Feel's own supportive-
@@ -1049,6 +1098,22 @@ export default function ActNowFlowScreen({
       cancelled = true;
     };
   }, [session?.currentStep]);
+
+  /**
+   * ARC Act Restructure task: mode "task" has no "imagery" content of
+   * its own left at "encoding" any more (it moved into the new
+   * ability-rating tail) -- with no positive feeling reinforced either
+   * (shouldSkipFeelingEncoding), there is now genuinely NOTHING left
+   * to show at this step for this mode (no mantra question, no
+   * spreading, no imagery). Rather than render an empty circle, skip
+   * straight into the new tail the moment this step is reached, same
+   * "never freeze/never show a blank screen" discipline as
+   * handleCircleAdvance's own stuck-flow fix.
+   */
+  useEffect(() => {
+    if (!session || session.currentStep !== "encoding" || session.mode !== "task" || !shouldSkipFeelingEncoding(session)) return;
+    void advanceTaskPastEncoding();
+  }, [session?.currentStep, session?.mode]);
 
   /**
    * Presence/Encoding Upgrade task, Part B: loaded once reaching
@@ -1832,6 +1897,20 @@ export default function ActNowFlowScreen({
    * never touched.
    */
   async function proceedPastArcManifest() {
+    // ARC Act Restructure task: ARC Manifest is now relocated to right
+    // after the emotional-coping chain finishes (before the mandatory
+    // ability-rating tail), for mode "task" only -- discriminated here
+    // by `session.currentStep` still being "encoding" (the ONLY point
+    // this function is ever reached from for that mode now;
+    // finishFlow's own skipManifest: true, set unconditionally for
+    // "task" at task_completion's own tap, means this function's LATE,
+    // post-feedback call site -- continuePastFeedbackAsync, unchanged
+    // below -- never re-reaches this branch for "task"). Every other
+    // mode keeps the exact pre-existing tail.
+    if (mode === "task" && session?.currentStep === "encoding") {
+      proceedPastArcManifestChoiceForTask();
+      return;
+    }
     if (taskId) {
       const [currentProgress, currentRun] = await Promise.all([loadTaskStageProgress(), loadTaskTimerRun()]);
       const activeStage = currentProgress?.overrideStages?.find((stage) => stage.id === currentProgress.activeStageId) ?? null;
@@ -1844,6 +1923,70 @@ export default function ActNowFlowScreen({
     }
     setShortActionMinutes(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
     setPhase("short_action_duration");
+  }
+
+  /**
+   * ARC Act Restructure task: mode "task"'s own relocated ARC-Manifest
+   * trigger -- reached the moment `encoding` finishes (via
+   * handleEncodingAdvance's own "spreading" tap, or the auto-skip
+   * effect below when there was nothing to encode at all). Same
+   * "only ask when eligible manifests exist" gate ARC Manifest already
+   * had; its own choice/picker/pages screens are the exact same ones,
+   * unchanged -- only reached from here now instead of from
+   * continuePastFeedbackAsync.
+   */
+  async function advanceTaskPastEncoding() {
+    if (!session) return;
+    const manifests = await loadPurposeManifests();
+    const eligible = resolveEligiblePurposeManifests(manifests);
+    if (eligible.length > 0) {
+      setManifestBehaviorPrefs(await loadArcEnjoyPreferences());
+      setEligibleManifests(eligible);
+      setPhase("arc_manifest_choice");
+      return;
+    }
+    proceedPastArcManifestChoiceForTask();
+  }
+
+  /**
+   * ARC Act Restructure task: once ARC Manifest has resolved (done or
+   * skipped) for mode "task", either shows the one-time momentum-
+   * definition phase (never configured before for this task identity)
+   * or advances the real session step straight into `ability_rating`
+   * (already configured, or just defined). Either way, `phase` returns
+   * to "flow" so the normal session.currentStep dispatch takes over.
+   */
+  function proceedPastArcManifestChoiceForTask() {
+    if (!session) return;
+    if (session.requiredAbilityLevel === null) {
+      setMomentumDraftLevel(5);
+      setPhase("momentum_definition");
+      return;
+    }
+    updateSession((current) => advanceActNowSession(current));
+    setPhase("flow");
+  }
+
+  /**
+   * ARC Act Restructure task: persists the trainee's own just-chosen
+   * required momentum level onto this task identity's
+   * TaskArcBehaviourSettings record -- the EXACT same write path
+   * live/TaskMomentumScreen.tsx's manual "⚡ מומנטום" editor uses
+   * (resolveOrMigrateTaskArcBehaviourSettings + a direct field patch +
+   * upsertTaskArcBehaviourSettingsEntry), so every later ARC Act
+   * session for this task, and the "⚡ מומנטום" button itself, both see
+   * exactly this value from now on. Also writes it onto THIS session
+   * directly (setRequiredAbilityLevel) so the rest of this exact run
+   * already reflects it, then advances into `ability_rating`.
+   */
+  async function confirmMomentumDefinition() {
+    if (!session || !taskId) return;
+    const task = await getTask(taskId);
+    if (!task) return;
+    const settings = await resolveOrMigrateTaskArcBehaviourSettings(task);
+    await upsertTaskArcBehaviourSettingsEntry({ ...settings, requiredMomentumLevel: momentumDraftLevel, updatedAt: new Date().toISOString() });
+    updateSession((current) => advanceActNowSession(setRequiredAbilityLevel(current, momentumDraftLevel)));
+    setPhase("flow");
   }
 
   /**
@@ -2402,10 +2545,50 @@ export default function ActNowFlowScreen({
             <Pressable style={styles.primaryButton} onPress={chooseArcManifest}>
               <Text style={styles.primaryButtonText}>ביצוע ARC Manifest</Text>
             </Pressable>
+            {/* ARC Act Restructure task: ARC Manifest now sits before the mandatory ability-rating tail for mode "task" -- the skip button's own label is mode-aware so it never promises "the short action" when the ability tail comes first instead. */}
             <Pressable style={styles.secondaryButton} onPress={skipArcManifest}>
-              <Text style={styles.secondaryButtonText}>מעבר ישיר לפעולה הקצרה</Text>
+              <Text style={styles.secondaryButtonText}>{mode === "task" ? "דילוג על ARC Manifest" : "מעבר ישיר לפעולה הקצרה"}</Text>
             </Pressable>
           </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (phase === "momentum_definition") {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.centered}>
+          <Text style={styles.title}>ARC Act</Text>
+          <Text style={styles.prompt}>{MOMENTUM_DEFINITION_QUESTION}</Text>
+          <ArcAddictionRatingRow value={momentumDraftLevel} onChange={(value) => setMomentumDraftLevel(value ?? momentumDraftLevel)} label="מסוגלות נדרשת" allowClear={false} />
+          <Pressable style={styles.primaryButton} onPress={() => void confirmMomentumDefinition()}>
+            <Text style={styles.primaryButtonText}>אישור</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (phase === "shorten_or_keep_task") {
+    const halvedMinutes = shortenTaskEffectiveMinutes !== null ? suggestHalvedDuration(shortenTaskEffectiveMinutes) : null;
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.centered}>
+          <Text style={styles.title}>ARC Act</Text>
+          <Text style={styles.prompt}>{SHORTEN_TASK_QUESTION}</Text>
+          {halvedMinutes !== null && (
+            <Pressable style={styles.primaryButton} onPress={() => void handleShortenTask()}>
+              <Text style={styles.primaryButtonText}>
+                {SHORTEN_TASK_BUTTON_LABEL_PREFIX}
+                {halvedMinutes}
+                {SHORTEN_TASK_BUTTON_LABEL_SUFFIX}
+              </Text>
+            </Pressable>
+          )}
+          <Pressable style={styles.secondaryButton} onPress={() => void handleKeepTaskAsIs()}>
+            <Text style={styles.secondaryButtonText}>{KEEP_TASK_AS_IS_BUTTON_LABEL}</Text>
+          </Pressable>
         </View>
       </SafeAreaView>
     );
@@ -2984,6 +3167,156 @@ export default function ActNowFlowScreen({
   }
 
   /**
+   * ARC Act Restructure task: the standalone action-imagery step --
+   * reached only when "ability_rating" found NO real ability gap
+   * (ability_encoding never ran this session), so this is the
+   * exercise's own closing imagery content, reusing the EXACT SAME
+   * resolveEncodingImageryMantra sentence ability_encoding's own
+   * merged "imagery" sub-phase uses -- never shown twice, since
+   * resolveNextStepForSession never routes through both in the same
+   * session. hasReinforcedFeeling is false here (no ability sensation
+   * was spread through the body on this route -- only the earlier
+   * personal mantra from regular "encoding", still shown as the main
+   * mantra here for visual continuity).
+   */
+  function renderActionImagery() {
+    const imageryText = resolveEncodingImageryMantra(session!.firstActionText, session!.desiredSuccessText, false);
+    return (
+      <View style={styles.circleWrap}>
+        <ArcBodyMantraCircle
+          stage="encoding"
+          mantra={session!.personalMantraText ?? ""}
+          belowCircleLines={imageryText ? [imageryText] : []}
+          presenceColor="#00B0FF"
+          contractionRegions={[]}
+          closureRegions={[]}
+          openingRegions={session!.positiveOpeningRegions}
+          arousalMode={resolveBodyLanguageArousalMode(session!.selectedPositiveBodyLanguageOptionIds)}
+          onAdvance={() => updateSession((current) => advanceActNowSession(current))}
+        />
+      </View>
+    );
+  }
+
+  /**
+   * ARC Act Restructure task: the FINAL ability rating -- asked after
+   * ability-reinforcement/action-imagery, whichever ran, writing the
+   * fully independent finalAbilityRating field (never confused with
+   * currentAbilityRating, the INITIAL rating taken before the gap
+   * check), per the user's own explicit "store both separately"
+   * requirement. Same ArcAddictionRatingRow pattern as renderAbilityRating.
+   */
+  function renderAbilityRatingFinal() {
+    return (
+      <View style={styles.stepBlock}>
+        <Text style={styles.prompt}>{copy.question}</Text>
+        <ArcAddictionRatingRow value={session!.finalAbilityRating} onChange={(value) => updateSession((current) => setFinalAbilityRating(current, value))} label="מסוגלות" />
+        <Pressable
+          style={[styles.primaryButton, session!.finalAbilityRating === null && styles.primaryButtonDisabled]}
+          disabled={session!.finalAbilityRating === null}
+          onPress={() => updateSession((current) => advanceActNowSession(current))}
+        >
+          <Text style={styles.primaryButtonText}>המשך</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  /**
+   * ARC Act Restructure task: the exercise's own terminal screen --
+   * the user's own explicit requirement is that this stays open
+   * indefinitely until an explicit tap INSIDE the circle (no
+   * auto-close timer anywhere in this function tree any more -- see
+   * finishEncodingOrAdvanceToAbility's own doc comment). The tap is
+   * handled by handleTaskCompletionAdvance below, which gates on the
+   * FINAL ability rating (never the initial one) to decide whether to
+   * offer the shorten-or-keep choice (Stage 6) before finishing.
+   */
+  function renderTaskCompletion() {
+    return (
+      <View style={styles.circleWrap}>
+        <ArcBodyMantraCircle
+          stage="encoding"
+          mantra={copy.instruction}
+          presenceColor="#00B0FF"
+          contractionRegions={[]}
+          closureRegions={[]}
+          openingRegions={session!.positiveOpeningRegions}
+          arousalMode={resolveBodyLanguageArousalMode(session!.selectedPositiveBodyLanguageOptionIds)}
+          onAdvance={() => void handleTaskCompletionAdvance()}
+        />
+      </View>
+    );
+  }
+
+  /**
+   * ARC Act Restructure task: task_completion's own tap handler --
+   * if the final ability rating still shows a real gap against the
+   * task's required momentum level (the ability-reinforcement "didn't
+   * work"), offers the shorten-or-keep choice (Stage 6's own screen
+   * phase, written next) instead of finishing immediately; otherwise
+   * finishes the flow directly. skipManifest is always true here --
+   * ARC Manifest was already resolved earlier in THIS session (its
+   * new, relocated trigger point, right after the emotional-coping
+   * chain), never shown a second time via continuePastFeedbackAsync's
+   * own old post-feedback trigger.
+   */
+  async function handleTaskCompletionAdvance() {
+    if (!session) return;
+    if (resolveAbilityGap(session.requiredAbilityLevel, session.finalAbilityRating) > 0) {
+      const task = taskId ? await getTask(taskId) : null;
+      if (task) {
+        const effectiveMinutes =
+          task.recurrence.kind === "recurring"
+            ? resolveEffectiveOccurrence(task, todayLocalDateString(new Date()), await loadTaskOccurrenceOverrides()).expectedDurationMinutes
+            : task.expectedDurationMinutes;
+        setShortenTaskEffectiveMinutes(effectiveMinutes);
+      } else {
+        setShortenTaskEffectiveMinutes(null);
+      }
+      setPhase("shorten_or_keep_task");
+      return;
+    }
+    await finishFlow({ skipManifest: true });
+  }
+
+  /**
+   * ARC Act Restructure task: the "קיצור ל-X דקות" choice -- halves
+   * ONLY today's occurrence (never the task's own template), via the
+   * EXACT write path live/ActiveTaskScreen.tsx's own
+   * handleAdjustNextTaskDuration uses: buildTaskOccurrenceOverride +
+   * upsertTaskOccurrenceOverrideEntry for a recurring task (preserving
+   * any other override already set for today, e.g. a manually moved
+   * scheduledTime), a plain upsertTask duration patch for a one-time
+   * one. ActiveTaskScreen's own reload()/resolveEffectiveOccurrence
+   * merge (already tested, unchanged) picks this up automatically on
+   * remount -- no further wiring needed there.
+   */
+  async function handleShortenTask() {
+    if (taskId && shortenTaskEffectiveMinutes !== null) {
+      const task = await getTask(taskId);
+      if (task) {
+        const halvedMinutes = suggestHalvedDuration(shortenTaskEffectiveMinutes);
+        if (task.recurrence.kind === "recurring") {
+          const todayLocal = todayLocalDateString(new Date());
+          const overrides = await loadTaskOccurrenceOverrides();
+          const existing = findTaskOccurrenceOverride(task.id, todayLocal, overrides);
+          const override = buildTaskOccurrenceOverride(task, todayLocal, existing, { expectedDurationMinutes: halvedMinutes }, new Date().toISOString());
+          await upsertTaskOccurrenceOverrideEntry(override);
+        } else {
+          await upsertTask({ ...task, expectedDurationMinutes: halvedMinutes });
+        }
+      }
+    }
+    await finishFlow({ skipManifest: true });
+  }
+
+  /** ARC Act Restructure task: the "השארה כפי שהיא" choice -- no write at all, same finishFlow tail as handleShortenTask. */
+  async function handleKeepTaskAsIs() {
+    await finishFlow({ skipManifest: true });
+  }
+
+  /**
    * ARC Method Upgrade task, Part A: the EXACT same 3-tier scope
    * renderChooseBodyLanguage's own sort/auto-select already resolves
    * (feeling-scoped > task-scoped > plain global) -- shared here so the
@@ -3317,22 +3650,25 @@ export default function ActNowFlowScreen({
 
   /**
    * MethodUnify Stage 8: the mandatory action imagery's own finish
-   * point -- but before actually finishing, checks whether a real
-   * ability gap exists (arc/actNowFlow.ts's resolveNextStepForSession,
-   * via advanceActNowSession) and, if so, moves on to the
-   * ability_encoding step instead of finishing outright. Mandatory
-   * action imagery itself already fired unconditionally by this point
-   * (it's the "imagery" phase of the ALWAYS-run "encoding" step,
-   * strictly before this check), so it's never skipped by a gap
-   * existing or not -- only what happens AFTER it depends on the gap.
+   * point. ARC Act Restructure task: this function's own old job --
+   * checking the ability gap and routing into "ability_encoding"
+   * instead of finishing -- is now owned entirely by the engine
+   * (arc/actNowFlow.ts's resolveNextStepForSession, via the generic
+   * advanceActNowSession) and by advanceTaskPastEncoding below (ARC
+   * Manifest + momentum-definition, both screen-only concerns, sit
+   * BETWEEN encoding finishing and "ability_rating" actually being
+   * shown). Mode "task" never reaches this function at all any more --
+   * its own "spreading"->"imagery" tap goes straight to
+   * advanceTaskPastEncoding instead (see handleEncodingAdvance below).
+   * Kept, trimmed, for "feel"/"arc_urge_capability"/"arc_urge_acceptance"'s
+   * own unchanged ending.
+   *
+   * No auto-close timer here, or anywhere else in this whole function
+   * tree any more -- fixes the "the last screen disappears by itself"
+   * bug (the user's own explicit requirement): every step's own final
+   * screen now advances ONLY on an explicit tap.
    */
   function finishEncodingOrAdvanceToAbility() {
-    const advanced = session ? advanceActNowSession(session) : null;
-    if (advanced && advanced.currentStep === "ability_encoding") {
-      setSession(advanced);
-      encodingTimeoutRef.current = setTimeout(() => void finishFlow({ skipManifest: false }), 2000);
-      return;
-    }
     void finishFlow({ skipManifest: false });
   }
 
@@ -3352,18 +3688,30 @@ export default function ActNowFlowScreen({
 
   function handleEncodingAdvance() {
     if (effectiveEncodingPhase === "spreading") {
+      // ARC Act Restructure task: mode "task" has no "imagery" sub-
+      // phase of its own any more (action imagery moved into the new
+      // ability-rating tail) -- this tap goes straight into that tail
+      // instead of ever showing one.
+      if (mode === "task") {
+        void advanceTaskPastEncoding();
+        return;
+      }
       setEncodingPhase("imagery");
-      encodingTimeoutRef.current = setTimeout(() => finishEncodingOrAdvanceToAbility(), 2000);
       return;
     }
-    if (encodingTimeoutRef.current) clearTimeout(encodingTimeoutRef.current);
+    // "imagery" phase -- every mode except "task" (which never reaches
+    // this phase any more). No auto-close timer; finishes only on this
+    // explicit tap.
     finishEncodingOrAdvanceToAbility();
   }
 
-  /** MethodUnify Stage 8: ability_encoding's own finish point -- a tap clears its own auto-finish timeout (started by finishEncodingOrAdvanceToAbility above) and finishes immediately, same "tap or 2s timeout, whichever first" discipline as encoding's own imagery phase. */
+  /** ARC Act Restructure task: ability_encoding's own 2-phase advance (spreading -> imagery -> the real step advance), same tap-only discipline as every other step -- no auto-close timer. See Stage 5 for its own render content. */
   function handleAbilityEncodingAdvance() {
-    if (encodingTimeoutRef.current) clearTimeout(encodingTimeoutRef.current);
-    void finishFlow({ skipManifest: false });
+    if (effectiveEncodingPhase === "spreading") {
+      setEncodingPhase("imagery");
+      return;
+    }
+    updateSession((current) => advanceActNowSession(current));
   }
 
   /** Picking an existing mantra from the chip row clears the draft text -- mutual exclusivity with typing a new one, same pattern as selectExistingSupportiveAction/updateSupportiveActionDraftText below. */
@@ -3449,6 +3797,9 @@ export default function ActNowFlowScreen({
          */}
         <Text style={styles.title}>{mode === "feel" ? "ARC Feel" : mode === "arc_urge_capability" || mode === "arc_urge_acceptance" ? "ARC Urge" : "ARC Act"}</Text>
         {session.currentStep === "ability_rating" && renderAbilityRating()}
+        {session.currentStep === "action_imagery" && renderActionImagery()}
+        {session.currentStep === "ability_rating_final" && renderAbilityRatingFinal()}
+        {session.currentStep === "task_completion" && renderTaskCompletion()}
         {session.currentStep === "competing_urge_check" && renderCompetingUrgeCheck()}
         {["competing_urge_stop", "competing_urge_awareness", "competing_urge_outside_view"].includes(session.currentStep) && renderCompetingUrgeStep()}
         {session.currentStep === "dual_attention_sensations" && renderDualAttentionSensations()}

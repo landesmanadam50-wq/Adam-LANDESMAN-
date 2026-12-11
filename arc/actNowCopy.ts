@@ -87,19 +87,67 @@ export const ACT_NOW_STEP_COPY: Record<ActNowStepId, ActNowStepCopy> = {
   urge_body_mark: { instruction: "", question: "סמן בסימולציית הגוף את האזור שבו אתה מרגיש את הרצון לפעול על פי הדחף." },
   need_selection: { instruction: "", question: "על איזה צורך הדחף שלך מנסה לענות?" },
   need_answering_action_choice: { instruction: "", question: "איזו פעולה אחרת יכולה לענות על הצורך שלך?" },
-  // MethodUnify task, Phase 1/2: ARC Act's own first question -- only
-  // ever reached when the task identity has a configured
-  // requiredAbilityLevel (the screen layer skips straight to
-  // competing_urge_check otherwise, never asking this).
+  // ARC Act Restructure task: ARC Act's own INITIAL ability question --
+  // reached at the end of the emotional-coping chain now, never at
+  // session start (the screen's own momentum-definition phase
+  // guarantees a requiredAbilityLevel exists by the time this is ever
+  // shown, so it's no longer conditionally skipped the way it used to
+  // be).
   ability_rating: { instruction: "", question: "עד כמה אתה מרגיש מסוגל לבצע את המשימה כרגע?" },
   // MethodUnify task, Phase 1/2: reached only when a real ability gap
   // exists. The actual combined sentence (body language + mantra +
   // spreading) is assembled by a dedicated resolver (a later stage,
   // mirroring resolveEncodingSpreadMantra) -- this entry's own
   // `instruction` is only the generic fallback frame for a configured
-  // identity whose body language/mantra are both still unset.
+  // identity whose body language/mantra are both still unset. ARC Act
+  // Restructure task: this is now this step's own "spreading" sub-
+  // phase text only -- its "imagery" sub-phase shows the merged action
+  // imagery instead (resolveEncodingImageryMantra, no copy entry of
+  // its own needed, same resolver "action_imagery" below also uses).
   ability_encoding: { instruction: "אתה שם לב לגוף ומאפשר לתחושת המסוגלות להתפשט בתוכו." },
+  // ARC Act Restructure task: the standalone action-imagery step --
+  // reached only when NO ability gap exists (no instruction/question
+  // of its own; the actual content is resolveEncodingImageryMantra's
+  // own sentence, read directly by the renderer, same as "ability_encoding"'s
+  // own merged "imagery" sub-phase).
+  action_imagery: { instruction: "" },
+  // ARC Act Restructure task: the FINAL ability question, asked after
+  // ability-reinforcement/action-imagery, whichever ran -- same
+  // question as the initial one, reworded to mark that the exercise is
+  // ending.
+  ability_rating_final: { instruction: "", question: "ועכשיו, לאחר התרגיל -- עד כמה אתה מרגיש מסוגל לבצע את המשימה?" },
+  // ARC Act Restructure task: the exercise's own genuine final screen
+  // -- a plain circle, advanced ONLY by an explicit tap (never a
+  // timer).
+  task_completion: { instruction: "לחץ על העיגול כדי לסיים ולהתחיל לבצע את המשימה." },
 };
+
+/**
+ * ARC Act Restructure task: the momentum-definition phase's own
+ * question -- shown exactly once per task identity, inline, the first
+ * time ARC Act reaches the (now mandatory) ability-rating tail for a
+ * task that has never had a required momentum level configured. The
+ * trainee's answer is persisted back onto that identity's own
+ * TaskArcBehaviourSettings record (the SAME field the manual "⚡
+ * מומנטום" editor writes), so this only ever happens once per task --
+ * every later ARC Act session for it finds a real value already set.
+ */
+export const MOMENTUM_DEFINITION_QUESTION = "איזו רמת מסוגלות (0-10) תרצה שתהיה נדרשת למשימה הזו?";
+
+/**
+ * ARC Act Restructure task: the shorten-or-keep-the-task choice --
+ * shown only when the FINAL ability rating still falls short of the
+ * required level (the ability-reinforcement "didn't work"). Modeled on
+ * arc/taskAdaptation.ts's own "קיצור"/"השארה כפי שהיא" two-button
+ * pattern (TaskAdaptationScreen.tsx), for a consistent choice across
+ * the app -- this one acts on TODAY'S occurrence duration directly
+ * (arc/taskOccurrenceOverride.ts), never forking a new child task the
+ * way that other screen does.
+ */
+export const SHORTEN_TASK_QUESTION = "נראה שעדיין קשה לך לבצע את המשימה כמתוכנן. לקצר אותה להיום, או לבצע את המשימה כולה?";
+export const SHORTEN_TASK_BUTTON_LABEL_PREFIX = "קיצור ל-";
+export const SHORTEN_TASK_BUTTON_LABEL_SUFFIX = " דקות";
+export const KEEP_TASK_AS_IS_BUTTON_LABEL = "השארה כפי שהיא";
 
 /**
  * Presence/Encoding Upgrade task, Part A: cut_thought's own "no"

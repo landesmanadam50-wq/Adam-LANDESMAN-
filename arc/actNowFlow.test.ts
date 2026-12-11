@@ -21,6 +21,7 @@ import {
   resolveOpeningRegionsForBodyLanguageOptions,
   skipNeedAnsweringActionChoice,
   setCurrentAbilityRating,
+  setFinalAbilityRating,
   setDesiredSuccessText,
   setFeelingSelection,
   setFirstActionText,
@@ -47,9 +48,9 @@ import { resolveBodyLanguageInstructionLines } from "./bodyLanguageSecondPersonC
 
 const NOW = "2026-11-10T08:00:00.000Z";
 
-test("ACT_NOW_STEP_ORDER has exactly 27 steps (the original 19, plus Contextual Learning + ARC Urge task's own urge_body_mark/need_selection/need_answering_action_choice, plus the ARC Method Upgrade task's own choose_positive_body_language, plus the MethodUnify task's own ability_encoding/ability_rating, plus the ARC Acceptance Redesign task's own dual_attention_sensations/accepting_unpleasant_sensations -- the ARC Urge Choice Algorithm task's own competing_urge_intensity was later removed by the \"remove the urge-intensity question\" fix, and side_view_imagery was removed/folded into encoding's own imagery sub-phase by the ARC Acceptance Redesign task), in the display/lookup order, with no duplicates", () => {
-  assert.equal(ACT_NOW_STEP_ORDER.length, 27);
-  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 27);
+test("ACT_NOW_STEP_ORDER has exactly 30 steps (the prior 27, plus the ARC Act Restructure task's own action_imagery/ability_rating_final/task_completion tail -- ability_rating moved off the very end, now followed by the gap-dependent ability_encoding-or-action_imagery branch and the two new closing steps), in the display/lookup order, with no duplicates", () => {
+  assert.equal(ACT_NOW_STEP_ORDER.length, 30);
+  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 30);
   assert.deepEqual(ACT_NOW_STEP_ORDER, [
     "competing_urge_check",
     "competing_urge_stop",
@@ -76,10 +77,13 @@ test("ACT_NOW_STEP_ORDER has exactly 27 steps (the original 19, plus Contextual 
     "choose_positive_body_language",
     "regulation",
     "encoding",
-    "ability_encoding",
     "ability_rating",
+    "ability_encoding",
+    "action_imagery",
+    "ability_rating_final",
+    "task_completion",
   ]);
-  // ability_rating is deliberately appended at the END, never [0] -- createActNowSession's own default `currentStep: ACT_NOW_STEP_ORDER[0]` must stay "competing_urge_check" for every mode; createArcUrgeAcceptanceSession/createArcUrgeCapabilitySession both override currentStep explicitly instead, and the MethodUnify task's own screen layer does the same for ability_rating.
+  // ARC Act Restructure task: createActNowSession's own default `currentStep: ACT_NOW_STEP_ORDER[0]` must stay "competing_urge_check" for every mode -- applyAbilityProfileToSession no longer overrides currentStep at all (ability_rating is now reached naturally via encoding's own case, mid-graph, never seeded at session creation).
   assert.equal(ACT_NOW_STEP_ORDER[0], "competing_urge_check");
   assert.ok(!ACT_NOW_STEP_ORDER.includes("goal_first_action" as never));
   assert.ok(!ACT_NOW_STEP_ORDER.includes("goal_desired_success" as never));
@@ -209,7 +213,11 @@ test("MethodUnify Stage 13: a competing urge detected mid-task walks the full in
   visited.push(session.currentStep);
   assert.equal(session.currentStep, "encoding", "mandatory action imagery's own path -- never null, never ending the flow outright; regulation is skipped (no regulation body language was chosen)");
   assert.equal(session.mode, "task", "mode never mutated across the ENTIRE walk, start to finish");
-  assert.equal(resolveNextStepForSession(session), null, "encoding is genuinely terminal here (no ability profile was ever applied in this test) -- the screen's own finishFlow takes over from here, exactly like any other ARC Act completion");
+  assert.equal(
+    resolveNextStepForSession(session),
+    "ability_rating",
+    "ARC Act Restructure task: encoding's own case is now unconditional for mode \"task\" -- every ARC Act session reaches the (now mandatory) ability-rating tail, never terminal at encoding any more"
+  );
 
   assert.equal(new Set(visited).size, visited.length, "every step in this walk was visited exactly once -- no repeated presence/dwelling/acceptance/regulation");
 });
@@ -445,13 +453,16 @@ test("regulation's next step for the has_feeling path (dwelling) now reuses what
   assert.equal(resolveNextStepForSession(atStep("regulation", { unpleasantFeelingChoice: null })), "encoding");
 });
 
-test("encoding is the end of the adaptive graph (null -- the existing ARC-Manifest-eligibility tail takes over)", () => {
-  assert.equal(resolveNextStepForSession(atStep("encoding")), null);
+test("encoding is the end of the adaptive graph for every mode except \"task\" (null -- the existing ARC-Manifest-eligibility tail takes over); ARC Act Restructure task: mode \"task\" now continues unconditionally into the new (now mandatory) ability-rating tail instead of ever being terminal here", () => {
+  assert.equal(resolveNextStepForSession(atStep("encoding", { mode: "feel" })), null);
+  assert.equal(resolveNextStepForSession(atStep("encoding")), "ability_rating");
 });
 
-test("advanceActNowSession leaves the session unchanged once resolveNextStepForSession returns null -- a genuine end (encoding) or, for mode \"feel\" only, the 'ready for action' early exit the screen is expected to handle itself; mode \"task\" now actually advances through that same choice, per Part B's mandatory-imagery fix", () => {
-  const atEncoding = atStep("encoding");
-  assert.equal(advanceActNowSession(atEncoding).currentStep, "encoding");
+test("advanceActNowSession leaves the session unchanged once resolveNextStepForSession returns null -- a genuine end (encoding, mode \"feel\") or, for mode \"feel\" only, the 'ready for action' early exit the screen is expected to handle itself; mode \"task\" now actually advances through both that same choice AND (ARC Act Restructure task) through encoding itself, straight into the ability-rating tail", () => {
+  const atEncodingFeel = atStep("encoding", { mode: "feel" });
+  assert.equal(advanceActNowSession(atEncodingFeel).currentStep, "encoding", "mode \"feel\" has nothing after encoding -- still a genuine terminal step for it");
+  const atEncodingTask = atStep("encoding");
+  assert.equal(advanceActNowSession(atEncodingTask).currentStep, "ability_rating", "ARC Act Restructure task: mode \"task\" now continues unconditionally from encoding into the ability-rating tail");
   const readyForActionFeel = atStep("acceptance_choice", { acceptanceChoice: "ready_for_action", mode: "feel" });
   assert.equal(advanceActNowSession(readyForActionFeel).currentStep, "acceptance_choice");
   const readyForActionTask = atStep("acceptance_choice", { acceptanceChoice: "ready_for_action" });
@@ -1030,11 +1041,7 @@ test("resolveEncodingCapabilityImageryMantra: mid_task imagines CONTINUING the a
 /** Walks the real ARC Act ready-for-action path (no positive feeling reinforced) from session creation through encoding, exactly as the screen does: ability_rating (if a profile is applied) -> competing_urge_check -> presence_rating -> unpleasant_feeling_check -> regulation -> encoding. */
 function walkToEncoding(session: ActNowSessionState): ActNowSessionState {
   let current = session;
-  if (current.currentStep === "ability_rating") {
-    current = setCurrentAbilityRating(current, current.currentAbilityRating ?? 0);
-    current = advanceActNowSession(current);
-  }
-  assert.equal(current.currentStep, "competing_urge_check");
+  assert.equal(current.currentStep, "competing_urge_check", "ARC Act Restructure task: applyAbilityProfileToSession never seeds currentStep any more -- every session, profile or not, starts at the ordinary first step");
   current = answerCompetingUrgeCheck(current, false);
   assert.equal(current.currentStep, "presence_rating");
   current = setPresenceRating(current, 8);
@@ -1046,7 +1053,15 @@ function walkToEncoding(session: ActNowSessionState): ActNowSessionState {
   return current;
 }
 
-test("MethodUnify Stage 10, no-gap scenario: a task identity with NO ability profile configured never visits ability_rating/ability_encoding at all -- encoding's own case returns null directly, exactly as before this task", () => {
+/** ARC Act Restructure task: walks on from "encoding" to "ability_rating" -- unconditional for mode "task" now (encoding's own case), reached regardless of whether a real ability profile was ever configured. */
+function walkToAbilityRating(session: ActNowSessionState): ActNowSessionState {
+  const atEncoding = walkToEncoding(session);
+  const atAbilityRating = advanceActNowSession(atEncoding);
+  assert.equal(atAbilityRating.currentStep, "ability_rating");
+  return atAbilityRating;
+}
+
+test("ARC Act Restructure task, no-gap scenario: a task identity with NO ability profile configured still reaches the now-mandatory ability_rating step, but resolveAbilityGap is 0 by construction (null requiredAbilityLevel), so it routes straight to the standalone action_imagery step, never ability_encoding", () => {
   const fresh = createActNowSession("t1", NOW);
   // applyAbilityProfileToSession is a no-op for requiredMomentumLevel === null -- confirms the screen's own session-creation call site never invents a profile.
   const session = applyAbilityProfileToSession(fresh, {
@@ -1056,47 +1071,55 @@ test("MethodUnify Stage 10, no-gap scenario: a task identity with NO ability pro
     abilityMantraId: null,
     customAbilityMantraText: null,
   });
-  assert.equal(session.currentStep, "competing_urge_check", "must start at the ordinary first step, never ability_rating");
-  const atEncoding = walkToEncoding(session);
-  assert.equal(resolveNextStepForSession(atEncoding), null, "no profile was ever configured -- resolveAbilityGap is 0 by construction, so encoding is terminal");
+  assert.equal(session.currentStep, "competing_urge_check", "must start at the ordinary first step -- applyAbilityProfileToSession never seeds currentStep any more");
+  let atAbilityRating = walkToAbilityRating(session);
+  assert.equal(atAbilityRating.requiredAbilityLevel, null);
+  atAbilityRating = setCurrentAbilityRating(atAbilityRating, 0);
+  assert.equal(resolveAbilityGap(atAbilityRating.requiredAbilityLevel, atAbilityRating.currentAbilityRating), 0, "no profile was ever configured -- gap is 0 by construction");
+  assert.equal(resolveNextStepForSession(atAbilityRating), "action_imagery", "no gap -- routes to the standalone action-imagery step, never ability_encoding");
 });
 
-test("MethodUnify Stage 10, gap-present scenario: current ability rated below the identity's required level routes from encoding on to ability_encoding, which is itself terminal -- ARC Manifest/finishFlow (screen-owned, mode/returnTo-driven, currentStep-agnostic) remains reachable either way", () => {
+test("ARC Act Restructure task, gap-present scenario: current ability rated below the identity's required level routes from ability_rating on to ability_encoding, then on through the merged action-imagery sub-phase into the FINAL ability rating and the terminal task_completion step -- never a dead end mid-walk", () => {
   const fresh = createActNowSession("t1", NOW);
-  let session = applyAbilityProfileToSession(fresh, {
+  const session = applyAbilityProfileToSession(fresh, {
     requiredMomentumLevel: 7,
     abilityBodyLanguageOptionId: "straighten_back",
     customAbilityBodyLanguageText: null,
     abilityMantraId: "capable",
     customAbilityMantraText: null,
   });
-  assert.equal(session.currentStep, "ability_rating", "ARC Act rates ability FIRST when a profile is configured");
-  session = setCurrentAbilityRating(session, 3); // below the required level of 7 -- a real gap
-  const atEncoding = walkToEncoding(session);
-  assert.equal(resolveAbilityGap(atEncoding.requiredAbilityLevel, atEncoding.currentAbilityRating), 4);
-  const afterEncoding = advanceActNowSession(atEncoding);
-  assert.equal(afterEncoding.currentStep, "ability_encoding", "mandatory action imagery already fired as part of encoding's own always-run imagery phase, strictly before this transition -- it is never skipped by the gap existing");
-  assert.equal(resolveNextStepForSession(afterEncoding), null, "ability_encoding is always terminal -- a tap there calls finishFlow directly (live/ActNowFlowScreen.tsx's own handleAbilityEncodingAdvance), never a further engine transition");
-  const completed = completeActNowSession(afterEncoding, NOW);
+  assert.equal(session.currentStep, "competing_urge_check", "ARC Act Restructure task: applyAbilityProfileToSession never seeds currentStep any more -- ability_rating is reached naturally, mid-graph, right after encoding");
+  let atAbilityRating = walkToAbilityRating(session);
+  atAbilityRating = setCurrentAbilityRating(atAbilityRating, 3); // below the required level of 7 -- a real gap
+  assert.equal(resolveAbilityGap(atAbilityRating.requiredAbilityLevel, atAbilityRating.currentAbilityRating), 4);
+  const atAbilityEncoding = advanceActNowSession(atAbilityRating);
+  assert.equal(atAbilityEncoding.currentStep, "ability_encoding", "a real gap routes from ability_rating straight to ability_encoding");
+  const atAbilityRatingFinal = advanceActNowSession(atAbilityEncoding);
+  assert.equal(atAbilityRatingFinal.currentStep, "ability_rating_final", "ability_encoding's own merged spreading+imagery content (screen-owned sub-phases) finishes into the FINAL ability rating, never a dead end");
+  const finalRating = setFinalAbilityRating(atAbilityRatingFinal, 6);
+  const atTaskCompletion = advanceActNowSession(finalRating);
+  assert.equal(atTaskCompletion.currentStep, "task_completion", "ability_rating_final always continues to the terminal task_completion step");
+  assert.equal(resolveNextStepForSession(atTaskCompletion), null, "task_completion is genuinely terminal -- a tap there is the screen's own handleTaskCompletionAdvance (shorten-or-keep choice, then finishFlow), never a further engine transition");
+  const completed = completeActNowSession(atTaskCompletion, NOW);
   assert.ok(completed.completedAt, "completeActNowSession works identically regardless of which terminal step the session finished at");
 });
 
-test("MethodUnify Stage 10, no-gap-despite-profile scenario: a configured ability profile whose current rating already meets the required level skips ability_encoding entirely, exactly like the no-profile scenario", () => {
+test("ARC Act Restructure task, no-gap-despite-profile scenario: a configured ability profile whose current rating already meets the required level skips ability_encoding entirely, routing to the standalone action_imagery step instead -- exactly like the no-profile scenario", () => {
   const fresh = createActNowSession("t1", NOW);
-  let session = applyAbilityProfileToSession(fresh, {
+  const session = applyAbilityProfileToSession(fresh, {
     requiredMomentumLevel: 5,
     abilityBodyLanguageOptionId: "raise_head",
     customAbilityBodyLanguageText: null,
     abilityMantraId: "will_succeed",
     customAbilityMantraText: null,
   });
-  session = setCurrentAbilityRating(session, 5); // meets the required level exactly -- no gap
-  const atEncoding = walkToEncoding(session);
-  assert.equal(resolveAbilityGap(atEncoding.requiredAbilityLevel, atEncoding.currentAbilityRating), 0);
-  assert.equal(resolveNextStepForSession(atEncoding), null, "a current rating at or above the required level must never route to ability_encoding");
+  let atAbilityRating = walkToAbilityRating(session);
+  atAbilityRating = setCurrentAbilityRating(atAbilityRating, 5); // meets the required level exactly -- no gap
+  assert.equal(resolveAbilityGap(atAbilityRating.requiredAbilityLevel, atAbilityRating.currentAbilityRating), 0);
+  assert.equal(resolveNextStepForSession(atAbilityRating), "action_imagery", "a current rating at or above the required level must never route to ability_encoding");
 });
 
-test("MethodUnify Stage 10, custom override scenario: a freely-typed custom ability body-language/mantra choice (overriding the fixed catalog) carries through applyAbilityProfileToSession and the full walk to ability_encoding exactly like a catalog choice does", () => {
+test("ARC Act Restructure task, custom override scenario: a freely-typed custom ability body-language/mantra choice (overriding the fixed catalog) carries through applyAbilityProfileToSession and the full walk to ability_encoding exactly like a catalog choice does", () => {
   const fresh = createActNowSession("t1", NOW);
   let session = applyAbilityProfileToSession(fresh, {
     requiredMomentumLevel: 9,
@@ -1110,12 +1133,12 @@ test("MethodUnify Stage 10, custom override scenario: a freely-typed custom abil
   assert.equal(session.abilityMantraId, "custom");
   assert.equal(session.abilityMantraText, "אני עומד בזה");
   assert.deepEqual(session.abilityOpeningRegions, [], "a custom body-language choice has no catalog option to derive opening regions from");
-  session = setCurrentAbilityRating(session, 2);
-  const atEncoding = walkToEncoding(session);
-  const afterEncoding = advanceActNowSession(atEncoding);
-  assert.equal(afterEncoding.currentStep, "ability_encoding");
-  assert.equal(afterEncoding.customAbilityBodyLanguageText, "ידיים פתוחות לצדדים", "the custom override survives the full walk unchanged");
-  assert.equal(afterEncoding.abilityMantraText, "אני עומד בזה");
+  let atAbilityRating = walkToAbilityRating(session);
+  atAbilityRating = setCurrentAbilityRating(atAbilityRating, 2);
+  const afterAbilityRating = advanceActNowSession(atAbilityRating);
+  assert.equal(afterAbilityRating.currentStep, "ability_encoding");
+  assert.equal(afterAbilityRating.customAbilityBodyLanguageText, "ידיים פתוחות לצדדים", "the custom override survives the full walk unchanged");
+  assert.equal(afterAbilityRating.abilityMantraText, "אני עומד בזה");
 });
 
 test("MethodUnify Stage 6: applyAbilityProfileToSession leaves a session completely unchanged when requiredMomentumLevel is null -- never inventing an ability profile for an identity that never configured one", () => {
@@ -1130,7 +1153,7 @@ test("MethodUnify Stage 6: applyAbilityProfileToSession leaves a session complet
   assert.deepEqual(result, fresh, "a null requiredMomentumLevel must short-circuit every other field too -- there is nothing to apply");
 });
 
-test("MethodUnify Stage 6: applyAbilityProfileToSession copies a configured profile onto the session and jumps currentStep straight to ability_rating -- ARC Act rates ability FIRST", () => {
+test("ARC Act Restructure task: applyAbilityProfileToSession copies a configured profile onto the session WITHOUT touching currentStep any more -- ability_rating is reached naturally, mid-graph, right after encoding, never seeded at session creation", () => {
   const fresh = createActNowSession("t1", NOW);
   const result = applyAbilityProfileToSession(fresh, {
     requiredMomentumLevel: 7,
@@ -1139,7 +1162,7 @@ test("MethodUnify Stage 6: applyAbilityProfileToSession copies a configured prof
     abilityMantraId: "capable",
     customAbilityMantraText: null,
   });
-  assert.equal(result.currentStep, "ability_rating");
+  assert.equal(result.currentStep, "competing_urge_check", "no longer jumps currentStep -- the session always starts at the ordinary first step now, same as every other mode");
   assert.equal(result.requiredAbilityLevel, 7);
   assert.equal(result.selectedAbilityBodyLanguageOptionId, "straighten_back");
   assert.equal(result.abilityMantraId, "capable");
