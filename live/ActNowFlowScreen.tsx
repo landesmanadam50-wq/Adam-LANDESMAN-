@@ -212,9 +212,13 @@ import {
   upsertTask,
   loadTaskOccurrenceOverrides,
   upsertTaskOccurrenceOverrideEntry,
+  loadPausedActNowSession,
+  savePausedActNowSession,
+  clearPausedActNowSession,
 } from "../data/storage.ts";
 import { saveArcAddictionUrgeHandoff } from "../data/arcAddictionUrgeHandoff.ts";
 import { resolveTaskArcBehaviourSettings } from "../arc/taskArcBehaviourSettings.ts";
+import AddictionProfilePicker from "./components/AddictionProfilePicker.tsx";
 import ArcBodyMantraCircle from "./components/ArcBodyMantraCircle.tsx";
 import ActNowBodyLanguagePicker from "./components/ActNowBodyLanguagePicker.tsx";
 import TimerDurationStepper from "./components/TimerDurationStepper.tsx";
@@ -323,7 +327,18 @@ type ScreenPhase =
    * (arc/taskOccurrenceOverride.ts/a plain Task update) or keeping it
    * as planned; either way, finishFlow runs right after.
    */
-  | "shorten_or_keep_task";
+  | "shorten_or_keep_task"
+  /**
+   * EntryUpgrade task: mode "task" only -- shown the moment
+   * `competing_urge_outside_view`'s own circle is tapped, instead of
+   * the generic advance into `presence_rating`. Two buttons: "המשך"
+   * (the generic advance, exactly as before this task) and red "הדחף
+   * עדיין חזק" -> pauses this exact session (arc/pausedActNowSession.ts),
+   * then shows the same AddictionProfilePicker the new pre-task
+   * chooser uses, with `skipCompetingUrgeGate: true` (the trainee
+   * already walked this exact mini-sequence here, moments ago).
+   */
+  | "competing_urge_crossover_choice";
 
 /**
  * ARC Behaviour / Need ARC Shared Exercise Templates task, Stage 6:
@@ -368,6 +383,8 @@ export default function ActNowFlowScreen({
   enjoyActionText = null,
   supportiveActionCommand = null,
   taskPhase = null,
+  skipCompetingUrgeGate = null,
+  resumePausedSession = null,
 }: {
   /**
    * ARC Feel task: "task" (the default) is Need ARC's own existing
@@ -420,6 +437,30 @@ export default function ActNowFlowScreen({
    * which is completely unaffected.
    */
   taskPhase?: ArcUrgeTaskPhase | null;
+  /**
+   * EntryUpgrade task: forwarded to createArcUrgeCapabilitySession (mode
+   * "arc_urge_capability") or createActNowSession (mode "task") -- set
+   * only by app/arc-addiction/urge-capability.tsx's own
+   * `skipCompetingUrgeGate` query param (threaded all the way from
+   * AddictionSession.skipCompetingUrgeGate, itself set only via the
+   * mid-ARC-Act "הדחף עדיין חזק" red button), or by this screen's own
+   * route when "המשך ARC Act" is chosen on the addiction episode's
+   * closing screen with no paused session to resume (a direct ARC-Urge
+   * entry, never routed through ARC Act first) -- see
+   * arc/pausedActNowSession.ts's own doc comment for the full
+   * bidirectional picture. null/false for every other existing entry
+   * point, which is completely unaffected.
+   */
+  skipCompetingUrgeGate?: boolean | null;
+  /**
+   * EntryUpgrade task: set only when returning from the mid-ARC-Act
+   * red-button crossover's own paused session -- the mount effect
+   * below resumes arc/pausedActNowSession.ts's own stored session
+   * verbatim (then clears it) instead of ever calling
+   * createActNowSession, so the trainee truly never restarts or
+   * repeats a step. Requires `taskId`; ignored otherwise.
+   */
+  resumePausedSession?: boolean | null;
 }) {
   const [phase, setPhase] = useState<ScreenPhase>("loading");
   const [session, setSession] = useState<ActNowSessionState | null>(null);
@@ -586,6 +627,8 @@ export default function ActNowFlowScreen({
   const [momentumDraftLevel, setMomentumDraftLevel] = useState(5);
   /** ARC Act Restructure task: today's effective duration (minutes), snapshotted right before showing "shorten_or_keep_task" so that phase's own "קיצור ל-X דקות" button label can show the real halved value without an async fetch mid-render. null when the task has no duration configured at all (hides the shorten option -- nothing to halve). */
   const [shortenTaskEffectiveMinutes, setShortenTaskEffectiveMinutes] = useState<number | null>(null);
+  /** EntryUpgrade task: "competing_urge_crossover_choice" phase's own sub-state -- false shows the "המשך"/red-button pair, true reveals AddictionProfilePicker in its place (after the red button has already paused this session). Reset implicitly every time this phase is freshly entered, since it is only ever entered once per session. */
+  const [crossoverPickerVisible, setCrossoverPickerVisible] = useState(false);
   const [dwellDurationMinutes, setDwellDurationMinutes] = useState(ADJUSTABLE_TIMER_DEFAULT_MINUTES);
   /**
    * Automatic Preference Learning task: ARC Feel's own supportive-
@@ -708,7 +751,7 @@ export default function ActNowFlowScreen({
         // harmless even when taskId is null for that phase.
         const capabilityTask = taskId ? await getTask(taskId) : null;
         const capabilityActionText = enjoyActionText ?? capabilityTask?.title ?? "";
-        let capabilitySession = createArcUrgeCapabilitySession(new Date().toISOString(), taskPhase ?? "between_tasks");
+        let capabilitySession = createArcUrgeCapabilitySession(new Date().toISOString(), taskPhase ?? "between_tasks", skipCompetingUrgeGate ?? false);
         if (capabilityActionText) capabilitySession = setFirstActionText(capabilitySession, capabilityActionText);
         if (!cancelled) {
           setSession(capabilitySession);
@@ -757,6 +800,22 @@ export default function ActNowFlowScreen({
         }
         return;
       }
+      // EntryUpgrade task: a red-button-originated crossover's own
+      // resume -- the EXACT paused session, verbatim, never re-derived
+      // or restarted; consumed (cleared) the moment it's read, so a
+      // later remount of this same screen never re-resumes it a second
+      // time. Checked before the existingRun/fresh-session branches
+      // below, which this short-circuits entirely when it applies.
+      if (resumePausedSession && taskId) {
+        const paused = await loadPausedActNowSession(taskId);
+        if (!cancelled && paused) {
+          await clearPausedActNowSession(taskId);
+          setTaskIdentityId((await getTask(taskId))?.taskIdentityId ?? taskId);
+          setSession(paused);
+          setPhase("flow");
+          return;
+        }
+      }
       const existingRun = await loadActNowSmallActionTimerRun();
       if (!cancelled && existingRun && existingRun.taskId === taskId && existingRun.completedAt === null) {
         setTimerRun(existingRun);
@@ -791,7 +850,7 @@ export default function ActNowFlowScreen({
       const resolvedTaskIdentityId = task?.taskIdentityId ?? taskId;
       setTaskIdentityId(resolvedTaskIdentityId);
       const actionText = enjoyActionText ?? task?.title ?? "";
-      let fresh = createActNowSession(taskId, new Date().toISOString());
+      let fresh = createActNowSession(taskId, new Date().toISOString(), "task", skipCompetingUrgeGate ?? false);
       if (actionText) fresh = setFirstActionText(fresh, actionText);
       // MethodUnify Stage 6: ARC Act rates ability FIRST, but only when
       // this identity actually configured a required ability level --
@@ -1990,6 +2049,44 @@ export default function ActNowFlowScreen({
   }
 
   /**
+   * EntryUpgrade task: the moment `competing_urge_outside_view`'s own
+   * circle is tapped (mode "task" only -- every other mode's identical
+   * step keeps advancing generically, exactly as before this task),
+   * shows the new crossover-choice phase instead of advancing straight
+   * into `presence_rating`.
+   */
+  function handleCompetingUrgeStepAdvance() {
+    if (!session) return;
+    if (session.currentStep === "competing_urge_outside_view" && mode === "task") {
+      setCrossoverPickerVisible(false);
+      setPhase("competing_urge_crossover_choice");
+      return;
+    }
+    updateSession((current) => advanceActNowSession(current));
+  }
+
+  /** EntryUpgrade task: "המשך" on the crossover choice -- proceeds exactly as if the red button had never been shown. */
+  function continuePastCompetingUrgeCrossover() {
+    updateSession((current) => advanceActNowSession(current));
+    setPhase("flow");
+  }
+
+  /**
+   * EntryUpgrade task: the red "הדחף עדיין חזק" button -- pauses this
+   * exact session (arc/pausedActNowSession.ts, via
+   * data/storage.ts's savePausedActNowSession) so it can be resumed
+   * verbatim once the urge episode closes, then reveals
+   * AddictionProfilePicker in this same phase with
+   * skipCompetingUrgeGate so the picked track's own capability phase
+   * skips the mini-sequence this session already just walked.
+   */
+  async function pauseForCompetingUrgeCrossover() {
+    if (!session || !taskId) return;
+    await savePausedActNowSession(taskId, session);
+    setCrossoverPickerVisible(true);
+  }
+
+  /**
    * The actual "create and persist the short-action timer run" tail --
    * factored out of finishFlow so both the no-eligible-
    * manifest fallthrough and the new ARC Manifest choice/picker/pages
@@ -2589,6 +2686,29 @@ export default function ActNowFlowScreen({
           <Pressable style={styles.secondaryButton} onPress={() => void handleKeepTaskAsIs()}>
             <Text style={styles.secondaryButtonText}>{KEEP_TASK_AS_IS_BUTTON_LABEL}</Text>
           </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (phase === "competing_urge_crossover_choice") {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.centered}>
+          <Text style={styles.title}>ARC Act</Text>
+          {crossoverPickerVisible ? (
+            <AddictionProfilePicker returnToTaskId={taskId} skipCompetingUrgeGate />
+          ) : (
+            <>
+              <Text style={styles.prompt}>איך הדחף המתחרה מרגיש כרגע?</Text>
+              <Pressable style={styles.primaryButton} onPress={continuePastCompetingUrgeCrossover}>
+                <Text style={styles.primaryButtonText}>המשך</Text>
+              </Pressable>
+              <Pressable style={styles.dangerButton} onPress={() => void pauseForCompetingUrgeCrossover()}>
+                <Text style={styles.dangerButtonText}>הדחף עדיין חזק</Text>
+              </Pressable>
+            </>
+          )}
         </View>
       </SafeAreaView>
     );
@@ -3642,7 +3762,7 @@ export default function ActNowFlowScreen({
           closureRegions={[]}
           openingRegions={session!.openingRegions}
           arousalMode={resolveBodyLanguageArousalMode(session!.selectedBodyLanguageOptionIds)}
-          onAdvance={() => updateSession((current) => advanceActNowSession(current))}
+          onAdvance={handleCompetingUrgeStepAdvance}
         />
       </View>
     );
@@ -3915,6 +4035,9 @@ const styles = StyleSheet.create({
   primaryButtonText: { color: "#fff", fontWeight: "700", fontSize: 15 },
   secondaryButton: { borderWidth: 1, borderColor: "#00B0FF", borderRadius: 14, paddingVertical: 14, paddingHorizontal: 28, alignItems: "center" },
   secondaryButtonText: { color: "#00698C", fontWeight: "700", fontSize: 15 },
+  /** EntryUpgrade task: the "הדחף עדיין חזק" crossover button -- same shape as secondaryButton, solid red instead of outlined blue, matching this file's existing #D32F2F unpleasant-sensation accent color. */
+  dangerButton: { backgroundColor: "#D32F2F", borderRadius: 14, paddingVertical: 14, paddingHorizontal: 28, alignItems: "center" },
+  dangerButtonText: { color: "#fff", fontWeight: "700", fontSize: 15 },
   linkButton: { paddingVertical: 10 },
   linkButtonText: { color: "#666", fontSize: 13 },
   circleWrap: { width: "100%", alignItems: "center", gap: 10 },

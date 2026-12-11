@@ -73,11 +73,13 @@ test("on mount, a task with a preferred saved exercise (either source) is pre-fi
   // MethodUnify Stage 6: widened once more (7600 -> 8200) for the new
   // ability-profile lookup inserted right after setFirstActionText,
   // before the saved-exercise lookup this test's own later assertions
-  // check.
-  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 8200);
+  // check. EntryUpgrade task: widened again (8200 -> 8900) for the new
+  // resumePausedSession short-circuit branch inserted earlier in this
+  // same effect, before the existingRun/fresh-session logic.
+  const mountEffectBody = screen.slice(mountEffectIndex, mountEffectIndex + 8900);
   assert.ok(mountEffectBody.includes("const task = taskId ? await getTask(taskId) : null;"));
   assert.ok(mountEffectBody.includes('const actionText = enjoyActionText ?? task?.title ?? "";'));
-  assert.ok(mountEffectBody.includes("let fresh = createActNowSession(taskId, new Date().toISOString());"));
+  assert.ok(mountEffectBody.includes('let fresh = createActNowSession(taskId, new Date().toISOString(), "task", skipCompetingUrgeGate ?? false);'));
   assert.ok(mountEffectBody.includes("if (actionText) fresh = setFirstActionText(fresh, actionText);"));
   assert.ok(mountEffectBody.includes("const allExercises = await loadSavedArcExercises();"));
   // Both sources considered (not just need_arc) -- an arc_behaviour-
@@ -920,8 +922,9 @@ test("ActNowFlowScreen accepts enjoyActionText, defaulting to null, and seeds th
   // (1600 -> 1900) for the widened mode-prop JSDoc + the new taskPhase
   // destructured param/JSDoc inserted after supportiveActionCommand.
   // Part E: widened again (1900 -> 2200) for the new returnTo JSDoc
-  // comment.
-  const sigBody = screen.slice(sigIndex, sigIndex + 2200);
+  // comment. EntryUpgrade task: widened again (2200 -> 2400) for the
+  // taskPhase JSDoc's own small growth.
+  const sigBody = screen.slice(sigIndex, sigIndex + 2400);
   assert.ok(sigBody.includes("enjoyActionText = null,"));
   assert.ok(sigBody.includes("enjoyActionText?: string | null;"));
 
@@ -1375,7 +1378,11 @@ test("the mount effect's mode === \"arc_urge_capability\" branch is checked and 
   // derives it, then applied via setFirstActionText before setSession.
   assert.ok(capabilityBranchBody.includes("const capabilityTask = taskId ? await getTask(taskId) : null;"));
   assert.ok(capabilityBranchBody.includes('const capabilityActionText = enjoyActionText ?? capabilityTask?.title ?? "";'));
-  assert.ok(capabilityBranchBody.includes('let capabilitySession = createArcUrgeCapabilitySession(new Date().toISOString(), taskPhase ?? "between_tasks");'));
+  assert.ok(
+    capabilityBranchBody.includes(
+      'let capabilitySession = createArcUrgeCapabilitySession(new Date().toISOString(), taskPhase ?? "between_tasks", skipCompetingUrgeGate ?? false);'
+    )
+  );
   assert.ok(capabilityBranchBody.includes("if (capabilityActionText) capabilitySession = setFirstActionText(capabilitySession, capabilityActionText);"));
   assert.ok(capabilityBranchBody.includes("setSession(capabilitySession);"));
   assert.ok(capabilityBranchBody.includes('setPhase("flow");'));
@@ -1559,4 +1566,82 @@ test("with no positive feeling to reinforce (ARC Act / ARC Urge going straight t
   assert.ok(screen.includes("encodingPhase={effectiveEncodingPhase}"));
   const handlerIndex = screen.indexOf("function handleEncodingAdvance()");
   assert.ok(screen.slice(handlerIndex, handlerIndex + 200).includes('if (effectiveEncodingPhase === "spreading") {'));
+});
+
+test("EntryUpgrade task: the mount effect's resumePausedSession branch (mode task only) loads and resumes the exact paused session for this taskId via arc/pausedActNowSession.ts's own storage, clearing it once consumed, and is checked BEFORE the existingRun/fresh-session logic", () => {
+  assert.ok(screen.includes("if (resumePausedSession && taskId) {"));
+  const resumeIndex = screen.indexOf("if (resumePausedSession && taskId) {");
+  const resumeBody = screen.slice(resumeIndex, resumeIndex + 400);
+  assert.ok(resumeBody.includes("const paused = await loadPausedActNowSession(taskId);"));
+  assert.ok(resumeBody.includes("await clearPausedActNowSession(taskId);"));
+  assert.ok(resumeBody.includes("setSession(paused);"));
+  assert.ok(resumeBody.includes('setPhase("flow");'));
+  // the resume branch must come before the ordinary fresh-session creation line this file already checks above.
+  const freshIndex = screen.indexOf('let fresh = createActNowSession(taskId, new Date().toISOString(), "task", skipCompetingUrgeGate ?? false);');
+  assert.ok(resumeIndex < freshIndex, "resumePausedSession must be checked before the fresh session is ever constructed");
+});
+
+test("EntryUpgrade task: ActNowFlowScreen's own skipCompetingUrgeGate/resumePausedSession props both default to null and are accepted alongside every existing prop", () => {
+  assert.ok(screen.includes("skipCompetingUrgeGate = null,"));
+  assert.ok(screen.includes("resumePausedSession = null,"));
+  assert.ok(screen.includes("skipCompetingUrgeGate?: boolean | null;"));
+  assert.ok(screen.includes("resumePausedSession?: boolean | null;"));
+});
+
+test("EntryUpgrade task: app/act-now.tsx reads the new resume/skipCompetingUrgeGate route params (both optional strings) and threads them onto ActNowFlowScreen as booleans", () => {
+  assert.ok(route.includes("resume?: string;"));
+  assert.ok(route.includes("skipCompetingUrgeGate?: string;"));
+  assert.ok(route.includes('resumePausedSession={resume === "true"}'));
+  assert.ok(route.includes('skipCompetingUrgeGate={skipCompetingUrgeGate === "true"}'));
+});
+
+test("EntryUpgrade task: renderCompetingUrgeStep's onAdvance now calls handleCompetingUrgeStepAdvance (not the generic inline advance) for all 3 competing-urge steps, including competing_urge_outside_view -- the one step the new crossover choice intercepts", () => {
+  const fnIndex = screen.indexOf("function renderCompetingUrgeStep()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, fnIndex + 800);
+  assert.ok(fnBody.includes("onAdvance={handleCompetingUrgeStepAdvance}"));
+  assert.ok(!fnBody.includes("onAdvance={() => updateSession((current) => advanceActNowSession(current))}"), "the old inline generic advance must be fully replaced here");
+});
+
+test("EntryUpgrade task: handleCompetingUrgeStepAdvance shows the new crossover-choice phase ONLY for competing_urge_outside_view in mode task -- every other step/mode keeps advancing generically exactly as before this task", () => {
+  const fnIndex = screen.indexOf("function handleCompetingUrgeStepAdvance()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, fnIndex + 500);
+  assert.ok(fnBody.includes('if (session.currentStep === "competing_urge_outside_view" && mode === "task") {'));
+  assert.ok(fnBody.includes('setPhase("competing_urge_crossover_choice");'));
+  assert.ok(fnBody.includes("updateSession((current) => advanceActNowSession(current));"), "every other step/mode must still fall through to the generic advance");
+});
+
+test("EntryUpgrade task: continuePastCompetingUrgeCrossover ('המשך') is the plain generic advance back to phase 'flow' -- proceeding exactly as if the red button were never shown", () => {
+  const fnIndex = screen.indexOf("function continuePastCompetingUrgeCrossover()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, fnIndex + 200);
+  assert.ok(fnBody.includes("updateSession((current) => advanceActNowSession(current));"));
+  assert.ok(fnBody.includes('setPhase("flow");'));
+});
+
+test("EntryUpgrade task: pauseForCompetingUrgeCrossover (the red 'הדחף עדיין חזק' button) persists this exact session via savePausedActNowSession before revealing the picker in place -- never navigates away itself (AddictionProfilePicker owns the actual startAddictionSession + navigation)", () => {
+  const fnIndex = screen.indexOf("async function pauseForCompetingUrgeCrossover()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = screen.slice(fnIndex, fnIndex + 300);
+  assert.ok(fnBody.includes("await savePausedActNowSession(taskId, session);"));
+  assert.ok(fnBody.includes("setCrossoverPickerVisible(true);"));
+  assert.ok(!fnBody.includes("router."), "this handler must never navigate directly -- AddictionProfilePicker owns that once revealed");
+});
+
+test("EntryUpgrade task: the competing_urge_crossover_choice phase renders either the המשך/red-button pair or AddictionProfilePicker (skipCompetingUrgeGate) in its place, keyed by the local crossoverPickerVisible toggle, never both at once", () => {
+  assert.ok(screen.includes('if (phase === "competing_urge_crossover_choice") {'));
+  const phaseIndex = screen.indexOf('if (phase === "competing_urge_crossover_choice") {');
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 900);
+  assert.ok(phaseBody.includes("crossoverPickerVisible ? ("));
+  assert.ok(phaseBody.includes("<AddictionProfilePicker returnToTaskId={taskId} skipCompetingUrgeGate />"));
+  assert.ok(phaseBody.includes("onPress={continuePastCompetingUrgeCrossover}"));
+  assert.ok(phaseBody.includes("onPress={() => void pauseForCompetingUrgeCrossover()}"));
+  assert.ok(phaseBody.includes("הדחף עדיין חזק"));
+  assert.ok(screen.includes('import AddictionProfilePicker from "./components/AddictionProfilePicker.tsx";'));
+});
+
+test("EntryUpgrade task: the red crossover button has its own solid-red dangerButton style, distinct from the blue outlined secondaryButton", () => {
+  assert.ok(screen.includes('dangerButton: { backgroundColor: "#D32F2F"'));
+  assert.ok(screen.includes("dangerButtonText:"));
 });

@@ -262,10 +262,17 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
    * (never waits for an unrelated recompute). Re-choosing "Need ARC"
    * later re-activates it automatically via `schedule_prompt` below --
    * same code path, no special case for "switching back."
+   *
+   * EntryUpgrade task: sets `needArcPreTaskAlertDisabled` (rather than
+   * relying on `needArcPreTaskMinutesBefore` alone) -- now that every
+   * scheduled task is alert-eligible by default (data/needArcPreTaskNotification.ts's
+   * own global default lead time), nulling the minutes alone would no
+   * longer actually turn the alert off, just revert it to that
+   * default.
    */
   async function chooseGreatPath() {
-    if (settings && settings.needArcPreTaskMinutesBefore !== null) {
-      const updatedSettings: TaskArcBehaviourSettings = { ...settings, needArcPreTaskMinutesBefore: null, updatedAt: new Date().toISOString() };
+    if (settings && !settings.needArcPreTaskAlertDisabled) {
+      const updatedSettings: TaskArcBehaviourSettings = { ...settings, needArcPreTaskMinutesBefore: null, needArcPreTaskAlertDisabled: true, updatedAt: new Date().toISOString() };
       await upsertTaskArcBehaviourSettingsEntry(updatedSettings);
       setSettings(updatedSettings);
       await recomputeNeedArcPreTaskAlert(new Date());
@@ -469,10 +476,15 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
     navigateAwayFromArcBehaviour();
   }
 
-  /** `schedule_prompt`'s own "שמור והמשך" -- persists the lead time (identity-shared, arc/taskArcBehaviourSettings.ts) and re-arms the pre-task alert immediately, then proceeds exactly like "דלג" would. */
+  /** `schedule_prompt`'s own "שמור והמשך" -- persists the lead time (identity-shared, arc/taskArcBehaviourSettings.ts), explicitly clears `needArcPreTaskAlertDisabled` (re-activating the alert even if "מעולה" had previously turned it off for this identity -- the whole point of re-choosing "Need ARC"), and re-arms the pre-task alert immediately, then proceeds exactly like "דלג" would. */
   async function saveScheduleAndFinish() {
     if (settings) {
-      const updatedSettings: TaskArcBehaviourSettings = { ...settings, needArcPreTaskMinutesBefore: scheduleMinutes, updatedAt: new Date().toISOString() };
+      const updatedSettings: TaskArcBehaviourSettings = {
+        ...settings,
+        needArcPreTaskMinutesBefore: scheduleMinutes,
+        needArcPreTaskAlertDisabled: false,
+        updatedAt: new Date().toISOString(),
+      };
       await upsertTaskArcBehaviourSettingsEntry(updatedSettings);
       setSettings(updatedSettings);
     }
@@ -658,13 +670,19 @@ export default function ArcBehaviourLiveScreen({ taskId }: { taskId: string }) {
   }
 
   if (phase === "schedule_prompt") {
-    const alreadyScheduled = settings?.needArcPreTaskMinutesBefore !== null && settings?.needArcPreTaskMinutesBefore !== undefined;
+    // EntryUpgrade task: "already scheduled" now means "not explicitly
+    // disabled" -- every task is alert-eligible by default (the global
+    // lead time), so a null needArcPreTaskMinutesBefore no longer means
+    // "never scheduled" the way it used to.
+    const alreadyScheduled = !!settings && !settings.needArcPreTaskAlertDisabled;
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.centered}>
           <Text style={styles.title}>🎯 ARC Behaviour</Text>
           <Text style={styles.prompt}>
-            {alreadyScheduled ? `מתוזמן תרגול ARC Act ${settings!.needArcPreTaskMinutesBefore} דקות לפני המשימה -- לשנות?` : "כמה דקות לפני המשימה תרצה להתחיל לתרגל ARC Act?"}
+            {alreadyScheduled
+              ? `מתוזמן תרגול ARC Act ${settings!.needArcPreTaskMinutesBefore ?? DEFAULT_SCHEDULE_MINUTES} דקות לפני המשימה -- לשנות?`
+              : "כמה דקות לפני המשימה תרצה להתחיל לתרגל ARC Act?"}
           </Text>
           <View style={styles.row}>
             <Pressable style={styles.secondaryButton} onPress={() => setScheduleMinutes((minutes) => decrementAdjustableTimerMinutes(minutes))}>

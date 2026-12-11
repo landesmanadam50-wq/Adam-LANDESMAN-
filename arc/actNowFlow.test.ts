@@ -125,6 +125,19 @@ test("ARC Feel task: createActNowSession accepts an explicit mode argument", () 
   assert.equal(session.mode, "feel");
 });
 
+test("EntryUpgrade task: createActNowSession's 4th argument (skipCompetingUrgeGate) defaults to false -- every pre-existing 3-arg call site is unaffected, still starting at competing_urge_check with hasCompetingUrge false", () => {
+  const session = createActNowSession("task-1", NOW, "task");
+  assert.equal(session.currentStep, "competing_urge_check");
+  assert.equal(session.hasCompetingUrge, false);
+});
+
+test("EntryUpgrade task: createActNowSession(..., true) starts directly at presence_rating with hasCompetingUrge pre-answered true -- the reverse-direction skip (a fresh ARC Act session started right after a direct-entry ARC Urge episode closes, where the competing urge was already identified and need not be re-asked)", () => {
+  const session = createActNowSession("task-1", NOW, "task", true);
+  assert.equal(session.currentStep, "presence_rating");
+  assert.equal(session.hasCompetingUrge, true);
+  assert.equal(session.taskId, "task-1");
+});
+
 test("\"remove the urge-intensity question\" fix: answerCompetingUrgeCheck(true) sets hasCompetingUrge AND lands directly on competing_urge_stop -- no 0-10 rating step in between any more; answerCompetingUrgeCheck(false) jumps straight to presence_rating, unchanged, with hasCompetingUrge left false", () => {
   const session = createActNowSession("task-1", NOW);
   const yes = answerCompetingUrgeCheck(session, true);

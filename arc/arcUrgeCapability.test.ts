@@ -213,6 +213,20 @@ test("each of the 3 taskPhase values is carried through verbatim, and nothing el
   }
 });
 
+test("EntryUpgrade task: skipCompetingUrgeGate defaults to false -- every pre-existing caller (direct ARC Urge entry) is unaffected and still lands on competing_urge_stop", () => {
+  const session = createArcUrgeCapabilitySession(NOW, "before_task");
+  assert.equal(session.currentStep, "competing_urge_stop");
+  assert.equal(session.hasCompetingUrge, true, "the competing-urge check is still answered 'yes' even when not skipping the mini-sequence");
+});
+
+test("EntryUpgrade task: skipCompetingUrgeGate=true lands directly on presence_rating (the mid-ARC-Act red-button crossover -- the trainee already walked stop/awareness/outside_view in ARC Act itself), while still recording hasCompetingUrge=true", () => {
+  const session = createArcUrgeCapabilitySession(NOW, "mid_task", true);
+  assert.equal(session.currentStep, "presence_rating");
+  assert.equal(session.hasCompetingUrge, true);
+  assert.equal(session.mode, "arc_urge_capability");
+  assert.equal(session.taskPhase, "mid_task");
+});
+
 // --- ARC Urge Choice Algorithm task, Part A: resolveUrgeTaskPhase ---
 // MethodUnify task, Stage 29 (mandatory removal pass): handoffSessionToArcUrgeCapability
 // is gone -- Stage 11 replaced its one real call site with the

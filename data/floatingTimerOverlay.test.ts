@@ -866,13 +866,13 @@ test("openActNow() deep-links into app/act-now.tsx (archi://act-now), carrying t
   assert.ok(fnBody.includes('val uri = if (effectiveTaskId.isEmpty()) "archi://act-now" else "archi://act-now?taskId=$effectiveTaskId"'));
 });
 
-test("openNeedArcAlert() deep-links into app/act-now.tsx with the alert's own taskId plus needArcAlertClear=1 -- the one marker app/act-now.tsx reads to clear the persisted alert state before rendering, so entering through this specific row (never the plain actNowButtonView tap) is what retires the alert", () => {
+test("openNeedArcAlert() deep-links into app/task-pre-action-choice.tsx (EntryUpgrade task: the new three-way chooser, no longer straight into ARC Act) with the alert's own taskId plus needArcAlertClear=1 -- the one marker that screen reads to clear the persisted alert state before rendering, so entering through this specific row (never the plain actNowButtonView tap) is what retires the alert", () => {
   const fnIndex = serviceKt.indexOf("private fun openNeedArcAlert()");
   assert.ok(fnIndex !== -1);
   const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("if (needArcAlertTaskId.isEmpty()) return"));
   assert.ok(fnBody.includes("if (now - lastNeedArcAlertTapAtMs < NEED_ARC_ALERT_TAP_DEBOUNCE_MS) return"));
-  assert.ok(fnBody.includes('val uri = "archi://act-now?taskId=$needArcAlertTaskId&needArcAlertClear=1"'));
+  assert.ok(fnBody.includes('val uri = "archi://task-pre-action-choice?taskId=$needArcAlertTaskId&needArcAlertClear=1"'));
 });
 
 // --- Need ARC: Adaptive Habit Preparation & Task Support task, Stage 6 ---

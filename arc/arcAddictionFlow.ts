@@ -58,6 +58,20 @@ export interface AddictionSession {
   /** Optional count-up stopwatch while the (non-harmful) behavior happens. */
   stopwatchStartedAt: string | null;
   returnToTaskId: string | null;
+  /**
+   * EntryUpgrade task: set only when this episode was started via the
+   * mid-ARC-Act "הדחף עדיין חזק" red button -- the trainee already
+   * walked the equivalent competing-urge coping work inside ARC Act
+   * itself moments earlier, so the capability phase's own push to
+   * app/arc-addiction/urge-capability.tsx carries this through as a
+   * query param, which createArcUrgeCapabilitySession's own same-named
+   * parameter reads to skip straight to presence_rating. `false` for
+   * every other episode (direct entry from the chooser's own "יש לי
+   * דחף חזק" branch, or Home's/ArcAddictionHomeScreen's existing
+   * entry points), which walks the full sequence exactly as before
+   * this task.
+   */
+  skipCompetingUrgeGate: boolean;
   updatedAt: string;
 }
 
@@ -80,7 +94,13 @@ export type AddictionSessionEvent =
   | { type: "END_SESSION" }
   | { type: "CLOSE" };
 
-export function createAddictionSession(episodeId: string, profile: AddictionProfile, returnToTaskId: string | null, now: string): AddictionSession {
+export function createAddictionSession(
+  episodeId: string,
+  profile: AddictionProfile,
+  returnToTaskId: string | null,
+  now: string,
+  skipCompetingUrgeGate: boolean = false
+): AddictionSession {
   return {
     version: 1,
     episode: createAddictionEpisode(episodeId, profile, returnToTaskId, now),
@@ -91,6 +111,7 @@ export function createAddictionSession(episodeId: string, profile: AddictionProf
     intensityDraft: null,
     stopwatchStartedAt: null,
     returnToTaskId,
+    skipCompetingUrgeGate,
     updatedAt: now,
   };
 }
@@ -385,6 +406,7 @@ export function normalizeAddictionSession(raw: unknown): AddictionSession | null
     // Never trust a stopwatch on a harmful behavior.
     stopwatchStartedAt: value.mayCauseBodilyHarm === true ? null : typeof value.stopwatchStartedAt === "string" ? value.stopwatchStartedAt : null,
     returnToTaskId: typeof value.returnToTaskId === "string" ? value.returnToTaskId : null,
+    skipCompetingUrgeGate: value.skipCompetingUrgeGate === true,
     updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : new Date(0).toISOString(),
   };
 }

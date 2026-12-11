@@ -9,6 +9,8 @@ import { ACT_NOW_BODY_LANGUAGE_OPTIONS } from "../arc/actNowFlow.ts";
 import { ABILITY_MANTRA_OPTIONS, resolveAbilityMantraText } from "../arc/abilityMantraCatalog.ts";
 import { applyTaskMomentumDraft, createTaskMomentumDraft } from "../arc/taskMomentum.ts";
 import type { TaskMomentumDraft } from "../arc/taskMomentum.ts";
+import { incrementAdjustableTimerMinutes, decrementAdjustableTimerMinutes } from "../arc/adjustableTimerDuration.ts";
+import { NEED_ARC_PRE_TASK_DEFAULT_LEAD_MINUTES, recomputeNeedArcPreTaskAlert } from "../data/needArcPreTaskNotification.ts";
 import { getTask, resolveOrMigrateTaskArcBehaviourSettings, upsertTaskArcBehaviourSettingsEntry } from "../data/storage.ts";
 import ArcAddictionRatingRow from "./components/ArcAddictionRatingRow.tsx";
 
@@ -19,6 +21,11 @@ import ArcAddictionRatingRow from "./components/ArcAddictionRatingRow.tsx";
  * button on each task row in the flexible day and the fixed week.
  * Saves requiredMomentumLevel (+ the ability body language and mantra
  * ARC Act uses with it) on the task identity's settings record.
+ *
+ * EntryUpgrade task: also edits the pre-task alert's own per-task lead
+ * time / disable toggle here -- a genuine settings surface reachable
+ * without ever going through ARC Behaviour's own `schedule_prompt`
+ * phase, per the user's own explicit request.
  */
 export default function TaskMomentumScreen({ taskId }: { taskId: string }) {
   const [task, setTask] = useState<Task | null>(null);
@@ -55,6 +62,7 @@ export default function TaskMomentumScreen({ taskId }: { taskId: string }) {
     if (!settings || !draft || saving) return;
     setSaving(true);
     await upsertTaskArcBehaviourSettingsEntry(applyTaskMomentumDraft(settings, draft, new Date().toISOString()));
+    await recomputeNeedArcPreTaskAlert(new Date());
     router.back();
   }
 
@@ -147,6 +155,37 @@ export default function TaskMomentumScreen({ taskId }: { taskId: string }) {
           />
         )}
 
+        <Text style={styles.hint}>התראה לפני המשימה</Text>
+        {draft.needArcPreTaskAlertDisabled ? (
+          <Text style={styles.hint}>כבויה למשימה זו</Text>
+        ) : (
+          <>
+            <View style={styles.row}>
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => update({ needArcPreTaskMinutesBefore: decrementAdjustableTimerMinutes(draft.needArcPreTaskMinutesBefore ?? NEED_ARC_PRE_TASK_DEFAULT_LEAD_MINUTES) })}
+              >
+                <Text style={styles.secondaryButtonText}>-</Text>
+              </Pressable>
+              <Text style={styles.prompt}>{`${draft.needArcPreTaskMinutesBefore ?? NEED_ARC_PRE_TASK_DEFAULT_LEAD_MINUTES} דק'`}</Text>
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => update({ needArcPreTaskMinutesBefore: incrementAdjustableTimerMinutes(draft.needArcPreTaskMinutesBefore ?? NEED_ARC_PRE_TASK_DEFAULT_LEAD_MINUTES) })}
+              >
+                <Text style={styles.secondaryButtonText}>+</Text>
+              </Pressable>
+            </View>
+            <Pressable style={styles.secondaryButton} onPress={() => update({ needArcPreTaskAlertDisabled: true })}>
+              <Text style={styles.secondaryButtonText}>כיבוי ההתראה למשימה זו</Text>
+            </Pressable>
+          </>
+        )}
+        {draft.needArcPreTaskAlertDisabled && (
+          <Pressable style={styles.secondaryButton} onPress={() => update({ needArcPreTaskAlertDisabled: false })}>
+            <Text style={styles.secondaryButtonText}>הפעלת ההתראה</Text>
+          </Pressable>
+        )}
+
         <Pressable style={[styles.primaryButton, saving && styles.primaryButtonDisabled]} disabled={saving} onPress={() => void handleSave()}>
           <Text style={styles.primaryButtonText}>שמור</Text>
         </Pressable>
@@ -161,6 +200,7 @@ export default function TaskMomentumScreen({ taskId }: { taskId: string }) {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: "#fff" },
   content: { padding: 24, gap: 14 },
+  row: { flexDirection: "row-reverse", gap: 12, alignItems: "center" },
   centered: { flex: 1, padding: 24, alignItems: "center", justifyContent: "center", gap: 16 },
   title: { fontSize: 22, fontWeight: "700", textAlign: "center" },
   prompt: { fontSize: 16, fontWeight: "600", textAlign: "center", color: "#222" },

@@ -47,6 +47,7 @@ import {
 import { formatRemainingTime } from "../arc/actionTimer.ts";
 import { getAddictionProfile } from "../data/arcAddictionStorage.ts";
 import { dispatchAddictionEvent, loadCurrentAddictionSession, subscribeAddictionSession } from "../data/arcAddictionSession.ts";
+import { clearPausedActNowSession, loadPausedActNowSession } from "../data/storage.ts";
 import { clearArcAddictionUrgeHandoff, loadArcAddictionUrgeHandoff } from "../data/arcAddictionUrgeHandoff.ts";
 import type { AddictionUrgeHandoff } from "../data/arcAddictionUrgeHandoff.ts";
 import ArcAddictionRatingRow from "./components/ArcAddictionRatingRow.tsx";
@@ -81,6 +82,17 @@ export default function ArcAddictionSessionScreen() {
   const [acceptanceBeforeDraft, setAcceptanceBeforeDraft] = useState<number | null>(null);
   const [urgeRoutePushedKey, setUrgeRoutePushedKey] = useState<string | null>(null);
   const arcStartedAtRef = useRef<string | null>(null);
+  /**
+   * EntryUpgrade task: the "closing" stage's own task-return choice --
+   * null while not yet resolved (or no returnToTaskId at all, where the
+   * choice never applies); once resolved, true means this episode was
+   * reached via the mid-ARC-Act "הדחף עדיין חזק" red button (a paused
+   * ARC Act session is waiting under arc/pausedActNowSession.ts), false
+   * means it was reached via the chooser's own direct "ARC Urge" pick
+   * (nothing paused -- "המשך ARC Act" there starts a fresh, pre-skipped
+   * session instead of resuming one).
+   */
+  const [hasPausedActNowSession, setHasPausedActNowSession] = useState<boolean | null>(null);
 
   const applySession = useCallback((next: AddictionSession | null) => {
     setSession(next);
@@ -153,6 +165,41 @@ export default function ArcAddictionSessionScreen() {
     else router.replace("/arc-addiction");
   }
 
+  /**
+   * EntryUpgrade task: closing stage's "מעבר ישיר למשימה" -- the
+   * trainee is ready to act now. Clears any paused ARC Act session for
+   * this task first (it's no longer relevant -- acting on the task
+   * directly makes it stale), then closes the episode exactly as the
+   * pre-existing CLOSE path always has.
+   */
+  async function goStraightToTask() {
+    const taskId = session?.returnToTaskId;
+    if (taskId) await clearPausedActNowSession(taskId);
+    await send({ type: "CLOSE" });
+  }
+
+  /**
+   * EntryUpgrade task: closing stage's "המשך ARC Act" -- closes the
+   * episode via dispatchAddictionEvent directly (not send(), whose own
+   * null-result branch would call leave() and route to the task screen
+   * instead), then routes to ARC Act itself: resuming the exact paused
+   * session when the red button started this episode, or a fresh
+   * session with its own competing-urge mini-sequence pre-skipped when
+   * this episode was entered directly from the chooser (spec section 7
+   * -- "אין לחייב חזרה על שלבים שבוצעו").
+   */
+  async function continueArcAct() {
+    const taskId = session?.returnToTaskId;
+    if (!taskId) return;
+    const resuming = hasPausedActNowSession === true;
+    const closed = await dispatchAddictionEvent({ type: "CLOSE" });
+    if (closed !== null) return;
+    router.replace({
+      pathname: "/act-now",
+      params: resuming ? { taskId, resume: "true" } : { taskId, skipCompetingUrgeGate: "true" },
+    });
+  }
+
   // Part E: whenever a genuinely NEW arc begins (including the very first one, or "extra_arc"'s own fresh round), every piece of this screen's own bridging state starts over -- never carried forward from a previous round.
   useEffect(() => {
     const startedAt = session?.arc?.startedAt ?? null;
@@ -164,6 +211,16 @@ export default function ArcAddictionSessionScreen() {
     setUrgeRoutePushedKey(null);
   }, [session?.arc?.startedAt]);
 
+  // EntryUpgrade task: resolved once, the moment the closing stage with a returnToTaskId is first shown -- never re-checked while this exact closing screen stays up (CLOSE/the choice handlers below consume it themselves). Deferred a microtask (same react-hooks/set-state-in-effect convention as the efficacy_arc push effect above) since the no-returnToTaskId branch would otherwise call setState synchronously within the effect body.
+  useEffect(() => {
+    if (session?.stage !== "closing" || !session.returnToTaskId) {
+      queueMicrotask(() => setHasPausedActNowSession(null));
+      return;
+    }
+    const taskId = session.returnToTaskId;
+    void loadPausedActNowSession(taskId).then((paused) => setHasPausedActNowSession(paused !== null));
+  }, [session?.stage, session?.returnToTaskId]);
+
   // Part E: the capability track's own sub-exercise is never shown an interstitial first -- it pushes the moment its arc exists, exactly once per arc. The setUrgeRoutePushedKey call is deferred one microtask (same react-hooks/set-state-in-effect convention as live/NewArcLiveScreen.tsx's own effects) so it never runs synchronously inside this effect's own commit pass.
   useEffect(() => {
     if (!session || session.stage !== "efficacy_arc" || !session.arc || urgeHandoff) return;
@@ -172,7 +229,14 @@ export default function ArcAddictionSessionScreen() {
     queueMicrotask(() => {
       setUrgeRoutePushedKey(key);
       void resolveUrgeTaskPhase(session.returnToTaskId).then((taskPhase) => {
-        router.push({ pathname: "/arc-addiction/urge-capability", params: { taskPhase } });
+        // EntryUpgrade task: threads this session's own skipCompetingUrgeGate
+        // (set only via the mid-ARC-Act "הדחף עדיין חזק" red button) onto
+        // the capability route, read there by ActNowFlowScreen's
+        // own same-named prop -- see arc/arcAddictionFlow.ts's doc comment.
+        router.push({
+          pathname: "/arc-addiction/urge-capability",
+          params: session.skipCompetingUrgeGate ? { taskPhase, skipCompetingUrgeGate: "true" } : { taskPhase },
+        });
       });
     });
   }, [session, urgeHandoff, urgeRoutePushedKey]);
@@ -442,9 +506,20 @@ export default function ArcAddictionSessionScreen() {
               <Text style={styles.muted}>{PROGRESS_NOT_RESET_NOTE}</Text>
             </View>
             {outcome === "resisted" && <ArcAddictionSuccessMemoryControls session={session!} onSaved={(memoryId) => void send({ type: "MEMORY_SAVED", memoryId })} />}
-            <Pressable style={styles.button} onPress={() => void send({ type: "CLOSE" })}>
-              <Text style={styles.buttonText}>{session!.returnToTaskId ? "סיום וחזרה למשימה" : "סיום"}</Text>
-            </Pressable>
+            {session!.returnToTaskId ? (
+              <>
+                <Pressable style={styles.button} onPress={() => void goStraightToTask()}>
+                  <Text style={styles.buttonText}>מעבר ישיר למשימה</Text>
+                </Pressable>
+                <Pressable style={styles.secondaryButton} onPress={() => void continueArcAct()}>
+                  <Text style={styles.secondaryButtonText}>המשך ARC Act</Text>
+                </Pressable>
+              </>
+            ) : (
+              <Pressable style={styles.button} onPress={() => void send({ type: "CLOSE" })}>
+                <Text style={styles.buttonText}>סיום</Text>
+              </Pressable>
+            )}
             <Pressable
               style={styles.linkButton}
               onPress={async () => {

@@ -372,6 +372,24 @@ test("a harmful-behavior session never restores a stopwatch from storage", () =>
   assert.equal(normalizeAddictionSession(JSON.parse(JSON.stringify(s)))!.stopwatchStartedAt, null);
 });
 
+test("EntryUpgrade task: createAddictionSession's 5th argument (skipCompetingUrgeGate) defaults to false -- every pre-existing call site (Home's quick-start, the chooser's own direct ARC Urge pick) is unaffected", () => {
+  const s = createAddictionSession("e1", profile(), null, at(0));
+  assert.equal(s.skipCompetingUrgeGate, false);
+});
+
+test("EntryUpgrade task: createAddictionSession(..., true) records skipCompetingUrgeGate -- set only by the mid-ARC-Act red-button crossover, threaded through to the capability phase's own push effect", () => {
+  const s = createAddictionSession("e1", profile(), "task-1", at(0), true);
+  assert.equal(s.skipCompetingUrgeGate, true);
+  assert.equal(s.returnToTaskId, "task-1");
+});
+
+test("EntryUpgrade task: normalizeAddictionSession round-trips skipCompetingUrgeGate through JSON, and defensively coerces a missing/non-boolean field to false (older, pre-EntryUpgrade stored sessions)", () => {
+  const s = { ...start(), skipCompetingUrgeGate: true };
+  assert.equal(normalizeAddictionSession(JSON.parse(JSON.stringify(s)))!.skipCompetingUrgeGate, true);
+  const { skipCompetingUrgeGate, ...withoutField } = s;
+  assert.equal(normalizeAddictionSession(JSON.parse(JSON.stringify(withoutField)))!.skipCompetingUrgeGate, false);
+});
+
 test("ARC_UPDATE only accepts the running ARC kind", () => {
   const s = run(start(), [[{ type: "START", initialIntensity: null }, 1]]);
   const updated = setArcRating(s.arc!, "efficacyRating", 5);

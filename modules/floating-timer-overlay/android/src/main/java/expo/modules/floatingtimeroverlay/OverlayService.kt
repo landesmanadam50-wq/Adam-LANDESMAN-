@@ -852,9 +852,10 @@ class OverlayService : Service() {
 
   /**
    * Need ARC: Adaptive Habit Preparation & Task Support task: tapping
-   * the dedicated alert row -- same destination openActNow() already
-   * reaches for the idle-alert case (effectiveTaskId above), plus the
-   * `needArcAlertClear=1` marker app/act-now.tsx reads to clear the
+   * the dedicated alert row -- EntryUpgrade task: now opens the new
+   * three-way "מה אתה מרגיש כרגע?" chooser (app/task-pre-action-choice.tsx)
+   * instead of jumping straight into ARC Act, carrying the
+   * `needArcAlertClear=1` marker that screen reads to clear the
    * persisted alert state and cancel the backup notification before
    * rendering, so the alert never reappears for this task occurrence
    * once entered. A separate function (never folded into openActNow)
@@ -868,7 +869,7 @@ class OverlayService : Service() {
     val now = System.currentTimeMillis()
     if (now - lastNeedArcAlertTapAtMs < NEED_ARC_ALERT_TAP_DEBOUNCE_MS) return
     lastNeedArcAlertTapAtMs = now
-    val uri = "archi://act-now?taskId=$needArcAlertTaskId&needArcAlertClear=1"
+    val uri = "archi://task-pre-action-choice?taskId=$needArcAlertTaskId&needArcAlertClear=1"
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
       setPackage(packageName)
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

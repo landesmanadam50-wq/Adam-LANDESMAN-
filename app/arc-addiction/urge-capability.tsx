@@ -7,11 +7,20 @@ import type { ArcUrgeTaskPhase } from "../../arc/arcUrgeCapability.ts";
  *
  * Part E: a thin wrapper, mirroring app/arc-feel.tsx's own shape --
  * reuses the exact same screen (mode = "arc_urge_capability",
- * returnTo = "arc_addiction"), reading the ONE param
+ * returnTo = "arc_addiction"), reading the params
  * live/ArcAddictionSessionScreen.tsx itself computes and passes when
- * pushing here.
+ * pushing here. EntryUpgrade task: `skipCompetingUrgeGate` is the
+ * second one, present only for an episode started via the mid-ARC-Act
+ * "הדחף עדיין חזק" red button.
  */
 export default function ArcAddictionUrgeCapabilityRoute() {
-  const { taskPhase } = useLocalSearchParams<{ taskPhase?: ArcUrgeTaskPhase }>();
-  return <ActNowFlowScreen mode="arc_urge_capability" returnTo="arc_addiction" taskPhase={taskPhase ?? "between_tasks"} />;
+  const { taskPhase, skipCompetingUrgeGate } = useLocalSearchParams<{ taskPhase?: ArcUrgeTaskPhase; skipCompetingUrgeGate?: string }>();
+  return (
+    <ActNowFlowScreen
+      mode="arc_urge_capability"
+      returnTo="arc_addiction"
+      taskPhase={taskPhase ?? "between_tasks"}
+      skipCompetingUrgeGate={skipCompetingUrgeGate === "true"}
+    />
+  );
 }

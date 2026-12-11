@@ -299,3 +299,37 @@ test("loadArcGymRehearsalLog defensively parses and normalizes, returning an emp
   assert.ok(fnBody.includes("return Array.isArray(parsed) ? parsed.map(normalizeArcGymRehearsalLogEntry) : [];"));
   assert.ok(fnBody.includes("return [];"));
 });
+
+test("EntryUpgrade task: PausedActNowSession has its own dedicated storage key and a read/write/upsert/clear quartet mirroring this file's other per-taskId lists", () => {
+  assert.match(storageModule, /const PAUSED_ACT_NOW_SESSIONS_KEY = "archi\.pausedActNowSessions\.v1";/);
+  assert.match(storageModule, /export async function loadPausedActNowSessions\(\): Promise<PausedActNowSession\[\]>/);
+  assert.match(storageModule, /export async function savePausedActNowSessions\(all: PausedActNowSession\[\]\): Promise<void>/);
+  assert.match(storageModule, /export async function savePausedActNowSession\(taskId: string, session: ActNowSessionState\): Promise<void>/);
+  assert.match(storageModule, /export async function loadPausedActNowSession\(taskId: string\): Promise<ActNowSessionState \| null>/);
+  assert.match(storageModule, /export async function clearPausedActNowSession\(taskId: string\): Promise<void>/);
+});
+
+test("loadPausedActNowSessions defensively parses, returning an empty list (never crashing) on a never-written or corrupt key", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function loadPausedActNowSessions(): Promise<PausedActNowSession[]> {", 400);
+  assert.ok(fnBody.includes("const raw = await AsyncStorage.getItem(PAUSED_ACT_NOW_SESSIONS_KEY);"));
+  assert.ok(fnBody.includes("if (!raw) return [];"));
+  assert.ok(fnBody.includes("return Array.isArray(parsed) ? parsed : [];"));
+});
+
+test("savePausedActNowSession upserts via arc/pausedActNowSession.ts's own pure helper (never a hand-rolled splice), so a second crossover for the same task replaces the first rather than accumulating", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function savePausedActNowSession(taskId: string, session: ActNowSessionState): Promise<void> {", 300);
+  assert.ok(fnBody.includes("const all = await loadPausedActNowSessions();"));
+  assert.ok(fnBody.includes("upsertPausedActNowSession(all, { taskId, session, pausedAt: new Date().toISOString() })"));
+  assert.ok(fnBody.includes("await savePausedActNowSessions("));
+});
+
+test("loadPausedActNowSession returns just this task's own session (or null), never the whole list", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function loadPausedActNowSession(taskId: string): Promise<ActNowSessionState | null> {", 250);
+  assert.ok(fnBody.includes("all.find((entry) => entry.taskId === taskId)?.session ?? null"));
+});
+
+test("clearPausedActNowSession removes via removePausedActNowSession (never a filter re-implemented inline), so an untouched task's own paused session survives clearing another's", () => {
+  const fnBody = sliceFunctionBody(storageModule, "export async function clearPausedActNowSession(taskId: string): Promise<void> {", 250);
+  assert.ok(fnBody.includes("const all = await loadPausedActNowSessions();"));
+  assert.ok(fnBody.includes("removePausedActNowSession(all, taskId)"));
+});

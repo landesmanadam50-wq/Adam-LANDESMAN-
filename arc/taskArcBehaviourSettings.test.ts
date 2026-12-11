@@ -21,6 +21,7 @@ test("resolveTaskArcBehaviourSettings finds by taskIdentityId, null when none ex
       actionReactionText: "b",
       actionReminderEnabled: true,
       needArcPreTaskMinutesBefore: 5,
+      needArcPreTaskAlertDisabled: false,
       requiredMomentumLevel: null,
       abilityBodyLanguageOptionId: null,
       customAbilityBodyLanguageText: null,
@@ -42,6 +43,7 @@ test("createTaskArcBehaviourSettingsFromLegacyTask copies the task's own 4 legac
     actionReactionText: "תגובה",
     actionReminderEnabled: true,
     needArcPreTaskMinutesBefore: 10,
+    needArcPreTaskAlertDisabled: false,
     requiredMomentumLevel: null,
     abilityBodyLanguageOptionId: null,
     customAbilityBodyLanguageText: null,
@@ -59,6 +61,7 @@ test("createTaskArcBehaviourSettingsFromLegacyTask backfills a task with none of
   assert.equal(settings.actionReactionText, null);
   assert.equal(settings.actionReminderEnabled, false);
   assert.equal(settings.needArcPreTaskMinutesBefore, null);
+  assert.equal(settings.needArcPreTaskAlertDisabled, false, "EntryUpgrade task: a legacy-migrated identity is alert-ELIGIBLE by default (the global default lead time applies), never disabled");
 });
 
 test("upsertTaskArcBehaviourSettingsInList inserts a new identity and replaces an existing one in place, keyed by taskIdentityId", () => {
@@ -68,6 +71,7 @@ test("upsertTaskArcBehaviourSettingsInList inserts a new identity and replaces a
     actionReactionText: null,
     actionReminderEnabled: false,
     needArcPreTaskMinutesBefore: null,
+    needArcPreTaskAlertDisabled: false,
     requiredMomentumLevel: null,
     abilityBodyLanguageOptionId: null,
     customAbilityBodyLanguageText: null,
@@ -84,6 +88,7 @@ test("upsertTaskArcBehaviourSettingsInList inserts a new identity and replaces a
     actionReactionText: null,
     actionReminderEnabled: false,
     needArcPreTaskMinutesBefore: null,
+    needArcPreTaskAlertDisabled: false,
     requiredMomentumLevel: null,
     abilityBodyLanguageOptionId: null,
     customAbilityBodyLanguageText: null,
@@ -108,6 +113,7 @@ test("normalizeTaskArcBehaviourSettings backfills a record saved before a later 
   assert.equal(normalized.actionReactionText, null);
   assert.equal(normalized.actionReminderEnabled, false);
   assert.equal(normalized.needArcPreTaskMinutesBefore, null);
+  assert.equal(normalized.needArcPreTaskAlertDisabled, false);
   assert.equal(normalized.requiredMomentumLevel, null);
   assert.equal(normalized.abilityBodyLanguageOptionId, null);
   assert.equal(normalized.customAbilityBodyLanguageText, null);
@@ -124,6 +130,7 @@ test("resolveEffectiveTaskArcBehaviourFields prefers a real settings record for 
       actionReactionText: "תגובה חדשה",
       actionReminderEnabled: true,
       needArcPreTaskMinutesBefore: 7,
+      needArcPreTaskAlertDisabled: true,
       requiredMomentumLevel: null,
       abilityBodyLanguageOptionId: null,
       customAbilityBodyLanguageText: null,
@@ -135,6 +142,7 @@ test("resolveEffectiveTaskArcBehaviourFields prefers a real settings record for 
   const effective = resolveEffectiveTaskArcBehaviourFields(task, settings);
   assert.equal(effective.actionTriggerText, "חדש");
   assert.equal(effective.needArcPreTaskMinutesBefore, 7);
+  assert.equal(effective.needArcPreTaskAlertDisabled, true, "the real settings record's own flag must win over the task's legacy fields too (which have no equivalent concept)");
 });
 
 test("resolveEffectiveTaskArcBehaviourFields falls back to the task's own legacy fields when this identity has no settings record yet (pre-migration backward compatibility)", () => {
@@ -144,4 +152,5 @@ test("resolveEffectiveTaskArcBehaviourFields falls back to the task's own legacy
   assert.equal(effective.actionReactionText, "תגובה ישנה");
   assert.equal(effective.actionReminderEnabled, true);
   assert.equal(effective.needArcPreTaskMinutesBefore, 42);
+  assert.equal(effective.needArcPreTaskAlertDisabled, false, "no settings record yet, and the legacy Task type has no equivalent field -- never disabled by default");
 });

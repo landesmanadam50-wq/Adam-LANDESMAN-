@@ -100,6 +100,9 @@ import type { TaskTimerRun } from "../arc/taskTimer.ts";
 import type { TaskOccurrenceCompletion } from "../arc/taskOccurrence.ts";
 import type { TaskOccurrenceOverride } from "../arc/taskOccurrenceOverride.ts";
 import { upsertTaskOccurrenceOverride } from "../arc/taskOccurrenceOverride.ts";
+import type { PausedActNowSession } from "../arc/pausedActNowSession.ts";
+import { removePausedActNowSession, upsertPausedActNowSession } from "../arc/pausedActNowSession.ts";
+import type { ActNowSessionState } from "../arc/actNowFlow.ts";
 import type { DailyRoutineTemplate } from "../arc/dailyRoutine.ts";
 import { normalizeDailyRoutineTemplate } from "../arc/dailyRoutine.ts";
 import type { ContinuousRoutineGroup } from "../arc/continuousRoutineGroup.ts";
@@ -5209,6 +5212,50 @@ export async function resolveOrMigrateTaskArcBehaviourSettings(task: Task): Prom
   const migrated = createTaskArcBehaviourSettingsFromLegacyTask(task, now);
   await saveTaskArcBehaviourSettings(upsertTaskArcBehaviourSettingsInList(all, migrated));
   return migrated;
+}
+
+const PAUSED_ACT_NOW_SESSIONS_KEY = "archi.pausedActNowSessions.v1";
+
+/**
+ * EntryUpgrade task: see arc/pausedActNowSession.ts's own doc comment
+ * for why this exists -- a narrow, deliberate exception to
+ * ActNowSessionState normally never being persisted, scoped to the
+ * mid-ARC-Act "הדחף עדיין חזק" crossover only. Always the FULL list,
+ * same read-modify-write convention as every other per-id list in this
+ * file (e.g. loadTaskArcBehaviourSettings above).
+ */
+export async function loadPausedActNowSessions(): Promise<PausedActNowSession[]> {
+  const raw = await AsyncStorage.getItem(PAUSED_ACT_NOW_SESSIONS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as PausedActNowSession[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    console.warn("[storage] Stored PausedActNowSessions are not valid JSON -- returning an empty list rather than crashing.", error);
+    return [];
+  }
+}
+
+export async function savePausedActNowSessions(all: PausedActNowSession[]): Promise<void> {
+  await AsyncStorage.setItem(PAUSED_ACT_NOW_SESSIONS_KEY, JSON.stringify(all));
+}
+
+/** Saves (or replaces) this task's own paused ARC Act session -- called the moment the trainee taps the red "הדחף עדיין חזק" button, right before navigating to the urge-track picker. */
+export async function savePausedActNowSession(taskId: string, session: ActNowSessionState): Promise<void> {
+  const all = await loadPausedActNowSessions();
+  await savePausedActNowSessions(upsertPausedActNowSession(all, { taskId, session, pausedAt: new Date().toISOString() }));
+}
+
+/** The one read path a live screen should use -- returns just the paused session itself (or null, when this task was never crossed over, or already resumed/cleared). */
+export async function loadPausedActNowSession(taskId: string): Promise<ActNowSessionState | null> {
+  const all = await loadPausedActNowSessions();
+  return all.find((entry) => entry.taskId === taskId)?.session ?? null;
+}
+
+/** Consumes the paused session -- called once it's actually resumed (never left around for a stale re-read), or when the trainee chooses to go straight to the task instead (abandoning the paused exercise outright). */
+export async function clearPausedActNowSession(taskId: string): Promise<void> {
+  const all = await loadPausedActNowSessions();
+  await savePausedActNowSessions(removePausedActNowSession(all, taskId));
 }
 
 const ARC_PLAY_GAMES_KEY = "archi.arcPlayGames.v1";

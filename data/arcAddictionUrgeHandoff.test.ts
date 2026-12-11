@@ -58,9 +58,12 @@ const urgeCapabilityRoute = readSource("app/arc-addiction/urge-capability.tsx");
 const urgeAcceptanceRoute = readSource("app/arc-addiction/urge-acceptance.tsx");
 const layout = readSource("app/_layout.tsx");
 
-test("app/arc-addiction/urge-capability.tsx reuses ActNowFlowScreen (mode arc_urge_capability, returnTo arc_addiction), reading the one taskPhase param it's pushed with and defaulting to between_tasks", () => {
+test("app/arc-addiction/urge-capability.tsx reuses ActNowFlowScreen (mode arc_urge_capability, returnTo arc_addiction), reading the taskPhase param it's pushed with (defaulting to between_tasks) and (EntryUpgrade task) the skipCompetingUrgeGate param (defaulting to false)", () => {
   assert.match(urgeCapabilityRoute, /import ActNowFlowScreen from "\.\.\/\.\.\/live\/ActNowFlowScreen\.tsx";/);
-  assert.match(urgeCapabilityRoute, /mode="arc_urge_capability" returnTo="arc_addiction" taskPhase=\{taskPhase \?\? "between_tasks"\}/);
+  assert.ok(urgeCapabilityRoute.includes('mode="arc_urge_capability"'));
+  assert.ok(urgeCapabilityRoute.includes('returnTo="arc_addiction"'));
+  assert.ok(urgeCapabilityRoute.includes('taskPhase={taskPhase ?? "between_tasks"}'));
+  assert.ok(urgeCapabilityRoute.includes('skipCompetingUrgeGate={skipCompetingUrgeGate === "true"}'));
 });
 
 test("app/arc-addiction/urge-acceptance.tsx reuses ActNowFlowScreen (mode arc_urge_acceptance, returnTo arc_addiction) with no params -- this track is never task-scoped", () => {

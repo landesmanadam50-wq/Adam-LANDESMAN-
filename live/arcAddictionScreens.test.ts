@@ -173,14 +173,15 @@ test("every bridging-state piece resets together whenever session.arc.startedAt 
   assert.ok(effectBody.includes("setUrgeRoutePushedKey(null);"));
 });
 
-test("entering efficacy_arc auto-pushes to app/arc-addiction/urge-capability.tsx exactly once per arc (guarded by urgeRoutePushedKey), passing the resolved taskPhase as a param, and never pushes again while a handoff is already pending", () => {
+test("entering efficacy_arc auto-pushes to app/arc-addiction/urge-capability.tsx exactly once per arc (guarded by urgeRoutePushedKey), passing the resolved taskPhase as a param (and, EntryUpgrade task, skipCompetingUrgeGate when the session itself carries it), and never pushes again while a handoff is already pending", () => {
   const effectIndex = session.indexOf('if (!session || session.stage !== "efficacy_arc" || !session.arc || urgeHandoff) return;');
-  const effectBody = session.slice(effectIndex, effectIndex + 500);
+  const effectBody = session.slice(effectIndex, effectIndex + 900);
   assert.ok(effectBody.includes("const key = `efficacy:${session.arc.startedAt}`;"));
   assert.ok(effectBody.includes("if (urgeRoutePushedKey === key) return;"));
   assert.ok(effectBody.includes("setUrgeRoutePushedKey(key);"));
   assert.ok(effectBody.includes("void resolveUrgeTaskPhase(session.returnToTaskId).then((taskPhase) => {"));
-  assert.ok(effectBody.includes('router.push({ pathname: "/arc-addiction/urge-capability", params: { taskPhase } });'));
+  assert.ok(effectBody.includes('pathname: "/arc-addiction/urge-capability",'));
+  assert.ok(effectBody.includes('params: session.skipCompetingUrgeGate ? { taskPhase, skipCompetingUrgeGate: "true" } : { taskPhase },'));
 });
 
 test("a skipped hand-off dispatches ARC_SKIP immediately, with no rating asked at all -- mirrors the old Runner's own skip, which never asked for one either", () => {
@@ -241,4 +242,45 @@ test("Part E, Stage 31: arc/arcAddictionStats.ts and live/ArcAddictionProgressSc
   assert.ok(!stats.includes("AddictionArcState"));
   assert.ok(!progress.includes("arcAddictionArc"));
   assert.ok(!progress.includes("AddictionArcState"));
+});
+
+test("EntryUpgrade task: hasPausedActNowSession is resolved once the closing stage with a returnToTaskId is shown (never otherwise), via data/storage.ts's own loadPausedActNowSession, deferred a microtask in the no-returnToTaskId branch to avoid a synchronous setState-in-effect", () => {
+  assert.ok(session.includes('import { clearPausedActNowSession, loadPausedActNowSession } from "../data/storage.ts";'));
+  const effectIndex = session.indexOf('if (session?.stage !== "closing" || !session.returnToTaskId) {');
+  assert.ok(effectIndex !== -1);
+  const effectBody = session.slice(effectIndex, effectIndex + 400);
+  assert.ok(effectBody.includes("queueMicrotask(() => setHasPausedActNowSession(null));"));
+  assert.ok(effectBody.includes("const taskId = session.returnToTaskId;"));
+  assert.ok(effectBody.includes("void loadPausedActNowSession(taskId).then((paused) => setHasPausedActNowSession(paused !== null));"));
+});
+
+test("EntryUpgrade task: goStraightToTask ('מעבר ישיר למשימה') clears any paused ARC Act session for this task (it's stale once the trainee acts directly) before closing exactly as the pre-existing CLOSE path always has", () => {
+  const fnIndex = session.indexOf("async function goStraightToTask()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = session.slice(fnIndex, fnIndex + 250);
+  assert.ok(fnBody.includes("if (taskId) await clearPausedActNowSession(taskId);"));
+  assert.ok(fnBody.includes('await send({ type: "CLOSE" });'));
+});
+
+test("EntryUpgrade task: continueArcAct ('המשך ARC Act') closes the episode via dispatchAddictionEvent directly (never send(), whose own null-result branch would route to the task screen instead), then routes to /act-now with resume=true when a paused session exists, or skipCompetingUrgeGate=true for a fresh session otherwise", () => {
+  const fnIndex = session.indexOf("async function continueArcAct()");
+  assert.ok(fnIndex !== -1);
+  const fnBody = session.slice(fnIndex, fnIndex + 600);
+  assert.ok(fnBody.includes("const resuming = hasPausedActNowSession === true;"));
+  assert.ok(fnBody.includes('const closed = await dispatchAddictionEvent({ type: "CLOSE" });'));
+  assert.ok(fnBody.includes("if (closed !== null) return;"));
+  assert.ok(fnBody.includes('pathname: "/act-now",'));
+  assert.ok(fnBody.includes('params: resuming ? { taskId, resume: "true" } : { taskId, skipCompetingUrgeGate: "true" },'));
+});
+
+test("EntryUpgrade task: the closing stage shows the new 2-way task-return choice (מעבר ישיר למשימה / המשך ARC Act) only when returnToTaskId is set -- otherwise the single, unchanged 'סיום' button (Home's generic quick-start, no task to return to)", () => {
+  const closingIndex = session.indexOf('case "closing"');
+  const closingBody = session.slice(closingIndex, closingIndex + 1650);
+  assert.ok(closingBody.includes("session!.returnToTaskId ? ("));
+  assert.ok(closingBody.includes("onPress={() => void goStraightToTask()}"));
+  assert.ok(closingBody.includes(">מעבר ישיר למשימה</Text>"));
+  assert.ok(closingBody.includes("onPress={() => void continueArcAct()}"));
+  assert.ok(closingBody.includes(">המשך ARC Act</Text>"));
+  assert.ok(closingBody.includes('onPress={() => void send({ type: "CLOSE" })}'));
+  assert.ok(closingBody.includes(">סיום</Text>"), "the plain no-task close button must still exist, unchanged, for the else branch");
 });

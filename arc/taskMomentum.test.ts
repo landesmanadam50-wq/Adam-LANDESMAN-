@@ -11,6 +11,7 @@ function settings(overrides: Partial<TaskArcBehaviourSettings> = {}): TaskArcBeh
     actionReactionText: "reaction",
     actionReminderEnabled: true,
     needArcPreTaskMinutesBefore: null,
+    needArcPreTaskAlertDisabled: false,
     requiredMomentumLevel: null,
     abilityBodyLanguageOptionId: null,
     customAbilityBodyLanguageText: null,
@@ -48,4 +49,15 @@ test("applying a draft keeps trigger/reaction fields and drops custom text for n
 test("custom picks keep trimmed text", () => {
   const draft = { ...createTaskMomentumDraft(settings()), abilityBodyLanguageOptionId: "custom" as const, customAbilityBodyLanguageText: "  זקוף  " };
   assert.equal(applyTaskMomentumDraft(settings(), draft, "x").customAbilityBodyLanguageText, "זקוף");
+});
+
+test("EntryUpgrade task: the draft carries the pre-task-alert override/disabled fields through create and apply, independent of the momentum/ability fields", () => {
+  const base = settings({ needArcPreTaskMinutesBefore: 10, needArcPreTaskAlertDisabled: true });
+  const draft = createTaskMomentumDraft(base);
+  assert.equal(draft.needArcPreTaskMinutesBefore, 10);
+  assert.equal(draft.needArcPreTaskAlertDisabled, true);
+
+  const reactivated = applyTaskMomentumDraft(base, { ...draft, needArcPreTaskMinutesBefore: 8, needArcPreTaskAlertDisabled: false }, "x");
+  assert.equal(reactivated.needArcPreTaskMinutesBefore, 8);
+  assert.equal(reactivated.needArcPreTaskAlertDisabled, false);
 });

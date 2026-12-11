@@ -16,6 +16,16 @@ export interface TaskMomentumDraft {
   customAbilityBodyLanguageText: string;
   abilityMantraId: AbilityMantraOptionId | "custom" | null;
   customAbilityMantraText: string;
+  /**
+   * EntryUpgrade task: the per-task pre-task-alert override, edited
+   * here (next to the momentum button, reachable without going through
+   * ARC Behaviour) rather than only inside ArcBehaviourLiveScreen.tsx's
+   * own `schedule_prompt` phase. `null` means "use the global default"
+   * (data/needArcPreTaskNotification.ts's own NEED_ARC_PRE_TASK_DEFAULT_LEAD_MINUTES),
+   * never "disabled" -- see `needArcPreTaskAlertDisabled` for that.
+   */
+  needArcPreTaskMinutesBefore: number | null;
+  needArcPreTaskAlertDisabled: boolean;
 }
 
 export function createTaskMomentumDraft(settings: TaskArcBehaviourSettings): TaskMomentumDraft {
@@ -25,10 +35,12 @@ export function createTaskMomentumDraft(settings: TaskArcBehaviourSettings): Tas
     customAbilityBodyLanguageText: settings.customAbilityBodyLanguageText ?? "",
     abilityMantraId: settings.abilityMantraId,
     customAbilityMantraText: settings.customAbilityMantraText ?? "",
+    needArcPreTaskMinutesBefore: settings.needArcPreTaskMinutesBefore,
+    needArcPreTaskAlertDisabled: settings.needArcPreTaskAlertDisabled,
   };
 }
 
-/** Writes only the momentum/ability fields; trigger/reaction/reminder fields are kept untouched. */
+/** Writes the momentum/ability fields AND (EntryUpgrade task) the pre-task-alert override; trigger/reaction fields are kept untouched. */
 export function applyTaskMomentumDraft(settings: TaskArcBehaviourSettings, draft: TaskMomentumDraft, now: string): TaskArcBehaviourSettings {
   return {
     ...settings,
@@ -37,6 +49,8 @@ export function applyTaskMomentumDraft(settings: TaskArcBehaviourSettings, draft
     customAbilityBodyLanguageText: draft.abilityBodyLanguageOptionId === "custom" ? draft.customAbilityBodyLanguageText.trim() || null : null,
     abilityMantraId: draft.abilityMantraId,
     customAbilityMantraText: draft.abilityMantraId === "custom" ? draft.customAbilityMantraText.trim() || null : null,
+    needArcPreTaskMinutesBefore: draft.needArcPreTaskMinutesBefore,
+    needArcPreTaskAlertDisabled: draft.needArcPreTaskAlertDisabled,
     updatedAt: now,
   };
 }

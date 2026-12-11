@@ -35,6 +35,22 @@ export interface TaskArcBehaviourSettings {
   actionReminderEnabled: boolean;
   needArcPreTaskMinutesBefore: number | null;
   /**
+   * EntryUpgrade task: an explicit opt-out, independent of
+   * `needArcPreTaskMinutesBefore` -- generalizing the pre-task alert's
+   * own eligibility to every scheduled task (data/needArcPreTaskNotification.ts's
+   * own global default lead time, NEED_ARC_PRE_TASK_DEFAULT_LEAD_MINUTES,
+   * applies whenever `needArcPreTaskMinutesBefore` is null) means `null`
+   * can no longer double as "never alert for this task" the way it
+   * used to (live/ArcBehaviourLiveScreen.tsx's own "מעולה"/great-path
+   * choice relied on exactly that). This field carries that same "never
+   * alert" intent instead, independent of the lead-time number: `true`
+   * always suppresses the alert regardless of
+   * `needArcPreTaskMinutesBefore`'s own value; `false` (the default)
+   * alerts at the task's own override lead time when set, or the
+   * global default otherwise.
+   */
+  needArcPreTaskAlertDisabled: boolean;
+  /**
    * MethodUnify task: the ability profile ARC Behaviour configures
    * once per taskIdentityId, auto-applied every time ARC Act starts,
    * with no re-pick (confirmed decision). `requiredMomentumLevel` IS
@@ -65,6 +81,7 @@ export function createTaskArcBehaviourSettingsFromLegacyTask(task: Task, now: st
     actionReactionText: task.actionReactionText ?? null,
     actionReminderEnabled: task.actionReminderEnabled ?? false,
     needArcPreTaskMinutesBefore: task.needArcPreTaskMinutesBefore ?? null,
+    needArcPreTaskAlertDisabled: false,
     requiredMomentumLevel: null,
     abilityBodyLanguageOptionId: null,
     customAbilityBodyLanguageText: null,
@@ -90,6 +107,7 @@ export function normalizeTaskArcBehaviourSettings(raw: TaskArcBehaviourSettings)
     actionReactionText: raw.actionReactionText ?? null,
     actionReminderEnabled: raw.actionReminderEnabled ?? false,
     needArcPreTaskMinutesBefore: raw.needArcPreTaskMinutesBefore ?? null,
+    needArcPreTaskAlertDisabled: raw.needArcPreTaskAlertDisabled === true,
     requiredMomentumLevel: raw.requiredMomentumLevel ?? null,
     abilityBodyLanguageOptionId: raw.abilityBodyLanguageOptionId ?? null,
     customAbilityBodyLanguageText: raw.customAbilityBodyLanguageText ?? null,
@@ -113,7 +131,7 @@ export function normalizeTaskArcBehaviourSettings(raw: TaskArcBehaviourSettings)
 export function resolveEffectiveTaskArcBehaviourFields(
   task: Task,
   allSettings: readonly TaskArcBehaviourSettings[]
-): Pick<TaskArcBehaviourSettings, "actionTriggerText" | "actionReactionText" | "actionReminderEnabled" | "needArcPreTaskMinutesBefore"> {
+): Pick<TaskArcBehaviourSettings, "actionTriggerText" | "actionReactionText" | "actionReminderEnabled" | "needArcPreTaskMinutesBefore" | "needArcPreTaskAlertDisabled"> {
   const settings = resolveTaskArcBehaviourSettings(allSettings, task.taskIdentityId);
   if (settings) {
     return {
@@ -121,6 +139,7 @@ export function resolveEffectiveTaskArcBehaviourFields(
       actionReactionText: settings.actionReactionText,
       actionReminderEnabled: settings.actionReminderEnabled,
       needArcPreTaskMinutesBefore: settings.needArcPreTaskMinutesBefore,
+      needArcPreTaskAlertDisabled: settings.needArcPreTaskAlertDisabled,
     };
   }
   return {
@@ -128,5 +147,27 @@ export function resolveEffectiveTaskArcBehaviourFields(
     actionReactionText: task.actionReactionText ?? null,
     actionReminderEnabled: task.actionReminderEnabled ?? false,
     needArcPreTaskMinutesBefore: task.needArcPreTaskMinutesBefore ?? null,
+    needArcPreTaskAlertDisabled: false,
   };
+}
+
+/**
+ * EntryUpgrade task: the one function both the scheduling module and
+ * the settings UI should use to turn the two raw fields above into the
+ * actual effective lead time -- `null` means "no alert at all for this
+ * task" (either explicitly disabled, or this call's own default
+ * fallback decided there's nothing to default to); any other value is
+ * genuinely armed at that many minutes before the task starts.
+ * Generalizes eligibility to every scheduled task (previously gated on
+ * a linked arc_behaviour-sourced SavedArcExercise too, per
+ * data/needArcPreTaskNotification.ts's own now-superseded doc comment)
+ * by falling back to NEED_ARC_PRE_TASK_DEFAULT_LEAD_MINUTES whenever no
+ * per-task override was ever set.
+ */
+export function resolveEffectiveNeedArcPreTaskLeadMinutes(
+  fields: Pick<TaskArcBehaviourSettings, "needArcPreTaskMinutesBefore" | "needArcPreTaskAlertDisabled">,
+  defaultLeadMinutes: number
+): number | null {
+  if (fields.needArcPreTaskAlertDisabled) return null;
+  return fields.needArcPreTaskMinutesBefore ?? defaultLeadMinutes;
 }

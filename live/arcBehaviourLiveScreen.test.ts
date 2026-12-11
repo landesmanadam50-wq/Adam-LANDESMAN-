@@ -159,17 +159,34 @@ test("Need ARC: Adaptive Habit Preparation & Task Support task: finishing the im
 
 test("the schedule_prompt phase asks every time 'Need ARC' is completed (not just the first time) how many minutes before the task to practice -- pre-filled from the task IDENTITY's own current needArcPreTaskMinutesBefore (TaskArcBehaviourSettings) when already set, offering an edit affordance rather than re-asking blind, and 'שמור והמשך' persists it via upsertTaskArcBehaviourSettingsEntry then recomputes the alert", () => {
   const phaseIndex = screen.indexOf('if (phase === "schedule_prompt")');
-  const phaseBody = screen.slice(phaseIndex, phaseIndex + 1600);
+  // EntryUpgrade task: widened (1600 -> 1750) for the new
+  // needArcPreTaskAlertDisabled-based alreadyScheduled computation and
+  // its own doc comment, plus the DEFAULT_SCHEDULE_MINUTES display
+  // fallback.
+  const phaseBody = screen.slice(phaseIndex, phaseIndex + 1750);
   assert.ok(phaseBody.includes("needArcPreTaskMinutesBefore"));
   assert.ok(phaseBody.includes("void saveScheduleAndFinish()"));
   assert.ok(phaseBody.includes("navigateAwayFromArcBehaviour"));
 
   const saveFnIndex = screen.indexOf("async function saveScheduleAndFinish()");
-  const saveFnBody = screen.slice(saveFnIndex, saveFnIndex + 550);
+  const saveFnBody = screen.slice(saveFnIndex, saveFnIndex + 650);
   assert.ok(saveFnBody.includes("needArcPreTaskMinutesBefore: scheduleMinutes"));
+  // EntryUpgrade task: explicitly re-activates the alert (clears
+  // needArcPreTaskAlertDisabled) -- re-choosing "Need ARC" must undo
+  // any earlier "מעולה"-driven disable, never leave it silently off.
+  assert.ok(saveFnBody.includes("needArcPreTaskAlertDisabled: false"));
   assert.ok(saveFnBody.includes("await upsertTaskArcBehaviourSettingsEntry(updatedSettings)"));
   assert.ok(saveFnBody.includes("await recomputeNeedArcPreTaskAlert(new Date())"));
   assert.ok(saveFnBody.includes("navigateAwayFromArcBehaviour()"));
+});
+
+test("EntryUpgrade task: chooseGreatPath sets needArcPreTaskAlertDisabled (never relies on needArcPreTaskMinutesBefore alone, since a null lead time no longer means 'unscheduled' now that every task has a global default) -- the one explicit opt-out this app offers", () => {
+  const fnIndex = screen.indexOf("async function chooseGreatPath()");
+  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("!settings.needArcPreTaskAlertDisabled"));
+  assert.ok(fnBody.includes("needArcPreTaskAlertDisabled: true"));
+  assert.ok(fnBody.includes("await recomputeNeedArcPreTaskAlert(new Date())"));
+  assert.ok(fnBody.includes("await clearNeedArcPreTaskAlert()"));
 });
 
 test("both paths (Need ARC hand-off and the great-path picker) converge onto the SAME imagery render -- no separate rendering branch per path", () => {

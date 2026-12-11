@@ -210,10 +210,15 @@ export interface ActNowSessionState {
    * / short-action-timer / "return to task" tail. "feel" is ARC Feel's
    * own purpose -- emotional support with no task, no scheduling, and
    * no requirement to act afterward; the screen layer (never this
-   * engine) is what actually excludes that tail for this mode. Never
-   * persisted to storage (the session itself is plain in-memory screen
-   * state, never written to data/storage.ts), so no backfill is ever
-   * needed for a value created before this field existed.
+   * engine) is what actually excludes that tail for this mode. Still
+   * never auto-persisted for the ordinary case (finishing or
+   * abandoning a session) -- the session remains plain in-memory
+   * screen state there, so no backfill is ever needed for a value
+   * created before this field existed. EntryUpgrade task: the one
+   * deliberate exception is arc/pausedActNowSession.ts's own narrow
+   * pause/resume storage, written only when the trainee crosses over
+   * mid-exercise into an ARC Urge (addiction) episode via the "הדחף
+   * עדיין חזק" red button -- see that module's own doc comment.
    *
    * Contextual Learning + ARC Urge task, Part C/D: "arc_urge_capability"
    * (resisting/bearing an urge, built on Need ARC's own engine --
@@ -389,16 +394,32 @@ export function generateActNowSessionId(): string {
   return randomSuffix("act-now-session");
 }
 
+/**
+ * EntryUpgrade task: `skipCompetingUrgeGate` (default `false`, every
+ * existing caller unaffected) is set `true` ONLY when a fresh mode-
+ * "task" session is started right after the trainee just finished a
+ * FULL ARC Urge (addiction) episode -- chosen "המשך ARC Act" on that
+ * episode's own closing screen with no paused ARC Act session to
+ * resume (a direct ARC-Urge entry, never routed through ARC Act
+ * first). The addiction episode's own capability phase already walked
+ * the equivalent competing-urge coping work, so this skips straight
+ * past `competing_urge_check`'s own yes/no question AND the
+ * stop/awareness/outside_view mini-sequence it would otherwise gate,
+ * landing on `presence_rating` directly -- mirrors
+ * arc/arcUrgeCapability.ts's own `createArcUrgeCapabilitySession`
+ * skip parameter, same "already acknowledged, never re-asked" shape.
+ */
 export function createActNowSession(
   taskId: string | null,
   now: string,
-  mode: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance" = "task"
+  mode: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance" = "task",
+  skipCompetingUrgeGate: boolean = false
 ): ActNowSessionState {
   return {
     id: generateActNowSessionId(),
     taskId,
     mode,
-    currentStep: ACT_NOW_STEP_ORDER[0],
+    currentStep: skipCompetingUrgeGate ? "presence_rating" : ACT_NOW_STEP_ORDER[0],
     presenceRating: null,
     presenceThoughtPresent: null,
     presenceThoughtText: null,
@@ -427,7 +448,7 @@ export function createActNowSession(
     needAnsweringActionId: null,
     needAnsweringActionText: null,
     needAnsweringActionSkipped: false,
-    hasCompetingUrge: false,
+    hasCompetingUrge: skipCompetingUrgeGate,
     currentAbilityRating: null,
     finalAbilityRating: null,
     requiredAbilityLevel: null,

@@ -125,7 +125,17 @@ export type StartAddictionSessionResult = { status: "started"; session: Addictio
  * returned as a conflict – unless `replaceExisting`, in which case the
  * existing one is first ended (keeping everything it recorded).
  */
-export async function startAddictionSession(profileId: string, returnToTaskId: string | null, options: { replaceExisting?: boolean } = {}): Promise<StartAddictionSessionResult> {
+/**
+ * EntryUpgrade task: `skipCompetingUrgeGate` (default `false`, every
+ * existing caller unaffected) is threaded straight onto the new
+ * session -- see arc/arcAddictionFlow.ts's own AddictionSession.skipCompetingUrgeGate
+ * doc comment for the full picture.
+ */
+export async function startAddictionSession(
+  profileId: string,
+  returnToTaskId: string | null,
+  options: { replaceExisting?: boolean; skipCompetingUrgeGate?: boolean } = {}
+): Promise<StartAddictionSessionResult> {
   return serialize(async () => {
     const nowIso = new Date().toISOString();
     const profile = await getAddictionProfile(profileId);
@@ -138,7 +148,10 @@ export async function startAddictionSession(profileId: string, returnToTaskId: s
       const closed = reduceAddictionSession(ended, { type: "CLOSE" }, { now: nowIso, profile: existingProfile });
       await commitAddictionSession(closed, nowIso);
     }
-    const session = await commitAddictionSession(createAddictionSession(generateAddictionEpisodeId(), profile, returnToTaskId, nowIso), nowIso);
+    const session = await commitAddictionSession(
+      createAddictionSession(generateAddictionEpisodeId(), profile, returnToTaskId, nowIso, options.skipCompetingUrgeGate ?? false),
+      nowIso
+    );
     await syncAddictionSideEffects(session);
     emit(session);
     return { status: "started", session } as const;

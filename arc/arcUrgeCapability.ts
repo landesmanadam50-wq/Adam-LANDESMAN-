@@ -23,14 +23,24 @@ export type ArcUrgeTaskPhase = "mid_task" | "before_task" | "between_tasks";
  * competing-urge gate's "yes" branch unconditionally (`true`), so the
  * trainee never sees -- and can never answer "no" to skip -- the
  * competing-urge check at all, per Part C step 1's own "mandatory"
- * requirement. The explicit `currentStep: "competing_urge_stop"` is
- * redundant with answerCompetingUrgeCheck's own "yes" landing spot
- * (kept for defensive clarity, since an ARC-Addiction-initiated
- * capability session already knows it belongs on the capability track
- * regardless).
+ * requirement. `hasCompetingUrge` stays `true` either way (a real
+ * competing urge is exactly why this session exists); the explicit
+ * `currentStep` below is what actually decides whether its own
+ * stop/awareness/outside_view mini-sequence is shown.
+ *
+ * EntryUpgrade task: `skipCompetingUrgeGate` (default `false`, every
+ * existing caller unaffected) is set `true` ONLY when this session is
+ * reached via live/ActNowFlowScreen.tsx's own mid-ARC-Act "הדחף עדיין
+ * חזק" red button -- the trainee already walked this exact
+ * stop/awareness/outside_view sequence inside ARC Act itself moments
+ * earlier, so repeating it here would be pure duplication. Lands
+ * directly on `presence_rating` instead (the mini-sequence's own next
+ * step, per resolveNextStepForSession's `competing_urge_outside_view`
+ * case), never on `competing_urge_stop`.
  */
-export function createArcUrgeCapabilitySession(now: string, taskPhase: ArcUrgeTaskPhase): ActNowSessionState {
-  return { ...answerCompetingUrgeCheck(createActNowSession(null, now, "arc_urge_capability"), true), currentStep: "competing_urge_stop", taskPhase };
+export function createArcUrgeCapabilitySession(now: string, taskPhase: ArcUrgeTaskPhase, skipCompetingUrgeGate: boolean = false): ActNowSessionState {
+  const withUrgeAcknowledged = answerCompetingUrgeCheck(createActNowSession(null, now, "arc_urge_capability"), true);
+  return { ...withUrgeAcknowledged, currentStep: skipCompetingUrgeGate ? "presence_rating" : "competing_urge_stop", taskPhase };
 }
 
 /**
