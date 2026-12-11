@@ -8,7 +8,7 @@ import {
   resolveEncodingImageryMantra,
 } from "../../arc/actNowFlow.ts";
 import type { ActNowStepCopy } from "../../arc/actNowCopy.ts";
-import { CUT_THOUGHT_NO_THOUGHT_MESSAGE, CUT_THOUGHT_WRITE_THOUGHT_PLACEHOLDER } from "../../arc/actNowCopy.ts";
+import { ARC_ACCEPTANCE_ENCODING_IMAGERY_TEXT, CUT_THOUGHT_NO_THOUGHT_MESSAGE, CUT_THOUGHT_WRITE_THOUGHT_PLACEHOLDER } from "../../arc/actNowCopy.ts";
 import type { FeelingCatalogKey } from "../../arc/feelingCatalog.ts";
 import { resolveEncodingSpreadMantra, resolveFeelingLabel } from "../../arc/feelingCatalog.ts";
 import { resolveBodyLanguageInstructionLines } from "../../arc/bodyLanguageSecondPersonCopy.ts";
@@ -262,29 +262,50 @@ export default function ActNowCircleStepRenderer({
     // no-reinforcement path (the sole way to reach encoding without
     // one: every other mode always has one by this point).
     const hasReinforcedFeeling = !!(session.selectedFeeling || session.customFeelingText?.trim());
+    // ARC Acceptance Redesign task: this track never picks a positive
+    // feeling at all any more (hasReinforcedFeeling is always false for
+    // it) -- its own compassion-spreading content is unconditional
+    // instead, driven by the FIXED body-language already pre-filled
+    // into the REGULATION slot (never the positive one, which this
+    // mode's new step sequence never touches) by
+    // createArcUrgeAcceptanceSession.
+    const isSelfAcceptance = mode === "arc_urge_acceptance";
     // "spreading" now combines the chosen positive body language's own
     // second-person state lines with the feeling-spreading sentence --
     // together they ARE the combined, simplified encoding instruction
     // (e.g. "הגב שלך ישר. אתה שם לב לגוף ומאפשר לתחושת המסוגלות
     // להתפשט בתוכו."). Empty when no positive feeling was ever
     // reinforced -- nothing to describe.
-    const spreadingLines = hasReinforcedFeeling
+    const spreadingLines = isSelfAcceptance
+      ? [...resolveBodyLanguageInstructionLines(session.selectedBodyLanguageOptionIds), resolveEncodingSpreadMantra("חמלה")]
+      : hasReinforcedFeeling
       ? [...resolveBodyLanguageInstructionLines(session.selectedPositiveBodyLanguageOptionIds), resolveEncodingSpreadMantra(feelingLabel)]
       : [];
     // "imagery" per mode: task gets the two "עכשיו..." variants
     // (hasReinforcedFeeling selects between them, mental preparation
-    // for action staying mandatory either way); feel/acceptance end at
-    // the mantra with nothing further (resolveEncodingFeelingImageryMantra,
+    // for action staying mandatory either way); feel ends at the
+    // mantra with nothing further (resolveEncodingFeelingImageryMantra,
     // which used to supply this, is deleted as dead code); capability
     // stays byte-for-byte unchanged (confirmed with the user --
-    // independently mandatory, predates this change).
-    const imageryText =
-      mode === "feel" || mode === "arc_urge_acceptance"
-        ? ""
-        : mode === "arc_urge_capability"
-        ? resolveEncodingCapabilityImageryMantra(session.taskPhase, session.firstActionText, session.needAnsweringActionText)
-        : resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText, hasReinforcedFeeling);
+    // independently mandatory, predates this change). ARC Acceptance
+    // Redesign task: arc_urge_acceptance's own imagery is the merged
+    // self-observation-from-outside + compassion/acceptance line (the
+    // old standalone "side_view_imagery" step's content, now folded in
+    // here per the redesigned 7-stage spec's own closing stage).
+    const imageryText = isSelfAcceptance
+      ? ARC_ACCEPTANCE_ENCODING_IMAGERY_TEXT
+      : mode === "feel"
+      ? ""
+      : mode === "arc_urge_capability"
+      ? resolveEncodingCapabilityImageryMantra(session.taskPhase, session.firstActionText, session.needAnsweringActionText)
+      : resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText, hasReinforcedFeeling);
     const belowCircleLines = encodingPhase === "spreading" ? spreadingLines : imageryText ? [imageryText] : [];
+    // ARC Acceptance Redesign task: this track's own fixed body
+    // language lives in the REGULATION slot (openingRegions/
+    // selectedBodyLanguageOptionIds), never the positive one -- every
+    // other mode keeps reading the positive slot here, unchanged.
+    const encodingOpeningRegions = isSelfAcceptance ? session.openingRegions : session.positiveOpeningRegions;
+    const encodingArousalOptionIds = isSelfAcceptance ? session.selectedBodyLanguageOptionIds : session.selectedPositiveBodyLanguageOptionIds;
     return (
       <View style={styles.circleWrap}>
         <ArcBodyMantraCircle
@@ -294,8 +315,8 @@ export default function ActNowCircleStepRenderer({
           presenceColor="#00B0FF"
           contractionRegions={[]}
           closureRegions={[]}
-          openingRegions={session.positiveOpeningRegions}
-          arousalMode={resolveBodyLanguageArousalMode(session.selectedPositiveBodyLanguageOptionIds)}
+          openingRegions={encodingOpeningRegions}
+          arousalMode={resolveBodyLanguageArousalMode(encodingArousalOptionIds)}
           stepId={`encoding_${encodingPhase}`}
           onAdvance={onEncodingAdvance}
         />

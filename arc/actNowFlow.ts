@@ -107,15 +107,18 @@ export type ActNowStepId =
   | "need_selection"
   | "need_answering_action_choice"
   /**
-   * Contextual Learning + ARC Urge task, Part D step 1: the ARC Urge
-   * self-acceptance track's own pre-presence step -- "observing self
-   * and the situation where they acted on the urge," side-view
-   * imagery, before ARC Feel's own presence exercise even begins.
-   * Reached only via createArcUrgeAcceptanceSession's own explicit
-   * override (never ACT_NOW_STEP_ORDER[0]'s default start, the way
-   * every competing-urge-based session reaches competing_urge_check).
+   * ARC Acceptance Redesign task: the self-acceptance track's own pair,
+   * sitting between "acceptance" (now always reached right after
+   * dwelling, with a fixed mantra + fixed body-language, no negative-
+   * feeling-naming step before it at all for this mode) and
+   * "regulation" -- simultaneously marking pleasant and less-pleasant
+   * sensation regions on the body silhouette, then giving the
+   * less-pleasant ones room without resisting them, while attention to
+   * the pleasant ones is kept. `arc_urge_acceptance` mode only -- never
+   * reached by any other mode.
    */
-  | "side_view_imagery";
+  | "dual_attention_sensations"
+  | "accepting_unpleasant_sensations";
 
 /**
  * The step ids' own fixed display/lookup order -- used wherever a step
@@ -144,13 +147,14 @@ export const ACT_NOW_STEP_ORDER: readonly ActNowStepId[] = [
   "dwell_in_sensation",
   "choose_body_language",
   "acceptance",
+  "dual_attention_sensations",
+  "accepting_unpleasant_sensations",
   "acceptance_choice",
   "goal_feeling",
   "choose_positive_body_language",
   "regulation",
   "encoding",
   "ability_encoding",
-  "side_view_imagery",
   "ability_rating",
 ];
 
@@ -259,6 +263,18 @@ export interface ActNowSessionState {
   taskPhase: "mid_task" | "before_task" | "between_tasks" | null;
   /** Step `urge_body_mark` (capability track only): where on the body silhouette the trainee feels the urge to act. A THIRD, independent array type from contractionRegions/openingRegions above -- different semantics (the urge's own location, not an unpleasant-feeling sensation or a chosen body-language opening), same shared BodySilhouetteMap.tsx rendering. */
   urgeBodyMarks: UrgeBodyMarkSelection[];
+  /**
+   * ARC Acceptance Redesign task: step `dual_attention_sensations`
+   * (self-acceptance track only) -- two FULLY independent silhouette
+   * markings (same UrgeBodyMarkSelection shape/semantics as
+   * urgeBodyMarks above, its own 4th independent array type), one for
+   * where pleasant sensations are noticed, one for less-pleasant ones.
+   * Both stay readable at `accepting_unpleasant_sensations` (both
+   * highlighted together) and `regulation` (pleasant regions only,
+   * driving the attention-transfer instruction for this mode).
+   */
+  pleasantSensationRegions: UrgeBodyMarkSelection[];
+  unpleasantSensationRegions: UrgeBodyMarkSelection[];
   /** Step `need_selection` (capability track only): a catalog key (arc/needCatalog.ts) or null when only custom text was typed. */
   identifiedNeedKey: string | null;
   /** The trainee's own typed need, or null if a catalog entry was chosen/neither was given. Same mutual-exclusivity convention as selectedFeeling/customFeelingText. */
@@ -351,6 +367,8 @@ export function createActNowSession(
     personalMantraText: null,
     taskPhase: null,
     urgeBodyMarks: [],
+    pleasantSensationRegions: [],
+    unpleasantSensationRegions: [],
     identifiedNeedKey: null,
     customNeedText: null,
     needAnsweringActionId: null,
@@ -383,6 +401,16 @@ export function createActNowSession(
  *     "yes" always sets hasCompetingUrge and lands on
  *     competing_urge_stop -- no 0-10 rating step in between any more.)
  *   competing_urge_stop -> competing_urge_awareness -> competing_urge_outside_view -> presence_rating
+ *   ARC Acceptance Redesign task: mode "arc_urge_acceptance" starts
+ *     straight at presence_rating (createArcUrgeAcceptanceSession), with
+ *     a FIXED mantra + FIXED body-language already pre-filled (no
+ *     mantra_selection/choose_body_language question ever asked for this
+ *     mode). Its own path: presence_rating/cut_thought/.../sound_awareness
+ *     (unchanged) -> dwell_in_sensation (skipping unpleasant_feeling_check/
+ *     name entirely, same as the urge tracks skip to urge_body_mark) ->
+ *     acceptance -> dual_attention_sensations -> accepting_unpleasant_sensations
+ *     -> regulation -> encoding (mantra already set, so encodingPhase
+ *     starts at "spreading", skipping mantra_selection) -> null.
  *   presence_rating -> (<=5) cut_thought; (6-10 or unanswered) unpleasant_feeling_check
  *   cut_thought -> (presenceThoughtPresent === true) presence_dual_attention;
  *     (false or unanswered) widen_field
@@ -454,8 +482,6 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       // with) always continues into the existing competing-urge/
       // presence/feeling chain unchanged.
       return "competing_urge_check";
-    case "side_view_imagery":
-      return "presence_rating";
     case "competing_urge_check":
       return "presence_rating";
     case "competing_urge_stop":
@@ -471,7 +497,13 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       // skips only the presence-expansion sub-sequence -- never the
       // urge's own body location / need / replacement action, and never
       // the unpleasant-feeling question that has no meaning for an urge.
-      return session.mode === "arc_urge_capability" || session.hasCompetingUrge ? "urge_body_mark" : "unpleasant_feeling_check";
+      // ARC Acceptance Redesign task: the self-acceptance track has no
+      // unpleasant-feeling-naming concept any more either (never did a
+      // negative feeling need defining in advance for this mode) -- it
+      // skips straight to dwelling, same as the urge tracks skip to
+      // urge_body_mark.
+      if (session.mode === "arc_urge_capability" || session.hasCompetingUrge) return "urge_body_mark";
+      return session.mode === "arc_urge_acceptance" ? "dwell_in_sensation" : "unpleasant_feeling_check";
     case "cut_thought":
       // Presence/Encoding Upgrade task, Part A: "yes" walks the two new
       // intermediate steps; "no" (or, defensively, still-unanswered --
@@ -492,8 +524,10 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
       // Stage 11: a competing urge detected MID-TASK (hasCompetingUrge)
       // diverts the exact same way, WITHOUT mutating mode away from
       // "task" -- the urge-coping components run inline, in the same
-      // session, never a separate standalone exercise.
-      return session.mode === "arc_urge_capability" || session.hasCompetingUrge ? "urge_body_mark" : "unpleasant_feeling_check";
+      // session, never a separate standalone exercise. ARC Acceptance
+      // Redesign task: see presence_rating's own identical branch above.
+      if (session.mode === "arc_urge_capability" || session.hasCompetingUrge) return "urge_body_mark";
+      return session.mode === "arc_urge_acceptance" ? "dwell_in_sensation" : "unpleasant_feeling_check";
     case "urge_body_mark":
       return "need_selection";
     case "need_selection":
@@ -530,13 +564,24 @@ export function resolveNextStepForSession(session: ActNowSessionState): ActNowSt
     case "unpleasant_feeling_name":
       return "dwell_in_sensation";
     case "dwell_in_sensation":
-      return "choose_body_language";
+      // ARC Acceptance Redesign task: this mode never chooses a
+      // regulation body language at all (acceptance's own fixed one is
+      // pre-filled at session creation) -- straight to "acceptance".
+      return session.mode === "arc_urge_acceptance" ? "acceptance" : "choose_body_language";
     case "choose_body_language":
       return session.unpleasantFeelingChoice === "has_feeling" ? "acceptance" : "regulation";
     case "acceptance":
       // ARC Method Upgrade task, Part A: MOVED -- was "acceptance_choice".
       // Regulation now always happens right after body language is
       // chosen, before the reinforce-or-not decision is ever asked.
+      // ARC Acceptance Redesign task: the self-acceptance track's own
+      // dual-attention/accepting-unpleasant pair sits here instead,
+      // before regulation -- every other mode goes straight to
+      // regulation, unchanged.
+      return session.mode === "arc_urge_acceptance" ? "dual_attention_sensations" : "regulation";
+    case "dual_attention_sensations":
+      return "accepting_unpleasant_sensations";
+    case "accepting_unpleasant_sensations":
       return "regulation";
     case "acceptance_choice":
       // In-line positive feeling fix: the "has_feeling" path no longer
@@ -914,6 +959,23 @@ export function toggleUrgeBodyMark(marks: readonly UrgeBodyMarkSelection[], regi
 /** Thin session-level wrapper over toggleUrgeBodyMark above, mirroring toggleContractionRegion's own exact shape. */
 export function toggleUrgeBodyMarkRegion(session: ActNowSessionState, region: BodyScanRegion, side: BodyScanSide): ActNowSessionState {
   return { ...session, urgeBodyMarks: toggleUrgeBodyMark(session.urgeBodyMarks, region, side) };
+}
+
+/**
+ * ARC Acceptance Redesign task: step `dual_attention_sensations`'s own
+ * toggle, parameterized by which of the two independent sets ("kind")
+ * the tap edits -- same generic-by-slot style as toggleBodyLanguageOption
+ * above, reusing toggleUrgeBodyMark's own plain present/absent logic
+ * (these two fields share its exact UrgeBodyMarkSelection shape).
+ */
+export function toggleSensationAttentionRegion(
+  session: ActNowSessionState,
+  kind: "pleasant" | "unpleasant",
+  region: BodyScanRegion,
+  side: BodyScanSide
+): ActNowSessionState {
+  const field = kind === "pleasant" ? "pleasantSensationRegions" : "unpleasantSensationRegions";
+  return { ...session, [field]: toggleUrgeBodyMark(session[field], region, side) };
 }
 
 // --- Step "דמיון ובחירת שפת הגוף": the body-language options ---

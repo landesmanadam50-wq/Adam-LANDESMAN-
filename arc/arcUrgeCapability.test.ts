@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { createArcUrgeCapabilitySession } from "./arcUrgeCapability.ts";
 import {
   advanceActNowSession,
+  completeActNowSession,
   createActNowSession,
   resolveNextStepForSession,
   answerUnpleasantFeelingCheck,
@@ -140,6 +141,29 @@ test("between_tasks with the action SKIPPED: reaches encoding with EMPTY action-
   assert.equal(resolveEncodingCapabilityImageryMantra(session.taskPhase, session.firstActionText, session.needAnsweringActionText), "", "the one documented skip-imagery exception -- never invented text, never falling back to firstActionText either");
   assert.equal(session.resolvedFeelingMantra, "אתה מאפשר לעצמך להרגיש מסוגל", "mantra reinforcement is a completely independent mechanism -- the action skip must never suppress it");
   assert.equal(resolveEncodingSpreadMantra(resolveFeelingLabel("capability", session.selectedFeeling, session.customFeelingText)), "אתה שם לב לגוף ומאפשר לתחושת המסוגלות להתפשט בתוכו.", "spreading text likewise stays normal");
+});
+
+/**
+ * ARC Acceptance Redesign task's own section 4 ("where did the delay
+ * timer go?"): a real, behavioral (never source-string) proof that
+ * finishing an ARC Urge capability exercise WITH a chosen replacement
+ * action leaves the session in exactly the state
+ * live/ActNowFlowScreen.tsx's finishFlow -> openNeedAnsweringActionDurationPhase
+ * reads to decide whether to open the end-of-exercise duration/timer
+ * screen -- `completed.needAnsweringActionId && !completed.needAnsweringActionSkipped`
+ * (mirrored here, since that function itself lives in the screen, not
+ * this pure engine). Confirms the mechanism was never removed: a
+ * trainee who actually picks a replacement action (never taps "המשך
+ * בלי לבחור") always gets the timer; one who skips never does -- which
+ * is the one real gap this task found (a discoverability issue with
+ * the skip button, not a missing/broken feature).
+ */
+test("the end-of-exercise duration/timer screen's own precondition (a real, non-skipped need-answering action) is satisfied by a normal walk that chooses one, and only that walk", () => {
+  const chosen = completeActNowSession(walkToEncoding("between_tasks", { reinforceFeeling: false, chooseAction: true }), NOW);
+  assert.ok(!!chosen.needAnsweringActionId && !chosen.needAnsweringActionSkipped, "openNeedAnsweringActionDurationPhase's own guard must pass for a chosen (never skipped) action");
+
+  const skipped = completeActNowSession(walkToEncoding("between_tasks", { reinforceFeeling: false, chooseAction: false }), NOW);
+  assert.ok(!(!!skipped.needAnsweringActionId && !skipped.needAnsweringActionSkipped), "the guard must fail when the action was skipped -- no timer screen, by design, not a bug");
 });
 
 test("between_tasks with neither the feeling reinforced NOR an action chosen: still reaches encoding (never gets stuck), with both action-imagery and mantra/spreading empty -- an exercise with nothing left to imagine or reinforce is still a complete, valid walk", () => {

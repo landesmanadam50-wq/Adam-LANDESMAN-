@@ -48,8 +48,24 @@ export const ACT_NOW_STEP_COPY: Record<ActNowStepId, ActNowStepCopy> = {
   // dwell_in_sensation path (regulation-only), never via goal_feeling's
   // own redirect any more -- copy reframed accordingly, no mode
   // branching needed (same question for every mode that reaches it).
+  // ARC Acceptance Redesign task: the self-acceptance track never
+  // reaches this step at all any more (dwell_in_sensation routes it
+  // straight to "acceptance" instead -- see resolveAcceptanceInstruction
+  // below for that mode's own fixed-mantra/fixed-body-language copy).
   choose_body_language: { instruction: "דמיון ובחירת שפת הגוף", question: "איזה שינוי בשפת הגוף יכול לעזור לך להרגיש מאוזן יותר כרגע?" },
   acceptance: { instruction: "שים לב גם לאזורים המכווצים, אם ישנם, וגם לפתיחה" },
+  // ARC Acceptance Redesign task: the self-acceptance track's own pair,
+  // sitting between "acceptance" and "regulation" -- see
+  // resolveAcceptanceInstruction/resolveRegulationInstruction below for
+  // this mode's own mode-aware copy at those two steps. Never reached
+  // by any other mode.
+  dual_attention_sensations: {
+    instruction: "שים לב בו-זמנית לתחושות נעימות ולתחושות פחות נעימות בגוף.",
+    question: "סמן את האזורים שבהם אתה מרגיש כל סוג תחושה (רשות).",
+  },
+  accepting_unpleasant_sensations: {
+    instruction: "אתה נותן מקום לתחושות הפחות נעימות, בלי להתנגד להן ובלי לנסות להעלים אותן בכוח, ובו-בזמן שומר על תשומת הלב לתחושות הנעימות.",
+  },
   acceptance_choice: { instruction: "", question: "מה עכשיו?" },
   // ARC Method Upgrade task, Part A: the question itself is now
   // mode-aware -- see resolveGoalFeelingQuestion below, which
@@ -71,13 +87,6 @@ export const ACT_NOW_STEP_COPY: Record<ActNowStepId, ActNowStepCopy> = {
   urge_body_mark: { instruction: "", question: "סמן בסימולציית הגוף את האזור שבו אתה מרגיש את הרצון לפעול על פי הדחף." },
   need_selection: { instruction: "", question: "על איזה צורך הדחף שלך מנסה לענות?" },
   need_answering_action_choice: { instruction: "", question: "איזו פעולה אחרת יכולה לענות על הצורך שלך?" },
-  // Contextual Learning + ARC Urge task, Part D step 1: the ARC Urge
-  // self-acceptance track's own pre-presence step. Instruction only
-  // (no question) -- renderSideViewImagery (a later stage) reuses
-  // renderCompetingUrgeStep's exact "fixed instruction text passed as
-  // the mantra prop" pattern, never ActNowCircleStepRenderer's own
-  // resolvedFeelingMantra (still blank at this point in the flow).
-  side_view_imagery: { instruction: "אתה מתבונן בעצמך ובמצב שבו פעלת לפי הדחף, מהצד." },
   // MethodUnify task, Phase 1/2: ARC Act's own first question -- only
   // ever reached when the task identity has a configured
   // requiredAbilityLevel (the screen layer skips straight to
@@ -132,3 +141,44 @@ export function resolveGoalFeelingQuestion(mode: "task" | "feel" | "arc_urge_cap
   if (mode === "arc_urge_capability" || mode === "arc_urge_acceptance") return "איזה רגש תרצה לחזק כדי להתמודד עם הדחף?";
   return "איזה רגש תרצה לחזק כדי שיתרום לביצוע הפעולה?";
 }
+
+/**
+ * ARC Acceptance Redesign task: "acceptance"'s own mode-aware
+ * instruction -- the self-acceptance track's fixed body-language
+ * (placing a hand on the chest, over the heart) is already pre-filled
+ * by createArcUrgeAcceptanceSession by the time this step is reached,
+ * and the circle's own `mantra` prop already shows the fixed mantra in
+ * big text, so this instruction only ever frames the gesture itself,
+ * never repeats the mantra's own words. Every other mode keeps
+ * ACT_NOW_STEP_COPY.acceptance's plain instruction, unchanged.
+ */
+export function resolveAcceptanceInstruction(mode: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance"): string {
+  if (mode === "arc_urge_acceptance") return "אתה מניח יד על החזה, מעל הלב, ומאפשר לעצמך לקבל ולהרגיש חמלה.";
+  return ACT_NOW_STEP_COPY.acceptance.instruction;
+}
+
+/**
+ * ARC Acceptance Redesign task: "regulation"'s own mode-aware
+ * instruction -- for the self-acceptance track this step is reframed
+ * as gradually transferring attention between the pleasant sensations
+ * marked at dual_attention_sensations, in their different body
+ * regions (never "deepen the opening," which has no body-language
+ * selection behind it for this mode any more). Every other mode keeps
+ * ACT_NOW_STEP_COPY.regulation's plain instruction, unchanged.
+ */
+export function resolveRegulationInstruction(mode: "task" | "feel" | "arc_urge_capability" | "arc_urge_acceptance"): string {
+  if (mode === "arc_urge_acceptance") return "אתה מעביר בהדרגה את תשומת הלב בין התחושות הנעימות, באזורים השונים בגוף.";
+  return ACT_NOW_STEP_COPY.regulation.instruction;
+}
+
+/**
+ * ARC Acceptance Redesign task: encoding's own "imagery" sub-phase
+ * content for `arc_urge_acceptance` only -- merges the old standalone
+ * "side_view_imagery" step's self-observation-from-outside framing
+ * (now deleted as its own step) into this track's compassion-spreading
+ * finale, per the redesigned 7-stage spec's own closing stage. Every
+ * other mode is unaffected -- see
+ * live/components/ActNowCircleStepRenderer.tsx's own per-mode imagery
+ * selection.
+ */
+export const ARC_ACCEPTANCE_ENCODING_IMAGERY_TEXT = "אתה מתבונן בעצמך ובמצב שבו פעלת לפי הדחף, מהצד, ומעניק לעצמך חמלה וקבלה.";

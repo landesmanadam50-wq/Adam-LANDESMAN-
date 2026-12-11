@@ -47,9 +47,9 @@ import { resolveBodyLanguageInstructionLines } from "./bodyLanguageSecondPersonC
 
 const NOW = "2026-11-10T08:00:00.000Z";
 
-test("ACT_NOW_STEP_ORDER has exactly 26 steps (the original 19, plus Contextual Learning + ARC Urge task's own urge_body_mark/need_selection/need_answering_action_choice/side_view_imagery, plus the ARC Method Upgrade task's own choose_positive_body_language, plus the MethodUnify task's own ability_encoding/ability_rating -- the ARC Urge Choice Algorithm task's own competing_urge_intensity was later removed by the \"remove the urge-intensity question\" fix), in the display/lookup order, with no duplicates", () => {
-  assert.equal(ACT_NOW_STEP_ORDER.length, 26);
-  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 26);
+test("ACT_NOW_STEP_ORDER has exactly 27 steps (the original 19, plus Contextual Learning + ARC Urge task's own urge_body_mark/need_selection/need_answering_action_choice, plus the ARC Method Upgrade task's own choose_positive_body_language, plus the MethodUnify task's own ability_encoding/ability_rating, plus the ARC Acceptance Redesign task's own dual_attention_sensations/accepting_unpleasant_sensations -- the ARC Urge Choice Algorithm task's own competing_urge_intensity was later removed by the \"remove the urge-intensity question\" fix, and side_view_imagery was removed/folded into encoding's own imagery sub-phase by the ARC Acceptance Redesign task), in the display/lookup order, with no duplicates", () => {
+  assert.equal(ACT_NOW_STEP_ORDER.length, 27);
+  assert.equal(new Set(ACT_NOW_STEP_ORDER).size, 27);
   assert.deepEqual(ACT_NOW_STEP_ORDER, [
     "competing_urge_check",
     "competing_urge_stop",
@@ -69,16 +69,17 @@ test("ACT_NOW_STEP_ORDER has exactly 26 steps (the original 19, plus Contextual 
     "dwell_in_sensation",
     "choose_body_language",
     "acceptance",
+    "dual_attention_sensations",
+    "accepting_unpleasant_sensations",
     "acceptance_choice",
     "goal_feeling",
     "choose_positive_body_language",
     "regulation",
     "encoding",
     "ability_encoding",
-    "side_view_imagery",
     "ability_rating",
   ]);
-  // side_view_imagery/ability_rating are deliberately appended at the END, never [0] -- createActNowSession's own default `currentStep: ACT_NOW_STEP_ORDER[0]` must stay "competing_urge_check" for every mode; createArcUrgeAcceptanceSession overrides currentStep explicitly instead, exactly like createArcUrgeCapabilitySession already does for its own opening step, and the MethodUnify task's own screen layer does the same for ability_rating.
+  // ability_rating is deliberately appended at the END, never [0] -- createActNowSession's own default `currentStep: ACT_NOW_STEP_ORDER[0]` must stay "competing_urge_check" for every mode; createArcUrgeAcceptanceSession/createArcUrgeCapabilitySession both override currentStep explicitly instead, and the MethodUnify task's own screen layer does the same for ability_rating.
   assert.equal(ACT_NOW_STEP_ORDER[0], "competing_urge_check");
   assert.ok(!ACT_NOW_STEP_ORDER.includes("goal_first_action" as never));
   assert.ok(!ACT_NOW_STEP_ORDER.includes("goal_desired_success" as never));
@@ -280,8 +281,26 @@ function atStep(step: ActNowSessionState["currentStep"], overrides: Partial<ActN
   return { ...createActNowSession("task-1", NOW), currentStep: step, ...overrides };
 }
 
-test("side_view_imagery (ARC Urge self-acceptance track's own pre-presence step, Part D step 1) advances directly to presence_rating, the flow's own real first adaptive question -- never visiting the competing-urge gate at all", () => {
-  assert.equal(resolveNextStepForSession(atStep("side_view_imagery")), "presence_rating");
+test("ARC Acceptance Redesign task: presence_rating/sound_awareness both divert mode arc_urge_acceptance straight to dwell_in_sensation, never unpleasant_feeling_check -- the one mode check urge_body_mark's own diversion already has, now joined by a second arc_urge_acceptance-only branch", () => {
+  assert.equal(resolveNextStepForSession(atStep("presence_rating", { mode: "arc_urge_acceptance", presenceRating: 8 })), "dwell_in_sensation");
+  assert.equal(resolveNextStepForSession(atStep("sound_awareness", { mode: "arc_urge_acceptance" })), "dwell_in_sensation");
+  // Every other mode is completely unaffected by this new branch.
+  assert.equal(resolveNextStepForSession(atStep("presence_rating", { mode: "feel", presenceRating: 8 })), "unpleasant_feeling_check");
+  assert.equal(resolveNextStepForSession(atStep("sound_awareness", { mode: "task" })), "unpleasant_feeling_check");
+});
+
+test("ARC Acceptance Redesign task: dwell_in_sensation skips choose_body_language entirely for mode arc_urge_acceptance (straight to acceptance -- the body language there is FIXED, never chosen), but is completely unchanged for every other mode", () => {
+  assert.equal(resolveNextStepForSession(atStep("dwell_in_sensation", { mode: "arc_urge_acceptance" })), "acceptance");
+  assert.equal(resolveNextStepForSession(atStep("dwell_in_sensation", { mode: "task" })), "choose_body_language");
+  assert.equal(resolveNextStepForSession(atStep("dwell_in_sensation", { mode: "feel" })), "choose_body_language");
+});
+
+test("ARC Acceptance Redesign task: acceptance -> dual_attention_sensations -> accepting_unpleasant_sensations -> regulation is this mode's own new sub-sequence, sitting between the existing acceptance and regulation steps; every other mode still goes straight from acceptance to regulation, unchanged", () => {
+  assert.equal(resolveNextStepForSession(atStep("acceptance", { mode: "arc_urge_acceptance" })), "dual_attention_sensations");
+  assert.equal(resolveNextStepForSession(atStep("dual_attention_sensations", { mode: "arc_urge_acceptance" })), "accepting_unpleasant_sensations");
+  assert.equal(resolveNextStepForSession(atStep("accepting_unpleasant_sensations", { mode: "arc_urge_acceptance" })), "regulation");
+  assert.equal(resolveNextStepForSession(atStep("acceptance", { mode: "task" })), "regulation");
+  assert.equal(resolveNextStepForSession(atStep("acceptance", { mode: "feel" })), "regulation");
 });
 
 test("presence_rating branches on the rating: <=5 goes to cut_thought, 6-10 (or unanswered) goes to unpleasant_feeling_check", () => {

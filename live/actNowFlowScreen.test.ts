@@ -363,21 +363,28 @@ test("ARC Method Upgrade task, Part B: encoding is a two-sub-phase local flow (s
   assert.ok(fnIndex !== -1);
   // Widened repeatedly as this ternary grew across several stages --
   // see git history for the exact prior widenings. ARC Method Upgrade
-  // task, Part B: widened again (4200 -> 6900) for the combined
-  // spreading content, the per-mode imagery rewrite, and the two new
-  // in-context like rows appended after the circle.
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 6900);
+  // task, Part B: widened to 6900 for the combined spreading content,
+  // the per-mode imagery rewrite, and the two new in-context like rows
+  // appended after the circle. ARC Acceptance Redesign task: widened
+  // again (6900 -> 7200) for the isSelfAcceptance mode branch added to
+  // both spreadingLines and imageryText, plus the encoding circle's
+  // own mode-aware region/arousal source swap.
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 7200);
   assert.ok(fnBody.includes("const hasReinforcedFeeling = !!(session.selectedFeeling || session.customFeelingText?.trim());"));
+  assert.ok(fnBody.includes('const isSelfAcceptance = mode === "arc_urge_acceptance";'));
   assert.ok(
     fnBody.includes(
-      "const spreadingLines = hasReinforcedFeeling\n      ? [...resolveBodyLanguageInstructionLines(session.selectedPositiveBodyLanguageOptionIds), resolveEncodingSpreadMantra(feelingLabel)]\n      : [];"
+      "const spreadingLines = isSelfAcceptance\n      ? [...resolveBodyLanguageInstructionLines(session.selectedBodyLanguageOptionIds), resolveEncodingSpreadMantra(\"חמלה\")]\n      : hasReinforcedFeeling\n      ? [...resolveBodyLanguageInstructionLines(session.selectedPositiveBodyLanguageOptionIds), resolveEncodingSpreadMantra(feelingLabel)]\n      : [];"
     )
   );
-  assert.ok(fnBody.includes('mode === "feel" || mode === "arc_urge_acceptance"\n        ? ""'));
+  assert.ok(fnBody.includes("const imageryText = isSelfAcceptance\n      ? ARC_ACCEPTANCE_ENCODING_IMAGERY_TEXT"));
+  assert.ok(fnBody.includes(': mode === "feel"\n      ? ""'));
   assert.ok(fnBody.includes(': mode === "arc_urge_capability"'));
   assert.ok(fnBody.includes("? resolveEncodingCapabilityImageryMantra(session.taskPhase, session.firstActionText, session.needAnsweringActionText)"));
   assert.ok(fnBody.includes(": resolveEncodingImageryMantra(session.firstActionText, session.desiredSuccessText, hasReinforcedFeeling);"));
   assert.ok(fnBody.includes('const belowCircleLines = encodingPhase === "spreading" ? spreadingLines : imageryText ? [imageryText] : [];'));
+  assert.ok(fnBody.includes("const encodingOpeningRegions = isSelfAcceptance ? session.openingRegions : session.positiveOpeningRegions;"));
+  assert.ok(fnBody.includes("const encodingArousalOptionIds = isSelfAcceptance ? session.selectedBodyLanguageOptionIds : session.selectedPositiveBodyLanguageOptionIds;"));
   assert.ok(
     circleStepRenderer.includes(
       'import {\n  ACT_NOW_BODY_LANGUAGE_OPTIONS,\n  resolveBodyLanguageArousalMode,\n  resolveEncodingCapabilityImageryMantra,\n  resolveEncodingImageryMantra,\n} from "../../arc/actNowFlow.ts";'
@@ -415,7 +422,8 @@ test("ARC Method Upgrade task, Part B: encoding is a two-sub-phase local flow (s
 
 test("ARC Method Upgrade task, Part B: encoding's own two in-context likes -- positive body language (one row per selectedPositiveBodyLanguageOptionIds, naturally absent when empty) and the personal mantra (always shown, guarded only on personalMantraId existing)", () => {
   const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "encoding") {');
-  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 7600);
+  // ARC Acceptance Redesign task: widened (7600 -> 8600), same reason as the previous test's own widening.
+  const fnBody = circleStepRenderer.slice(fnIndex, fnIndex + 8600);
   assert.ok(fnBody.includes("session.selectedPositiveBodyLanguageOptionIds.length > 0 && ("));
   assert.ok(fnBody.includes("session.selectedPositiveBodyLanguageOptionIds.map((optionId) => {"));
   assert.ok(fnBody.includes("onPress={() => onLikePositiveBodyLanguage(optionId)}"));
@@ -602,6 +610,12 @@ test("every ArcBodyMantraCircle call (the circle-driven steps, encoding, and the
     arousalModeOccurrences += source.split(
       'arousalMode={resolveBodyLanguageArousalMode(\n            session.selectedAbilityBodyLanguageOptionId && session.selectedAbilityBodyLanguageOptionId !== "custom" ? [session.selectedAbilityBodyLanguageOptionId] : []\n          )}'
     ).length - 1;
+    // ARC Acceptance Redesign task: encoding's own circle now reads
+    // from a LOCAL derived variable (mode-aware -- the regulation slot
+    // for arc_urge_acceptance, the positive slot for every other mode)
+    // instead of a literal session field path -- a fifth, separate
+    // arousalMode spelling to count alongside the four above.
+    arousalModeOccurrences += source.split("arousalMode={resolveBodyLanguageArousalMode(encodingArousalOptionIds)}").length - 1;
   }
   assert.ok(occurrences >= 3, "expected at least the circle-step, encoding, and ARC Manifest pages' ArcBodyMantraCircle calls");
   assert.equal(arousalModeOccurrences, occurrences, "every ArcBodyMantraCircle call must pass arousalMode");
@@ -1209,19 +1223,31 @@ test("\"remove the urge-intensity question\" fix: renderCompetingUrgeIntensity/h
   assert.ok(screen.includes('import { createArcUrgeCapabilitySession } from "../arc/arcUrgeCapability.ts";'), "resolveUrgeTaskPhase was ONLY ever used by the now-deleted handler -- it must stay dropped from the import too");
 });
 
-// --- ARC Urge self-acceptance track, Part D step 1 ---
+// --- ARC Acceptance Redesign task: the self-acceptance track's own dual-attention/accepting-unpleasant pair ---
 
-test("renderSideViewImagery exists, is wired to session.currentStep === \"side_view_imagery\" in the main render chain, renders ArcBodyMantraCircle with stage=\"acceptance_part_two\" and the step's own instruction text, and never touches ActNowCircleStepRenderer", () => {
-  assert.ok(screen.includes("function renderSideViewImagery()"));
-  assert.ok(screen.includes('{session.currentStep === "side_view_imagery" && renderSideViewImagery()}'));
-  const fnIndex = screen.indexOf("function renderSideViewImagery()");
-  const fnBody = screen.slice(fnIndex, screen.indexOf("function renderCompetingUrgeCheck()", fnIndex));
-  assert.ok(fnBody.includes("<ArcBodyMantraCircle"));
-  assert.ok(fnBody.includes('stage="acceptance_part_two"'));
-  assert.ok(fnBody.includes("mantra={copy.instruction}"));
-  assert.ok(!fnBody.includes("session.resolvedFeelingMantra"), "this step renders before goal_feeling resolves a feeling mantra, so it must never read it");
-  assert.ok(!circleStepRenderer.includes("side_view_imagery"), "the shared ActNowCircleStepRenderer must stay fully untouched by this step");
-  assert.ok(!dwellStepRenderer.includes("side_view_imagery"));
+test("renderDualAttentionSensations/renderAcceptingUnpleasantSensations both exist, are wired to their own currentStep in the main render chain, and never touch ActNowCircleStepRenderer -- side_view_imagery/renderSideViewImagery are both fully gone", () => {
+  assert.ok(screen.includes("function renderDualAttentionSensations()"));
+  assert.ok(screen.includes("function renderAcceptingUnpleasantSensations()"));
+  assert.ok(screen.includes('{session.currentStep === "dual_attention_sensations" && renderDualAttentionSensations()}'));
+  assert.ok(screen.includes('{session.currentStep === "accepting_unpleasant_sensations" && renderAcceptingUnpleasantSensations()}'));
+  assert.ok(!screen.includes("renderSideViewImagery"));
+  assert.ok(!screen.includes("side_view_imagery"));
+
+  const dualFnIndex = screen.indexOf("function renderDualAttentionSensations()");
+  const dualFnBody = screen.slice(dualFnIndex, screen.indexOf("function renderAcceptingUnpleasantSensations()", dualFnIndex));
+  assert.ok(dualFnBody.includes("<BodyMapMagnifier"));
+  assert.ok(dualFnBody.includes("toggleSensationAttentionRegion"));
+  assert.ok(dualFnBody.includes("resolveSelectedColorForRegion"));
+
+  const acceptingFnIndex = screen.indexOf("function renderAcceptingUnpleasantSensations()");
+  const acceptingFnBody = screen.slice(acceptingFnIndex, screen.indexOf("function renderCompetingUrgeCheck()", acceptingFnIndex));
+  assert.ok(acceptingFnBody.includes("<ArcBodyMantraCircle"));
+  assert.ok(acceptingFnBody.includes('stage="acceptance_part_two"'));
+  assert.ok(acceptingFnBody.includes("mantra={copy.instruction}"));
+
+  assert.ok(!circleStepRenderer.includes("dual_attention_sensations"), "the shared ActNowCircleStepRenderer must stay untouched by these two new steps themselves (it IS touched by encoding's own acceptance-mode content, tested separately)");
+  assert.ok(!circleStepRenderer.includes("accepting_unpleasant_sensations"));
+  assert.ok(!dwellStepRenderer.includes("dual_attention_sensations"));
 });
 
 test("the gate is reached from a genuinely fresh session (createActNowSession's own generic ACT_NOW_STEP_ORDER[0] read) with zero changes needed to the mount effect's 3 existing branches, and taskId threads through unchanged", () => {
@@ -1487,8 +1513,12 @@ test("every encoding sub-screen passes its own stepId to ArcBodyMantraCircle, so
   assert.ok(circleStepRenderer.includes('stepId="ability_encoding"'));
 });
 
-test("with no positive feeling to reinforce (ARC Act / ARC Urge going straight to action), the screen passes an effective encoding phase of 'imagery' -- no mantra question, no empty spreading screen -- and handleEncodingAdvance reads that same effective phase", () => {
-  assert.ok(screen.includes('const effectiveEncodingPhase: EncodingPhase = session && session.currentStep === "encoding" && shouldSkipFeelingEncoding(session) ? "imagery" : encodingPhase;'));
+test("with no positive feeling to reinforce (ARC Act / ARC Urge going straight to action), the screen passes an effective encoding phase of 'imagery' -- no mantra question, no empty spreading screen -- and handleEncodingAdvance reads that same effective phase; ARC Acceptance Redesign task: mode arc_urge_acceptance instead gets an effective phase of 'spreading' while still on the raw 'mantra_selection' state, since its own mantra is fixed and never chosen", () => {
+  assert.ok(
+    screen.includes(
+      'const effectiveEncodingPhase: EncodingPhase =\n    session && session.currentStep === "encoding" && shouldSkipFeelingEncoding(session)\n      ? "imagery"\n      : session && session.currentStep === "encoding" && session.mode === "arc_urge_acceptance" && encodingPhase === "mantra_selection"\n      ? "spreading"\n      : encodingPhase;'
+    )
+  );
   assert.ok(screen.includes("encodingPhase={effectiveEncodingPhase}"));
   const handlerIndex = screen.indexOf("function handleEncodingAdvance()");
   assert.ok(screen.slice(handlerIndex, handlerIndex + 200).includes('if (effectiveEncodingPhase === "spreading") {'));

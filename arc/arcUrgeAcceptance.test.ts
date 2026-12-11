@@ -1,128 +1,120 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { createArcUrgeAcceptanceSession } from "./arcUrgeAcceptance.ts";
+import { ARC_ACCEPTANCE_FIXED_BODY_LANGUAGE_OPTION_ID, ARC_ACCEPTANCE_FIXED_MANTRA_ID, ARC_ACCEPTANCE_FIXED_MANTRA_TEXT, createArcUrgeAcceptanceSession } from "./arcUrgeAcceptance.ts";
 import {
   advanceActNowSession,
-  answerUnpleasantFeelingCheck,
-  setFeelingSelection,
+  resolveOpeningRegionsForBodyLanguageOptions,
   setPresenceRating,
-  setUnpleasantFeelingName,
-  toggleBodyLanguageOption,
+  toggleSensationAttentionRegion,
 } from "./actNowFlow.ts";
 import type { ActNowSessionState } from "./actNowFlow.ts";
-import { resolveEncodingSpreadMantra, resolveFeelingLabel, resolveFeelingMantra } from "./feelingCatalog.ts";
+import { ARC_ACCEPTANCE_ENCODING_IMAGERY_TEXT } from "./actNowCopy.ts";
+import { resolveEncodingSpreadMantra } from "./feelingCatalog.ts";
 
 const NOW = "2026-11-10T08:00:00.000Z";
 
-test("createArcUrgeAcceptanceSession creates a task-less session (mode arc_urge_acceptance, taskId null), starting at side_view_imagery -- never the competing-urge gate at all", () => {
+test("createArcUrgeAcceptanceSession creates a task-less session (mode arc_urge_acceptance, taskId null), starting straight at presence_rating -- never the competing-urge gate, never a pre-presence step -- with a FIXED mantra and FIXED body-language already pre-filled, never chosen by the trainee", () => {
   const session = createArcUrgeAcceptanceSession(NOW);
   assert.equal(session.mode, "arc_urge_acceptance");
   assert.equal(session.taskId, null);
-  assert.equal(session.currentStep, "side_view_imagery");
+  assert.equal(session.currentStep, "presence_rating");
   assert.equal(session.startedAt, NOW);
   assert.equal(session.taskPhase, null, "taskPhase is a capability-track-only concept -- irrelevant here, left at its default");
-});
-
-test("side_view_imagery advances directly to presence_rating -- ARC Feel's own real first adaptive question, same as this track reuses the entire existing 'has_feeling' path structurally unchanged", () => {
-  const session = advanceActNowSession(createArcUrgeAcceptanceSession(NOW));
-  assert.equal(session.currentStep, "presence_rating");
+  assert.equal(session.personalMantraId, ARC_ACCEPTANCE_FIXED_MANTRA_ID);
+  assert.equal(session.personalMantraText, ARC_ACCEPTANCE_FIXED_MANTRA_TEXT);
+  assert.deepEqual(session.selectedBodyLanguageOptionIds, [ARC_ACCEPTANCE_FIXED_BODY_LANGUAGE_OPTION_ID]);
+  assert.deepEqual(session.openingRegions, resolveOpeningRegionsForBodyLanguageOptions([ARC_ACCEPTANCE_FIXED_BODY_LANGUAGE_OPTION_ID]));
+  assert.deepEqual(session.pleasantSensationRegions, []);
+  assert.deepEqual(session.unpleasantSensationRegions, []);
 });
 
 /**
- * Contextual Learning + ARC Urge task, Part D step 26 (end-to-end
- * regression): walks the acceptance track's own full step graph from a
- * genuinely fresh session all the way to "encoding", via the real
- * advanceActNowSession/answerUnpleasantFeelingCheck/setFeelingSelection
- * path (positive-feeling-right-after-regulation fix: chosen on
- * unpleasant_feeling_name's own combined screen, never via a separate
- * acceptance_choice/goal_feeling detour) -- never a hand-constructed
- * session, mirroring
- * arc/arcUrgeCapability.test.ts's own walkToEncoding discipline so a
- * routing mistake in resolveNextStepForSession's own "has_feeling" path
- * would fail this walk, not just an isolated unit test of one case.
+ * ARC Acceptance Redesign task (end-to-end regression): walks the
+ * redesigned acceptance track's own full step graph from a genuinely
+ * fresh session all the way to "encoding", via the real
+ * advanceActNowSession path -- never a hand-constructed session, so a
+ * routing mistake in resolveNextStepForSession's own arc_urge_acceptance
+ * cases would fail this walk, not just an isolated unit test of one
+ * case. Mirrors arc/arcUrgeCapability.test.ts's own walkToEncoding
+ * discipline.
  */
 function walkToEncoding(): ActNowSessionState {
   let session = createArcUrgeAcceptanceSession(NOW);
-  assert.equal(session.currentStep, "side_view_imagery");
-  session = advanceActNowSession(session); // -> presence_rating
   assert.equal(session.currentStep, "presence_rating");
   session = setPresenceRating(session, 3); // <=5, so the full presence sub-sequence is walked
   session = advanceActNowSession(session); // -> cut_thought
   session = advanceActNowSession(session); // presenceThoughtPresent still null -> widen_field
   assert.equal(session.currentStep, "widen_field");
   session = advanceActNowSession(session); // -> sound_awareness
-  session = advanceActNowSession(session); // -> unpleasant_feeling_check (never urge_body_mark -- that diversion is capability-only)
-  assert.equal(session.currentStep, "unpleasant_feeling_check");
-  session = answerUnpleasantFeelingCheck(session, "has_feeling");
-  assert.equal(session.currentStep, "unpleasant_feeling_name");
-  session = setUnpleasantFeelingName(session, "בושה"); // a SELF_CRITICISM_FEELINGS label, never a UNPLEASANT_FEELINGS one
-  // Positive-feeling-right-after-regulation fix: chosen right here, on
-  // this same combined screen -- never a separate acceptance_choice/
-  // goal_feeling detour later.
-  session = setFeelingSelection(session, "self_compassion", null);
-  session = advanceActNowSession(session); // -> dwell_in_sensation
+  session = advanceActNowSession(session); // -> dwell_in_sensation -- never unpleasant_feeling_check/urge_body_mark; this mode has no negative-feeling concept at all any more
   assert.equal(session.currentStep, "dwell_in_sensation");
-  session = advanceActNowSession(session); // -> choose_body_language
-  assert.equal(session.currentStep, "choose_body_language");
-  session = toggleBodyLanguageOption(session, "regulation", "open_hands");
-  session = advanceActNowSession(session); // unpleasantFeelingChoice === "has_feeling" -> acceptance, never regulation directly
+  session = advanceActNowSession(session); // -> acceptance, skipping choose_body_language entirely -- the body language here is FIXED, never chosen
   assert.equal(session.currentStep, "acceptance");
-  session = advanceActNowSession(session); // ARC Method Upgrade task, Part A: acceptance -> regulation (moved before acceptance_choice)
+  session = advanceActNowSession(session); // -> dual_attention_sensations
+  assert.equal(session.currentStep, "dual_attention_sensations");
+  session = toggleSensationAttentionRegion(session, "pleasant", "scanChest", null);
+  session = toggleSensationAttentionRegion(session, "unpleasant", "scanAbdomen", null);
+  session = advanceActNowSession(session); // -> accepting_unpleasant_sensations
+  assert.equal(session.currentStep, "accepting_unpleasant_sensations");
+  session = advanceActNowSession(session); // -> regulation
   assert.equal(session.currentStep, "regulation");
-  session = advanceActNowSession(session); // Unified feeling question task: the body language chosen after dwelling already strengthens the positive feeling -> encoding directly, no second body-language question
+  session = advanceActNowSession(session); // -> encoding (no mantra question for this mode, no second body-language question either)
   assert.equal(session.currentStep, "encoding");
-  assert.deepEqual(session.selectedPositiveBodyLanguageOptionIds, ["open_hands"], "encoding follows the same body language");
   return session;
 }
 
-test("the full 'has_feeling' path reaches encoding with the self-criticism name set, the self-acceptance feeling's own mantra/spread resolved correctly, and the body-language selection carried through -- never reusing SUPPORTIVE_FEELINGS/UNPLEASANT_FEELINGS for either resolution", () => {
+test("the redesigned full path reaches encoding with the FIXED mantra/body-language untouched throughout, and both independent pleasant/unpleasant region markings preserved", () => {
   const session = walkToEncoding();
-  assert.equal(session.unpleasantFeelingName, "בושה");
-  assert.equal(session.selectedFeeling, "self_compassion");
-  assert.equal(resolveFeelingMantra("selfAcceptance", session.selectedFeeling, session.customFeelingText), "אתה מאפשר לעצמך לגלות חמלה כלפי עצמך");
-  assert.equal(session.resolvedFeelingMantra, "אתה מאפשר לעצמך לגלות חמלה כלפי עצמך", "setFeelingSelection must resolve against SELF_ACCEPTANCE_FEELINGS for this mode, not SUPPORTIVE_FEELINGS");
-  assert.equal(resolveFeelingLabel("selfAcceptance", session.selectedFeeling, session.customFeelingText), "חמלה עצמית");
-  // self_compassion/"חמלה עצמית" deliberately reuses SUPPORTIVE_FEELINGS' own key/label/mantra, so the EXISTING
-  // ENCODING_SPREAD_MANTRA_OVERRIDES entry for that label keeps applying with no new override needed.
-  assert.equal(resolveEncodingSpreadMantra(resolveFeelingLabel("selfAcceptance", session.selectedFeeling, session.customFeelingText)), "אתה שם לב לגוף ומאפשר לתחושת החמלה העצמית להתפשט בתוכו.");
-  assert.deepEqual(session.selectedBodyLanguageOptionIds, ["open_hands"]);
+  assert.equal(session.personalMantraId, ARC_ACCEPTANCE_FIXED_MANTRA_ID, "the mantra is never re-chosen or reset anywhere along this walk");
+  assert.equal(session.personalMantraText, ARC_ACCEPTANCE_FIXED_MANTRA_TEXT);
+  assert.deepEqual(session.selectedBodyLanguageOptionIds, [ARC_ACCEPTANCE_FIXED_BODY_LANGUAGE_OPTION_ID]);
+  assert.deepEqual(session.pleasantSensationRegions, [{ region: "scanChest", side: null }]);
+  assert.deepEqual(session.unpleasantSensationRegions, [{ region: "scanAbdomen", side: null }]);
+  // Never set at all for this mode -- no negative-feeling/positive-feeling concept exists any more on this track.
+  assert.equal(session.unpleasantFeelingChoice, null);
+  assert.equal(session.unpleasantFeelingName, null);
+  assert.equal(session.selectedFeeling, null);
+  assert.equal(session.customFeelingText, null);
+  assert.deepEqual(session.selectedPositiveBodyLanguageOptionIds, [], "the independent positive slot is never touched by this track any more -- the fixed body-language lives in the regulation slot instead");
 });
 
-test("Contextual Learning + ARC Urge task, Part D step 26: unlike mode 'task'/'arc_urge_capability', the 'ready for action' early exit at unpleasant_feeling_check does NOT advance past itself -- resolveNextStepForSession returns null for this mode at that case, exactly matching plain ARC Feel's own existing early-exit behavior, so encoding is never reached on this path at the pure-engine level (the screen's own button calls finishFlow directly instead)", () => {
-  let session = createArcUrgeAcceptanceSession(NOW);
-  session = advanceActNowSession(session); // -> presence_rating
-  session = setPresenceRating(session, 8); // >5, short-circuits straight to unpleasant_feeling_check
-  session = advanceActNowSession(session);
-  assert.equal(session.currentStep, "unpleasant_feeling_check");
-  session = answerUnpleasantFeelingCheck(session, "ready_for_action");
-  assert.equal(session.currentStep, "unpleasant_feeling_check", "answerUnpleasantFeelingCheck's own 'ready_for_action' branch only ever SETS the field, never auto-advances");
-  const advanced = advanceActNowSession(session);
-  assert.equal(advanced.currentStep, "unpleasant_feeling_check", "Part B's mandatory-imagery fix must NOT apply to this mode -- advancing here is a no-op, same as mode 'feel'");
+test("encoding's own compassion-spreading ('spreading' sub-phase) and self-observation-from-outside imagery ('imagery' sub-phase) content for this mode, reusing the fixed regulation body-language and the generic resolveEncodingSpreadMantra resolver with a fixed 'חמלה' label -- no mantra_selection question, no empty content, unlike mode 'feel'", () => {
+  const session = walkToEncoding();
+  assert.equal(resolveEncodingSpreadMantra("חמלה"), "אתה שם לב לגוף ומאפשר לתחושת החמלה להתפשט בתוכו.");
+  assert.equal(ARC_ACCEPTANCE_ENCODING_IMAGERY_TEXT, "אתה מתבונן בעצמך ובמצב שבו פעלת לפי הדחף, מהצד, ומעניק לעצמך חמלה וקבלה.");
+  assert.notEqual(session.personalMantraText, "", "the circle's own mantra prop has something to show from the very first encoding render, never blank");
 });
 
-test("positive-feeling-right-after-regulation fix: when NO positive feeling was chosen on unpleasant_feeling_name's own combined screen, 'regulation' itself never advances for this mode -- the SAME mandatory-imagery-fix exclusion the OLD acceptance_choice case used to apply to its own 'ready_for_action' branch, now applied directly at 'regulation' since acceptance_choice is never reached for this path any more", () => {
+test("a presenceRating above 5 skips the entire presence sub-sequence but still reaches dwell_in_sensation directly, never unpleasant_feeling_check -- confirming resolveNextStepForSession's own 'never get stuck' discipline holds for this track's own redesigned graph too", () => {
   let session = createArcUrgeAcceptanceSession(NOW);
-  session = advanceActNowSession(session); // -> presence_rating
-  session = setPresenceRating(session, 8);
-  session = advanceActNowSession(session); // -> unpleasant_feeling_check
-  session = answerUnpleasantFeelingCheck(session, "has_feeling");
-  session = setUnpleasantFeelingName(session, null); // "לא יודע" -- naming stays optional
-  // No setFeelingSelection call -- the optional positive-feeling picker
-  // on this same screen is left untouched too.
-  session = advanceActNowSession(session); // -> dwell_in_sensation
-  session = advanceActNowSession(session); // -> choose_body_language
-  session = advanceActNowSession(session); // -> acceptance
-  session = advanceActNowSession(session); // -> regulation (ARC Method Upgrade task, Part A: acceptance -> regulation now)
-  assert.equal(session.currentStep, "regulation");
-  const advanced = advanceActNowSession(session);
-  assert.equal(advanced.currentStep, "regulation", "never encoding for this mode without a chosen positive feeling, matching plain ARC Feel -- the screen's circle tap (handleCircleAdvance) sees no next step and calls finishFlow instead of freezing");
-});
-
-test("a presenceRating above 5 skips the entire presence sub-sequence but still reaches unpleasant_feeling_check directly -- same short-circuit Need ARC's own unpleasant-feeling exploration already relies on, confirming resolveNextStepForSession's own 'never get stuck' discipline holds for this track's own graph too", () => {
-  let session = createArcUrgeAcceptanceSession(NOW);
-  session = advanceActNowSession(session); // -> presence_rating
   session = setPresenceRating(session, 10);
   session = advanceActNowSession(session);
-  assert.equal(session.currentStep, "unpleasant_feeling_check", "presence_rating's own >5 branch goes here directly, bypassing cut_thought/widen_field/sound_awareness");
+  assert.equal(session.currentStep, "dwell_in_sensation", "presence_rating's own >5 branch goes straight here for this mode, bypassing cut_thought/widen_field/sound_awareness AND unpleasant_feeling_check");
+});
+
+test("dual_attention_sensations's own marking is fully optional -- continuing with nothing marked at all still advances normally, same convention as every other region-marking step in this engine", () => {
+  let session = createArcUrgeAcceptanceSession(NOW);
+  session = setPresenceRating(session, 10);
+  session = advanceActNowSession(session); // -> dwell_in_sensation
+  session = advanceActNowSession(session); // -> acceptance
+  session = advanceActNowSession(session); // -> dual_attention_sensations
+  assert.equal(session.currentStep, "dual_attention_sensations");
+  session = advanceActNowSession(session); // -> accepting_unpleasant_sensations, nothing marked
+  assert.equal(session.currentStep, "accepting_unpleasant_sensations");
+  assert.deepEqual(session.pleasantSensationRegions, []);
+  assert.deepEqual(session.unpleasantSensationRegions, []);
+});
+
+test("toggleSensationAttentionRegion keeps the pleasant and unpleasant sets fully independent -- marking/unmarking one never touches the other, same plain present/absent toggle as toggleUrgeBodyMarkRegion", () => {
+  let session = createArcUrgeAcceptanceSession(NOW);
+  session = toggleSensationAttentionRegion(session, "pleasant", "scanChest", null);
+  assert.deepEqual(session.pleasantSensationRegions, [{ region: "scanChest", side: null }]);
+  assert.deepEqual(session.unpleasantSensationRegions, []);
+  session = toggleSensationAttentionRegion(session, "unpleasant", "scanChest", null);
+  assert.deepEqual(session.pleasantSensationRegions, [{ region: "scanChest", side: null }], "marking the SAME region as unpleasant too never removes it from pleasant -- the two sets are independent, not mutually exclusive");
+  assert.deepEqual(session.unpleasantSensationRegions, [{ region: "scanChest", side: null }]);
+  session = toggleSensationAttentionRegion(session, "pleasant", "scanChest", null);
+  assert.deepEqual(session.pleasantSensationRegions, [], "a second tap on the same (kind, region, side) removes it");
+  assert.deepEqual(session.unpleasantSensationRegions, [{ region: "scanChest", side: null }], "unaffected by removing it from the other set");
 });

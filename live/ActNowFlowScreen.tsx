@@ -29,6 +29,7 @@ import {
   reuseRegulationBodyLanguageForPositive,
   toggleContractionRegion,
   toggleUrgeBodyMarkRegion,
+  toggleSensationAttentionRegion,
   shouldSkipFeelingEncoding,
   resolveNextStepForSession,
 } from "../arc/actNowFlow.ts";
@@ -39,7 +40,14 @@ import type { ArcMantra } from "../arc/arcMantra.ts";
 import { createArcFeelSession, resolveArcFeelKey } from "../arc/arcFeel.ts";
 import { createArcUrgeCapabilitySession } from "../arc/arcUrgeCapability.ts";
 import type { ArcUrgeTaskPhase } from "../arc/arcUrgeCapability.ts";
-import { ACT_NOW_STEP_COPY, POSITIVE_FEELING_TO_STRENGTHEN_QUESTION, resolveChooseBodyLanguageQuestion, resolveGoalFeelingQuestion } from "../arc/actNowCopy.ts";
+import {
+  ACT_NOW_STEP_COPY,
+  POSITIVE_FEELING_TO_STRENGTHEN_QUESTION,
+  resolveChooseBodyLanguageQuestion,
+  resolveGoalFeelingQuestion,
+  resolveAcceptanceInstruction,
+  resolveRegulationInstruction,
+} from "../arc/actNowCopy.ts";
 import type { FeelingCatalogKey } from "../arc/feelingCatalog.ts";
 import { CAPABILITY_FEELINGS, SELF_ACCEPTANCE_FEELINGS, SUPPORTIVE_FEELINGS, resolveFeelingLabel } from "../arc/feelingCatalog.ts";
 import { UNPLEASANT_FEELINGS } from "../arc/unpleasantFeelingCatalog.ts";
@@ -426,10 +434,27 @@ export default function ActNowFlowScreen({
    * the empty feeling-spreading screen are skipped (arc/actNowFlow.ts's
    * shouldSkipFeelingEncoding). A tap on the imagery then finishes, via
    * handleEncodingAdvance's own non-"spreading" branch.
+   *
+   * ARC Acceptance Redesign task: this track's own mantra is FIXED
+   * (createArcUrgeAcceptanceSession pre-fills personalMantraId/Text),
+   * never chosen -- "mantra_selection" is skipped too, but unlike the
+   * branch above this one still shows "spreading" (the compassion-
+   * spreading sentence) before "imagery", never jumping straight to
+   * it. Only overrides while the real state is still at its initial
+   * "mantra_selection" value -- once handleEncodingAdvance's own tap
+   * moves it to "imagery" for real, this stops applying and
+   * effectiveEncodingPhase just reads straight through.
    */
-  const effectiveEncodingPhase: EncodingPhase = session && session.currentStep === "encoding" && shouldSkipFeelingEncoding(session) ? "imagery" : encodingPhase;
+  const effectiveEncodingPhase: EncodingPhase =
+    session && session.currentStep === "encoding" && shouldSkipFeelingEncoding(session)
+      ? "imagery"
+      : session && session.currentStep === "encoding" && session.mode === "arc_urge_acceptance" && encodingPhase === "mantra_selection"
+      ? "spreading"
+      : encodingPhase;
   /** Presence/Encoding Upgrade task, Part A: cut_thought's own local phase -- same "not a session field, not a new ActNowStepId" convention as encodingPhase above. */
   const [cutThoughtPhase, setCutThoughtPhase] = useState<CutThoughtPhase>("question");
+  /** ARC Acceptance Redesign task: dual_attention_sensations's own "which set does the next tap mark" toggle -- purely local UI state, never a session field (the session only stores the RESULT of each tap, via toggleSensationAttentionRegion). Defaults to "pleasant" every time the step is (re-)entered. */
+  const [dualAttentionActiveKind, setDualAttentionActiveKind] = useState<"pleasant" | "unpleasant">("pleasant");
   /** Presence/Encoding Upgrade task, Part B: encoding's own "mantra_selection" phase state -- loaded fresh every time "encoding" is (re-)entered, same per-step-load convention as bodyLanguagePrefs/feelSupportiveActions elsewhere in this screen. */
   const [arcMantras, setArcMantras] = useState<ArcMantra[]>([]);
   const [mantraPrefs, setMantraPrefs] = useState<ArcEnjoyPreference[]>([]);
@@ -2487,7 +2512,16 @@ export default function ActNowFlowScreen({
     );
   }
 
-  const copy = ACT_NOW_STEP_COPY[session.currentStep];
+  // ARC Acceptance Redesign task: "acceptance"/"regulation" get mode-
+  // aware instruction text for arc_urge_acceptance only (resolve*Instruction
+  // falls back to the plain ACT_NOW_STEP_COPY entry for every other
+  // mode) -- every other step's copy is read exactly as before.
+  const copy =
+    session.currentStep === "acceptance"
+      ? { ...ACT_NOW_STEP_COPY.acceptance, instruction: resolveAcceptanceInstruction(mode) }
+      : session.currentStep === "regulation"
+      ? { ...ACT_NOW_STEP_COPY.regulation, instruction: resolveRegulationInstruction(mode) }
+      : ACT_NOW_STEP_COPY[session.currentStep];
 
   /**
    * Contextual Learning + ARC Urge task, Part C step 3 (ARC Urge
@@ -2610,7 +2644,7 @@ export default function ActNowFlowScreen({
           <Text style={styles.primaryButtonText}>אישור</Text>
         </Pressable>
         <Pressable style={styles.secondaryButton} onPress={() => updateSession((current) => advanceActNowSession(skipNeedAnsweringActionChoice(current)))}>
-          <Text style={styles.secondaryButtonText}>המשך בלי לבחור</Text>
+          <Text style={styles.secondaryButtonText}>המשך בלי לבחור (לא יופיע טיימר השהייה בסוף התרגיל)</Text>
         </Pressable>
       </View>
     );
@@ -3150,16 +3184,61 @@ export default function ActNowFlowScreen({
    * onEncodingAdvance prop).
    */
   /**
-   * Contextual Learning + ARC Urge task, Part D step 1: the ARC Urge
-   * self-acceptance track's own pre-presence step -- "observing self
-   * and the situation where they acted on the urge." Reuses
-   * renderCompetingUrgeStep's exact "fixed instruction text passed as
-   * the mantra prop" pattern (new copy, zero new visuals) -- and the
-   * SAME "acceptance_part_two" stage value competing_urge_outside_view
-   * already uses for the identical side/outside-observation visual
-   * metaphor, never a new ArcBodyMantraStage.
+   * ARC Acceptance Redesign task: dual_attention_sensations -- two
+   * independent body-silhouette markings (pleasant/unpleasant,
+   * toggleSensationAttentionRegion's own "kind" param), reusing the
+   * SAME shared BodyMapMagnifier urge_body_mark's own renderer uses,
+   * with a per-region color override so both sets show simultaneously
+   * (green for pleasant, red for unpleasant) -- a small segmented
+   * control above the map picks which set the NEXT tap edits. Both
+   * sets are optional, same "continue with nothing marked" convention
+   * as every other region-marking step in this engine.
    */
-  function renderSideViewImagery() {
+  function renderDualAttentionSensations() {
+    return (
+      <View style={styles.stepBlock}>
+        <Text style={styles.prompt}>{copy.instruction}</Text>
+        <Text style={styles.hint}>{copy.question}</Text>
+        <View style={styles.row}>
+          <Pressable
+            style={[styles.secondaryButton, dualAttentionActiveKind === "pleasant" && styles.chipSelected]}
+            onPress={() => setDualAttentionActiveKind("pleasant")}
+          >
+            <Text style={styles.secondaryButtonText}>תחושות נעימות</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.secondaryButton, dualAttentionActiveKind === "unpleasant" && styles.chipSelected]}
+            onPress={() => setDualAttentionActiveKind("unpleasant")}
+          >
+            <Text style={styles.secondaryButtonText}>תחושות פחות נעימות</Text>
+          </Pressable>
+        </View>
+        <BodyMapMagnifier
+          selectedColor="#43A047"
+          resolveSelectedColorForRegion={(region, side) =>
+            session!.unpleasantSensationRegions.some((mark) => mark.region === region && mark.side === side) ? "#D32F2F" : null
+          }
+          isSelected={(region, side) =>
+            session!.pleasantSensationRegions.some((mark) => mark.region === region && mark.side === side) ||
+            session!.unpleasantSensationRegions.some((mark) => mark.region === region && mark.side === side)
+          }
+          onToggle={(region, side) => updateSession((current) => toggleSensationAttentionRegion(current, dualAttentionActiveKind, region, side))}
+        />
+        <Pressable style={styles.primaryButton} onPress={() => updateSession((current) => advanceActNowSession(current))}>
+          <Text style={styles.primaryButtonText}>המשך</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  /**
+   * ARC Acceptance Redesign task: accepting_unpleasant_sensations -- a
+   * plain instructional circle step (no new selection), same
+   * "fixed instruction text passed as the mantra prop" pattern every
+   * other instruction-only circle step in this flow already uses
+   * (competing_urge_awareness/competing_urge_outside_view).
+   */
+  function renderAcceptingUnpleasantSensations() {
     return (
       <View style={styles.circleWrap}>
         <ArcBodyMantraCircle
@@ -3372,7 +3451,8 @@ export default function ActNowFlowScreen({
         {session.currentStep === "ability_rating" && renderAbilityRating()}
         {session.currentStep === "competing_urge_check" && renderCompetingUrgeCheck()}
         {["competing_urge_stop", "competing_urge_awareness", "competing_urge_outside_view"].includes(session.currentStep) && renderCompetingUrgeStep()}
-        {session.currentStep === "side_view_imagery" && renderSideViewImagery()}
+        {session.currentStep === "dual_attention_sensations" && renderDualAttentionSensations()}
+        {session.currentStep === "accepting_unpleasant_sensations" && renderAcceptingUnpleasantSensations()}
         {session.currentStep === "presence_rating" && renderPresenceRating()}
         {session.currentStep === "unpleasant_feeling_check" && renderUnpleasantFeelingCheck()}
         {session.currentStep === "unpleasant_feeling_name" && renderUnpleasantFeelingName()}
