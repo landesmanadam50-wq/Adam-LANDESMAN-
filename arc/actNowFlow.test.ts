@@ -399,6 +399,24 @@ test("answerUnpleasantFeelingCheck sets the choice and advances for the two cont
   assert.equal(readyForAction.currentStep, "unpleasant_feeling_check", "must not advance -- the screen calls finishFlow directly instead");
 });
 
+test("bug fix: answerUnpleasantFeelingCheck(..., 'ready_for_action') clears selectedBodyLanguageOptionIds/openingRegions -- this exact point in the graph can only ever hold a STALE value (choose_body_language is never visited on this path), e.g. pre-filled at session creation from a preferred saved exercise's own past regulation choice, never something the trainee actually confirmed this run. Left uncleared, resolveRegulationOrEncoding would wrongly route into a whole extra 'regulation' screen reinforcing a body language the trainee never picked this run, right after they said they have no negative feeling at all", () => {
+  const session = atStep("unpleasant_feeling_check", {
+    selectedBodyLanguageOptionIds: ["straighten_neck"],
+    openingRegions: [{ region: "scanNeck", side: null, role: "opening" }],
+  });
+  const readyForAction = answerUnpleasantFeelingCheck(session, "ready_for_action");
+  assert.deepEqual(readyForAction.selectedBodyLanguageOptionIds, []);
+  assert.deepEqual(readyForAction.openingRegions, []);
+  // resolveRegulationOrEncoding now correctly routes straight to encoding instead of a stale regulation screen.
+  assert.equal(resolveRegulationOrEncoding(readyForAction), "encoding");
+
+  // the two continuing answers are completely unaffected -- choose_body_language IS still ahead of them in the graph, so their own prefilled fields must survive untouched for that step's own confirmation UI to show.
+  const hasFeeling = answerUnpleasantFeelingCheck(session, "has_feeling");
+  assert.deepEqual(hasFeeling.selectedBodyLanguageOptionIds, ["straighten_neck"]);
+  const strengthen = answerUnpleasantFeelingCheck(session, "strengthen_positive");
+  assert.deepEqual(strengthen.selectedBodyLanguageOptionIds, ["straighten_neck"]);
+});
+
 test("unpleasant_feeling_name is always optional and always proceeds to dwell_in_sensation", () => {
   assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_name")), "dwell_in_sensation");
   assert.equal(resolveNextStepForSession(atStep("unpleasant_feeling_name", { unpleasantFeelingName: "תסכול" })), "dwell_in_sensation");

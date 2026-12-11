@@ -848,13 +848,33 @@ export function setPresenceThoughtText(session: ActNowSessionState, presenceThou
  * The 3-way answer at `unpleasant_feeling_check`. Sets the choice and,
  * for the two continuing answers, advances immediately (a single tap
  * is the whole decision, same convention as answerCompetingUrgeCheck).
- * "ready_for_action" only sets the field -- the screen calls
- * finishFlow({ skipManifest: true }) directly afterward instead of
- * advancing through this function, since there is nowhere further in
- * the step graph to land.
+ * "ready_for_action" only sets the field (plus the bug-fix clearing
+ * below) -- the screen itself decides what happens next: for mode
+ * "feel"/"arc_urge_acceptance" it calls finishFlow({ skipManifest: true })
+ * directly (those modes have no action to imagine, so there is nowhere
+ * further in the step graph to land); every other mode calls
+ * advanceActNowSession itself, landing on resolveRegulationOrEncoding's
+ * own mandatory action-imagery tail.
+ *
+ * Bug fix: "ready_for_action" never visits `choose_body_language` at
+ * all this run (resolveNextStepForSession routes straight past it),
+ * so selectedBodyLanguageOptionIds/openingRegions can only hold a
+ * STALE value here -- either still empty, or pre-filled at session
+ * creation from a preferred saved exercise's own past regulation
+ * choice (applySavedArcExerciseToSession), never something the trainee
+ * actually confirmed this run. Left as-is, resolveRegulationOrEncoding
+ * would read that stale non-empty value as "a body language was
+ * chosen" and route into a whole extra "regulation" screen reinforcing
+ * it -- exactly the reinforcement the trainee just said they don't
+ * need right now. Clearing both here is always safe: this is the one
+ * point in the graph where they can ONLY ever be stale, never a
+ * genuine in-session choice.
  */
 export function answerUnpleasantFeelingCheck(session: ActNowSessionState, choice: UnpleasantFeelingChoice): ActNowSessionState {
-  const withChoice: ActNowSessionState = { ...session, unpleasantFeelingChoice: choice };
+  const withChoice: ActNowSessionState =
+    choice === "ready_for_action"
+      ? { ...session, unpleasantFeelingChoice: choice, selectedBodyLanguageOptionIds: [], openingRegions: [] }
+      : { ...session, unpleasantFeelingChoice: choice };
   return choice === "ready_for_action" ? withChoice : advanceActNowSession(withChoice);
 }
 
