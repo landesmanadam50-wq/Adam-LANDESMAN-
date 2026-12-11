@@ -183,10 +183,11 @@ test("cut_thought's Yes/No buttons call onAnswerThoughtPresent, and the 'write_t
   assert.ok(fnBody.includes("onPress={onSkipThoughtWrite}"));
 });
 
-test("the 'no' sub-phase shows CUT_THOUGHT_NO_THOUGHT_MESSAGE as a belowCircleLines entry, never inside the circle's own mantra slot (which keeps showing the trainee's resolved feeling mantra, unchanged)", () => {
+test("the 'no' sub-phase shows CUT_THOUGHT_NO_THOUGHT_MESSAGE as a belowCircleLines entry, never inside the circle's own mantra slot -- which (bug fix) is now always blank at cut_thought, since the trainee hasn't chosen/reused a positive feeling yet this run, even when session.resolvedFeelingMantra is already pre-filled in the background from a preferred saved exercise", () => {
   const fnIndex = circleStepRenderer.indexOf('if (session.currentStep === "cut_thought") {');
   const fnBody = circleStepRenderer.slice(fnIndex, circleStepRenderer.indexOf("const stageMap:", fnIndex));
-  assert.ok(fnBody.includes('mantra={session.resolvedFeelingMantra}'));
+  assert.ok(fnBody.includes('mantra=""'));
+  assert.ok(!fnBody.includes("mantra={session.resolvedFeelingMantra}"), "cut_thought must never leak the pre-filled resolvedFeelingMantra before the trainee has made this run's own feeling choice");
   assert.ok(fnBody.includes("CUT_THOUGHT_NO_THOUGHT_MESSAGE"));
 });
 
@@ -312,8 +313,8 @@ test("ActNowCircleStepRenderer's own 'mantra_selection' branch neuters the circl
   assert.ok(fnBody.includes("onPress={onConfirmMantra}"));
 });
 
-test("the mantra shown inside the circle is the trainee's own resolved supportive-feeling mantra, consistent across every mantra step (Stage 3's own documented simplification) -- the step's own distinct framing renders separately, as belowCircleLines", () => {
-  assert.ok(circleStepRenderer.includes("mantra={session.resolvedFeelingMantra}"));
+test("the mantra shown inside the circle is the trainee's own resolved supportive-feeling mantra, but (bug fix) only once it's actually been chosen or reused this run (widen_field/sound_awareness/presence_dual_attention/presence_attention_transfer come BEFORE that point and stay blank, even when resolvedFeelingMantra is already pre-filled in the background) -- the step's own distinct framing renders separately, as belowCircleLines", () => {
+  assert.ok(circleStepRenderer.includes('mantra={mapping.showMantra ? session.resolvedFeelingMantra : ""}'));
   assert.ok(circleStepRenderer.includes("belowCircleLines={copy.instruction ? [copy.instruction] : []}"));
 });
 
@@ -355,9 +356,20 @@ test("ARC Method Upgrade task, Part A: resolveRegulationBodyLanguageScope resolv
 test("regulation passes an EMPTY contractionRegions array -- red must be fully gone, not merely faded, once Regulation begins", () => {
   const mappingIndex = circleStepRenderer.indexOf("const stageMap:");
   assert.ok(mappingIndex !== -1);
-  const mappingBody = circleStepRenderer.slice(mappingIndex, mappingIndex + 600);
-  assert.ok(mappingBody.includes('regulation: { stage: "regulation", contraction: false }'));
+  const mappingBody = circleStepRenderer.slice(mappingIndex, mappingIndex + 1200);
+  assert.ok(mappingBody.includes('regulation: { stage: "regulation", contraction: false, showMantra: true }'));
   assert.ok(circleStepRenderer.includes("contractionRegions={mapping.contraction ? session.contractionRegions : []}"));
+});
+
+test("bug fix: the stageMap's own showMantra flag is true only for acceptance/regulation (reached after the trainee has chosen or reused a positive feeling this run), false for widen_field/sound_awareness/presence_dual_attention/presence_attention_transfer (all reached before that point)", () => {
+  const mappingIndex = circleStepRenderer.indexOf("const stageMap:");
+  assert.ok(mappingIndex !== -1);
+  const mappingBody = circleStepRenderer.slice(mappingIndex, mappingIndex + 1200);
+  assert.ok(mappingBody.includes('widen_field: { stage: "visual_field", contraction: false, showMantra: false }'));
+  assert.ok(mappingBody.includes('sound_awareness: { stage: "sound_awareness", contraction: false, showMantra: false }'));
+  assert.ok(mappingBody.includes('acceptance: { stage: "acceptance_part_two", contraction: true, showMantra: true }'));
+  assert.ok(mappingBody.includes('presence_dual_attention: { stage: "center_attention", contraction: false, showMantra: false }'));
+  assert.ok(mappingBody.includes('presence_attention_transfer: { stage: "center_attention", contraction: false, showMantra: false }'));
 });
 
 test("ARC Method Upgrade task, Part B: encoding is a two-sub-phase local flow (spreading -> imagery -> finish), never a 12th ActNowStepId -- hasReinforcedFeeling is the one flag both phases key off, spreading combines resolveBodyLanguageInstructionLines with resolveEncodingSpreadMantra (or empty with no reinforcement), and imagery is per-mode (task's resolveEncodingImageryMantra with the flag, feel/acceptance empty, capability's resolveEncodingCapabilityImageryMantra untouched)", () => {

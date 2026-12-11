@@ -459,7 +459,16 @@ export default function ActNowCircleStepRenderer({
           // "no_message"/"write_thought". Keying on the sub-phase too
           // re-arms the guard on every phase change.
           stepId={`cut_thought_${cutThoughtPhase}`}
-          mantra={session.resolvedFeelingMantra}
+          // Bug fix: never session.resolvedFeelingMantra here -- cut_thought
+          // is reached BEFORE the trainee has chosen (or reused) a positive
+          // feeling this run (resolveNextStepForSession's own graph puts
+          // goal_feeling/unpleasant_feeling_check well after it). For most
+          // sessions resolvedFeelingMantra is still "" at this point anyway,
+          // but a task with a preferred SavedArcExercise pre-fills it right
+          // at session creation (applySavedArcExerciseToSession) for reuse
+          // LATER -- showing it already here leaked tomorrow's mantra before
+          // the trainee ever made (or was asked) today's choice.
+          mantra=""
           // Need ARC Choice Algorithm/Presence task, Part C: the
           // free-breathing instruction is shown SIMULTANEOUSLY with the
           // thought-present question, on this same "question" phase --
@@ -505,13 +514,20 @@ export default function ActNowCircleStepRenderer({
     );
   }
 
-  const stageMap: Record<string, { stage: Parameters<typeof ArcBodyMantraCircle>[0]["stage"]; contraction: boolean }> = {
-    widen_field: { stage: "visual_field", contraction: false },
-    sound_awareness: { stage: "sound_awareness", contraction: false },
-    acceptance: { stage: "acceptance_part_two", contraction: true },
-    regulation: { stage: "regulation", contraction: false },
-    presence_dual_attention: { stage: "center_attention", contraction: false },
-    presence_attention_transfer: { stage: "center_attention", contraction: false },
+  const stageMap: Record<string, { stage: Parameters<typeof ArcBodyMantraCircle>[0]["stage"]; contraction: boolean; showMantra: boolean }> = {
+    // Bug fix: widen_field/sound_awareness/presence_dual_attention/
+    // presence_attention_transfer all come BEFORE the trainee chooses (or
+    // reuses) a positive feeling this run (resolveNextStepForSession's own
+    // graph reaches goal_feeling/unpleasant_feeling_check only afterwards)
+    // -- same reasoning as cut_thought's own mantra="" fix above. acceptance/
+    // regulation are reached only AFTER that choice (or a reused preferred
+    // one) is already resolved, so they keep showing it, unchanged.
+    widen_field: { stage: "visual_field", contraction: false, showMantra: false },
+    sound_awareness: { stage: "sound_awareness", contraction: false, showMantra: false },
+    acceptance: { stage: "acceptance_part_two", contraction: true, showMantra: true },
+    regulation: { stage: "regulation", contraction: false, showMantra: true },
+    presence_dual_attention: { stage: "center_attention", contraction: false, showMantra: false },
+    presence_attention_transfer: { stage: "center_attention", contraction: false, showMantra: false },
   };
   const mapping = stageMap[session.currentStep];
   if (!mapping) return null;
@@ -537,7 +553,7 @@ export default function ActNowCircleStepRenderer({
         // end for the trainee. session.currentStep is always a finer
         // discriminator than `stage` across this whole stageMap.
         stepId={session.currentStep}
-        mantra={session.resolvedFeelingMantra}
+        mantra={mapping.showMantra ? session.resolvedFeelingMantra : ""}
         belowCircleLines={copy.instruction ? [copy.instruction] : []}
         presenceColor="#00B0FF"
         contractionRegions={mapping.contraction ? session.contractionRegions : []}
