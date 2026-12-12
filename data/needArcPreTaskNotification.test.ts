@@ -75,3 +75,17 @@ test("recomputeNeedArcPreTaskAlert/clearNeedArcPreTaskAlert/the fired-alarm and 
   assert.ok(module_.includes("export async function handleNeedArcPreTaskAlarmFired(taskId: string, now: Date = new Date()): Promise<void> {"));
   assert.ok(module_.includes("export async function handleNeedArcPreTaskAlertEvent(event: Event): Promise<void> {"));
 });
+
+test("bug fix: recomputeNeedArcPreTaskAlert clears the currently-persisted NeedArcPreTaskAlertState before re-arming the next one, whenever its own task is deleted, already completed, or no longer part of today's schedule -- otherwise an alert fired for a task the trainee finished (or postponed) some OTHER way than tapping it stayed stuck on the floating overlay's own orange banner forever, even once a genuinely different task became current", () => {
+  const fnIndex = module_.indexOf("export async function recomputeNeedArcPreTaskAlert(now: Date = new Date()): Promise<void> {");
+  assert.ok(fnIndex !== -1);
+  const fnBody = module_.slice(fnIndex, fnIndex + 1450);
+  assert.ok(fnBody.includes("const scheduled = await resolveTodaysScheduledPlan(now);"));
+  assert.ok(fnBody.includes("const currentAlert = await loadNeedArcPreTaskAlertState();"));
+  assert.ok(fnBody.includes("const alertedTask = await getTask(currentAlert.taskId);"));
+  assert.ok(fnBody.includes("const stillScheduledToday = scheduled.some((entry) => entry.task.id === currentAlert.taskId);"));
+  assert.ok(fnBody.includes('if (!alertedTask || alertedTask.status === "completed" || !stillScheduledToday) {'));
+  assert.ok(fnBody.includes("await clearNeedArcPreTaskAlert();"));
+  assert.ok(fnBody.includes("await armNeedArcPreTaskAlarm(scheduled, now);"));
+  assert.ok(module_.includes('import { clearNeedArcPreTaskAlertState, getTask, loadNeedArcPreTaskAlertState, loadTaskArcBehaviourSettings, saveNeedArcPreTaskAlertState } from "./storage.ts";'));
+});

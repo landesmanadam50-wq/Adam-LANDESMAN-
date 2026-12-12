@@ -44,7 +44,7 @@ import { resolveEffectiveNeedArcPreTaskLeadMinutes, resolveEffectiveTaskArcBehav
 import type { TaskArcBehaviourSettings } from "../arc/taskArcBehaviourSettings.ts";
 import { resolveTodaysScheduledPlan } from "./dailyPlan.ts";
 import { ALARM_FOREGROUND_SERVICE_TYPES, ensureNotifeePermissionAsync, ensureNotifeeReminderChannelAsync, NOTIFEE_REMINDER_CHANNEL_ID, SILENT_DELIVERY_CHANNEL_ID } from "./alarmChannel.ts";
-import { clearNeedArcPreTaskAlertState, getTask, loadTaskArcBehaviourSettings, saveNeedArcPreTaskAlertState } from "./storage.ts";
+import { clearNeedArcPreTaskAlertState, getTask, loadNeedArcPreTaskAlertState, loadTaskArcBehaviourSettings, saveNeedArcPreTaskAlertState } from "./storage.ts";
 
 const NEED_ARC_PRE_TASK_ARM_ID = "archi-need-arc-pre-task-arm";
 const NEED_ARC_PRE_TASK_NOTIFICATION_ID = "archi-need-arc-pre-task-notification";
@@ -176,6 +176,28 @@ export async function displayNeedArcPreTaskAlertForTask(taskId: string, now: Dat
  */
 export async function recomputeNeedArcPreTaskAlert(now: Date = new Date()): Promise<void> {
   const scheduled = await resolveTodaysScheduledPlan(now);
+
+  // Bug fix: the single-slot NeedArcPreTaskAlertState (what the floating
+  // overlay's own orange "X · הגיע הזמן לתרגל ARC Act" banner currently
+  // shows) was otherwise cleared ONLY when the trainee tapped it
+  // (clearNeedArcPreTaskAlert, called from the overlay/notification tap
+  // handlers) -- never by this cascade's own re-arm below, which only
+  // ever looks AHEAD to the next soonest alarm. A task whose alert fired
+  // and was then completed (or postponed/deleted) some OTHER way -- the
+  // trainee simply did it and moved on, never reopening the chooser --
+  // left a permanently stale banner for it, even once a genuinely
+  // different task became current. This cascade already runs on every
+  // task create/edit/postpone/complete, so clearing the stale alert here
+  // keeps the banner honest without a second, independent trigger.
+  const currentAlert = await loadNeedArcPreTaskAlertState();
+  if (currentAlert) {
+    const alertedTask = await getTask(currentAlert.taskId);
+    const stillScheduledToday = scheduled.some((entry) => entry.task.id === currentAlert.taskId);
+    if (!alertedTask || alertedTask.status === "completed" || !stillScheduledToday) {
+      await clearNeedArcPreTaskAlert();
+    }
+  }
+
   await armNeedArcPreTaskAlarm(scheduled, now);
 }
 

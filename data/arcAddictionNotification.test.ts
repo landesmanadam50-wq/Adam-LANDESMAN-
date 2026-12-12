@@ -94,9 +94,28 @@ test("no duplicate sessions: starting while one is active returns a conflict unl
 test("app/_layout reconciles on cold start and on every return to the foreground", () => {
   assert.match(layout, /syncArcAddictionOnOpen\(\);/);
   assert.match(layout, /AppState\.addEventListener\("change"/);
-  assert.match(layout, /if \(state === "active"\) syncArcAddictionOnOpen\(\)/);
+  // Bug fix: reconcileActNowSmallActionTimerOverlay now runs alongside
+  // syncArcAddictionOnOpen on the exact same trigger (cold start + every
+  // foreground return) -- the "active" branch is no longer a single
+  // bare call, so this matches its own block body instead of the old
+  // one-liner.
+  assert.match(layout, /if \(state === "active"\) \{\s*syncArcAddictionOnOpen\(\);\s*void reconcileActNowSmallActionTimerOverlay\(\);\s*\}/);
   assert.match(layout, /consumeArcAddictionPendingOpen\(\)/);
   assert.match(layout, /return \(\) => appStateSubscription\.remove\(\);/);
+});
+
+test("bug fix: reconcileActNowSmallActionTimerOverlay runs on the exact same cold-start + foreground trigger as syncArcAddictionOnOpen, re-deriving the floating overlay's small-action-timer row from the stored run's own truth -- still running gets re-synced, already naturally elapsed gets cleared. Without this, the overlay's own 'time's up' banner (a pure function of an endsAtMs timestamp the native side counts down on its own) stayed stuck forever once the trainee finished the real action and moved on without ever reopening that exact ARC Act screen", () => {
+  assert.match(layout, /void reconcileActNowSmallActionTimerOverlay\(\);/);
+  const fnIndex = layout.indexOf("async function reconcileActNowSmallActionTimerOverlay(): Promise<void> {");
+  assert.ok(fnIndex !== -1);
+  const fnBody = layout.slice(fnIndex, fnIndex + 700);
+  assert.ok(fnBody.includes("const run = await loadActNowSmallActionTimerRun();"));
+  assert.ok(fnBody.includes("if (!run || run.completedAt !== null) return;"));
+  assert.ok(fnBody.includes("const status = getActNowSmallActionTimerStatus(run, Date.now());"));
+  assert.ok(fnBody.includes("if (status.complete) {"));
+  assert.ok(fnBody.includes("void syncFloatingTertiaryTimer(null);"));
+  assert.ok(fnBody.includes('label: "הפעולה הראשונה: " + run.firstActionText,'));
+  assert.ok(fnBody.includes("endsAtMs: new Date(run.startedAt).getTime() + run.durationMinutes * 60000,"));
 });
 
 test("review fix: the displayed כן / לא notification is never cancelled just because the trigger is gone", () => {

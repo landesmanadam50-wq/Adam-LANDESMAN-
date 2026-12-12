@@ -13,6 +13,9 @@ import { syncMorningAlarm } from "../data/morningAlarm.ts";
 import { topUpRemindersIfNeeded } from "../data/arcReminderScheduler.ts";
 import { ARC_ADDICTION_SESSION_ROUTE, consumeArcAddictionPendingOpen, loadCurrentAddictionSession } from "../data/arcAddictionSession.ts";
 import DailyStartupSequenceOverlay from "../live/DailyStartupSequenceOverlay.tsx";
+import { loadActNowSmallActionTimerRun } from "../data/storage.ts";
+import { getActNowSmallActionTimerStatus } from "../arc/actNowSmallActionTimer.ts";
+import { syncFloatingTertiaryTimer } from "../data/floatingTimerOverlay.ts";
 
 /**
  * Task-alarm task: both of these MUST run at module scope, as early as
@@ -69,6 +72,39 @@ async function syncArcAddictionOnOpen(): Promise<void> {
   }
 }
 
+/**
+ * Bug fix: the floating overlay's own small-action-timer row ("🎯 X ·
+ * הזמן הסתיים") is a pure function of an endsAtMs timestamp the native
+ * side counts down on its own -- it has no way to notice, by itself,
+ * once that time has passed and nobody is looking. Only
+ * live/ActNowFlowScreen.tsx ever told it to clear, and only from its
+ * own "finished" screen's two buttons. A trainee who finishes the real
+ * action and moves on without ever reopening that exact screen left the
+ * overlay showing "time's up" forever, even once an entirely different
+ * task became current. On cold start and on every return to the
+ * foreground (same trigger as syncArcAddictionOnOpen above), re-derive
+ * the row from the stored run's own truth instead: still running ->
+ * re-synced (also covers the overlay service itself having been killed
+ * and restarted); already naturally elapsed -> cleared.
+ */
+async function reconcileActNowSmallActionTimerOverlay(): Promise<void> {
+  try {
+    const run = await loadActNowSmallActionTimerRun();
+    if (!run || run.completedAt !== null) return;
+    const status = getActNowSmallActionTimerStatus(run, Date.now());
+    if (status.complete) {
+      void syncFloatingTertiaryTimer(null);
+      return;
+    }
+    void syncFloatingTertiaryTimer({
+      label: "הפעולה הראשונה: " + run.firstActionText,
+      endsAtMs: new Date(run.startedAt).getTime() + run.durationMinutes * 60000,
+    });
+  } catch (error) {
+    console.warn("[ActNowSmallActionTimer] overlay reconcile failed", error);
+  }
+}
+
 export default function RootLayout() {
   useEffect(() => {
     // Cold start: the app was opened BY tapping a reminder notification.
@@ -102,8 +138,12 @@ export default function RootLayout() {
     // close; notifications/overlay re-derive from the stored state) and
     // open the session screen once if a notification press asked for it.
     syncArcAddictionOnOpen();
+    void reconcileActNowSmallActionTimerOverlay();
     const appStateSubscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") syncArcAddictionOnOpen();
+      if (state === "active") {
+        syncArcAddictionOnOpen();
+        void reconcileActNowSmallActionTimerOverlay();
+      }
     });
     return () => appStateSubscription.remove();
   }, []);
