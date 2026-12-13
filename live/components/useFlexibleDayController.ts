@@ -1,5 +1,7 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, PanResponder } from "react-native";
+
+import { emitFlexibleDayChanged, subscribeFlexibleDayChanged } from "./flexibleDayChangeEmitter.ts";
 
 import { archiveTask } from "../../arc/tasks.ts";
 import type { Task } from "../../arc/tasks.ts";
@@ -134,6 +136,7 @@ export async function reorderScheduledEntry(scheduled: ScheduledPlanEntry[], tas
       if (task) await upsertTask({ ...task, order: result.order });
     }
   }
+  emitFlexibleDayChanged();
 }
 
 /** Mirrors build/FlexibleDailyScreen.tsx's own former `handleRemoveForToday` body exactly -- a weekly-origin entry is marked removed for this date only (never touching the Fixed Weekly Routine template); a oneoff entry is archived (never hard-deleted, so its whole learned history stays reachable from the task library). */
@@ -145,12 +148,14 @@ export async function removeScheduledEntryForToday(entry: ScheduledPlanEntry): P
     await upsertTask(archiveTask(entry.task, new Date().toISOString()));
   }
   await reconcileTaskAlarms();
+  emitFlexibleDayChanged();
 }
 
 /** Mirrors build/FlexibleDailyScreen.tsx's own former `handleSetDateMode` body exactly -- a per-date continuous/spaced override, never the weekday's own permanent setting. */
 export async function setDailyScheduleMode(dateLocal: string, nextMode: WeeklyScheduleMode): Promise<void> {
   await upsertDailyScheduleModeOverrideEntry({ occurrenceDateLocal: dateLocal, mode: nextMode, updatedAt: new Date().toISOString() });
   await reconcileTaskAlarms();
+  emitFlexibleDayChanged();
 }
 
 const SCHEDULED_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -189,6 +194,7 @@ export async function retimeScheduledEntry(
     if (task) await upsertTask({ ...task, scheduledTime, expectedDurationMinutes });
   }
   await reconcileTaskAlarms();
+  emitFlexibleDayChanged();
   return { ok: true };
 }
 
@@ -202,10 +208,12 @@ export async function pinTodoEntryAfter(todoEntry: TodoPlanEntry, newPin: string
     await upsertTaskOccurrenceOverrideEntry(
       buildTaskOccurrenceOverride(todoEntry.task, todoEntry.occurrenceDateLocal, existingOverride, { todoPinnedAfterTaskId: newPin }, now)
     );
+    emitFlexibleDayChanged();
     return;
   }
   if (todoEntry.task.todoPinnedAfterTaskId === newPin) return;
   await upsertTask({ ...todoEntry.task, todoPinnedAfterTaskId: newPin, updatedAt: now });
+  emitFlexibleDayChanged();
 }
 
 export interface FlexibleDayController {
@@ -256,6 +264,18 @@ export function useFlexibleDayController(dateLocal: string): FlexibleDayControll
     setTodoEntries(core.todoEntries);
     setMode(core.mode);
   }, [dateLocal]);
+
+  // Floating Overlay Restructure task, Stage 3: picks up a write made by
+  // ANY other mounted controller instance (this screen's own sibling, or
+  // a later stage's floating-overlay surface) -- never this instance's
+  // own mutation methods below, which already call `reload()` directly
+  // themselves right after persisting; this is purely for the OTHER
+  // root's writes.
+  useEffect(() => {
+    return subscribeFlexibleDayChanged(() => {
+      void reload();
+    });
+  }, [reload]);
 
   const reorderEntry = useCallback(
     async (taskId: string, direction: "up" | "down") => {

@@ -374,6 +374,10 @@ export default function RootLayout() {
         <Stack.Screen name="task-pre-action-choice" options={{ title: "לפני המשימה" }} />
         {/* ARC Feel task, Stage 3: the param-less emotional-support sibling of act-now -- same ActNowFlowScreen, mode = "feel", never scoped to a task. */}
         <Stack.Screen name="arc-feel" options={{ title: "ARC Feel" }} />
+        {/* Floating Overlay Restructure task, Stage 3: the floating overlay's "+ הוסף מידע" button's own deep-link target -- a standalone 5-way picker, never shown inside the floating window itself. */}
+        <Stack.Screen name="add-info-choice" options={{ title: "הוסף מידע" }} />
+        {/* Floating Overlay Restructure task, Stage 3: the floating overlay's "יש קושי" button's own deep-link target -- a standalone 3-way picker (distinct from task-pre-action-choice above, which stays notification-only), never shown inside the floating window itself. */}
+        <Stack.Screen name="arc-difficulty-choice" options={{ title: "יש קושי" }} />
         {/* ARC Routine task, Stage 3: the exercise itself -- scoped to the next 1-3 tasks (comma-joined `taskIds` param); `nextTaskId` optionally tells the rest step which task the rest timer belongs to. */}
         <Stack.Screen name="arc-routine" options={{ title: "ARC Routine" }} />
         {/* ARC Routine task, Stage 5: the dedicated management screen -- view/edit the next routine's own expectations and durations, start proactively during free time. Additive -- never replaces the post-3rd-task button in Task LIVE. */}
