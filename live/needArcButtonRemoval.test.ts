@@ -26,9 +26,6 @@ const homeCubes = readSource("live/components/HomeCubes.tsx");
 const proactiveSupport = readSource("data/proactiveSupportNotification.ts");
 const activeTaskScreen = readSource("live/ActiveTaskScreen.tsx");
 const routing = readSource("data/emotionalCheckInRouting.ts");
-const overlayKt = readSource(
-  "modules/floating-timer-overlay/android/src/main/java/expo/modules/floatingtimeroverlay/OverlayService.kt"
-);
 
 test("live/components/HomeCubes.tsx: no call into handleEmotionalCheckInChoice('urge') or any 'מחשבה / דחף' label remains", () => {
   assert.ok(!homeCubes.includes('handleEmotionalCheckInChoice("urge")'));
@@ -61,8 +58,3 @@ test("data/emotionalCheckInRouting.ts: openUrgeArc and resolveHomeCheckInTaskId 
   assert.ok(routing.includes('export type EmotionalCheckInChoice = "next_task";'));
 });
 
-test("regression guard: the kept floating-overlay ARC Urge pill and its deep link into ARC Addiction are UNCHANGED by this cleanup", () => {
-  assert.ok(overlayKt.includes("urgeArcButtonTextView"));
-  assert.ok(overlayKt.includes("fun openArcAddictionUrge("));
-  assert.ok(overlayKt.includes('Uri.parse("archi://arc-addiction'));
-});

@@ -81,20 +81,22 @@ test("OverlayService.kt's new tertiary-slot constants/fields are textually disti
   for (const token of tertiaryTokens) assert.ok(!secondaryTokens.includes(token), `tertiary token ${token} must not reuse a secondary-slot name verbatim`);
 });
 
-test("the tertiary slot's own background color is a distinct literal from the secondary slot's, the 'Need ARC' pill's, and ARC Urge's own", () => {
+test("the tertiary slot's own background color is a distinct literal from the secondary slot's and the pill's two side buttons' own -- Floating Overlay Restructure task, Stage 5: ACT_NOW_BACKGROUND/URGE_ARC_BACKGROUND are gone along with the buttons they styled, replaced by QUICK_ACTION_BACKGROUND ('+ הוסף מידע')/ARC_DIFFICULTY_CHOICE_BACKGROUND ('יש קושי')", () => {
   const colorAssignIndex = overlayService.indexOf('private const val TERTIARY_BACKGROUND = "');
   assert.ok(colorAssignIndex !== -1);
   const tertiaryColor = /TERTIARY_BACKGROUND = "([^"]+)"/.exec(overlayService.slice(colorAssignIndex, colorAssignIndex + 80))![1];
   const secondaryColor = /SECONDARY_BACKGROUND = "([^"]+)"/.exec(overlayService)![1];
-  const actNowColor = /ACT_NOW_BACKGROUND = "([^"]+)"/.exec(overlayService)![1];
-  const urgeColor = /URGE_ARC_BACKGROUND = "([^"]+)"/.exec(overlayService)![1];
-  const colors = [tertiaryColor, secondaryColor, actNowColor, urgeColor];
+  const addInfoColor = /QUICK_ACTION_BACKGROUND = "([^"]+)"/.exec(overlayService)![1];
+  const difficultyColor = /ARC_DIFFICULTY_CHOICE_BACKGROUND = "([^"]+)"/.exec(overlayService)![1];
+  const colors = [tertiaryColor, secondaryColor, addInfoColor, difficultyColor];
   assert.equal(new Set(colors).size, colors.length, "the 4 always-visible-while-collapsed rows must each have a visually distinct background color");
 });
 
-test("the 'ARC Act' button's rendered label is the literal English string, not the old Hebrew one", () => {
-  assert.ok(overlayService.includes('text = "ARC Act"'));
-  assert.ok(!overlayService.includes('text = "קשה לפעול"'));
+test("the pill's two side buttons carry the literal Hebrew labels '+ הוסף מידע' and 'יש קושי' -- Floating Overlay Restructure task, Stage 5: the former 'ARC Act'/'ARC Urge' literal labels are gone along with those buttons", () => {
+  assert.ok(overlayService.includes('text = "+ הוסף מידע"'));
+  assert.ok(overlayService.includes('text = "יש קושי"'));
+  assert.ok(!overlayService.includes('text = "ARC Act"'));
+  assert.ok(!overlayService.includes('text = "ARC Urge"'));
 });
 
 test("both tertiary-timer RN call sites (Need ARC's small-action timer, ARC Behaviour's imagery timer) clear the tertiary slot on their own finish/leave paths, confirming the 'never concurrent' design relies on each flow clearing its OWN kind, never the other's", () => {

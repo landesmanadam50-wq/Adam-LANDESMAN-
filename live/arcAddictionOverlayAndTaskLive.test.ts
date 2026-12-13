@@ -62,26 +62,19 @@ test("native: the second line has its own wall-clock countdown and ticker", () =
   assert.ok(!taskTicker.includes("secondary"));
 });
 
-test("native: the second line is visible in collapsed and expanded modes and opens the session", () => {
-  // ARC Urge task: pillTextView is now wrapped (with the new urgeArcButtonTextView)
-  // in its own pillRow, added to the container in pillTextView's own old place.
-  // ARC Unified Simplification task, Stage 4: the ARC submenu
-  // (arcSubMenuRow) that used to sit between pillRow and secondaryView is
-  // gone entirely -- its ARC Feel/ARC Act buttons were removed in Stage 2,
-  // and ARC Urge/the new "קשה לפעול" button both live directly in pillRow.
-  // Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8: a new
-  // tertiaryView sits between secondaryView and expandedContent -- its
-  // own independent third line (Need ARC's own short-action timer, or
-  // ARC Behaviour's own imagery timer), same "visible in both collapsed
-  // and expanded modes" treatment as secondaryView. Need ARC: Adaptive
-  // Habit Preparation & Task Support task: a 4th such row,
-  // needArcAlertTextView, sits between tertiaryView and expandedContent
-  // -- same treatment, own dedicated idle-state-only alert.
-  assert.match(service, /addView\(pillRow\)\n\s+addView\(secondaryView\)\n\s+addView\(tertiaryView\)\n\s+addView\(tertiarySupportiveActionPauseResumeTextView\)\n\s+addView\(tertiarySupportiveActionFinishTextView\)\n\s+addView\(needArcAlertTextView\)\n\s+addView\(expandedContent\)/);
+test("native: the second line is visible alongside the pillRow/Flexible-Day-surface and opens the session", () => {
+  // Floating Overlay Restructure task, Stage 5: pillRow now holds the
+  // 3-button pill (main/add-info/difficulty); the embedded Flexible Day
+  // surface sits as its own separate child, added dynamically, never
+  // inside this top-level container list. secondaryView/tertiaryView/
+  // the supportive-action rows are untouched, still direct siblings of
+  // pillRow -- the needArcAlertTextView row this test used to check is
+  // gone (superseded by the main button's own idle-state text).
+  assert.match(service, /addView\(pillRow\)\n\s+addView\(secondaryView\)\n\s+addView\(tertiaryView\)\n\s+addView\(tertiarySupportiveActionPauseResumeTextView\)\n\s+addView\(tertiarySupportiveActionFinishTextView\)\n\s+\}/);
   assert.ok(!service.includes("arcSubMenuRow"));
   assert.match(service, /archi:\/\/arc-addiction\/session/);
   const up = service.slice(service.indexOf("MotionEvent.ACTION_UP ->"));
-  assert.ok(up.indexOf("downOnSecondary") < up.indexOf("} else if (collapsed) {"));
+  assert.ok(up.indexOf("downOnSecondary") < up.indexOf("downOnMainButton"));
 });
 
 test("native: startForeground always runs for the second-line command; a clear-only start stops itself", () => {

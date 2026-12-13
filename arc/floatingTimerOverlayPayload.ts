@@ -80,29 +80,6 @@ export interface FloatingTimerOverlayPayload {
   nextScheduledTaskDurationMinutes: number | null;
   /** ARCHI -- Home-Screen Widget Sync task, section 4: true only when the next scheduled task's own effectiveStartTime has already passed -- "never display a past task as upcoming without indicating it is overdue." False (never invented true) when there is no next task at all. */
   nextScheduledTaskIsOverdue: boolean;
-  /**
-   * Need ARC: Adaptive Habit Preparation & Task Support task: a
-   * scheduled pre-task Need ARC practice that's now due -- IDLE-state
-   * only (always null on the active-task payload below, since during
-   * an active task the Need ARC button already auto-appears via
-   * `taskId` itself, never via this alert row). Both null together
-   * when nothing is due; the caller (data/floatingTimerOverlay.ts)
-   * resolves this from the persisted NeedArcPreTaskAlertState, never
-   * computed here (this module stays pure/IO-free).
-   */
-  needArcAlertTaskId: string | null;
-  needArcAlertTaskTitle: string | null;
-  /**
-   * MethodUnify task, Stage 17: IDLE-state only (always null on the
-   * active-task payload below, same convention as needArcAlertTaskId/
-   * Title above) -- the user's own active primary habit's name (arc/
-   * progressiveHabitFocus.ts), when one is being built for that kind.
-   * null when no primary habit of that kind is currently active, in
-   * which case the native overlay shows its own generic "ARC Feel"/
-   * "ARC Urge" label instead.
-   */
-  activeFeelingHabitName: string | null;
-  activeUrgeHabitName: string | null;
 }
 
 export function resolveFloatingTimerOverlayPayload(
@@ -132,17 +109,7 @@ export function resolveFloatingTimerOverlayPayload(
     nextScheduledTaskTime: nextScheduledTask ? nextScheduledTask.effectiveStartTime : null,
     nextScheduledTaskDurationMinutes: nextScheduledTask?.durationMinutes ?? null,
     nextScheduledTaskIsOverdue: nextScheduledTask?.isOverdue ?? false,
-    needArcAlertTaskId: null,
-    needArcAlertTaskTitle: null,
-    activeFeelingHabitName: null,
-    activeUrgeHabitName: null,
   };
-}
-
-/** Need ARC: Adaptive Habit Preparation & Task Support task: the idle payload's own pre-task alert row -- resolved by the caller (data/floatingTimerOverlay.ts) from the persisted NeedArcPreTaskAlertState plus a fresh Task lookup, so a deleted/retitled task is never shown stale. */
-export interface NeedArcAlertForOverlay {
-  taskId: string;
-  taskTitle: string;
 }
 
 /**
@@ -158,10 +125,7 @@ export interface NeedArcAlertForOverlay {
  */
 export function resolveIdleFloatingOverlayPayload(
   overlayEnabled: boolean,
-  nextScheduledTask: NextScheduledTaskForOverlay | null = null,
-  needArcAlert: NeedArcAlertForOverlay | null = null,
-  activeFeelingHabitName: string | null = null,
-  activeUrgeHabitName: string | null = null
+  nextScheduledTask: NextScheduledTaskForOverlay | null = null
 ): FloatingTimerOverlayPayload {
   return {
     taskId: "",
@@ -177,9 +141,5 @@ export function resolveIdleFloatingOverlayPayload(
     nextScheduledTaskTime: nextScheduledTask ? nextScheduledTask.effectiveStartTime : null,
     nextScheduledTaskDurationMinutes: nextScheduledTask?.durationMinutes ?? null,
     nextScheduledTaskIsOverdue: nextScheduledTask?.isOverdue ?? false,
-    needArcAlertTaskId: needArcAlert?.taskId ?? null,
-    needArcAlertTaskTitle: needArcAlert?.taskTitle ?? null,
-    activeFeelingHabitName,
-    activeUrgeHabitName,
   };
 }

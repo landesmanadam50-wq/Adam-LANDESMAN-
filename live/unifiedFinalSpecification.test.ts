@@ -260,21 +260,22 @@ test("33. Floating cube activation/hiding still work -- the toggle handler and i
   assert.ok(homeScreen.includes("הפעל קובייה צפה") && homeScreen.includes("הסתר קובייה צפה"));
 });
 
-test("34. Collapsed/expanded modes remain functional -- setCollapsed/expandedContent wiring is untouched", () => {
+test("34. Collapsed/expanded modes remain functional -- Floating Overlay Restructure task, Stage 5: setCollapsed now toggles pillRow against the embedded Flexible Day surface directly", () => {
   assert.ok(overlayKt.includes("setCollapsed"));
-  assert.ok(overlayKt.includes("val expandedContent = LinearLayout(this).apply {"));
+  assert.ok(overlayKt.includes("flexibleDaySurfaceContainer?.visibility"));
 });
 
-test("35. Current/next task info remains accurate -- the existing next-task row is still wired, unaffected by the new combined button", () => {
-  assert.ok(overlayKt.includes("nextTaskInfoView") || overlayKt.includes("nextTaskActionView"));
+test("35. Current/next task info remains accurate -- Floating Overlay Restructure task, Stage 5: folded into the main pill button's own text (mainButtonSummaryText) instead of a separate next-task row", () => {
+  assert.ok(overlayKt.includes("mainButtonSummaryText") && overlayKt.includes("nextScheduledTaskTitle"));
 });
 
-test("36. ARC Feel/Act/Urge-Only Floating Overlay task (superseded by the ARC Unified Simplification task, Stage 4): the floating overlay's mood row ('פחות טוב'/'סבבה'/'ישר למשימה') and the urge row are all removed entirely; ARC Feel/ARC Act (deleted along with their tracks in Stage 2) are also gone, superseded by the always-visible urgeArcButtonTextView/actNowButtonTextView pills, never a second, parallel dispatch", () => {
+test("36. ARC Feel/Act/Urge-Only Floating Overlay task (superseded by the Floating Overlay Restructure task, Stage 5): the floating overlay's mood row and the urge row were already removed entirely; ARC Feel/ARC Act/ARC Urge's own pillRow buttons are now ALSO gone, replaced by the single 'יש קושי' button opening the new standalone difficulty chooser, never a second, parallel dispatch", () => {
   const overlay = readSource("modules/floating-timer-overlay/android/src/main/java/expo/modules/floatingtimeroverlay/OverlayService.kt");
   assert.ok(!overlay.includes("moodLessGoodTextView") && !overlay.includes("moodOkTextView"), "the two superseded mood buttons are gone");
   assert.ok(!overlay.includes("moodDirectTextView"), "the 😄 mood-row button is gone too");
   assert.ok(!overlay.includes("arcFeelButtonTextView") && !overlay.includes("arcActButtonTextView"), "ARC Feel/ARC Act are gone, removed in Stage 2");
-  assert.ok(overlay.includes("urgeArcButtonTextView") && overlay.includes("actNowButtonTextView"));
+  assert.ok(!overlay.includes("urgeArcButtonTextView") && !overlay.includes("actNowButtonTextView"), "ARC Urge/ARC Act's own pillRow buttons are gone too, superseded by arcDifficultyButtonTextView");
+  assert.ok(overlay.includes("arcDifficultyButtonTextView") && overlay.includes('"יש קושי"'));
 });
 
 test("37. The task timer is not stopped when the overlay is hidden -- handleToggleFloatingOverlay never touches task-timer storage", () => {

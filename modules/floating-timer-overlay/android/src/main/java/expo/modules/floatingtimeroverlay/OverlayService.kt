@@ -176,20 +176,6 @@ class OverlayService : Service() {
     // since the JS side always sends a concrete false when there's no
     // next task, never omits this extra.
     const val EXTRA_NEXT_SCHEDULED_TASK_IS_OVERDUE = "nextScheduledTaskIsOverdue"
-    // Need ARC: Adaptive Habit Preparation & Task Support task: IDLE-state
-    // only (always absent/empty on an active-task payload) -- a scheduled
-    // pre-task Need ARC practice that's now due. Read back via
-    // getStringExtra (never hasExtra), since the JS side always sends a
-    // concrete empty string when nothing is due, never omits these.
-    const val EXTRA_NEED_ARC_ALERT_TASK_ID = "needArcAlertTaskId"
-    const val EXTRA_NEED_ARC_ALERT_TASK_TITLE = "needArcAlertTaskTitle"
-
-    // MethodUnify task, Stage 17: IDLE-state only (both always empty on an
-    // active-task payload) -- the user's own active primary habit's name,
-    // read back via getStringExtra exactly like the two extras above.
-    const val EXTRA_ACTIVE_FEELING_HABIT_NAME = "activeFeelingHabitName"
-    const val EXTRA_ACTIVE_URGE_HABIT_NAME = "activeUrgeHabitName"
-
     private const val NOTIFICATION_CHANNEL_ID = "archi-task-timer-ongoing"
     private const val NOTIFICATION_ID = 7421
     private const val TICK_INTERVAL_MS = 1000L
@@ -222,28 +208,6 @@ class OverlayService : Service() {
     // across unrelated actions, so tapping one right after another is
     // never incorrectly suppressed.
     private const val MOOD_TAP_DEBOUNCE_MS = 1500L
-    private const val NEXT_TASK_TAP_DEBOUNCE_MS = 1500L
-    private const val ADD_INSIGHT_TAP_DEBOUNCE_MS = 1500L
-    // ARC Questions task, section 2: the SAME source-level debounce
-    // discipline as ADD_INSIGHT_TAP_DEBOUNCE_MS right above, for the
-    // new "+ שאלה" shortcut.
-    private const val ADD_QUESTION_TAP_DEBOUNCE_MS = 1500L
-    // ARCHI -- Add Direct ARC Gym Access from Home and the Floating
-    // Timer task: the SAME source-level debounce discipline as every
-    // other tappable region above, for the new "🏋️ ARC Gym" shortcut.
-    private const val ARC_GYM_OPEN_DEBOUNCE_MS = 1500L
-    // Positive Memory, Success Recall & Quick Capture task, section 3A:
-    // the SAME source-level debounce discipline, for the new "✨ הוסף
-    // אירוע חיובי" shortcut.
-    private const val ADD_POSITIVE_EVENT_TAP_DEBOUNCE_MS = 1500L
-    // ARC Saving, Trigger Management & Quick-Action Buttons task,
-    // section 7: the SAME source-level debounce discipline, for the new
-    // quick-action shortcut ("➕ משימה"). Its sibling "💾 ARC Save"
-    // shortcut (and ARC_SAVING_OPEN_DEBOUNCE_MS) was removed by the ARC
-    // Unified Simplification task, Stage 4 -- the old trigger-centric
-    // ARC Save model it opened (build/ArcSavingActivateScreen.tsx) no
-    // longer exists.
-    private const val ADD_TASK_TAP_DEBOUNCE_MS = 1500L
     private const val SECONDARY_TAP_DEBOUNCE_MS = 1500L
     private const val SECONDARY_BACKGROUND = "#CC2E7D32"
     // Need ARC / ARC Focus / ARC Behaviour Expansion task, Stage 8: the
@@ -259,42 +223,26 @@ class OverlayService : Service() {
     // with its own field (never shared), same as every other button.
     private const val SUPPORTIVE_ACTION_PAUSE_RESUME_DEBOUNCE_MS = 1500L
     private const val SUPPORTIVE_ACTION_FINISH_DEBOUNCE_MS = 1500L
-    // ARC Urge task: a new, always-visible (collapsed AND expanded)
-    // red button sitting beside the pill/timer -- same source-level
-    // debounce discipline as every other tappable region above, for
-    // its own single deep link into the existing ARC Addiction route.
-    private const val URGE_ARC_OPEN_DEBOUNCE_MS = 1500L
-    // Solid (never translucent) red, so it stands out as an urgent
-    // shortcut distinct from every other row's own translucent/solid-
-    // green styling.
-    private const val URGE_ARC_BACKGROUND = "#FFD32F2F"
-    // ARC Unified Simplification task, Stage 4: ARC Feel/ARC Act (and
-    // the "ARC" submenu toggle that used to reveal them alongside ARC
-    // Urge) are gone -- their tracks were removed in Stage 2. In their
-    // place, ONE always-visible pillRow pill, "Need ARC" (Act Now),
-    // opening the new unified arc/actNowFlow.ts flow directly. Same
-    // blue ARC_FEEL_BACKGROUND used, renamed to reflect its new purpose.
-    private const val ACT_NOW_BACKGROUND = "#FF1565C0"
-    private const val ACT_NOW_OPEN_DEBOUNCE_MS = 1500L
-    // ARC Feel task, Stage 4: the same pillRow slot's OTHER destination --
-    // own debounce constant, same 1500ms convention as every other
-    // tappable region here, kept separate from ACT_NOW_OPEN_DEBOUNCE_MS
-    // since the two destinations are never active in the same tap.
-    private const val ARC_FEEL_OPEN_DEBOUNCE_MS = 1500L
-    // Need ARC: Adaptive Habit Preparation & Task Support task: a new,
-    // dedicated idle-state-only row -- solid amber/orange, distinct from
-    // every other row's own color, so a due pre-task alert is never
-    // confused with the always-visible ARC Urge/Need ARC pills beside
-    // it. Same source-level debounce discipline as every other tappable
-    // region above.
-    private const val NEED_ARC_ALERT_BACKGROUND = "#FFFF8F00"
-    private const val NEED_ARC_ALERT_TAP_DEBOUNCE_MS = 1500L
+    // Floating Overlay Restructure task, Stage 5: the new 3-button pill's
+    // own two side buttons -- both always visible while collapsed (the
+    // main button covers the whole "current/next task" surface; these
+    // two never carry task-timer state of their own), each its own
+    // source-level debounce constant, same 1500ms convention as every
+    // other tappable region here. ARC_DIFFICULTY_CHOICE_BACKGROUND reuses
+    // the former URGE_ARC_BACKGROUND's exact red hex (a solid, urgent
+    // color fits "יש קושי" just as well as it fit the ARC Urge button it
+    // replaces).
+    private const val ADD_INFO_CHOICE_OPEN_DEBOUNCE_MS = 1500L
+    private const val ARC_DIFFICULTY_CHOICE_OPEN_DEBOUNCE_MS = 1500L
+    private const val ARC_DIFFICULTY_CHOICE_BACKGROUND = "#FFD32F2F"
     // Section 7's own "רקע ירוק מלא ואחיד" requirement: the ONE shared
     // solid (fully opaque, never translucent like every other row's own
-    // #CC... background) green hex for all four quick-action buttons --
-    // the SAME value Home's own build/FlexibleDailyScreen.tsx
-    // (quickActionButton style) and the widget's own
-    // widget_quick_action_background.xml drawable use.
+    // #CC... background) green hex -- the SAME value Home's own
+    // build/FlexibleDailyScreen.tsx (quickActionButton style) and the
+    // widget's own widget_quick_action_background.xml drawable use.
+    // Floating Overlay Restructure task, Stage 5: now reused for the
+    // single "+ הוסף מידע" pill button, replacing its former four
+    // separate quick-action rows (insight/question/task/positive-event).
     private const val QUICK_ACTION_BACKGROUND = "#FF2E7D32"
   }
 
@@ -308,99 +256,52 @@ class OverlayService : Service() {
   // LayoutParams -- dragging the container moves both together, with no
   // need to separately synchronize two independent overlay views.
   private var overlayContainer: LinearLayout? = null
-  // Unified Task Stages task: the timer cell is now its own small
-  // vertical sub-container (current action/timer text, then the
-  // optional smaller next-action line) -- the OUTER container stays a
-  // single horizontal row of [timer cell | ARC | ✓?], still added to
-  // WindowManager as ONE view with ONE set of LayoutParams, so dragging
-  // any part of it still moves the whole thing together, unchanged.
+  // Unified Task Stages task: timerTextView/nextActionTextView/
+  // currentTaskRowView used to render their OWN dedicated row --
+  // superseded by the Floating Overlay Restructure task's new main
+  // pill button (mainButtonSummaryText() below reuses the SAME
+  // underlying computation -- actionTitle/currentRemainingSeconds() --
+  // these three fields fed, just composed into one line instead of a
+  // separate row). Kept declared, never instantiated any more, same
+  // "remove the button, keep the field" convention this file already
+  // used for openArcForTask(). completeButtonView stays genuinely
+  // live -- see mainButtonView's own doc below.
   private var timerTextView: TextView? = null
   private var nextActionTextView: TextView? = null
   private var completeButtonView: TextView? = null
-  // ARCHI -- Unified Floating Overlay & Mini ARC Improvements task: the
-  // ONE unified panel's own remaining rows/children, all added to the
-  // SAME outer container alongside the pre-existing current-task row
-  // above -- never a second, independently-positioned overlay view.
   private var currentTaskRowView: View? = null
-  // ARC Emotion / ARC Motivation Phase 1 task removed moodLessGoodView
-  // (😟 פחות טוב)/moodOkView (🙂 סבבה) here, superseded by
-  // arcFeelButtonView below. ARC Feel/Act/Urge-Only Floating Overlay
-  // task removes moodDirectToTaskView (😄) and urgeView (🧠) the same
-  // way -- same "remove the superseded field, keep everything else"
-  // convention this file already used when the old standalone ARC
-  // button was removed (openArcForTask, kept but unreachable).
-  private var nextTaskInfoView: TextView? = null
-  private var nextTaskActionView: TextView? = null
-  private var insightView: TextView? = null
-  // ARCHI -- Add Direct ARC Gym Access from Home and the Floating Timer
-  // task: a new tappable row inside the SAME expanded panel, same
-  // precedent as insightView right above it -- task-independent, never
-  // threading taskId through its deep link, since opening ARC Gym must
-  // never touch the active task/timer in any way.
-  private var arcGymView: TextView? = null
-  // Positive Memory, Success Recall & Quick Capture task, section 3A:
-  // the same precedent as insightView/arcGymView above -- "✨ הוסף
-  // אירוע חיובי," always available, both idle and active/paused.
-  private var positiveEventView: TextView? = null
-  // ARC Saving, Trigger Management & Quick-Action Buttons task, section
-  // 7: "➕ משימה" (task-independent, same convention as arcGymView).
-  // Its sibling "💾 ARC Save" quick-action (arcSavingView) was removed
-  // by the ARC Unified Simplification task, Stage 4, along with the
-  // old trigger-centric ARC Save model it opened.
-  private var addTaskView: TextView? = null
-  // ARCHI -- Collapsible and Expandable Modes task: `pillView` is the
-  // tiny collapsed-mode summary (timer or next-task time); `expandedContentView`
-  // wraps EVERYTHING this task already built (the collapse button's own
-  // row, then the mood row, current-task row, next-task section and
-  // insight action, completely unchanged) -- exactly one of the two is
-  // ever VISIBLE, the other GONE, so the WRAP_CONTENT container (and
-  // therefore the actual touchable/visible area) shrinks to just the
-  // pill while collapsed, never leaving dead touchable space around it.
-  private var pillView: TextView? = null
-  // ARC Urge task: always visible beside pillView (both collapsed and
-  // expanded) -- never toggled by setCollapsed(), unlike pillView itself.
-  // ARC Unified Simplification task, Stage 4: ARC Urge stays an
-  // independent pillRow sibling exactly as before -- only ARC Feel/
-  // ARC Act (and the submenu toggle that used to reveal all three
-  // together) are gone.
-  private var urgeArcButtonView: TextView? = null
-  // ARC Unified Simplification task, Stage 4: ONE new always-visible
-  // pillRow sibling, "Need ARC" (Act Now), replacing the removed ARC
-  // Feel/ARC Act pills and the "ARC" submenu toggle that used to reveal
-  // them -- a single button no longer earns that toggle's complexity.
-  private var actNowButtonView: TextView? = null
-  // Need ARC: Adaptive Habit Preparation & Task Support task: a new,
-  // dedicated idle-state-only row -- GONE while inactive, same "visible
-  // in both collapsed and expanded modes" treatment as secondaryTextView/
-  // tertiaryTextView below, since a due pre-task alert must stay
-  // reachable regardless of which mode the trainee last left the panel
-  // in.
-  private var needArcAlertView: TextView? = null
-  private var expandedContentView: View? = null
-  private var collapseButtonView: TextView? = null
-  // Floating Overlay Restructure task, Stage 1 (native spike): the
-  // ReactSurface itself, its wrapper FrameLayout (added as a plain child
-  // of overlayContainer, independent of pillView/expandedContentView's
-  // own visibility toggling), and whether it's currently shown -- all
-  // torn down together in removeOverlayIfAdded() below, exactly like
-  // every other overlayContainer child view.
+  // Floating Overlay Restructure task, Stage 5: the new 3-button pill's
+  // own row and its main button -- replaces pillView (its former
+  // "pillSummaryText" logic lives on in mainButtonSummaryText()),
+  // urgeArcButtonView/actNowButtonView (both ARC entry points are now
+  // reached via arcDifficultyButtonView's own "יש קושי" chooser),
+  // needArcAlertView (the alert is now folded into the main button's
+  // own idle-state text), and expandedContentView/collapseButtonView
+  // (collapsing/expanding now toggles pillRowView against
+  // flexibleDaySurfaceContainer directly -- see setCollapsed()).
+  private var pillRowView: LinearLayout? = null
+  private var mainButtonView: TextView? = null
+  private var addInfoButtonView: TextView? = null
+  private var arcDifficultyButtonView: TextView? = null
+  // Floating Overlay Restructure task, Stage 1/4 (native spike/real
+  // wiring): the ReactSurface itself, its wrapper FrameLayout (added as
+  // a plain child of overlayContainer, independent of pillRowView's own
+  // visibility toggling), and whether it's currently shown -- all torn
+  // down together in removeOverlayIfAdded() below, exactly like every
+  // other overlayContainer child view. Stage 5 merges the surface's own
+  // shown/hidden state into `collapsed` below -- there is no longer a
+  // separate flexibleDayExpanded flag.
   private var flexibleDaySurface: ReactSurface? = null
   private var flexibleDaySurfaceContainer: FrameLayout? = null
-  private var flexibleDayExpanded: Boolean = false
   private var overlayParams: WindowManager.LayoutParams? = null
   private var lastArcOpenAtMs: Long = 0L
   private var lastCompleteStageAtMs: Long = 0L
   private var lastMoodTapAtMs: Long = 0L
-  private var lastNextTaskTapAtMs: Long = 0L
-  private var lastInsightTapAtMs: Long = 0L
-  private var lastQuestionTapAtMs: Long = 0L
-  private var lastArcGymOpenAtMs: Long = 0L
-  private var lastPositiveEventTapAtMs: Long = 0L
-  private var lastAddTaskTapAtMs: Long = 0L
-  private var lastUrgeArcTapAtMs: Long = 0L
-  private var lastActNowTapAtMs: Long = 0L
-  private var lastArcFeelTapAtMs: Long = 0L
-  private var lastNeedArcAlertTapAtMs: Long = 0L
+  // Floating Overlay Restructure task, Stage 5: the new 3-button pill's
+  // own two side buttons' own debounce state -- same source-level
+  // discipline as every other tappable region here.
+  private var lastAddInfoChoiceTapAtMs: Long = 0L
+  private var lastArcDifficultyChoiceTapAtMs: Long = 0L
 
   private var taskId: String = ""
   private var title: String = ""
@@ -416,18 +317,14 @@ class OverlayService : Service() {
   private var nextScheduledTaskTime: String? = null
   private var nextScheduledTaskDurationMinutes: Int? = null
   private var nextScheduledTaskIsOverdue: Boolean = false
-  // Need ARC: Adaptive Habit Preparation & Task Support task: IDLE-state
-  // only -- empty together means nothing is due.
-  private var needArcAlertTaskId: String = ""
-  private var needArcAlertTaskTitle: String = ""
-  private var activeFeelingHabitName: String = ""
-  private var activeUrgeHabitName: String = ""
   // ARCHI -- Collapsible and Expandable Modes task: loaded once in
   // onCreate (below), BEFORE ensureOverlayAdded ever runs for this
   // service instance -- never re-read from prefs on every
   // onStartCommand, so a trainee's in-session toggle (setCollapsed)
   // is never silently overwritten by the stale value that was true
-  // when the service first started.
+  // when the service first started. Floating Overlay Restructure task,
+  // Stage 5: now also the ONE flag deciding pillRowView vs.
+  // flexibleDaySurfaceContainer -- there is no third state.
   private var collapsed: Boolean = true
 
   // ARC Addiction second line -- see ACTION_SET_SECONDARY.
@@ -510,10 +407,6 @@ class OverlayService : Service() {
       null
     }
     nextScheduledTaskIsOverdue = intent.getBooleanExtra(EXTRA_NEXT_SCHEDULED_TASK_IS_OVERDUE, false)
-    needArcAlertTaskId = intent.getStringExtra(EXTRA_NEED_ARC_ALERT_TASK_ID) ?: ""
-    needArcAlertTaskTitle = intent.getStringExtra(EXTRA_NEED_ARC_ALERT_TASK_TITLE) ?: ""
-    activeFeelingHabitName = intent.getStringExtra(EXTRA_ACTIVE_FEELING_HABIT_NAME) ?: ""
-    activeUrgeHabitName = intent.getStringExtra(EXTRA_ACTIVE_URGE_HABIT_NAME) ?: ""
     anchorEpochMs = System.currentTimeMillis()
 
     startForeground(NOTIFICATION_ID, buildNotification(formatRemaining(currentRemainingSeconds())))
@@ -744,50 +637,25 @@ class OverlayService : Service() {
   }
 
   /**
-   * Floating Overlay Restructure task, Stage 4. Requires the overlay to
-   * already be shown (overlayContainer non-null, from a prior
-   * ACTION_SHOW) -- there is no standalone "Flexible Day with no pill"
-   * state. Reached both from JS (FloatingTimerOverlayModule's own
-   * expandFlexibleDay(), kept for symmetry/testability) and, from
-   * Stage 5 onward, directly from the pill's own touch handler calling
-   * expandFlexibleDaySurface() without any Intent round-trip.
+   * Floating Overlay Restructure task, Stage 5: both of these are now
+   * thin callers of setCollapsed() -- the single existing mechanism
+   * that already toggles the overlay's own shown content, re-measures
+   * and re-clamps the window. Reached both from JS
+   * (FloatingTimerOverlayModule's own expandFlexibleDay(), kept for
+   * symmetry/testability) and directly from the new main pill button's
+   * own touch handler below (no Intent round-trip needed, same
+   * process).
    */
   private fun handleExpandFlexibleDayCommand() {
     // Started via startForegroundService: startForeground must always run.
     startForeground(NOTIFICATION_ID, buildNotification(formatRemaining(currentRemainingSeconds())))
-    expandFlexibleDaySurface()
+    setCollapsed(false)
   }
 
   /** The JS-reachable mirror of handleExpandFlexibleDayCommand() above -- the embedded surface's own "כווץ" button has no other way to reach this Service. */
   private fun handleCollapseFlexibleDayCommand() {
     startForeground(NOTIFICATION_ID, buildNotification(formatRemaining(currentRemainingSeconds())))
-    collapseFlexibleDaySurface()
-  }
-
-  private fun expandFlexibleDaySurface() {
-    val container = overlayContainer ?: return
-    ensureFlexibleDaySurfaceCreated(container)
-    flexibleDayExpanded = true
-    flexibleDaySurfaceContainer?.visibility = View.VISIBLE
-    relayoutOverlayContainer(container)
-  }
-
-  private fun collapseFlexibleDaySurface() {
-    val container = overlayContainer ?: return
-    flexibleDayExpanded = false
-    flexibleDaySurfaceContainer?.visibility = View.GONE
-    relayoutOverlayContainer(container)
-  }
-
-  private fun relayoutOverlayContainer(container: LinearLayout) {
-    val wm = windowManager ?: return
-    val params = overlayParams ?: return
-    container.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-    try {
-      wm.updateViewLayout(container, params)
-    } catch (_: Exception) {
-      // Container not currently attached -- nothing to re-layout.
-    }
+    setCollapsed(true)
   }
 
   private fun ensureFlexibleDaySurfaceCreated(container: LinearLayout) {
@@ -819,7 +687,6 @@ class OverlayService : Service() {
     surface.detach()
     flexibleDaySurface = null
     flexibleDaySurfaceContainer = null
-    flexibleDayExpanded = false
   }
 
   private fun openArcFeelSupportiveActionPauseResume() {
@@ -874,26 +741,19 @@ class OverlayService : Service() {
   }
 
   /**
-   * ARC Urge task: opens the app's own EXISTING ARC Addiction route
-   * (build/ArcAddictionHomeScreen.tsx) directly -- never a parallel
-   * mechanism or a second entry screen. That screen already shows an
-   * active session (if any) to continue, and only ever starts a new
-   * one on an explicit, separate tap there, so merely opening it from
-   * here -- even on a rapid repeated tap -- can never create a
-   * duplicate session or reset an in-progress coping episode. taskId
-   * (when a task is active) is carried only as returnToTaskId, the
-   * SAME param live/components/ArcAddictionTaskLiveEntry.tsx already
-   * uses so the trainee can return to the current task once the
-   * exercise finishes. This function never reads or writes any
-   * task-timer field, so the task timer and the independent ARC
-   * Addiction waiting timer are never paused, reset, or otherwise
-   * touched by opening this.
+   * Floating Overlay Restructure task, Stage 5: "+ הוסף מידע" -- opens
+   * the new standalone 5-way picker (live/AddInfoChoiceScreen.tsx via
+   * app/add-info-choice.tsx) directly, never the picker's own menu
+   * inside this overlay window (per the spec's own section 4). taskId
+   * (when a task is active) is carried the same way every other
+   * task-aware deep link here already does, so the picker's own 5
+   * destinations can return to it.
    */
-  private fun openArcAddictionUrge() {
+  private fun openAddInfoChoice() {
     val now = System.currentTimeMillis()
-    if (now - lastUrgeArcTapAtMs < URGE_ARC_OPEN_DEBOUNCE_MS) return
-    lastUrgeArcTapAtMs = now
-    val uri = if (taskId.isEmpty()) "archi://arc-addiction" else "archi://arc-addiction?returnToTaskId=$taskId"
+    if (now - lastAddInfoChoiceTapAtMs < ADD_INFO_CHOICE_OPEN_DEBOUNCE_MS) return
+    lastAddInfoChoiceTapAtMs = now
+    val uri = if (taskId.isEmpty()) "archi://add-info-choice" else "archi://add-info-choice?taskId=$taskId"
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
       setPackage(packageName)
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -906,87 +766,21 @@ class OverlayService : Service() {
   }
 
   /**
-   * ARC Unified Simplification task, Stage 4: opens the new unified
-   * arc/actNowFlow.ts flow (live/ActNowFlowScreen.tsx via
-   * app/act-now.tsx) directly -- replaces openArcFeel/openArcAct
-   * (ARC Emotion/ARC Motivation, removed in Stage 2). Same shape as
-   * openArcAddictionUrge above: debounced Intent.ACTION_VIEW deep
-   * link, task context (when a task is active) carried as a plain
-   * `taskId` query param -- the exact param name
-   * live/ActNowFlowScreen.tsx/app/act-now.tsx itself reads -- never a
-   * second, parallel task-context mechanism. No task-timer field is
-   * ever touched: the task timer keeps running independently exactly
-   * like ARC Urge already does.
+   * Floating Overlay Restructure task, Stage 5: "יש קושי" -- opens the
+   * new standalone 3-way difficulty picker
+   * (live/ArcDifficultyChoiceScreen.tsx via app/arc-difficulty-choice.tsx)
+   * directly, same "never show the picker's own menu inside this
+   * overlay window" rule as openAddInfoChoice() above. No taskId param:
+   * that screen resolves "the relevant task" itself (today's real
+   * schedule, not whatever task happens to be active in THIS overlay
+   * instance), replacing both the former ARC Urge and ARC Act/Feel
+   * pillRow buttons this stage removes.
    */
-  private fun openActNow() {
+  private fun openArcDifficultyChoice() {
     val now = System.currentTimeMillis()
-    if (now - lastActNowTapAtMs < ACT_NOW_OPEN_DEBOUNCE_MS) return
-    lastActNowTapAtMs = now
-    // Need ARC: Adaptive Habit Preparation & Task Support task: idle
-    // (no active task) with a due pre-task alert still has a task to
-    // open -- the alert's own taskId, same as if that task were active.
-    // Never both at once in practice (an active task's own Need ARC
-    // button already takes the ACTIVE-task branch below), but preferring
-    // the real active taskId when one exists is still the correct,
-    // unambiguous choice either way.
-    val effectiveTaskId = if (taskId.isNotEmpty()) taskId else needArcAlertTaskId
-    val uri = if (effectiveTaskId.isEmpty()) "archi://act-now" else "archi://act-now?taskId=$effectiveTaskId"
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
-      setPackage(packageName)
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    try {
-      startActivity(intent)
-    } catch (_: Exception) {
-      // No matching activity -- nothing more this side can do.
-    }
-  }
-
-  /**
-   * ARC Feel task, Stage 4: opens the new param-less app/arc-feel.tsx
-   * route directly -- same debounced Intent.ACTION_VIEW deep-link shape
-   * as openActNow() right above, but NEVER carries a taskId (ARC Feel
-   * is never tied to any task, even when one happens to be active, and
-   * in practice this is only ever reached while idle anyway). The ONE
-   * new tap destination this stage adds; every other existing button
-   * (ARC Urge, the current-task row, etc.) is untouched.
-   */
-  private fun openArcFeel() {
-    val now = System.currentTimeMillis()
-    if (now - lastArcFeelTapAtMs < ARC_FEEL_OPEN_DEBOUNCE_MS) return
-    lastArcFeelTapAtMs = now
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("archi://arc-feel")).apply {
-      setPackage(packageName)
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    try {
-      startActivity(intent)
-    } catch (_: Exception) {
-      // No matching activity -- nothing more this side can do.
-    }
-  }
-
-  /**
-   * Need ARC: Adaptive Habit Preparation & Task Support task: tapping
-   * the dedicated alert row -- EntryUpgrade task: now opens the new
-   * three-way "מה אתה מרגיש כרגע?" chooser (app/task-pre-action-choice.tsx)
-   * instead of jumping straight into ARC Act, carrying the
-   * `needArcAlertClear=1` marker that screen reads to clear the
-   * persisted alert state and cancel the backup notification before
-   * rendering, so the alert never reappears for this task occurrence
-   * once entered. A separate function (never folded into openActNow)
-   * since only THIS row's own tap means "the alert was acted on" --
-   * the plain actNowButtonView tap above still opens the same task
-   * without ever clearing anything, since the user may not have
-   * noticed the alert specifically.
-   */
-  private fun openNeedArcAlert() {
-    if (needArcAlertTaskId.isEmpty()) return
-    val now = System.currentTimeMillis()
-    if (now - lastNeedArcAlertTapAtMs < NEED_ARC_ALERT_TAP_DEBOUNCE_MS) return
-    lastNeedArcAlertTapAtMs = now
-    val uri = "archi://task-pre-action-choice?taskId=$needArcAlertTaskId&needArcAlertClear=1"
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
+    if (now - lastArcDifficultyChoiceTapAtMs < ARC_DIFFICULTY_CHOICE_OPEN_DEBOUNCE_MS) return
+    lastArcDifficultyChoiceTapAtMs = now
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("archi://arc-difficulty-choice")).apply {
       setPackage(packageName)
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
@@ -1029,113 +823,72 @@ class OverlayService : Service() {
     val remaining = currentRemainingSeconds()
     val text = formatRemaining(remaining)
     val isIdle = taskId.isEmpty()
-    // Unified Task Stages task, requirement 6: the overlay's own
-    // prominent text is the current concrete action (actionTitle),
-    // never the bare countdown alone -- the glyph+timer stays alongside
-    // it on the same line.
-    timerTextView?.text = actionTitle + "  " + overlayGlyph(remaining) + " " + text
-    nextActionTextView?.let { view ->
-      val next = nextActionTitle
-      if (next != null) {
-        view.text = "הבא: " + next
-        view.visibility = View.VISIBLE
-      } else {
-        view.visibility = View.GONE
-      }
-    }
     completeButtonView?.visibility = if (showCompleteButton) View.VISIBLE else View.GONE
-    // ARCHI -- Unified Floating Overlay & Mini ARC Improvements task,
-    // sections 2+3: ONE unified panel adapting to its own two states --
-    // the current-task row (timer/ARC/✓) exists only while a real task
-    // session is active (running OR paused; this is never a THIRD,
-    // separate "paused" layout). ARC Feel/Act/Urge-Only Floating
-    // Overlay task: "😄 ישר למשימה" is removed, so there is no longer a
-    // sibling visibility toggle to mirror here.
-    currentTaskRowView?.visibility = if (isIdle) View.GONE else View.VISIBLE
-    // ARC Urge Choice Algorithm task, Part B: urgeArcButtonView is
-    // hidden ONLY while a task is actively being performed (not idle,
-    // not paused, not resting) -- visible before a task starts, between
-    // tasks, while paused, and during a break/rest. A trainee who hits
-    // a high-intensity urge mid-task still reaches the capability track
-    // via the always-visible actNowButtonView's own Need ARC choice
-    // algorithm (Part A), never via this button. Purely a visibility
-    // flip inside this existing per-render pass -- no view rebuild, no
-    // overlay reload.
-    val isActivelyPerformingTask = !isIdle && !paused && !resting
-    urgeArcButtonView?.visibility = if (isActivelyPerformingTask) View.GONE else View.VISIBLE
-    // MethodUnify task, Stage 17: shows the user's own active primary
-    // habit name in place of the generic "ARC Urge" label whenever one is
-    // being built -- falls back to the generic label the moment no
-    // primary habit is active, recomputed fresh on every render exactly
-    // like actNowButtonView's own label below.
-    urgeArcButtonView?.text = activeUrgeHabitName.ifEmpty { "ARC Urge" }
-    // Need ARC: Adaptive Habit Preparation & Task Support task: outside
-    // an active task, the "Need ARC" pill is no longer permanently
-    // visible -- it appears only when a scheduled pre-task practice is
-    // actually due, via needArcAlertTaskId. During an active task it
-    // keeps auto-appearing exactly as before (never reselected, never
-    // touched by this new condition).
-    val hasNeedArcAlert = needArcAlertTaskId.isNotEmpty()
-    // ARC Feel task, Stage 4: this slot is now ALWAYS visible -- never
-    // GONE. Idle with no Need ARC alert due now shows "ARC Feel"
-    // (task-less; its own tap opens openArcFeel()); every other state
-    // (idle with an alert due, or an active task) keeps the exact prior
-    // "Need ARC" label and openActNow() destination, completely
-    // unchanged. Both the label and the destination (see downOnActNow
-    // below) are recomputed from the same isIdle/hasNeedArcAlert state
-    // on every render/tap, so ARC Feel reappears automatically the
-    // moment the active task ends or the alert clears -- nothing
-    // sticky, never a third button alongside urgeArcButtonView.
-    actNowButtonView?.visibility = View.VISIBLE
-    // MethodUnify task, Stage 17: the idle "ARC Feel" label shows the
-    // user's own active primary habit name when one is being built for
-    // that kind, falling back to the generic label otherwise -- same
-    // fresh-every-render convention as urgeArcButtonView's own label.
-    actNowButtonView?.text = if (isIdle && !hasNeedArcAlert) activeFeelingHabitName.ifEmpty { "ARC Feel" } else "ARC Act"
-    needArcAlertView?.let { view ->
-      if (isIdle && hasNeedArcAlert) {
-        view.text = "$needArcAlertTaskTitle · הגיע הזמן לתרגל ARC Act"
-        view.visibility = View.VISIBLE
-      } else {
-        view.visibility = View.GONE
-      }
-    }
-    nextTaskInfoView?.text = nextScheduledTaskSummaryLine()
-    nextTaskActionView?.let { view ->
-      view.visibility = if (nextScheduledTaskTitle != null) View.VISIBLE else View.GONE
-    }
-    // ARCHI -- Collapsible and Expandable Modes task: the pill's own
-    // text is recomputed on every render, same as everything else here --
-    // collapsing/expanding itself never goes through this function (see
-    // setCollapsed), so toggling never races with a tick updating the
-    // pill's content underneath it.
-    pillView?.text = pillSummaryText(remaining, isIdle)
+    // Floating Overlay Restructure task, Stage 5: the new main pill
+    // button's own text is recomputed on every render, same discipline
+    // the former pillView already used -- collapsing/expanding itself
+    // never goes through this function (see setCollapsed), so toggling
+    // never races with a tick updating the button's content underneath.
+    mainButtonView?.text = mainButtonSummaryText(remaining, isIdle)
     updateNotificationText(text)
   }
 
   /**
-   * ARCHI -- Collapsible and Expandable Modes task: "Collapsed mode...
-   * when a task is active, show its remaining timer; when no task is
-   * active, show the next task's scheduled start time" -- exactly the
-   * same two pieces of information the expanded panel already shows
-   * (the current-task row's countdown, and nextScheduledTaskTime in the
-   * next-task section), never a second/duplicate data source. No
-   * scheduled task at all is a real, expected state (never invented) --
-   * the pill falls back to the plain app name.
+   * Floating Overlay Restructure task, Stage 5: the new main pill
+   * button's own text -- replaces pillView's former pillSummaryText()
+   * (same idle-state logic, byte-for-byte) and the old separate
+   * current-task row's own timerTextView, folding BOTH into one line
+   * per the spec's own section 1 ("שם המשימה הנוכחית, הטיימר שלה ושם
+   * המשימה הבאה") and section 3 (idle: "הזמן שנותר עד המשימה הבאה
+   * ושם המשימה הבאה"). Active/paused: actionTitle + glyph + countdown +
+   * the next scheduled task's name (when there is one) -- the SAME
+   * actionTitle/currentRemainingSeconds() computation the old
+   * timerTextView already used, never re-derived. Idle: minutesUntilNextScheduledTask()
+   * (a derived, non-ticking computation from nextScheduledTaskTime --
+   * never a new timer mechanism) alongside the next task's name, or
+   * just its name when minutes-until can't be computed (e.g. an overdue
+   * task, where "time remaining" would be meaningless), or the plain
+   * app name when nothing is scheduled at all.
    */
-  private fun pillSummaryText(remaining: Double, isIdle: Boolean): String {
-    if (!isIdle) return overlayGlyph(remaining) + " " + formatRemaining(remaining)
-    // ARCHI -- Floating timer / current-task-title sync task: the
-    // collapsed pill is the FIRST thing seen while idle -- it now shows
-    // the task's own NAME (never only a bare clock time), so the exact
-    // same task the "המשימות שלי" cube calls "המשימה הנוכחית" is
-    // readable here too without expanding the panel. nextScheduledTaskTitle
-    // is, by construction (data/dailyPlan.ts's resolveNextScheduledTaskDisplay),
-    // already a due-now/overdue fixed task when one exists, else a
-    // genuinely upcoming one, else a To-Do suggestion -- never a second,
-    // independent pick. An overdue one gets its own distinct glyph (⚠
-    // instead of ⏰), same as before this task.
-    return nextScheduledTaskTitle?.let { if (nextScheduledTaskIsOverdue) "⚠ $it" else "⏰ $it" } ?: "ARCHI"
+  private fun mainButtonSummaryText(remaining: Double, isIdle: Boolean): String {
+    if (!isIdle) {
+      val base = actionTitle.ifEmpty { title } + "  " + overlayGlyph(remaining) + " " + formatRemaining(remaining)
+      return nextScheduledTaskTitle?.let { "$base · הבא: $it" } ?: base
+    }
+    val nextTitle = nextScheduledTaskTitle ?: return "ARCHI"
+    if (nextScheduledTaskIsOverdue) return "⚠ $nextTitle"
+    val minutesUntil = minutesUntilNextScheduledTask()
+    return if (minutesUntil != null) "⏰ בעוד $minutesUntil דק' · $nextTitle" else "⏰ $nextTitle"
+  }
+
+  /**
+   * Derives "how many whole minutes from now" out of nextScheduledTaskTime
+   * (an "HH:MM" clock-time string, always for later today when
+   * nextScheduledTaskIsOverdue is false -- the upstream resolver
+   * (data/dailyPlan.ts) never reports a genuinely past time as
+   * non-overdue) against the CURRENT wall-clock date/time -- a plain
+   * derived computation recomputed fresh on every render/tick, never an
+   * independent timer of its own (there is nothing to pause/resume/
+   * persist here, unlike anchorEpochMs/anchorRemainingSeconds above).
+   * Null when nextScheduledTaskTime is missing/unparseable or the
+   * computed target has somehow already passed (never shown as a
+   * negative/zero "minutes until").
+   */
+  private fun minutesUntilNextScheduledTask(): Int? {
+    val time = nextScheduledTaskTime ?: return null
+    val parts = time.split(":")
+    if (parts.size != 2) return null
+    val hour = parts[0].toIntOrNull() ?: return null
+    val minute = parts[1].toIntOrNull() ?: return null
+    val now = java.util.Calendar.getInstance()
+    val target = java.util.Calendar.getInstance().apply {
+      set(java.util.Calendar.HOUR_OF_DAY, hour)
+      set(java.util.Calendar.MINUTE, minute)
+      set(java.util.Calendar.SECOND, 0)
+      set(java.util.Calendar.MILLISECOND, 0)
+    }
+    val diffMinutes = Math.ceil((target.timeInMillis - now.timeInMillis) / 60000.0).toInt()
+    return if (diffMinutes > 0) diffMinutes else null
   }
 
   /**
@@ -1341,48 +1094,26 @@ class OverlayService : Service() {
       val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
       windowManager = wm
 
-      val timerView = TextView(this).apply {
-        setTextColor(Color.WHITE)
-        textSize = 14f
-        text = actionTitle.ifEmpty { title } + "  " + overlayGlyph(currentRemainingSeconds()) + " " + formatRemaining(currentRemainingSeconds())
-      }
-      // Unified Task Stages task, requirement 6: "next action... in
-      // smaller text toward the left side" -- Gravity.LEFT explicitly
-      // (never START), matching the trainee's own literal instruction
-      // regardless of RTL layout direction elsewhere in the app. Starts
-      // GONE; renderNow() toggles it based on whether there IS a next
-      // stage to show.
-      val nextActionView = TextView(this).apply {
-        setTextColor(Color.parseColor("#DDFFFFFF"))
-        textSize = 11f
-        gravity = Gravity.LEFT
-        visibility = View.GONE
-        text = nextActionTitle?.let { "הבא: $it" } ?: ""
-      }
-      val timerCell = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setBackgroundColor(Color.parseColor("#CC0A7EA4"))
-        setPadding(20, 14, 20, 14)
-        addView(timerView)
-        addView(nextActionView)
-      }
       // ARCHI -- Consolidated Implementation Request, Part 11 ("Remove
       // standalone ARC"): the small "ARC" quick-button that used to sit
       // next to the timer inside the expanded cube's current-task row
-      // is now permanently unreachable -- "the user should not need a
-      // redundant standalone ARC button" (the mood row below already
-      // offers 😟/🙂/😄, and task-specific entry still works via
-      // openTaskLive()'s existing deep links). openArcForTask() itself,
-      // and its debounce state, are deliberately kept, unremoved, below
-      // -- never wired to any tap target any more, same "never delete,
-      // just stop reaching it" convention this app's own ARC step ids
-      // already use.
+      // is permanently unreachable -- openArcForTask() itself, and its
+      // debounce state, are deliberately kept, unremoved, below -- never
+      // wired to any tap target any more, same "never delete, just stop
+      // reaching it" convention this app's own ARC step ids already use.
+      // ARC Feel/Act/Urge-Only Floating Overlay task: the mood row and
+      // urge row were removed the same way; openCheckIn() is kept the
+      // same way too, both still fully reachable from every OTHER
+      // existing entry point (Home's own cubes, the Android widget) --
+      // only ever this overlay's own now-superseded buttons are gone.
+      //
       // Unified Task Stages task, requirement 4: the overlay's own ✓
-      // "Complete Action" button -- same compact styling convention as
-      // the ARC button, its own distinct color, shown only while
-      // showCompleteButton is true (a task with a configured, still
-      // in-progress stage breakdown); GONE otherwise, so a legacy task's
-      // overlay is visually unchanged.
+      // "Complete Action" button -- genuinely live, unlike the removed
+      // buttons above -- shown only while showCompleteButton is true (a
+      // task with a configured, still in-progress stage breakdown), now
+      // sitting directly in the new 3-button pill row instead of its
+      // own separate current-task row (removed -- see mainButtonView's
+      // own doc on where its former text went).
       val completeView = TextView(this).apply {
         text = "✓"
         setBackgroundColor(Color.parseColor("#CCB8860B"))
@@ -1391,239 +1122,45 @@ class OverlayService : Service() {
         setPadding(18, 10, 18, 10)
         visibility = if (showCompleteButton) View.VISIBLE else View.GONE
       }
-      val spacer2 = View(this).apply {
-        layoutParams = LinearLayout.LayoutParams(6, LinearLayout.LayoutParams.MATCH_PARENT)
-      }
-      // ARCHI -- Unified Floating Overlay & Mini ARC Improvements task,
-      // requirement 1: "משימה נוכחית" -- the pre-existing timer/ARC/✓
-      // row above, now wrapped in its own HORIZONTAL row, hidden
-      // entirely (View.GONE) while idle -- see renderNow()'s own
-      // `currentTaskRowView?.visibility` toggle, the one place that
-      // decides this, never duplicated here.
-      val currentTaskRow = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        addView(timerCell)
-        addView(spacer2)
-        addView(completeView)
-      }
 
-      // --- ARC Feel/Act/Urge-Only Floating Overlay task: the mood row
-      // ("😄 ישר למשימה") and the urge row ("🧠 מחשבה / דחף") are both
-      // removed entirely -- "😟 פחות טוב"/"🙂 סبבה" were already
-      // superseded by the always-visible blue ARC Feel pill (ARC
-      // Emotion / ARC Motivation Phase 1 task); this task removes the
-      // two remaining old entry points too, leaving ONLY the three
-      // always-visible pills (ARC Feel/ARC Act/ARC Urge) as the
-      // overlay's entry points into ARC practice. Neither row's own
-      // underlying mechanism is touched: "😄"'s next-task resolution
-      // (data/emotionalCheckInRouting.ts's resolveAndOpenNextTask, via
-      // openCheckIn("next_task")) and "🧠"'s combined thought/urge
-      // shortcut (openCheckIn("urge")/openUrgeArc) both stay fully
-      // reachable from every OTHER existing entry point (the Home
-      // screen's own cubes, the Android widget) -- only this overlay's
-      // own two buttons/rows are gone. openCheckIn() itself is kept,
-      // unreachable from this file now, same "remove the button, keep
-      // the handler" convention this file already used for
-      // openArcForTask() when the old standalone ARC button was
-      // removed.
-
-      // --- Unified panel, sections 2+3+4: the next-task section --
-      // "המשימה הבאה" (or the required empty state), plus "עבור למשימה
-      // הבאה" -- hidden whenever there's nothing to advance to
-      // (renderNow() toggles this from nextScheduledTaskTitle alone,
-      // never a second signal).
-      val nextTaskInfoTextView = TextView(this).apply {
-        setTextColor(Color.parseColor("#DDFFFFFF"))
-        textSize = 11f
-        setPadding(10, 6, 10, 2)
-      }
-      // ARCHI -- Consolidated Implementation Request, Part 11 ("Center
-      // Start Task"): this is the cube's own closest equivalent to a
-      // "start/resume task" control (the standalone ARC button removed
-      // above never was one) -- centered now that it is the row's one
-      // remaining action, instead of the old left-aligned default.
-      val nextTaskActionTextView = TextView(this).apply {
-        text = "עבור למשימה הבאה"
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        gravity = Gravity.CENTER
-        setPadding(10, 2, 10, 6)
-      }
-      val nextTaskSection = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setBackgroundColor(Color.parseColor("#CC14506B"))
-        addView(nextTaskInfoTextView)
-        addView(nextTaskActionTextView)
-      }
-
-      // --- Unified panel, section 7: "+ תובנה" -- always available,
-      // both idle and active/paused, per the spec's own explicit
-      // requirement. ARC Saving, Trigger Management & Quick-Action
-      // Buttons task, section 7: restyled with the shared SOLID green
-      // background (never translucent/text-only) and a shortened label
-      // -- same hex/label as Home's own quickActionButton style and the
-      // widget's own drawable; the underlying deep link/destination is
-      // completely unchanged.
-      val insightTextView = TextView(this).apply {
-        text = "+ תובנה"
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        setPadding(14, 10, 14, 10)
-        setBackgroundColor(Color.parseColor(QUICK_ACTION_BACKGROUND))
-      }
-
-      // --- ARC Questions task, section 2: "+ שאלה" -- the exact same
-      // row style and always-available-idle-or-active/paused precedent
-      // as insightTextView right above.
-      val questionTextView = TextView(this).apply {
-        text = "+ שאלה"
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        setPadding(14, 10, 14, 10)
-        setBackgroundColor(Color.parseColor(QUICK_ACTION_BACKGROUND))
-      }
-
-      // --- Add Direct ARC Gym Access from Home and the Floating Timer
-      // task, section 2: a single, always-available "🏋️ ARC Gym"
-      // shortcut -- same row style as insightTextView above, but its
-      // own deep link never includes taskId: opening ARC Gym must never
-      // stop/reset the active timer, complete/postpone the task, or
-      // auto-start anything, so it is deliberately task-independent in
-      // both idle and active/paused states.
-      val arcGymTextView = TextView(this).apply {
-        text = "🏋️ ARC Gym"
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        setPadding(10, 8, 10, 8)
-      }
-
-      // --- Positive Memory, Success Recall & Quick Capture task,
-      // section 3A: "+ אירוע חיובי" -- same row style as
-      // insightTextView, always available idle or active/paused. ARC
-      // Saving task, section 7: restyled with the same solid-green
-      // background + shortened label as insightTextView above.
-      val positiveEventTextView = TextView(this).apply {
-        text = "+ אירוע חיובי"
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        setPadding(14, 10, 14, 10)
-        setBackgroundColor(Color.parseColor(QUICK_ACTION_BACKGROUND))
-      }
-
-      // --- ARC Saving, Trigger Management & Quick-Action Buttons task,
-      // section 7: "+ משימה" -- the cube's own first quick-action for
-      // task creation (the widget already has one; the cube never did).
-      // Task-independent, same precedent as arcGymView -- opening the
-      // task editor must never touch the active task/timer.
-      val addTaskTextView = TextView(this).apply {
-        text = "+ משימה"
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        setPadding(14, 10, 14, 10)
-        setBackgroundColor(Color.parseColor(QUICK_ACTION_BACKGROUND))
-      }
-
-      // --- Collapsible and Expandable Modes task: a clearly visible
-      // collapse button, its own distinct row at the TOP of the
-      // expanded panel (so it's the first thing seen, never buried
-      // under the rest of the content it collapses away).
-      val collapseButtonTextView = TextView(this).apply {
-        text = "▾ כווץ"
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        setPadding(10, 6, 10, 6)
-        setBackgroundColor(Color.parseColor("#CC444444"))
-      }
-      val collapseRow = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.END
-        addView(collapseButtonTextView)
-      }
-
-      // --- Collapsible and Expandable Modes task: everything this
-      // panel already showed (collapse button, mood row, current-task
-      // row, next-task section, insight action) is now wrapped in ONE
-      // sub-container -- never rebuilt, never duplicated, just nested
-      // one level deeper so it can be hidden/shown as a single unit.
-      val expandedContent = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(collapseRow)
-        addView(currentTaskRow)
-        addView(nextTaskSection)
-        addView(insightTextView)
-        addView(questionTextView)
-        addView(addTaskTextView)
-        addView(positiveEventTextView)
-        addView(arcGymTextView)
-      }
-
-      // --- Collapsible and Expandable Modes task: the collapsed-mode
-      // pill -- "very small", shown at the top of the screen by the
-      // SAME position persistence/clamping this overlay already has
-      // (unchanged below), never a second floating view.
-      val pillTextView = TextView(this).apply {
+      // --- Floating Overlay Restructure task, Stage 5: the new 3-button
+      // pill -- "היום הגמיש" (main), "+ הוסף מידע", "יש קושי" -- replaces
+      // the former pill/urge/act-now/need-arc-alert/next-task-section/
+      // insight/question/arc-gym/positive-event/add-task/collapse rows.
+      val mainButtonTextView = TextView(this).apply {
         setTextColor(Color.WHITE)
         textSize = 12f
         setPadding(14, 8, 14, 8)
         setBackgroundColor(Color.parseColor("#CC0A7EA4"))
-        text = pillSummaryText(currentRemainingSeconds(), taskId.isEmpty())
+        text = mainButtonSummaryText(currentRemainingSeconds(), taskId.isEmpty())
       }
-
-      // --- ARC Urge task: a red button beside the pill -- "the button
-      // will appear next to the floating timer and be reachable even
-      // outside the app." It never toggles with collapsed/expanded (see
-      // pillRow below, which wraps it together with pillTextView) and
-      // opens the existing ARC Addiction route via its own debounced,
-      // task-independent deep link (openArcAddictionUrge) -- never a
-      // parallel mechanism.
-      //
-      // ARC Urge Choice Algorithm task, Part B: no longer UNCONDITIONALLY
-      // visible -- renderNow() now hides it specifically while a task is
-      // actively being performed (not idle, not paused, not resting),
-      // and shows it in every other state (before/between tasks, paused,
-      // resting). A high-intensity urge reached mid-task still routes
-      // through Need ARC's own choice algorithm (actNowButtonView),
-      // never through this button.
-      val urgeArcButtonTextView = TextView(this).apply {
-        text = "ARC Urge"
+      val addInfoButtonTextView = TextView(this).apply {
+        text = "+ הוסף מידע"
         setTextColor(Color.WHITE)
         textSize = 12f
         setPadding(14, 8, 14, 8)
-        setBackgroundColor(Color.parseColor(URGE_ARC_BACKGROUND))
+        setBackgroundColor(Color.parseColor(QUICK_ACTION_BACKGROUND))
       }
-      // ARC Unified Simplification task, Stage 4: ONE new pillRow pill,
-      // "Need ARC" (Act Now), replacing the removed ARC Feel/ARC Act
-      // pills (their tracks were deleted in Stage 2) and the "ARC"
-      // submenu toggle that used to reveal them alongside ARC Urge -- a
-      // single button no longer earns that toggle's complexity, so
-      // urgeArcButtonTextView and this one both sit directly in pillRow.
-      // Opens the new unified arc/actNowFlow.ts flow (app/act-now.tsx)
-      // via openActNow() below.
-      //
-      // Need ARC: Adaptive Habit Preparation & Task Support task: no
-      // longer PERMANENTLY visible -- renderNow() now gates this one's
-      // own visibility (VISIBLE only while a task is active, or while a
-      // scheduled pre-task alert is due; GONE otherwise), unlike
-      // urgeArcButtonTextView right above it, which stays permanently
-      // visible, completely untouched by this change.
-      val actNowButtonTextView = TextView(this).apply {
-        text = "ARC Act"
+      val arcDifficultyButtonTextView = TextView(this).apply {
+        text = "יש קושי"
         setTextColor(Color.WHITE)
         textSize = 12f
         setPadding(14, 8, 14, 8)
-        setBackgroundColor(Color.parseColor(ACT_NOW_BACKGROUND))
+        setBackgroundColor(Color.parseColor(ARC_DIFFICULTY_CHOICE_BACKGROUND))
       }
       val pillRow = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(pillTextView)
-        addView(urgeArcButtonTextView)
-        addView(actNowButtonTextView)
+        addView(mainButtonTextView)
+        addView(addInfoButtonTextView)
+        addView(arcDifficultyButtonTextView)
+        addView(completeView)
       }
 
-      // ARC Addiction second line: visible in BOTH collapsed and expanded
-      // modes (it sits outside expandedContent), GONE while inactive.
+      // ARC Addiction second line: visible in BOTH collapsed mode and
+      // while the Flexible Day surface is open -- it sits outside both,
+      // GONE while inactive (preserved byte-for-byte, per the plan's
+      // own section 7).
       val secondaryView = TextView(this).apply {
         setTextColor(Color.WHITE)
         textSize = 12f
@@ -1670,19 +1207,6 @@ class OverlayService : Service() {
         visibility = View.GONE
       }
 
-      // Need ARC: Adaptive Habit Preparation & Task Support task: a new,
-      // dedicated row -- GONE by default, shown only in the idle-alert
-      // case (set by renderNow() below), carrying the task name + "time
-      // to practice" copy. Never overloads the pre-existing next-task
-      // line, so that line's own behavior stays completely unaffected.
-      val needArcAlertTextView = TextView(this).apply {
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        setPadding(14, 8, 14, 8)
-        setBackgroundColor(Color.parseColor(NEED_ARC_ALERT_BACKGROUND))
-        visibility = View.GONE
-      }
-
       val container = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         addView(pillRow)
@@ -1690,16 +1214,22 @@ class OverlayService : Service() {
         addView(tertiaryView)
         addView(tertiarySupportiveActionPauseResumeTextView)
         addView(tertiarySupportiveActionFinishTextView)
-        addView(needArcAlertTextView)
-        addView(expandedContent)
       }
-      // Exactly one of the two is ever visible -- set BEFORE the
-      // container is measured below, so the very first measured/clamped
-      // size (and therefore the actual touchable window size) already
-      // reflects whichever mode this trainee was last in, never a
-      // one-frame flash of the wrong size.
-      pillTextView.visibility = if (collapsed) View.VISIBLE else View.GONE
-      expandedContent.visibility = if (collapsed) View.GONE else View.VISIBLE
+      // Floating Overlay Restructure task, Stage 5: exactly one of
+      // pillRow / the Flexible Day surface is ever visible -- set
+      // BEFORE the container is measured below, so the very first
+      // measured/clamped size (and therefore the actual touchable
+      // window size) already reflects whichever mode this trainee was
+      // last in, never a one-frame flash of the wrong size. The surface
+      // itself (flexibleDaySurfaceContainer) isn't created yet at this
+      // point -- it's added as a plain child of `container` by
+      // ensureFlexibleDaySurfaceCreated() below, only when restoring
+      // into the already-expanded state.
+      pillRow.visibility = if (collapsed) View.VISIBLE else View.GONE
+      if (!collapsed) {
+        ensureFlexibleDaySurfaceCreated(container)
+        flexibleDaySurfaceContainer?.visibility = View.VISIBLE
+      }
 
       val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -1742,17 +1272,10 @@ class OverlayService : Service() {
       attachDragAndTapHandling(
         container,
         completeView,
-        nextTaskActionTextView,
-        insightTextView,
-        questionTextView,
-        arcGymTextView,
-        positiveEventTextView,
-        collapseButtonTextView,
-        addTaskTextView,
+        mainButtonTextView,
+        addInfoButtonTextView,
+        arcDifficultyButtonTextView,
         secondaryView,
-        urgeArcButtonTextView,
-        actNowButtonTextView,
-        needArcAlertTextView,
         tertiarySupportiveActionPauseResumeTextView,
         tertiarySupportiveActionFinishTextView,
         params
@@ -1760,22 +1283,11 @@ class OverlayService : Service() {
 
       wm.addView(container, params)
       overlayContainer = container
-      timerTextView = timerView
-      nextActionTextView = nextActionView
       completeButtonView = completeView
-      currentTaskRowView = currentTaskRow
-      nextTaskInfoView = nextTaskInfoTextView
-      nextTaskActionView = nextTaskActionTextView
-      insightView = insightTextView
-      arcGymView = arcGymTextView
-      positiveEventView = positiveEventTextView
-      addTaskView = addTaskTextView
-      pillView = pillTextView
-      urgeArcButtonView = urgeArcButtonTextView
-      actNowButtonView = actNowButtonTextView
-      needArcAlertView = needArcAlertTextView
-      expandedContentView = expandedContent
-      collapseButtonView = collapseButtonTextView
+      pillRowView = pillRow
+      mainButtonView = mainButtonTextView
+      addInfoButtonView = addInfoButtonTextView
+      arcDifficultyButtonView = arcDifficultyButtonTextView
       secondaryTextView = secondaryView
       tertiaryTextView = tertiaryView
       tertiarySupportiveActionPauseResumeView = tertiarySupportiveActionPauseResumeTextView
@@ -1783,14 +1295,13 @@ class OverlayService : Service() {
       overlayParams = params
       renderSecondary()
       renderTertiary()
-      // Visibility for the mood row's 3rd smile, the current-task row,
-      // and the next-task action is set by onStartCommand's own
-      // unconditional renderNow() call right after this function
-      // returns -- never duplicated here. The pill-vs-expanded-content
-      // visibility is the one exception: it was already set ABOVE,
-      // before measuring, and renderNow() never touches it again (only
-      // setCollapsed does) -- collapsed/expanded is a user choice, never
-      // something a tick/update silently reverts.
+      // Every other visibility (the ✓ button included) is set by
+      // onStartCommand's own unconditional renderNow() call right after
+      // this function returns -- never duplicated here. pillRow-vs-
+      // flexibleDaySurfaceContainer is the one exception: it was already
+      // set ABOVE, before measuring, and renderNow() never touches it
+      // again (only setCollapsed does) -- collapsed/expanded is a user
+      // choice, never something a tick/update silently reverts.
     } catch (_: Exception) {
       // Requirement 2: a denied/unavailable overlay permission (or any
       // OEM-specific restriction) must never block the regular timer --
@@ -1801,22 +1312,11 @@ class OverlayService : Service() {
       tertiaryTextView = null
       tertiarySupportiveActionPauseResumeView = null
       tertiarySupportiveActionFinishView = null
-      timerTextView = null
-      nextActionTextView = null
       completeButtonView = null
-      currentTaskRowView = null
-      nextTaskInfoView = null
-      nextTaskActionView = null
-      insightView = null
-      arcGymView = null
-      positiveEventView = null
-      addTaskView = null
-      pillView = null
-      urgeArcButtonView = null
-      actNowButtonView = null
-      needArcAlertView = null
-      expandedContentView = null
-      collapseButtonView = null
+      pillRowView = null
+      mainButtonView = null
+      addInfoButtonView = null
+      arcDifficultyButtonView = null
       overlayParams = null
     }
   }
@@ -1856,34 +1356,25 @@ class OverlayService : Service() {
    * no sub-view ever gets its own competing touch listener, which would
    * otherwise swallow the drag the moment a finger lands on it. Instead,
    * a plain tap (never a drag) is routed by hit-testing each button's
-   * own bounds at ACTION_DOWN time, in priority order: while collapsed,
-   * any tap expands (see the ACTION_UP branch below -- the pill is the
-   * only visible child, so no hit-test is even needed); while expanded,
-   * the collapse button, ✓ (complete stage), "עבור למשימה הבאה", the four
-   * uniform solid-green quick-action buttons ("+ תובנה", "🏋️ ARC Gym", "+ אירוע חיובי",
-   * "+ משימה", "+ ARC Save" -- ARC Saving, Trigger Management & Quick-
-   * Action Buttons task section 7/12), and finally -- anywhere else on
-   * the container -- Task LIVE (a no-op while idle, since openTaskLive()
-   * itself already guards on an empty taskId) -- exactly preserving the
-   * pre-existing tap-to-open behavior for every pre-existing region,
-   * extended with the new ones. Dragging itself works identically
-   * whether collapsed or expanded, since it's still the same one
+   * own bounds at ACTION_DOWN time, in priority order: ✓ (complete
+   * stage), the secondary/tertiary/supportive-action rows (ARC's own
+   * exercise timer -- visible in both pillRow/Flexible-Day-surface
+   * states), then the new 3-button pill's own main/+add-info/difficulty
+   * buttons, and finally -- anywhere else on the container (the
+   * Flexible Day surface itself, when expanded, consumes its own
+   * touches before they ever reach here) -- Task LIVE (a no-op while
+   * idle, since openTaskLive() itself already guards on an empty
+   * taskId). Dragging itself works identically regardless of which
+   * content is currently showing, since it's still the same one
    * container/one set of LayoutParams either way.
    */
   private fun attachDragAndTapHandling(
     view: View,
     completeView: View,
-    nextTaskActionView: View,
-    insightView: View,
-    questionView: View,
-    arcGymView: View,
-    positiveEventView: View,
-    collapseButtonView: View,
-    addTaskView: View,
+    mainButtonView: View,
+    addInfoButtonView: View,
+    arcDifficultyButtonView: View,
     secondaryView: View,
-    urgeArcButtonView: View,
-    actNowButtonView: View,
-    needArcAlertView: View,
     supportiveActionPauseResumeView: View,
     supportiveActionFinishView: View,
     params: WindowManager.LayoutParams
@@ -1894,17 +1385,10 @@ class OverlayService : Service() {
     var initialTouchY = 0f
     var moved = false
     var downOnCompleteButton = false
-    var downOnNextTaskAction = false
-    var downOnInsight = false
-    var downOnQuestion = false
-    var downOnArcGym = false
-    var downOnPositiveEvent = false
-    var downOnCollapseButton = false
-    var downOnAddTask = false
+    var downOnMainButton = false
+    var downOnAddInfoChoice = false
+    var downOnArcDifficultyChoice = false
     var downOnSecondary = false
-    var downOnUrgeArc = false
-    var downOnActNow = false
-    var downOnNeedArcAlert = false
     var downOnSupportiveActionPauseResume = false
     var downOnSupportiveActionFinish = false
 
@@ -1918,17 +1402,10 @@ class OverlayService : Service() {
           initialTouchY = event.rawY
           moved = false
           downOnCompleteButton = isPointInsideView(view, completeView, event.x, event.y)
-          downOnNextTaskAction = isPointInsideView(view, nextTaskActionView, event.x, event.y)
-          downOnInsight = isPointInsideView(view, insightView, event.x, event.y)
-          downOnQuestion = isPointInsideView(view, questionView, event.x, event.y)
-          downOnArcGym = isPointInsideView(view, arcGymView, event.x, event.y)
-          downOnPositiveEvent = isPointInsideView(view, positiveEventView, event.x, event.y)
-          downOnCollapseButton = isPointInsideView(view, collapseButtonView, event.x, event.y)
-          downOnAddTask = isPointInsideView(view, addTaskView, event.x, event.y)
+          downOnMainButton = isPointInsideView(view, mainButtonView, event.x, event.y)
+          downOnAddInfoChoice = isPointInsideView(view, addInfoButtonView, event.x, event.y)
+          downOnArcDifficultyChoice = isPointInsideView(view, arcDifficultyButtonView, event.x, event.y)
           downOnSecondary = isPointInsideView(view, secondaryView, event.x, event.y)
-          downOnUrgeArc = isPointInsideView(view, urgeArcButtonView, event.x, event.y)
-          downOnActNow = isPointInsideView(view, actNowButtonView, event.x, event.y)
-          downOnNeedArcAlert = isPointInsideView(view, needArcAlertView, event.x, event.y)
           downOnSupportiveActionPauseResume = isPointInsideView(view, supportiveActionPauseResumeView, event.x, event.y)
           downOnSupportiveActionFinish = isPointInsideView(view, supportiveActionFinishView, event.x, event.y)
           true
@@ -1960,71 +1437,24 @@ class OverlayService : Service() {
               .putInt(PREF_Y, params.y)
               .apply()
           } else if (downOnSecondary) {
-            // ARC Addiction: checked before the collapsed->expand rule --
-            // the second line is visible while collapsed and opens the
-            // ARC Addiction session.
+            // ARC Addiction: ARC's own exercise timer -- preserved
+            // byte-for-byte, checked before the pill's own buttons.
             openArcAddictionSession()
-          } else if (downOnUrgeArc) {
-            // ARC Urge task: same precedent as downOnSecondary right
-            // above -- the button is visible while collapsed too, so its
-            // own tap must be checked before the collapsed->expand rule.
-            openArcAddictionUrge()
-          } else if (downOnActNow) {
-            // ARC Unified Simplification task, Stage 4: same precedent
-            // as downOnUrgeArc right above -- actNowButtonView is also a
-            // pillRow sibling, visible while collapsed too, and no
-            // submenu to close anymore (the "ARC" toggle it replaced is
-            // gone).
-            //
-            // ARC Feel task, Stage 4: this slot's own destination is now
-            // state-derived on every tap, mirroring renderNow()'s own
-            // label logic exactly -- idle with no Need ARC alert due
-            // opens ARC Feel (task-less); every other state still opens
-            // Need ARC via openActNow(), completely unchanged.
-            if (taskId.isEmpty() && needArcAlertTaskId.isEmpty()) {
-              openArcFeel()
-            } else {
-              openActNow()
-            }
-          } else if (downOnNeedArcAlert) {
-            // Need ARC: Adaptive Habit Preparation & Task Support task:
-            // same precedent as downOnActNow right above -- this row is
-            // also visible while collapsed, so its own tap must be
-            // checked before the collapsed->expand rule.
-            openNeedArcAlert()
           } else if (downOnSupportiveActionPauseResume) {
-            // Automatic Preference Learning task: same precedent as
-            // downOnNeedArcAlert right above -- these two buttons are
-            // also visible while collapsed (the supportive-action row
-            // sits in the same always-visible-while-collapsed tier as
-            // every other interactive row here), so their own taps must
-            // be checked before the collapsed->expand rule.
             openArcFeelSupportiveActionPauseResume()
           } else if (downOnSupportiveActionFinish) {
             openArcFeelSupportiveActionFinish()
-          } else if (collapsed) {
-            // ARCHI -- Collapsible and Expandable Modes task: "Tapping
-            // the pill expands the floating cube" -- while collapsed,
-            // the pill is the ONLY visible child, so any non-drag tap
-            // anywhere on the (tiny) container expands it; there is
-            // nothing else it could have meant to hit.
-            setCollapsed(false)
-          } else if (downOnCollapseButton) {
-            setCollapsed(true)
           } else if (downOnCompleteButton) {
             completeStageForTask()
-          } else if (downOnNextTaskAction) {
-            openNextTask()
-          } else if (downOnInsight) {
-            openAddInsight()
-          } else if (downOnQuestion) {
-            openAddQuestion()
-          } else if (downOnArcGym) {
-            openArcGym()
-          } else if (downOnPositiveEvent) {
-            openAddPositiveEvent()
-          } else if (downOnAddTask) {
-            openAddTask()
+          } else if (downOnMainButton) {
+            // Floating Overlay Restructure task, Stage 5: "היום הגמיש" --
+            // opens the embedded Flexible Day surface in place, exactly
+            // like tapping the former pill used to expand the old panel.
+            setCollapsed(false)
+          } else if (downOnAddInfoChoice) {
+            openAddInfoChoice()
+          } else if (downOnArcDifficultyChoice) {
+            openArcDifficultyChoice()
           } else {
             openTaskLive()
           }
@@ -2069,9 +1499,21 @@ class OverlayService : Service() {
     if (collapsed == value) return
     collapsed = value
     getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(PREF_COLLAPSED, value).apply()
-    pillView?.visibility = if (collapsed) View.VISIBLE else View.GONE
-    expandedContentView?.visibility = if (collapsed) View.GONE else View.VISIBLE
+    pillRowView?.visibility = if (collapsed) View.VISIBLE else View.GONE
     val container = overlayContainer ?: return
+    // Floating Overlay Restructure task, Stage 5: expanding now means
+    // "show the embedded Flexible Day surface" instead of the former
+    // expandedContentView -- lazily created on first expand (idempotent:
+    // ensureFlexibleDaySurfaceCreated() is a no-op once already created),
+    // same single mechanism the JS-reachable expandFlexibleDay()/
+    // collapseFlexibleDay() bridge functions and the main pill button's
+    // own tap now both funnel through.
+    if (!collapsed) {
+      ensureFlexibleDaySurfaceCreated(container)
+      flexibleDaySurfaceContainer?.visibility = View.VISIBLE
+    } else {
+      flexibleDaySurfaceContainer?.visibility = View.GONE
+    }
     val params = overlayParams ?: return
     val wm = windowManager ?: return
     container.measure(
@@ -2199,153 +1641,6 @@ class OverlayService : Service() {
    * above -- intentionally the same destination, never a second
    * "what's next" decision.
    */
-  private fun openNextTask() {
-    val now = System.currentTimeMillis()
-    if (now - lastNextTaskTapAtMs < NEXT_TASK_TAP_DEBOUNCE_MS) return
-    lastNextTaskTapAtMs = now
-    val uri = if (taskId.isEmpty()) "archi://next-task-picker" else "archi://tasks/$taskId?nextTask=1"
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
-      setPackage(packageName)
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    try {
-      startActivity(intent)
-    } catch (_: Exception) {
-      // No matching activity to resolve to -- nothing more this side can do.
-    }
-  }
-
-  /**
-   * ARCHI -- Unified Floating Overlay & Mini ARC Improvements task,
-   * section 7: "💡 הוסף תובנה" -- while a task is active/paused,
-   * deep-links into Task LIVE with addInsight=1 so
-   * live/ActiveTaskScreen.tsx can open the existing insight editor WITH
-   * this task's own id as its return context (never a second insight
-   * editor); while idle, opens the editor directly with no task
-   * context to return to.
-   */
-  private fun openAddInsight() {
-    val now = System.currentTimeMillis()
-    if (now - lastInsightTapAtMs < ADD_INSIGHT_TAP_DEBOUNCE_MS) return
-    lastInsightTapAtMs = now
-    val uri = if (taskId.isEmpty()) "archi://insights/new" else "archi://tasks/$taskId?addInsight=1"
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
-      setPackage(packageName)
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    try {
-      startActivity(intent)
-    } catch (_: Exception) {
-      // No matching activity to resolve to -- nothing more this side can do.
-    }
-  }
-
-  /**
-   * ARC Questions task, section 2: "+ שאלה" -- the EXACT same
-   * destination convention as openAddInsight() right above: while a
-   * task is active/paused, deep-links into Task LIVE with
-   * addQuestion=1 so live/ActiveTaskScreen.tsx can open the ARC
-   * Questions composer WITH this task's own id as its return context
-   * (never finishing, canceling, resetting or restarting the active
-   * task/timer); while idle, opens the composer directly with no task
-   * context to return to.
-   */
-  private fun openAddQuestion() {
-    val now = System.currentTimeMillis()
-    if (now - lastQuestionTapAtMs < ADD_QUESTION_TAP_DEBOUNCE_MS) return
-    lastQuestionTapAtMs = now
-    val uri = if (taskId.isEmpty()) "archi://questions/new" else "archi://tasks/$taskId?addQuestion=1"
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
-      setPackage(packageName)
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    try {
-      startActivity(intent)
-    } catch (_: Exception) {
-      // No matching activity to resolve to -- nothing more this side can do.
-    }
-  }
-
-  /**
-   * Positive Memory, Success Recall & Quick Capture task, section 3A:
-   * "✨ הוסף אירוע חיובי" -- the exact same destination convention as
-   * openAddInsight() right above: while a task is active/paused,
-   * deep-links into Task LIVE with addPositiveEvent=1 so
-   * live/ActiveTaskScreen.tsx can open the documentation entry screen
-   * WITH this task's own id as its return context (never finishing,
-   * canceling, resetting or restarting the active task/timer); while
-   * idle, opens the entry screen directly with no task context.
-   */
-  private fun openAddPositiveEvent() {
-    val now = System.currentTimeMillis()
-    if (now - lastPositiveEventTapAtMs < ADD_POSITIVE_EVENT_TAP_DEBOUNCE_MS) return
-    lastPositiveEventTapAtMs = now
-    val uri = if (taskId.isEmpty()) "archi://positive-memories/new" else "archi://tasks/$taskId?addPositiveEvent=1"
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
-      setPackage(packageName)
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    try {
-      startActivity(intent)
-    } catch (_: Exception) {
-      // No matching activity to resolve to -- nothing more this side can do.
-    }
-  }
-
-  /**
-   * ARCHI -- Add Direct ARC Gym Access from Home and the Floating Timer
-   * task, section 2: "🏋️ ARC Gym" -- deliberately NEVER threads taskId
-   * through its deep link, unlike openAddInsight() right above -- the
-   * exact same plain "archi://arc-gym" URI whether a task is active,
-   * paused, or there is none at all. expo-router's own default
-   * scheme-based linking resolves this straight to app/arc-gym/index.tsx
-   * (identical mechanism already proven safe by archi://insights/new
-   * above and the Home Screen Widget's archi://check-in deep links --
-   * no new native routing of any kind). This is what guarantees the
-   * active task timer is never stopped, reset, completed, or postponed,
-   * and no ARC exercise is ever auto-started: this service keeps
-   * running completely unaware that the user navigated anywhere, the
-   * exact same way it already stays running while the trainee opens
-   * the insight editor, Task LIVE, or any other screen from here.
-   */
-  private fun openArcGym() {
-    val now = System.currentTimeMillis()
-    if (now - lastArcGymOpenAtMs < ARC_GYM_OPEN_DEBOUNCE_MS) return
-    lastArcGymOpenAtMs = now
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("archi://arc-gym")).apply {
-      setPackage(packageName)
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    try {
-      startActivity(intent)
-    } catch (_: Exception) {
-      // No matching activity to resolve to -- nothing more this side can do.
-    }
-  }
-
-  /**
-   * ARC Saving, Trigger Management & Quick-Action Buttons task, section
-   * 7: "+ משימה" -- opens the existing Add Task flow (TaskEditorScreen
-   * via app/tasks/[id]/edit.tsx), the SAME route the widget's own
-   * buildAddTaskPendingIntent and Home's own build/FlexibleDailyScreen.tsx
-   * quick-action already use -- never a second task-creation screen.
-   * Task-independent: no taskId to carry, this is always a brand-new
-   * task.
-   */
-  private fun openAddTask() {
-    val now = System.currentTimeMillis()
-    if (now - lastAddTaskTapAtMs < ADD_TASK_TAP_DEBOUNCE_MS) return
-    lastAddTaskTapAtMs = now
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("archi://tasks/new/edit")).apply {
-      setPackage(packageName)
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    try {
-      startActivity(intent)
-    } catch (_: Exception) {
-      // No matching activity to resolve to -- nothing more this side can do.
-    }
-  }
 
   private fun removeOverlayIfAdded() {
     val container = overlayContainer ?: return
@@ -2356,22 +1651,11 @@ class OverlayService : Service() {
       // Already removed/detached -- nothing left to clean up.
     }
     overlayContainer = null
-    timerTextView = null
-    nextActionTextView = null
     completeButtonView = null
-    currentTaskRowView = null
-    nextTaskInfoView = null
-    nextTaskActionView = null
-    insightView = null
-    arcGymView = null
-    positiveEventView = null
-    addTaskView = null
-    pillView = null
-    urgeArcButtonView = null
-    actNowButtonView = null
-    needArcAlertView = null
-    expandedContentView = null
-    collapseButtonView = null
+    pillRowView = null
+    mainButtonView = null
+    addInfoButtonView = null
+    arcDifficultyButtonView = null
     secondaryTextView = null
     tertiaryTextView = null
     tertiarySupportiveActionPauseResumeView = null

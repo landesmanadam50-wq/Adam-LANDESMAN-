@@ -108,7 +108,7 @@ test("openArcFeelSupportiveActionPauseResume()/openArcFeelSupportiveActionFinish
   assert.ok(finishBody.includes('Uri.parse("archi://arc-feel?supportiveActionCommand=finish")'));
 });
 
-test("attachDragAndTapHandling's own parameter list grew by exactly two new View params (supportiveActionPauseResumeView/supportiveActionFinishView), both hit-tested at ACTION_DOWN and both branches checked BEFORE the collapsed->expand fallback, right after downOnNeedArcAlert -- same early tier every other always-visible-while-collapsed row already uses", () => {
+test("attachDragAndTapHandling's own parameter list carries supportiveActionPauseResumeView/supportiveActionFinishView, both hit-tested at ACTION_DOWN and both branches checked BEFORE the main pill button's own dispatch -- Floating Overlay Restructure task, Stage 5: the collapsed->expand fallback itself was replaced by the explicit downOnMainButton branch, but the same early-tier ordering holds", () => {
   const fnIndex = service.indexOf("private fun attachDragAndTapHandling(");
   const fnBody = service.slice(fnIndex, service.indexOf("\n  }\n", fnIndex));
   assert.ok(fnBody.includes("supportiveActionPauseResumeView: View,\n    supportiveActionFinishView: View,\n    params: WindowManager.LayoutParams"));
@@ -119,12 +119,12 @@ test("attachDragAndTapHandling's own parameter list grew by exactly two new View
 
   const upIndex = fnBody.indexOf("MotionEvent.ACTION_UP -> {");
   const upBody = fnBody.slice(upIndex, fnBody.indexOf("MotionEvent.ACTION_CANCEL", upIndex));
-  const needArcAlertIdx = upBody.indexOf("} else if (downOnNeedArcAlert) {");
+  const secondaryIdx = upBody.indexOf("} else if (downOnSecondary) {");
   const pauseResumeIdx = upBody.indexOf("} else if (downOnSupportiveActionPauseResume) {");
   const finishIdx = upBody.indexOf("} else if (downOnSupportiveActionFinish) {");
-  const collapsedIdx = upBody.indexOf("} else if (collapsed) {");
-  assert.ok(needArcAlertIdx !== -1 && pauseResumeIdx !== -1 && finishIdx !== -1 && collapsedIdx !== -1);
-  assert.ok(needArcAlertIdx < pauseResumeIdx && pauseResumeIdx < finishIdx && finishIdx < collapsedIdx);
+  const mainButtonIdx = upBody.indexOf("} else if (downOnMainButton) {");
+  assert.ok(secondaryIdx !== -1 && pauseResumeIdx !== -1 && finishIdx !== -1 && mainButtonIdx !== -1);
+  assert.ok(secondaryIdx < pauseResumeIdx && pauseResumeIdx < finishIdx && finishIdx < mainButtonIdx);
   assert.ok(upBody.includes("openArcFeelSupportiveActionPauseResume()"));
   assert.ok(upBody.includes("openArcFeelSupportiveActionFinish()"));
 });
@@ -135,7 +135,7 @@ test("the call site threads tertiarySupportiveActionPauseResumeTextView/tertiary
   const callBody = service.slice(callIndex, callIndex + 500);
   assert.ok(
     callBody.includes(
-      "needArcAlertTextView,\n        tertiarySupportiveActionPauseResumeTextView,\n        tertiarySupportiveActionFinishTextView,\n        params"
+      "secondaryView,\n        tertiarySupportiveActionPauseResumeTextView,\n        tertiarySupportiveActionFinishTextView,\n        params"
     )
   );
   assert.ok(service.includes("tertiarySupportiveActionPauseResumeView = tertiarySupportiveActionPauseResumeTextView"));

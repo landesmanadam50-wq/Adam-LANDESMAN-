@@ -30,12 +30,10 @@ import { requireNativeModule } from "expo-modules-core";
 
 import type { Task } from "../arc/tasks.ts";
 import { resolveFloatingTimerOverlayPayload, resolveIdleFloatingOverlayPayload } from "../arc/floatingTimerOverlayPayload.ts";
-import type { FloatingTimerOverlayPayload, NeedArcAlertForOverlay, NextScheduledTaskForOverlay } from "../arc/floatingTimerOverlayPayload.ts";
+import type { FloatingTimerOverlayPayload, NextScheduledTaskForOverlay } from "../arc/floatingTimerOverlayPayload.ts";
 import type { TaskTimerRun } from "../arc/taskTimer.ts";
 import type { TaskStageProgress } from "../arc/taskStageProgress.ts";
-import { getTask, loadFloatingTimerOverlayPreferences, loadNeedArcPreTaskAlertState, loadProgressiveHabitFocusState } from "./storage.ts";
-import { clearNeedArcPreTaskAlert } from "./needArcPreTaskNotification.ts";
-import { CAPABILITY_FEELINGS, SUPPORTIVE_FEELINGS } from "../arc/feelingCatalog.ts";
+import { loadFloatingTimerOverlayPreferences } from "./storage.ts";
 import { updateHomeScreenWidget } from "./emotionalCheckInWidget.ts";
 
 interface FloatingTimerOverlayNativeModule {
@@ -211,52 +209,12 @@ export async function showIdleFloatingOverlayPanel(nextScheduledTask: NextSchedu
   if (!native) return;
   try {
     const preferences = await loadFloatingTimerOverlayPreferences();
-    const needArcAlert = await resolveNeedArcAlertForOverlay();
-    const { activeFeelingHabitName, activeUrgeHabitName } = await resolveActiveFocusHabitNamesForOverlay();
-    const payload = resolveIdleFloatingOverlayPayload(preferences.enabled, nextScheduledTask, needArcAlert, activeFeelingHabitName, activeUrgeHabitName);
+    const payload = resolveIdleFloatingOverlayPayload(preferences.enabled, nextScheduledTask);
     native.show(payload);
     await updateHomeScreenWidget(payload);
   } catch {
     // Best-effort -- the in-app Home screen is still completely correct regardless.
   }
-}
-
-/**
- * Need ARC: Adaptive Habit Preparation & Task Support task: resolves
- * the idle payload's own pre-task alert row fresh, from the persisted
- * NeedArcPreTaskAlertState plus a fresh Task lookup -- never trusts the
- * stored title (there is none; only taskId is persisted), so a later
- * task-title edit is always reflected. A task that's gone (deleted
- * since the alert armed) has its own stale state cleared here rather
- * than surfaced -- "never a stale alert for a task no longer
- * scheduled."
- */
-async function resolveNeedArcAlertForOverlay(): Promise<NeedArcAlertForOverlay | null> {
-  const state = await loadNeedArcPreTaskAlertState();
-  if (!state) return null;
-  const task = await getTask(state.taskId);
-  if (!task) {
-    await clearNeedArcPreTaskAlert();
-    return null;
-  }
-  return { taskId: task.id, taskTitle: task.title };
-}
-
-/**
- * MethodUnify task, Stage 17: resolves the idle payload's own habit-name
- * labels fresh, from arc/progressiveHabitFocus.ts's one active primary
- * habit (never stores a catalog-derived label, so a later catalog edit is
- * always reflected). At most one of the two is ever non-null at once
- * (the gate is "one primary habit at a time"), but both are returned
- * independently so the native layer never has to assume that.
- */
-async function resolveActiveFocusHabitNamesForOverlay(): Promise<{ activeFeelingHabitName: string | null; activeUrgeHabitName: string | null }> {
-  const state = await loadProgressiveHabitFocusState();
-  const habit = state.activePrimaryHabit;
-  if (!habit || habit.kind === "task") return { activeFeelingHabitName: null, activeUrgeHabitName: null };
-  const catalog = habit.kind === "feeling" ? SUPPORTIVE_FEELINGS : CAPABILITY_FEELINGS;
-  const label = catalog.find((entry) => entry.key === habit.id)?.label ?? null;
-  return habit.kind === "feeling" ? { activeFeelingHabitName: label, activeUrgeHabitName: null } : { activeFeelingHabitName: null, activeUrgeHabitName: label };
 }
 
 // ---------------------------------------------------------------------------

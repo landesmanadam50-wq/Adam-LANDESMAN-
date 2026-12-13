@@ -86,27 +86,6 @@ class FloatingTimerOverlayPayload : Record {
   // there is no next task at all -- never a third "unknown" state here.
   @Field
   val nextScheduledTaskIsOverdue: Boolean = false
-
-  // Need ARC: Adaptive Habit Preparation & Task Support task: IDLE-state
-  // only (both always null on the active-task payload) -- a scheduled
-  // pre-task Need ARC practice that's now due. Both null together means
-  // nothing is due.
-  @Field
-  val needArcAlertTaskId: String? = null
-
-  @Field
-  val needArcAlertTaskTitle: String? = null
-
-  // MethodUnify task, Stage 17: IDLE-state only (both always null on the
-  // active-task payload) -- the user's own active primary habit's name,
-  // when one is being built for that kind. Both null together means no
-  // primary habit is currently active, in which case renderNow() shows
-  // its own generic "ARC Feel"/"ARC Urge" label instead.
-  @Field
-  val activeFeelingHabitName: String? = null
-
-  @Field
-  val activeUrgeHabitName: String? = null
 }
 
 class FloatingTimerOverlayModule : Module() {
@@ -294,10 +273,6 @@ class FloatingTimerOverlayModule : Module() {
       // rather than leaving a stale duration from a previous call.
       payload.nextScheduledTaskDurationMinutes?.let { putExtra(OverlayService.EXTRA_NEXT_SCHEDULED_TASK_DURATION_MINUTES, it) }
       putExtra(OverlayService.EXTRA_NEXT_SCHEDULED_TASK_IS_OVERDUE, payload.nextScheduledTaskIsOverdue)
-      putExtra(OverlayService.EXTRA_NEED_ARC_ALERT_TASK_ID, payload.needArcAlertTaskId ?: "")
-      putExtra(OverlayService.EXTRA_NEED_ARC_ALERT_TASK_TITLE, payload.needArcAlertTaskTitle ?: "")
-      putExtra(OverlayService.EXTRA_ACTIVE_FEELING_HABIT_NAME, payload.activeFeelingHabitName ?: "")
-      putExtra(OverlayService.EXTRA_ACTIVE_URGE_HABIT_NAME, payload.activeUrgeHabitName ?: "")
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       context.startForegroundService(intent)
