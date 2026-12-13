@@ -183,6 +183,32 @@ class FloatingTimerOverlayModule : Module() {
     Function("isScreenLockedOrOff") {
       isScreenLockedOrOff()
     }
+
+    // Floating Overlay Restructure task, Stage 1 (native spike): a bare
+    // toggle, with no payload of its own, that proves a real React
+    // Native surface can be mounted inside the overlay's existing
+    // window -- see OverlayService.ACTION_TOGGLE_FLEXIBLE_DAY_SPIKE's
+    // own doc comment. Later stages replace this with the real
+    // expand/collapse bridge functions and remove this standalone one.
+    Function("toggleFlexibleDaySpike") {
+      startSimpleCommand(OverlayService.ACTION_TOGGLE_FLEXIBLE_DAY_SPIKE)
+    }
+  }
+
+  private fun startSimpleCommand(action: String) {
+    val context = appContext.reactContext ?: return
+    val intent = Intent(context, OverlayService::class.java).apply {
+      this.action = action
+    }
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        context.startForegroundService(intent)
+      } else {
+        context.startService(intent)
+      }
+    } catch (_: Exception) {
+      // Background-start restrictions etc. -- nothing more this side can do.
+    }
   }
 
   private fun startSecondaryCommand(action: String, label: String?, endsAtMs: Long) {

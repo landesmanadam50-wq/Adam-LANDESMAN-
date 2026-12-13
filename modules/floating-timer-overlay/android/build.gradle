@@ -16,3 +16,16 @@ android {
     abortOnError false
   }
 }
+
+dependencies {
+  // Floating Overlay Restructure task, Stage 1 (native spike): OverlayService
+  // now embeds a real React Native surface (ReactHost.createSurface) inside
+  // its own WindowManager window, which needs com.facebook.react.ReactApplication
+  // and com.facebook.react.interfaces.fabric.ReactSurface on this module's own
+  // compile classpath -- previously this module used no React Native classes
+  // at all (plain Android Service APIs only). Same unversioned coordinate
+  // expo-modules-core's own build.gradle already uses -- resolved by the
+  // React Native Gradle plugin's own version alignment (applied at the root
+  // via settings.gradle), never a second, independently-pinned version.
+  implementation 'com.facebook.react:react-android'
+}

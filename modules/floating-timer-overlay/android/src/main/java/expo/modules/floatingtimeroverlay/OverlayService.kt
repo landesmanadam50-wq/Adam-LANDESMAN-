@@ -14,6 +14,7 @@ import android.graphics.Point
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -21,10 +22,14 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.facebook.react.ReactApplication
+import com.facebook.react.interfaces.fabric.ReactSurface
 
 /**
  * Floating task timer task, requirements 1+3+7: ONE foreground service
@@ -118,6 +123,17 @@ class OverlayService : Service() {
     // tertiary kind never is.
     const val ACTION_SET_SUPPORTIVE_ACTION = "setSupportiveAction"
     const val ACTION_CLEAR_SUPPORTIVE_ACTION = "clearSupportiveAction"
+    // Floating Overlay Restructure task, Stage 1 (native spike): proves a
+    // real React Native surface -- bound to the app's OWN already-running
+    // ReactHost (this Service runs in the same process as MainActivity;
+    // never a second JS instance), rendering a SECOND AppRegistry root
+    // ("FlexibleDayFloatingRoot", registered in the project's own
+    // index.js, separate from expo-router's own "main" root) -- can be
+    // attached directly inside this Service's existing WindowManager
+    // window. A bare toggle with no payload of its own; later stages
+    // replace this standalone command with the real main-pill-button-
+    // driven expand/collapse and remove it.
+    const val ACTION_TOGGLE_FLEXIBLE_DAY_SPIKE = "toggleFlexibleDaySpike"
     const val EXTRA_SUPPORTIVE_ACTION_LABEL = "supportiveActionLabel"
     const val EXTRA_SUPPORTIVE_ACTION_ENDS_AT_MS = "supportiveActionEndsAtMs"
     const val EXTRA_SUPPORTIVE_ACTION_PAUSED = "supportiveActionPaused"
@@ -358,6 +374,15 @@ class OverlayService : Service() {
   private var needArcAlertView: TextView? = null
   private var expandedContentView: View? = null
   private var collapseButtonView: TextView? = null
+  // Floating Overlay Restructure task, Stage 1 (native spike): the
+  // ReactSurface itself, its wrapper FrameLayout (added as a plain child
+  // of overlayContainer, independent of pillView/expandedContentView's
+  // own visibility toggling), and whether it's currently shown -- all
+  // torn down together in removeOverlayIfAdded() below, exactly like
+  // every other overlayContainer child view.
+  private var flexibleDaySurface: ReactSurface? = null
+  private var flexibleDaySurfaceContainer: FrameLayout? = null
+  private var flexibleDaySpikeExpanded: Boolean = false
   private var overlayParams: WindowManager.LayoutParams? = null
   private var lastArcOpenAtMs: Long = 0L
   private var lastCompleteStageAtMs: Long = 0L
@@ -452,6 +477,10 @@ class OverlayService : Service() {
     }
     if (intent.action == ACTION_SET_SUPPORTIVE_ACTION || intent.action == ACTION_CLEAR_SUPPORTIVE_ACTION) {
       handleSupportiveActionCommand(intent)
+      return START_NOT_STICKY
+    }
+    if (intent.action == ACTION_TOGGLE_FLEXIBLE_DAY_SPIKE) {
+      handleToggleFlexibleDaySpikeCommand()
       return START_NOT_STICKY
     }
     primaryActive = true
@@ -704,6 +733,65 @@ class OverlayService : Service() {
     renderSecondary()
     renderTertiary()
     if (tertiaryLabel != null && !supportiveActionPaused && tertiaryRemainingSeconds() > 0.0) startTertiaryTicking()
+  }
+
+  /**
+   * Floating Overlay Restructure task, Stage 1 (native spike). Requires
+   * the overlay to already be shown (overlayContainer non-null, from a
+   * prior ACTION_SHOW) -- a bare de-risking toggle has no need to stand
+   * up the whole panel on its own. Creating the ReactSurface is
+   * idempotent (a no-op once already created); every call after the
+   * first just flips the wrapper FrameLayout's visibility and re-measures
+   * the window, exactly like setCollapsed() already does for the
+   * pill/expandedContentView split below.
+   */
+  private fun handleToggleFlexibleDaySpikeCommand() {
+    // Started via startForegroundService: startForeground must always run.
+    startForeground(NOTIFICATION_ID, buildNotification(formatRemaining(currentRemainingSeconds())))
+    val container = overlayContainer ?: return
+    ensureFlexibleDaySurfaceCreated(container)
+    flexibleDaySpikeExpanded = !flexibleDaySpikeExpanded
+    flexibleDaySurfaceContainer?.visibility = if (flexibleDaySpikeExpanded) View.VISIBLE else View.GONE
+    val wm = windowManager ?: return
+    val params = overlayParams ?: return
+    container.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+    try {
+      wm.updateViewLayout(container, params)
+    } catch (_: Exception) {
+      // Container not currently attached -- nothing to re-layout.
+    }
+  }
+
+  private fun ensureFlexibleDaySurfaceCreated(container: LinearLayout) {
+    if (flexibleDaySurface != null) return
+    val app = application
+    if (app !is ReactApplication) return
+    // ReactApplication.reactHost is nullable in its interface declaration
+    // even though MainApplication's own override never returns null --
+    // this null-check is only to satisfy that nullable interface type,
+    // never a sign the host might genuinely be absent while the app runs.
+    val reactHost = app.reactHost ?: return
+    val surface = reactHost.createSurface(this, "FlexibleDayFloatingRoot", Bundle())
+    flexibleDaySurface = surface
+    surface.start()
+    val frame = FrameLayout(this)
+    frame.visibility = View.GONE
+    flexibleDaySurfaceContainer = frame
+    container.addView(frame)
+    surface.view?.let { frame.addView(it) }
+  }
+
+  private fun removeFlexibleDaySurfaceIfAdded() {
+    val surface = flexibleDaySurface ?: return
+    val view = surface.view
+    if (view != null) {
+      (view.parent as? ViewGroup)?.removeView(view)
+    }
+    surface.stop()
+    surface.detach()
+    flexibleDaySurface = null
+    flexibleDaySurfaceContainer = null
+    flexibleDaySpikeExpanded = false
   }
 
   private fun openArcFeelSupportiveActionPauseResume() {
@@ -2233,6 +2321,7 @@ class OverlayService : Service() {
 
   private fun removeOverlayIfAdded() {
     val container = overlayContainer ?: return
+    removeFlexibleDaySurfaceIfAdded()
     try {
       windowManager?.removeView(container)
     } catch (_: Exception) {

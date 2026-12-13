@@ -1,7 +1,7 @@
 {
   "name": "archi",
   "version": "1.0.0",
-  "main": "expo-router/entry",
+  "main": "./index.js",
   "dependencies": {
     "@notifee/react-native": "^9.1.8",
     "@react-native-async-storage/async-storage": "2.2.0",
