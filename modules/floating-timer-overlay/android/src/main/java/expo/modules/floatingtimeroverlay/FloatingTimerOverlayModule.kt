@@ -184,14 +184,20 @@ class FloatingTimerOverlayModule : Module() {
       isScreenLockedOrOff()
     }
 
-    // Floating Overlay Restructure task, Stage 1 (native spike): a bare
-    // toggle, with no payload of its own, that proves a real React
-    // Native surface can be mounted inside the overlay's existing
-    // window -- see OverlayService.ACTION_TOGGLE_FLEXIBLE_DAY_SPIKE's
-    // own doc comment. Later stages replace this with the real
-    // expand/collapse bridge functions and remove this standalone one.
-    Function("toggleFlexibleDaySpike") {
-      startSimpleCommand(OverlayService.ACTION_TOGGLE_FLEXIBLE_DAY_SPIKE)
+    // Floating Overlay Restructure task, Stage 4: expand/collapse the
+    // embedded Flexible Day React Native surface (see OverlayService's
+    // own ACTION_EXPAND_FLEXIBLE_DAY/ACTION_COLLAPSE_FLEXIBLE_DAY doc
+    // comments). collapseFlexibleDay() is the one the embedded surface's
+    // own JS actually calls (its "כווץ" button has no other way to
+    // reach this Service); expandFlexibleDay() is kept for symmetry and
+    // direct testability even though Stage 5's native pill button calls
+    // the equivalent internal function directly, with no JS round-trip.
+    Function("expandFlexibleDay") {
+      startSimpleCommand(OverlayService.ACTION_EXPAND_FLEXIBLE_DAY)
+    }
+
+    Function("collapseFlexibleDay") {
+      startSimpleCommand(OverlayService.ACTION_COLLAPSE_FLEXIBLE_DAY)
     }
   }
 

@@ -1,35 +1,63 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Linking } from "react-native";
+
+import FlexibleDayFloatingView from "./FlexibleDayFloatingView.tsx";
+import { collapseFlexibleDayOverlay } from "../../data/floatingTimerOverlay.ts";
 
 /**
- * Floating Overlay Restructure task, Stage 1 (native spike): the
- * placeholder rendered by the SECOND AppRegistry root (registered in
- * the project's own index.js) that OverlayService.kt mounts inside the
- * floating overlay's own window via ReactHost.createSurface -- proving
- * real React Native content can live inside that native window at all,
- * sharing the app's already-running JS instance. Later stages replace
- * this placeholder with the real FlexibleDayFloatingView (Stage 3/4);
- * nothing here is meant to survive past the spike.
+ * Floating Overlay Restructure task, Stage 4: the REAL second
+ * AppRegistry root ("FlexibleDayFloatingRoot", registered in the
+ * project's own index.js) that OverlayService.kt mounts inside the
+ * floating overlay's own window via ReactHost.createSurface --
+ * replaces Stage 1's plain placeholder text. This root's only job is
+ * to translate FlexibleDayFloatingView's two host-agnostic callback
+ * props into the two things an embedded surface (no expo-router
+ * navigator of its own, no access to a JS-side `router`) actually has
+ * available: the FloatingTimerOverlay native module's own bridge
+ * (collapseFlexibleDay(), mirroring OverlayService's setCollapsed-style
+ * convention), and the SAME archi:// deep-link scheme every other
+ * overlay button already uses (`Linking.openURL`), which the real app
+ * resolves exactly as if it were tapped from any other native button.
  */
 export default function FlexibleDayFloatingRoot() {
-  return (
-    <View style={styles.container}>
-      <Text style={styles.text}>היום הגמיש (בבנייה)</Text>
-    </View>
-  );
+  function handleCollapse() {
+    void collapseFlexibleDayOverlay();
+  }
+
+  function handleRequestAppScreen(path: string, params?: Record<string, string>) {
+    void Linking.openURL(buildArchiDeepLink(path, params)).catch(() => {
+      // Best-effort -- nothing else this side can do if the OS can't resolve the deep link.
+    });
+    handleCollapse();
+  }
+
+  return <FlexibleDayFloatingView onCollapse={handleCollapse} onRequestAppScreen={handleRequestAppScreen} />;
 }
 
-const styles = StyleSheet.create({
-  container: {
-    backgroundColor: "#ffffff",
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-  },
-  text: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: "#1a1a1a",
-    textAlign: "center",
-  },
-});
+/**
+ * Resolves an expo-router style path (e.g. "/tasks/[id]/edit" with
+ * params `{id: "new", isTodoItem: "1"}`) into an `archi://` deep link
+ * ("archi://tasks/new/edit?isTodoItem=1") -- substituting each
+ * "[name]" dynamic segment with its own param (consumed, never also
+ * repeated in the query string), and putting every remaining param in
+ * the query string. Exported for its own direct unit test.
+ */
+export function buildArchiDeepLink(path: string, params: Record<string, string> = {}): string {
+  const remaining = { ...params };
+  const resolvedPath = path
+    .replace(/^\/+/, "")
+    .split("/")
+    .map((segment) => {
+      const match = segment.match(/^\[(.+)\]$/);
+      if (!match) return segment;
+      const paramName = match[1];
+      const value = remaining[paramName] ?? "";
+      delete remaining[paramName];
+      return encodeURIComponent(value);
+    })
+    .join("/");
+  const query = Object.entries(remaining)
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+    .join("&");
+  return `archi://${resolvedPath}${query ? `?${query}` : ""}`;
+}

@@ -123,17 +123,21 @@ class OverlayService : Service() {
     // tertiary kind never is.
     const val ACTION_SET_SUPPORTIVE_ACTION = "setSupportiveAction"
     const val ACTION_CLEAR_SUPPORTIVE_ACTION = "clearSupportiveAction"
-    // Floating Overlay Restructure task, Stage 1 (native spike): proves a
-    // real React Native surface -- bound to the app's OWN already-running
-    // ReactHost (this Service runs in the same process as MainActivity;
-    // never a second JS instance), rendering a SECOND AppRegistry root
+    // Floating Overlay Restructure task, Stage 4: a real React Native
+    // surface -- bound to the app's OWN already-running ReactHost (this
+    // Service runs in the same process as MainActivity; never a second
+    // JS instance), rendering a SECOND AppRegistry root
     // ("FlexibleDayFloatingRoot", registered in the project's own
-    // index.js, separate from expo-router's own "main" root) -- can be
-    // attached directly inside this Service's existing WindowManager
-    // window. A bare toggle with no payload of its own; later stages
-    // replace this standalone command with the real main-pill-button-
-    // driven expand/collapse and remove it.
-    const val ACTION_TOGGLE_FLEXIBLE_DAY_SPIKE = "toggleFlexibleDaySpike"
+    // index.js, separate from expo-router's own "main" root) -- attached
+    // directly inside this Service's existing WindowManager window.
+    // ACTION_EXPAND is also reachable from JS (FloatingTimerOverlayModule's
+    // own expandFlexibleDay()), but Stage 5's pill button calls
+    // expandFlexibleDaySurface() directly (no Intent round-trip needed,
+    // same process) -- ACTION_COLLAPSE is the one JS inside the embedded
+    // surface itself actually needs (its own "כווץ" button has no other
+    // way to reach this Service).
+    const val ACTION_EXPAND_FLEXIBLE_DAY = "expandFlexibleDay"
+    const val ACTION_COLLAPSE_FLEXIBLE_DAY = "collapseFlexibleDay"
     const val EXTRA_SUPPORTIVE_ACTION_LABEL = "supportiveActionLabel"
     const val EXTRA_SUPPORTIVE_ACTION_ENDS_AT_MS = "supportiveActionEndsAtMs"
     const val EXTRA_SUPPORTIVE_ACTION_PAUSED = "supportiveActionPaused"
@@ -382,7 +386,7 @@ class OverlayService : Service() {
   // every other overlayContainer child view.
   private var flexibleDaySurface: ReactSurface? = null
   private var flexibleDaySurfaceContainer: FrameLayout? = null
-  private var flexibleDaySpikeExpanded: Boolean = false
+  private var flexibleDayExpanded: Boolean = false
   private var overlayParams: WindowManager.LayoutParams? = null
   private var lastArcOpenAtMs: Long = 0L
   private var lastCompleteStageAtMs: Long = 0L
@@ -479,8 +483,12 @@ class OverlayService : Service() {
       handleSupportiveActionCommand(intent)
       return START_NOT_STICKY
     }
-    if (intent.action == ACTION_TOGGLE_FLEXIBLE_DAY_SPIKE) {
-      handleToggleFlexibleDaySpikeCommand()
+    if (intent.action == ACTION_EXPAND_FLEXIBLE_DAY) {
+      handleExpandFlexibleDayCommand()
+      return START_NOT_STICKY
+    }
+    if (intent.action == ACTION_COLLAPSE_FLEXIBLE_DAY) {
+      handleCollapseFlexibleDayCommand()
       return START_NOT_STICKY
     }
     primaryActive = true
@@ -736,22 +744,42 @@ class OverlayService : Service() {
   }
 
   /**
-   * Floating Overlay Restructure task, Stage 1 (native spike). Requires
-   * the overlay to already be shown (overlayContainer non-null, from a
-   * prior ACTION_SHOW) -- a bare de-risking toggle has no need to stand
-   * up the whole panel on its own. Creating the ReactSurface is
-   * idempotent (a no-op once already created); every call after the
-   * first just flips the wrapper FrameLayout's visibility and re-measures
-   * the window, exactly like setCollapsed() already does for the
-   * pill/expandedContentView split below.
+   * Floating Overlay Restructure task, Stage 4. Requires the overlay to
+   * already be shown (overlayContainer non-null, from a prior
+   * ACTION_SHOW) -- there is no standalone "Flexible Day with no pill"
+   * state. Reached both from JS (FloatingTimerOverlayModule's own
+   * expandFlexibleDay(), kept for symmetry/testability) and, from
+   * Stage 5 onward, directly from the pill's own touch handler calling
+   * expandFlexibleDaySurface() without any Intent round-trip.
    */
-  private fun handleToggleFlexibleDaySpikeCommand() {
+  private fun handleExpandFlexibleDayCommand() {
     // Started via startForegroundService: startForeground must always run.
     startForeground(NOTIFICATION_ID, buildNotification(formatRemaining(currentRemainingSeconds())))
+    expandFlexibleDaySurface()
+  }
+
+  /** The JS-reachable mirror of handleExpandFlexibleDayCommand() above -- the embedded surface's own "כווץ" button has no other way to reach this Service. */
+  private fun handleCollapseFlexibleDayCommand() {
+    startForeground(NOTIFICATION_ID, buildNotification(formatRemaining(currentRemainingSeconds())))
+    collapseFlexibleDaySurface()
+  }
+
+  private fun expandFlexibleDaySurface() {
     val container = overlayContainer ?: return
     ensureFlexibleDaySurfaceCreated(container)
-    flexibleDaySpikeExpanded = !flexibleDaySpikeExpanded
-    flexibleDaySurfaceContainer?.visibility = if (flexibleDaySpikeExpanded) View.VISIBLE else View.GONE
+    flexibleDayExpanded = true
+    flexibleDaySurfaceContainer?.visibility = View.VISIBLE
+    relayoutOverlayContainer(container)
+  }
+
+  private fun collapseFlexibleDaySurface() {
+    val container = overlayContainer ?: return
+    flexibleDayExpanded = false
+    flexibleDaySurfaceContainer?.visibility = View.GONE
+    relayoutOverlayContainer(container)
+  }
+
+  private fun relayoutOverlayContainer(container: LinearLayout) {
     val wm = windowManager ?: return
     val params = overlayParams ?: return
     container.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
@@ -791,7 +819,7 @@ class OverlayService : Service() {
     surface.detach()
     flexibleDaySurface = null
     flexibleDaySurfaceContainer = null
-    flexibleDaySpikeExpanded = false
+    flexibleDayExpanded = false
   }
 
   private fun openArcFeelSupportiveActionPauseResume() {

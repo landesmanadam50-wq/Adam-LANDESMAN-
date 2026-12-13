@@ -65,6 +65,9 @@ interface FloatingTimerOverlayNativeModule {
    */
   setSupportiveActionTimer?(label: string, endsAtMs: number, paused: boolean): void;
   clearSupportiveActionTimer?(): void;
+  /** Floating Overlay Restructure task, Stage 4: expand/collapse the embedded Flexible Day React Native surface (absent on an APK built before it existed). */
+  expandFlexibleDay?(): void;
+  collapseFlexibleDay?(): void;
 }
 
 let cachedModule: FloatingTimerOverlayNativeModule | null | undefined;
@@ -412,4 +415,29 @@ export async function syncFloatingSupportiveActionTimer(timer: FloatingSupportiv
   if (next === null && currentSupportiveActionTimer === null) return;
   currentSupportiveActionTimer = next;
   applySupportiveActionTimer(next);
+}
+
+/**
+ * Floating Overlay Restructure task, Stage 4: the embedded Flexible
+ * Day React Native surface's own "כווץ" button calls this (via
+ * live/components/FlexibleDayFloatingRoot.tsx) -- it has no other way
+ * to reach OverlayService, since it is a SECOND AppRegistry root, not
+ * part of expo-router's own navigator. expandFlexibleDayOverlay is kept
+ * for symmetry/direct testability even though Stage 5's native pill
+ * button expands the surface directly, with no JS round-trip.
+ */
+export async function expandFlexibleDayOverlay(): Promise<void> {
+  try {
+    getNativeModule()?.expandFlexibleDay?.();
+  } catch {
+    // Best-effort, same as every other overlay call here.
+  }
+}
+
+export async function collapseFlexibleDayOverlay(): Promise<void> {
+  try {
+    getNativeModule()?.collapseFlexibleDay?.();
+  } catch {
+    // Best-effort, same as every other overlay call here.
+  }
 }
