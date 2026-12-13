@@ -24,6 +24,7 @@ import {
   upsertTaskOccurrenceOverrideEntry,
 } from "../../data/storage.ts";
 import { reconcileTaskAlarms } from "../../data/taskAlarm.ts";
+import { recomputeFreeTimeWindowNotification } from "../../data/freeTimeWindowNotification.ts";
 import { parseCalendarDate } from "../../program/dateUtils.ts";
 
 /**
@@ -120,6 +121,18 @@ export async function loadFlexibleDayCore(dateLocal: string): Promise<FlexibleDa
   return { scheduled: computed, todoEntries, mode };
 }
 
+// Floating Overlay Restructure task, Stage 6: every mutation below also
+// recomputes the free-time-window notification/alarm (never just the
+// emit above, which only keeps OTHER MOUNTED roots' own displayed state
+// current -- recomputeFreeTimeWindowNotification is what keeps the
+// separate, always-running OS notification/alarm system for free
+// windows from acting on a now-stale schedule after a change made from
+// EITHER host). build/FlexibleDailyScreen.tsx's own reload() already
+// called this itself on every focus -- calling it here too is strictly
+// additive (the function is idempotent, safe to call more than once in
+// a row) and is what closes the gap for live/components/FlexibleDayFloatingView.tsx,
+// which never went through that screen-level reload() at all.
+
 /** Mirrors build/FlexibleDailyScreen.tsx's own former `handleReorder` body exactly -- a ▲▼ swap with an adjacent entry, persisted as a per-date override for a weekly-origin entry or a direct task edit for a oneoff one. */
 export async function reorderScheduledEntry(scheduled: ScheduledPlanEntry[], taskId: string, direction: "up" | "down"): Promise<void> {
   const results = reorderDailyPlanEntry(scheduled, taskId, direction);
@@ -136,6 +149,7 @@ export async function reorderScheduledEntry(scheduled: ScheduledPlanEntry[], tas
       if (task) await upsertTask({ ...task, order: result.order });
     }
   }
+  void recomputeFreeTimeWindowNotification();
   emitFlexibleDayChanged();
 }
 
@@ -148,6 +162,7 @@ export async function removeScheduledEntryForToday(entry: ScheduledPlanEntry): P
     await upsertTask(archiveTask(entry.task, new Date().toISOString()));
   }
   await reconcileTaskAlarms();
+  void recomputeFreeTimeWindowNotification();
   emitFlexibleDayChanged();
 }
 
@@ -155,6 +170,7 @@ export async function removeScheduledEntryForToday(entry: ScheduledPlanEntry): P
 export async function setDailyScheduleMode(dateLocal: string, nextMode: WeeklyScheduleMode): Promise<void> {
   await upsertDailyScheduleModeOverrideEntry({ occurrenceDateLocal: dateLocal, mode: nextMode, updatedAt: new Date().toISOString() });
   await reconcileTaskAlarms();
+  void recomputeFreeTimeWindowNotification();
   emitFlexibleDayChanged();
 }
 
@@ -194,6 +210,7 @@ export async function retimeScheduledEntry(
     if (task) await upsertTask({ ...task, scheduledTime, expectedDurationMinutes });
   }
   await reconcileTaskAlarms();
+  void recomputeFreeTimeWindowNotification();
   emitFlexibleDayChanged();
   return { ok: true };
 }

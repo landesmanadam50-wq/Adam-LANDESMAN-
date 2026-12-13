@@ -99,6 +99,36 @@ test("the pill's two side buttons carry the literal Hebrew labels '+ הוסף מ
   assert.ok(!overlayService.includes('text = "ARC Urge"'));
 });
 
+test("Floating Overlay Restructure task, Stage 6: the main pill button's tap and the JS-reachable expandFlexibleDay() bridge both route through requestExpandFlexibleDay()'s own collision guard, never setCollapsed(false) directly, so opening the Flexible Day surface can never visually collide with ARC's own active exercise timer (section 7's own 'אין למנוע מצב שבו שני ממשקים צפים מכסים זה את זה')", () => {
+  assert.match(
+    overlayService,
+    /private fun requestExpandFlexibleDay\(\) \{\s*if \(isArcExerciseTimerActive\(\)\) \{\s*Toast\.makeText\(this, "[^"]+", Toast\.LENGTH_SHORT\)\.show\(\)\s*return\s*\}\s*setCollapsed\(false\)\s*\}/,
+    "requestExpandFlexibleDay must refuse (toast, no setCollapsed) while an ARC exercise timer is active, and otherwise call setCollapsed(false)"
+  );
+  assert.match(overlayService, /private fun isArcExerciseTimerActive\(\): Boolean = secondaryLabel != null \|\| tertiaryLabel != null/);
+
+  const mainButtonBranchIndex = overlayService.indexOf("downOnMainButton) {");
+  assert.ok(mainButtonBranchIndex !== -1, "expected the main button's own tap branch in attachDragAndTapHandling");
+  assert.ok(
+    overlayService.slice(mainButtonBranchIndex, mainButtonBranchIndex + 400).includes("requestExpandFlexibleDay()"),
+    "the main button's own tap handler must call requestExpandFlexibleDay(), never setCollapsed(false) directly"
+  );
+
+  const expandCommandIndex = overlayService.indexOf("private fun handleExpandFlexibleDayCommand() {");
+  assert.ok(expandCommandIndex !== -1);
+  assert.ok(
+    overlayService.slice(expandCommandIndex, expandCommandIndex + 260).includes("requestExpandFlexibleDay()"),
+    "the JS-reachable expand command must also go through the same guard"
+  );
+
+  // Collapsing must never be guarded -- leaving the Flexible Day surface is always allowed.
+  assert.match(
+    overlayService,
+    /private fun handleCollapseFlexibleDayCommand\(\) \{\s*startForeground\(NOTIFICATION_ID, buildNotification\(formatRemaining\(currentRemainingSeconds\(\)\)\)\)\s*setCollapsed\(true\)\s*\}/,
+    "collapsing must stay a plain, unguarded setCollapsed(true) call"
+  );
+});
+
 test("both tertiary-timer RN call sites (Need ARC's small-action timer, ARC Behaviour's imagery timer) clear the tertiary slot on their own finish/leave paths, confirming the 'never concurrent' design relies on each flow clearing its OWN kind, never the other's", () => {
   const actNowFlowScreen = readSource("live/ActNowFlowScreen.tsx");
   const arcBehaviourLiveScreen = readSource("live/ArcBehaviourLiveScreen.tsx");

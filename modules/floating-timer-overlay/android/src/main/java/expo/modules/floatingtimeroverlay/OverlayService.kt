@@ -28,6 +28,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.facebook.react.ReactApplication
 import com.facebook.react.interfaces.fabric.ReactSurface
 
@@ -637,20 +638,45 @@ class OverlayService : Service() {
   }
 
   /**
-   * Floating Overlay Restructure task, Stage 5: both of these are now
-   * thin callers of setCollapsed() -- the single existing mechanism
-   * that already toggles the overlay's own shown content, re-measures
-   * and re-clamps the window. Reached both from JS
-   * (FloatingTimerOverlayModule's own expandFlexibleDay(), kept for
-   * symmetry/testability) and directly from the new main pill button's
-   * own touch handler below (no Intent round-trip needed, same
-   * process).
+   * Floating Overlay Restructure task, Stage 5 (Stage 6 updated the
+   * expand side): thin callers of requestExpandFlexibleDay()/
+   * setCollapsed() -- the single existing mechanism that already
+   * toggles the overlay's own shown content, re-measures and re-clamps
+   * the window. Reached both from JS (FloatingTimerOverlayModule's own
+   * expandFlexibleDay(), kept for symmetry/testability) and directly
+   * from the new main pill button's own touch handler below (no Intent
+   * round-trip needed, same process).
    */
   private fun handleExpandFlexibleDayCommand() {
     // Started via startForegroundService: startForeground must always run.
     startForeground(NOTIFICATION_ID, buildNotification(formatRemaining(currentRemainingSeconds())))
+    requestExpandFlexibleDay()
+  }
+
+  /**
+   * Floating Overlay Restructure task, Stage 6: the ONE guarded entry
+   * point for opening the Flexible Day surface -- both the main pill
+   * button's own tap handler and the JS-reachable expandFlexibleDay()
+   * bridge funnel through this, never setCollapsed(false) directly, so
+   * the rule can never be bypassed from either direction. Per the
+   * plan's own section 7 ("אין למנוע מצב שבו שני ממשקים צפים מכסים זה
+   * את זה"): while ARC's own exercise timer (the secondary OR tertiary
+   * row -- an ARC Addiction waiting timer, or a Need ARC/ARC Behaviour/
+   * ARC Feel supportive-action timer) is active, opening the Flexible
+   * Day surface on top of it would visually collide with -- and
+   * functionally interrupt -- whichever exercise is in progress, so
+   * this silently refuses (a brief toast, never a crash/no feedback at
+   * all) instead of collapsing the pill.
+   */
+  private fun requestExpandFlexibleDay() {
+    if (isArcExerciseTimerActive()) {
+      Toast.makeText(this, "תרגיל ARC פעיל כרגע", Toast.LENGTH_SHORT).show()
+      return
+    }
     setCollapsed(false)
   }
+
+  private fun isArcExerciseTimerActive(): Boolean = secondaryLabel != null || tertiaryLabel != null
 
   /** The JS-reachable mirror of handleExpandFlexibleDayCommand() above -- the embedded surface's own "כווץ" button has no other way to reach this Service. */
   private fun handleCollapseFlexibleDayCommand() {
@@ -1450,7 +1476,9 @@ class OverlayService : Service() {
             // Floating Overlay Restructure task, Stage 5: "היום הגמיש" --
             // opens the embedded Flexible Day surface in place, exactly
             // like tapping the former pill used to expand the old panel.
-            setCollapsed(false)
+            // Stage 6: routed through requestExpandFlexibleDay()'s own
+            // collision guard, never setCollapsed(false) directly.
+            requestExpandFlexibleDay()
           } else if (downOnAddInfoChoice) {
             openAddInfoChoice()
           } else if (downOnArcDifficultyChoice) {

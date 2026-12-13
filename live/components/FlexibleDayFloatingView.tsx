@@ -27,6 +27,7 @@ import { useEffect, useState } from "react";
 import { Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useFlexibleDayController } from "./useFlexibleDayController.ts";
+import { emitFlexibleDayChanged } from "./flexibleDayChangeEmitter.ts";
 import type { WovenDayItem } from "../../arc/todoList.ts";
 import { resolveFreeTimeWindows } from "../../arc/freeTimeWindow.ts";
 import type { FreeTimeWindow } from "../../arc/freeTimeWindow.ts";
@@ -35,6 +36,7 @@ import type { ScheduledPlanEntry } from "../../arc/dailyPlan.ts";
 import { completeTask, createEmptyTask, generateTaskId, pauseTask, postponeTask, startTask } from "../../arc/tasks.ts";
 import type { Task } from "../../arc/tasks.ts";
 import { upsertTask } from "../../data/storage.ts";
+import { recomputeFreeTimeWindowNotification } from "../../data/freeTimeWindowNotification.ts";
 import { todayLocalDateString } from "../../program/dateUtils.ts";
 import { formatMinutesToClockTime } from "../../arc/dailyRoutine.ts";
 
@@ -90,24 +92,43 @@ export default function FlexibleDayFloatingView({ onCollapse = () => {}, onReque
   const { current, next } = resolveCurrentTaskState(scheduled, new Date());
   const rows = buildRenderRows(controller.wovenDaySections, freeWindows);
 
+  /**
+   * Floating Overlay Restructure task, Stage 6: the single place these
+   * 4 direct-upsertTask actions below (never routed through the shared
+   * controller's own plain mutation functions, which don't cover
+   * start/pause/complete/postpone at all) sync everything else the
+   * spec's own section 6 requires after "מצב המשימה הנוכחית... התחלה,
+   * השהיה וסיום": reload this view's own state, notify any OTHER
+   * mounted Flexible Day root (e.g. build/FlexibleDailyScreen.tsx, were
+   * it open at the same time) via the Stage 3 emitter, and recompute
+   * the free-time-window notification/alarm (idempotent, safe to call
+   * liberally -- same convention useFlexibleDayController.ts's own
+   * mutation functions now use).
+   */
+  async function syncAfterTaskAction() {
+    await controller.reload();
+    emitFlexibleDayChanged();
+    void recomputeFreeTimeWindowNotification();
+  }
+
   async function handleStart(task: Task) {
     await upsertTask(startTask(task, new Date().toISOString()));
-    await controller.reload();
+    await syncAfterTaskAction();
   }
 
   async function handlePause(task: Task) {
     await upsertTask(pauseTask(task, new Date().toISOString()));
-    await controller.reload();
+    await syncAfterTaskAction();
   }
 
   async function handleComplete(task: Task) {
     await upsertTask(completeTask(task, new Date().toISOString()));
-    await controller.reload();
+    await syncAfterTaskAction();
   }
 
   async function handlePostpone(task: Task) {
     await upsertTask(postponeTask(task, null, null, new Date().toISOString()));
-    await controller.reload();
+    await syncAfterTaskAction();
   }
 
   function beginEdit(entry: ScheduledPlanEntry) {
@@ -143,7 +164,7 @@ export default function FlexibleDayFloatingView({ onCollapse = () => {}, onReque
     setAddingAfterWindowKey(null);
     setQuickAddTitle("");
     setQuickAddDuration("");
-    await controller.reload();
+    await syncAfterTaskAction();
   }
 
   function renderScheduledRow(entry: ScheduledPlanEntry) {

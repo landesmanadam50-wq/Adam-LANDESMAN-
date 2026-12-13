@@ -40,19 +40,30 @@ test("has no dependency on expo-router's navigation hooks -- everything out of s
   assert.ok(source.includes('onPress={() => onRequestAppScreen("/tasks/[id]/edit", { id: "new" })}'));
 });
 
-test("row actions call the real arc/tasks.ts status transitions directly, then reload the controller -- never a parallel status mechanism", () => {
+test("row actions call the real arc/tasks.ts status transitions directly, then sync (reload + emit + recompute free time) -- never a parallel status mechanism", () => {
   assert.ok(source.includes('import { completeTask, createEmptyTask, generateTaskId, pauseTask, postponeTask, startTask } from "../../arc/tasks.ts";'));
   for (const fn of ["handleStart", "handlePause", "handleComplete", "handlePostpone"]) {
     const index = source.indexOf(`async function ${fn}(task: Task) {`);
     assert.ok(index !== -1, `${fn} must exist`);
     const body = source.slice(index, index + 220);
     assert.ok(body.includes("await upsertTask("), `${fn} must persist via upsertTask`);
-    assert.ok(body.includes("await controller.reload();"), `${fn} must reload the controller after persisting`);
+    assert.ok(body.includes("await syncAfterTaskAction();"), `${fn} must sync via syncAfterTaskAction() after persisting, not a bare controller.reload()`);
   }
   assert.ok(source.includes("await upsertTask(startTask(task, new Date().toISOString()));"));
   assert.ok(source.includes("await upsertTask(pauseTask(task, new Date().toISOString()));"));
   assert.ok(source.includes("await upsertTask(completeTask(task, new Date().toISOString()));"));
   assert.ok(source.includes("await upsertTask(postponeTask(task, null, null, new Date().toISOString()));"));
+});
+
+test("Floating Overlay Restructure task, Stage 6: syncAfterTaskAction reloads the controller, notifies other mounted Flexible Day roots, and recomputes the free-time-window notification -- the one place the 4 direct-upsertTask actions above close the gap the shared controller's own mutation functions don't cover (they don't do start/pause/complete/postpone at all)", () => {
+  assert.ok(source.includes('import { emitFlexibleDayChanged } from "./flexibleDayChangeEmitter.ts";'));
+  assert.ok(source.includes('import { recomputeFreeTimeWindowNotification } from "../../data/freeTimeWindowNotification.ts";'));
+  const index = source.indexOf("async function syncAfterTaskAction() {");
+  assert.ok(index !== -1);
+  const body = source.slice(index, index + 200);
+  assert.ok(body.includes("await controller.reload();"));
+  assert.ok(body.includes("emitFlexibleDayChanged();"));
+  assert.ok(body.includes("void recomputeFreeTimeWindowNotification();"));
 });
 
 test("fixed-row reorder (up/down) and inline retime both call the controller's own methods, never a second mutation path", () => {
@@ -81,7 +92,7 @@ test("free-time windows are resolved via arc/freeTimeWindow.ts's own resolveFree
   assert.ok(quickAddBody.includes("scheduledTime: formatMinutesToClockTime(window.startMinutes),"));
   assert.ok(quickAddBody.includes("if (startImmediately) task = startTask(task, now);"));
   assert.ok(quickAddBody.includes("await upsertTask(task);"));
-  assert.ok(quickAddBody.includes("await controller.reload();"));
+  assert.ok(quickAddBody.includes("await syncAfterTaskAction();"));
 });
 
 test("current/next highlighting comes from arc/dailyPlan.ts's own resolveCurrentTaskState, never a second current-task decision", () => {
