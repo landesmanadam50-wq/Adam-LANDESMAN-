@@ -4,7 +4,7 @@ import { router } from "expo-router";
 
 import { createEmptyTask, generateTaskId } from "../arc/tasks.ts";
 import type { ScheduledPlanEntry } from "../arc/dailyPlan.ts";
-import { buildTaskOccurrenceOverride, findTaskOccurrenceOverride, markTaskOccurrenceRemoved } from "../arc/taskOccurrenceOverride.ts";
+import { markTaskOccurrenceRemoved } from "../arc/taskOccurrenceOverride.ts";
 import { resolveEffectiveTodoOrder, reorderTodoEntry, resolveResortByRating } from "../arc/todoList.ts";
 import type { TodoPlanEntry } from "../arc/todoList.ts";
 import { listActiveTodoBankItems } from "../arc/todoBank.ts";
@@ -16,9 +16,9 @@ import type { TaskIdentityLibraryEntry } from "../arc/taskIdentityLibrary.ts";
 import { deleteTask, getTask, loadTaskOccurrenceOverrides, loadTasks, loadTodoBankItems, upsertTask, upsertTaskOccurrenceOverrideEntry } from "../data/storage.ts";
 import { reconcileTaskAlarms } from "../data/taskAlarm.ts";
 import TaskLinkedActionPicker from "../live/components/TaskLinkedActionPicker.tsx";
+import { retimeScheduledEntry } from "../live/components/useFlexibleDayController.ts";
 
 const TODO_RATING_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-const SCHEDULED_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 /**
  * build/TimePlanningModal.tsx
@@ -302,30 +302,23 @@ export default function TimePlanningModal({
     ]);
   }
 
+  // Floating Overlay Restructure task, Stage 2: the persistence itself
+  // (per-date override for a weekly-origin entry, direct task edit for
+  // a oneoff one, + reconcileTaskAlarms) now lives in
+  // live/components/useFlexibleDayController.ts's own `retimeScheduledEntry`
+  // -- the ONLY existing inline duration/time editor for a scheduled
+  // entry, now shared with whatever else wants it (today: nothing else
+  // yet; this is exactly the mutation a later stage's floating-overlay
+  // wrapper will call too). The one validation error it can return is
+  // still surfaced here via Alert.alert, same as before.
   async function handleSaveScheduledRow(entry: ScheduledPlanEntry) {
     const draft = rowDrafts[entry.task.id];
     if (!draft) return;
-    const trimmedTime = draft.scheduledTime.trim();
-    if (trimmedTime && !SCHEDULED_TIME_PATTERN.test(trimmedTime)) {
-      Alert.alert("שעה לא תקינה", "יש להזין שעה בפורמט HH:MM, לדוגמה 09:30.");
+    const result = await retimeScheduledEntry(entry, draft);
+    if (!result.ok) {
+      Alert.alert("שעה לא תקינה", result.error);
       return;
     }
-    const scheduledTime = trimmedTime || null;
-    const parsedDuration = draft.durationMinutes.trim() ? Number(draft.durationMinutes.trim()) : null;
-    const expectedDurationMinutes = parsedDuration !== null && Number.isFinite(parsedDuration) && parsedDuration > 0 ? parsedDuration : null;
-    const now = new Date().toISOString();
-
-    if (entry.origin === "weekly") {
-      const overrides = await loadTaskOccurrenceOverrides();
-      const existingOverride = findTaskOccurrenceOverride(entry.task.id, entry.occurrenceDateLocal, overrides);
-      await upsertTaskOccurrenceOverrideEntry(
-        buildTaskOccurrenceOverride(entry.task, entry.occurrenceDateLocal, existingOverride, { scheduledTime, expectedDurationMinutes, timeIsManual: true }, now)
-      );
-    } else {
-      const task = await getTask(entry.task.id);
-      if (task) await upsertTask({ ...task, scheduledTime, expectedDurationMinutes });
-    }
-    await reconcileTaskAlarms();
     onChanged();
   }
 

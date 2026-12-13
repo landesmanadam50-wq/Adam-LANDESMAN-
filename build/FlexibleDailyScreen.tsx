@@ -1,19 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Animated, AppState, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Animated, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 
-import { archiveTask, createEmptyTask, ensureTimePlanningTaskInList, generateTaskId, TIME_PLANNING_TASK_ID } from "../arc/tasks.ts";
+import { createEmptyTask, ensureTimePlanningTaskInList, generateTaskId, TIME_PLANNING_TASK_ID } from "../arc/tasks.ts";
 import type { Task } from "../arc/tasks.ts";
-import { applyScheduleMode, reorderDailyPlanEntry, resolveAutoScheduleWriteBacks, resolveDailyPlan } from "../arc/dailyPlan.ts";
 import type { ScheduledPlanEntry } from "../arc/dailyPlan.ts";
-import { resolveTodoList, resolveWovenDaySections, TODO_PIN_START_OF_DAY } from "../arc/todoList.ts";
 import type { TodoPlanEntry } from "../arc/todoList.ts";
 import type { ArcStrategy, ArcStrategyStage } from "../arc/arcStrategy.ts";
 import { resolveArcStrategyTodosForDateRange, type ArcStrategyTodoItem } from "../arc/arcStrategyTodo.ts";
-import { buildTaskOccurrenceOverride, findTaskOccurrenceOverride, markTaskOccurrenceRemoved } from "../arc/taskOccurrenceOverride.ts";
 import { resetDayOccurrenceOverrides } from "../arc/weeklyRoutine.ts";
-import { resolveEffectiveScheduleMode, WEEKLY_SPACED_GAP_PRESETS } from "../arc/weeklyScheduleMode.ts";
+import { WEEKLY_SPACED_GAP_PRESETS } from "../arc/weeklyScheduleMode.ts";
 import type { WeeklyScheduleMode } from "../arc/weeklyScheduleMode.ts";
 import { isTaskTimerRunStale } from "../arc/taskTimer.ts";
 import {
@@ -22,20 +19,15 @@ import {
   loadArcStrategyStages,
   loadArcStrategyTodoItems,
   loadTaskArcBehaviourSettings,
-  loadDailyScheduleModeOverrides,
   loadFloatingTimerOverlayPreferences,
   loadShowHomeInsightButtonSetting,
-  loadTaskOccurrenceCompletions,
   loadTaskOccurrenceOverrides,
   loadTasks,
   loadTaskStageProgress,
   loadTaskTimerRun,
-  loadWeeklyScheduleModeSettings,
   saveFloatingTimerOverlayPreferences,
   saveTaskOccurrenceOverrides,
-  upsertDailyScheduleModeOverrideEntry,
   upsertTask,
-  upsertTaskOccurrenceOverrideEntry,
 } from "../data/storage.ts";
 import { resolveTaskMomentumButtonLabel, resolveTaskMomentumLevel } from "../arc/taskMomentum.ts";
 import type { TaskArcBehaviourSettings } from "../arc/taskArcBehaviourSettings.ts";
@@ -50,7 +42,7 @@ import { recomputeNeedArcPreTaskAlert } from "../data/needArcPreTaskNotification
 import { recomputeFreeTimeWindowNotification } from "../data/freeTimeWindowNotification.ts";
 import { recomputeDynamicPlanningNotification } from "../data/dynamicPlanningNotification.ts";
 import { isDailyVisualizationCompletedNow } from "../data/dailyVisualization.ts";
-import { isValidCalendarDateString, parseCalendarDate, todayLocalDateString } from "../program/dateUtils.ts";
+import { isValidCalendarDateString, todayLocalDateString } from "../program/dateUtils.ts";
 import PersistentTaskControls from "../live/PersistentTaskControls.tsx";
 import { FeelingCube, TaskCube } from "../live/components/HomeCubes.tsx";
 import AddInfoMenu from "../live/components/AddInfoMenu.tsx";
@@ -58,6 +50,7 @@ import { hasFloatingOverlayPermissionAsync, requestFloatingOverlayPermissionAsyn
 import { resolveNextScheduledTaskDisplay } from "../data/dailyPlan.ts";
 import { topUpRemindersIfNeeded } from "../data/arcReminderScheduler.ts";
 import TimePlanningModal from "./TimePlanningModal.tsx";
+import { useFlexibleDayController } from "../live/components/useFlexibleDayController.ts";
 
 /**
  * build/FlexibleDailyScreen.tsx (route /routine-day?date=YYYY-MM-DD)
@@ -120,12 +113,24 @@ import TimePlanningModal from "./TimePlanningModal.tsx";
 export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = false }: { date?: string | null; hideHomeOnlyCards?: boolean }) {
   const isTodayMode = date === null;
   const [dateLocal, setDateLocal] = useState<string>(() => (isValidCalendarDateString(date) ? date : todayLocalDateString(new Date())));
-  const { year, month, day } = parseCalendarDate(dateLocal);
-  const dateObj = new Date(year, month - 1, day);
-  const weekday = dateObj.getDay();
 
-  const [scheduled, setScheduled] = useState<ScheduledPlanEntry[] | null>(null);
-  const [mode, setMode] = useState<WeeklyScheduleMode>({ mode: "continuous" });
+  // Floating Overlay Restructure task, Stage 2: the woven day list
+  // (scheduled + todoEntries + mode), its reorder/retime/remove/drag
+  // mutations, and the free-drag gesture state all now live in this
+  // shared, host-agnostic controller -- see its own module doc for
+  // exactly what moved out of this screen and why. This screen's own
+  // `reload()` below still loads everything else (Home-chrome state)
+  // on top of calling `controller.reload()` for the core data.
+  const controller = useFlexibleDayController(dateLocal);
+  const { scheduled, todoEntries, mode, wovenDaySections, draggingTodoId, dragTranslateYRef, rowLayoutsRef, createTodoDragResponder } = controller;
+  // react-hooks/refs allows this `.current` read directly in a plain
+  // component's own render body (confirmed against this exact
+  // useRef(new Animated.Value(0)).current pattern already used
+  // unflagged in build/WeeklyRoutineScreen.tsx and
+  // live/DynamicPlanningConfirmScreen.tsx) -- only a custom Hook's OWN
+  // body is flagged for it, which is why the hook itself exposes the
+  // raw ref instead.
+  const dragTranslateY = dragTranslateYRef.current;
   const [customGapDraft, setCustomGapDraft] = useState("");
   // Nine Functional Improvements task, Improvement 2: the dedicated
   // time-planning Task's own CURRENTLY SAVED duration, read (never
@@ -138,14 +143,6 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
   const [timePlanningDurationDraft, setTimePlanningDurationDraft] = useState("");
   const [startingTimePlanning, setStartingTimePlanning] = useState(false);
   const timePlanningDraftInitialized = useRef(false);
-  /**
-   * Smart To-Do List task, section 4: today's own To-Do items, held as
-   * this screen's own derived state (same "one source, passed down as a
-   * prop" convention `scheduled` already uses) -- the תכנון זמן popup
-   * (TimePlanningModal) never recomputes this itself, only reads it and
-   * calls onChanged (== reload) after every edit so this flows fresh.
-   */
-  const [todoEntries, setTodoEntries] = useState<TodoPlanEntry[]>([]);
   const [timePlanningModalVisible, setTimePlanningModalVisible] = useState(false);
 
   // ARC Strategy task, Stage 11: the lightweight "what would help"
@@ -160,24 +157,14 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
   const [arcStrategyTodoItems, setArcStrategyTodoItems] = useState<ArcStrategyTodoItem[]>([]);
   const [taskArcBehaviourSettings, setTaskArcBehaviourSettings] = useState<TaskArcBehaviourSettings[]>([]);
 
-  /**
-   * "גרירה חופשית של השורה במסך" (free dragging): a To-Do row's drag
-   * handle (never a fixed/scheduled row -- those keep their own time-
-   * based position and ▲▼ reorder, untouched) measures its own and
-   * every other visible row's content-relative Y via onLayout into
-   * rowLayoutsRef, and on release computes the row it was dropped
-   * after, persisting that as Task.todoPinnedAfterTaskId
-   * (arc/todoList.ts's resolveWovenDaySections then honors it directly,
-   * overriding the automatic free-time weave for that one entry). The
-   * outer ScrollView is deliberately disabled for the duration of the
-   * drag (scrollEnabled={draggingTodoId === null}) so the drag gesture
-   * never has to compete with the ScrollView's own pan responder --
-   * the one real touch-conflict risk a free-floating drag over a
-   * ScrollView would otherwise have.
-   */
-  const rowLayoutsRef = useRef<Map<string, { y: number; height: number }>>(new Map());
-  const [draggingTodoId, setDraggingTodoId] = useState<string | null>(null);
-  const dragTranslateY = useRef(new Animated.Value(0)).current;
+  // "גרירה חופשית של השורה במסך" (free dragging): the To-Do row drag
+  // gesture itself (rowLayoutsRef/draggingTodoId/dragTranslateY,
+  // persisting Task.todoPinnedAfterTaskId on release) now lives in
+  // live/components/useFlexibleDayController.ts -- see that module's
+  // own doc. The outer ScrollView is still deliberately disabled for
+  // the duration of the drag (scrollEnabled={draggingTodoId === null})
+  // so the drag gesture never has to compete with the ScrollView's own
+  // pan responder.
 
   // Unified ARC & Productivity Update task, requirement 9: "select
   // multiple consecutive scheduled tasks and group them as שגרה
@@ -270,33 +257,17 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
   }
 
   const reload = useCallback(async () => {
-    const [
-      tasks,
-      overrides,
-      completions,
-      weekdaySettings,
-      dateModeOverrides,
-      groupsForDate,
-      showInsightButton,
-      overlayPreferences,
-      arcStrategyList,
-      arcStrategyStageList,
-      arcStrategyTodoItemList,
-      taskArcBehaviourSettingsList,
-    ] = await Promise.all([
-      loadTasks(),
-      loadTaskOccurrenceOverrides(),
-      loadTaskOccurrenceCompletions(),
-      loadWeeklyScheduleModeSettings(),
-      loadDailyScheduleModeOverrides(),
-      loadContinuousRoutineGroupsForDate(dateLocal),
-      loadShowHomeInsightButtonSetting(),
-      loadFloatingTimerOverlayPreferences(),
-      loadArcStrategies(),
-      loadArcStrategyStages(),
-      loadArcStrategyTodoItems(),
-      loadTaskArcBehaviourSettings(),
-    ]);
+    const [tasks, groupsForDate, showInsightButton, overlayPreferences, arcStrategyList, arcStrategyStageList, arcStrategyTodoItemList, taskArcBehaviourSettingsList] =
+      await Promise.all([
+        loadTasks(),
+        loadContinuousRoutineGroupsForDate(dateLocal),
+        loadShowHomeInsightButtonSetting(),
+        loadFloatingTimerOverlayPreferences(),
+        loadArcStrategies(),
+        loadArcStrategyStages(),
+        loadArcStrategyTodoItems(),
+        loadTaskArcBehaviourSettings(),
+      ]);
     setTaskArcBehaviourSettings(taskArcBehaviourSettingsList);
     setShowHomeInsightButton(showInsightButton);
     setOverlayActive(overlayPreferences.enabled);
@@ -310,28 +281,12 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
       timePlanningDraftInitialized.current = true;
       setTimePlanningDurationDraft(existingTimePlanningTask.expectedDurationMinutes != null ? String(existingTimePlanningTask.expectedDurationMinutes) : "");
     }
-    const effectiveMode = resolveEffectiveScheduleMode(weekday, dateLocal, weekdaySettings, dateModeOverrides);
-    setMode(effectiveMode);
-    setTodoEntries(resolveTodoList(tasks, overrides, dateLocal, dateObj));
 
-    const plan = resolveDailyPlan(tasks, overrides, completions, dateLocal, dateObj);
-    const computed = applyScheduleMode(plan, effectiveMode);
-
-    const writeBacks = resolveAutoScheduleWriteBacks(computed);
-    if (writeBacks.length > 0) {
-      const now = new Date().toISOString();
-      for (const writeBack of writeBacks) {
-        const task = tasks.find((candidate) => candidate.id === writeBack.taskId);
-        if (!task) continue;
-        const existingOverride = findTaskOccurrenceOverride(writeBack.taskId, writeBack.occurrenceDateLocal, overrides);
-        await upsertTaskOccurrenceOverrideEntry(
-          buildTaskOccurrenceOverride(task, writeBack.occurrenceDateLocal, existingOverride, { scheduledTime: writeBack.scheduledTime, timeIsManual: false }, now)
-        );
-      }
-      await reconcileTaskAlarms();
-    }
-
-    setScheduled(computed);
+    // Floating Overlay Restructure task, Stage 2: the woven day list
+    // itself (scheduled/todoEntries/mode, plus the auto-schedule
+    // write-backs) is now live/components/useFlexibleDayController.ts's
+    // own `reload` -- see that module's doc.
+    await controller.reload();
 
     // ARCHI -- Unified Floating Overlay & Mini ARC Improvements task,
     // sections 1+2+8: Home keeps the unified panel current on every
@@ -378,7 +333,7 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
       void recomputeNeedArcPreTaskAlert();
       void recomputeDynamicPlanningNotification();
     }
-  }, [dateLocal, weekday, isTodayMode]);
+  }, [dateLocal, isTodayMode, controller]);
 
   const resolveTodayIfNeeded = useCallback(() => {
     if (!isTodayMode) return;
@@ -419,20 +374,14 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
     reload();
   }
 
+  // Floating Overlay Restructure task, Stage 2: the mutation itself
+  // (weekly-origin -> per-date removed override, never touching the
+  // Fixed Weekly Routine template; oneoff -> archive, never hard-delete
+  // -- see arc/taskIdentityLibrary.ts's own task library doc) now lives
+  // in controller.removeForToday; this screen still calls its own full
+  // reload() afterward for its Home-chrome state.
   async function handleRemoveForToday(entry: ScheduledPlanEntry) {
-    if (entry.origin === "weekly") {
-      const overrides = await loadTaskOccurrenceOverrides();
-      await upsertTaskOccurrenceOverrideEntry(markTaskOccurrenceRemoved(entry.task, entry.occurrenceDateLocal, overrides, new Date().toISOString()));
-    } else {
-      // Persistent Task Identity task: archive, never hard-delete -- a
-      // real delete orphaned every taskId-keyed side table (SavedArcExercise,
-      // TaskEnjoyableAction, the per-identity like system, ARC Play's own
-      // game) with no cascade at all. Archiving keeps the record (and
-      // therefore its whole learned history) reachable again later via
-      // arc/taskIdentityLibrary.ts's own task library.
-      await upsertTask(archiveTask(entry.task, new Date().toISOString()));
-    }
-    await reconcileTaskAlarms();
+    await controller.removeForToday(entry);
     reload();
   }
 
@@ -464,28 +413,16 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
     ]);
   }
 
+  // Floating Overlay Restructure task, Stage 2: the ▲▼ swap mutation
+  // now lives in controller.reorderEntry; same "still call this
+  // screen's own full reload() afterward" pattern as handleRemoveForToday.
   async function handleReorder(taskId: string, direction: "up" | "down") {
-    if (!scheduled) return;
-    const results = reorderDailyPlanEntry(scheduled, taskId, direction);
-    if (!results) return;
-    const now = new Date().toISOString();
-    const overrides = await loadTaskOccurrenceOverrides();
-    for (const result of results) {
-      if (result.origin === "weekly") {
-        const entry = scheduled.find((candidate) => candidate.task.id === result.taskId)!;
-        const existingOverride = findTaskOccurrenceOverride(result.taskId, entry.occurrenceDateLocal, overrides);
-        await upsertTaskOccurrenceOverrideEntry(buildTaskOccurrenceOverride(entry.task, entry.occurrenceDateLocal, existingOverride, { order: result.order }, now));
-      } else {
-        const task = await getTask(result.taskId);
-        if (task) await upsertTask({ ...task, order: result.order });
-      }
-    }
+    await controller.reorderEntry(taskId, direction);
     reload();
   }
 
   async function handleSetDateMode(nextMode: WeeklyScheduleMode) {
-    await upsertDailyScheduleModeOverrideEntry({ occurrenceDateLocal: dateLocal, mode: nextMode, updatedAt: new Date().toISOString() });
-    await reconcileTaskAlarms();
+    await controller.setDateMode(nextMode);
     reload();
   }
 
@@ -558,59 +495,16 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
     router.push({ pathname: "/tasks/[id]", params: { id: entry.task.id, autoStart: "1" } });
   }
 
-  async function handleTodoDragEnd(taskId: string, dy: number) {
-    setDraggingTodoId(null);
-    dragTranslateY.setValue(0);
-    const baseLayout = rowLayoutsRef.current.get(taskId);
-    const todoEntry = todoEntries.find((candidate) => candidate.task.id === taskId);
-    if (!baseLayout || !todoEntry) return;
-    const droppedMidY = baseLayout.y + baseLayout.height / 2 + dy;
-    let targetId: string | null = null;
-    for (const item of wovenDaySections) {
-      if (item.entry.task.id === taskId) continue;
-      const layout = rowLayoutsRef.current.get(item.entry.task.id);
-      if (!layout) continue;
-      if (layout.y + layout.height / 2 < droppedMidY) targetId = item.entry.task.id;
-    }
-    const newPin = targetId ?? TODO_PIN_START_OF_DAY;
-    const now = new Date().toISOString();
-    // ARCHI -- Weekly-Template To-Do Tasks task: a RECURRING To-Do's
-    // drag on this one day is a today-only change -- it must never
-    // mutate the template's own weeklyTodoPinnedAfterTaskIdByDay, so it
-    // writes a TaskOccurrenceOverride instead (todoPinnedAfterTaskId),
-    // exactly mirroring how a recurring FIXED task's own today-only
-    // retime/reorder already works right above. A one-off To-Do keeps
-    // writing Task.todoPinnedAfterTaskId directly, completely unchanged.
-    if (todoEntry.task.recurrence.kind === "recurring") {
-      const overrides = await loadTaskOccurrenceOverrides();
-      const existingOverride = findTaskOccurrenceOverride(todoEntry.task.id, todoEntry.occurrenceDateLocal, overrides);
-      if ((existingOverride?.todoPinnedAfterTaskId ?? null) === newPin) return;
-      await upsertTaskOccurrenceOverrideEntry(
-        buildTaskOccurrenceOverride(todoEntry.task, todoEntry.occurrenceDateLocal, existingOverride, { todoPinnedAfterTaskId: newPin }, now)
-      );
-      reload();
-      return;
-    }
-    if (todoEntry.task.todoPinnedAfterTaskId === newPin) return;
-    await upsertTask({ ...todoEntry.task, todoPinnedAfterTaskId: newPin, updatedAt: now });
-    reload();
-  }
-
-  function createTodoDragResponder(taskId: string) {
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        setDraggingTodoId(taskId);
-        dragTranslateY.setValue(0);
-      },
-      onPanResponderMove: Animated.event([null, { dy: dragTranslateY }], { useNativeDriver: false }),
-      onPanResponderRelease: (_event, gestureState) => handleTodoDragEnd(taskId, gestureState.dy),
-      onPanResponderTerminate: () => {
-        setDraggingTodoId(null);
-        dragTranslateY.setValue(0);
-      },
-    });
-  }
+  // Floating Overlay Restructure task, Stage 2: the free-drag gesture
+  // itself (drop-target resolution + persisting Task.todoPinnedAfterTaskId,
+  // same today-only-override-for-a-recurring-To-Do guarantee as before)
+  // now lives entirely in controller.createTodoDragResponder, used
+  // below exactly where this screen's own version used to be. It calls
+  // the controller's own (core-data-only) reload on release, not this
+  // screen's full reload() -- so this screen's Home-chrome state (ARC
+  // Strategy todos, continuous groups, etc., none of which a To-Do drag
+  // ever affects) only catches up on the next focus/other action,
+  // never visibly stale for anything the drag itself changes.
 
   function handleEdit(entry: ScheduledPlanEntry) {
     if (entry.origin === "weekly") {
@@ -823,10 +717,9 @@ export default function FlexibleDailyScreen({ date = null, hideHomeOnlyCards = f
   }
 
   // "אני רוצה שתהיה אפשרות להעביר את המשימה מה-To-Do ליסט ליום הגמיש
-  // בין המשימות הקבועות": a pure display derivation from this screen's
-  // own existing scheduled/todoEntries state -- never a second source
-  // of truth, never recomputed inside the render loop below.
-  const wovenDaySections = resolveWovenDaySections(scheduled, todoEntries);
+  // בין המשימות הקבועות": wovenDaySections is now controller's own
+  // derived field (Floating Overlay Restructure task, Stage 2) -- same
+  // pure display derivation, never a second source of truth.
   const scheduledIndexById = new Map(scheduled.map((entry, index) => [entry.task.id, index]));
   // ARC Strategy task, Stage 11: relevant = any not-yet-completed todo
   // item whose own stage covers THIS exact date -- single-day range

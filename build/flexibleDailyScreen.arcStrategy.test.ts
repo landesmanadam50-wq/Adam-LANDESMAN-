@@ -17,6 +17,7 @@ function readSource(relativePath: string): string {
 }
 
 const screen = readSource("build/FlexibleDailyScreen.tsx");
+const controllerSource = readSource("live/components/useFlexibleDayController.ts");
 
 test("Stage 12 fix: Home has an actual entry card linking to /arc-strategy -- the one piece missing from Stages 1-12 (every screen/route existed, but nothing on Home ever linked to any of them)", () => {
   assert.ok(screen.includes('onPress={() => router.push("/arc-strategy")}'));
@@ -96,5 +97,13 @@ test("the \"הוסף להיום\" button calls handleScheduleArcStrategyTodoToda
 });
 
 test("arc/todoList.ts's own ranking/weaving engine is never imported or touched by this change -- resolveTodoList/resolveWovenDaySections/TODO_PIN_START_OF_DAY stay the only imports from that module", () => {
-  assert.match(screen, /import \{ resolveTodoList, resolveWovenDaySections, TODO_PIN_START_OF_DAY \} from "\.\.\/arc\/todoList\.ts";/);
+  // Floating Overlay Restructure task, Stage 2: this exact import now
+  // lives in the shared live/components/useFlexibleDayController.ts
+  // (which FlexibleDailyScreen.tsx mounts via useFlexibleDayController)
+  // rather than directly in this screen -- the underlying guarantee
+  // (no second, independent ranking/weaving implementation anywhere)
+  // is unchanged.
+  assert.match(controllerSource, /import \{ resolveTodoList, resolveWovenDaySections, TODO_PIN_START_OF_DAY \} from "\.\.\/\.\.\/arc\/todoList\.ts";/);
+  assert.ok(screen.includes('import { useFlexibleDayController } from "../live/components/useFlexibleDayController.ts";'));
+  assert.match(screen, /import type \{ TodoPlanEntry \} from "\.\.\/arc\/todoList\.ts";/);
 });

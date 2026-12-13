@@ -23,6 +23,10 @@ function readSource(relativePath: string): string {
 
 const modal = readSource("build/TimePlanningModal.tsx");
 const screen = readSource("build/FlexibleDailyScreen.tsx");
+// Floating Overlay Restructure task, Stage 2: handleSaveScheduledRow's
+// own persistence (and todoEntries/scheduled's own core data loading)
+// moved out into this shared, host-agnostic controller.
+const controllerSource = readSource("live/components/useFlexibleDayController.ts");
 
 test("the popup offers exactly the two required tabs: To-Do List and משימות מתוזמנות", () => {
   assert.ok(modal.includes('<Text style={styles.tabChipText}>To-Do List</Text>') || modal.includes("To-Do List"));
@@ -84,18 +88,26 @@ test("Tab 2 (scheduled) renders from the `scheduled` PROP directly -- the modal 
   assert.ok(modal.includes("{scheduled.map((entry) => {"));
 });
 
+// Floating Overlay Restructure task, Stage 2: the persistence itself
+// now lives in live/components/useFlexibleDayController.ts's own
+// retimeScheduledEntry (the ONLY inline duration/time editor for a
+// scheduled entry) -- this modal's own handleSaveScheduledRow is a
+// thin wrapper that calls it and surfaces its one validation error.
 test("a scheduled-task edit uses the EXACT same mutation path FlexibleDailyScreen's own editing already relies on: buildTaskOccurrenceOverride+upsertTaskOccurrenceOverrideEntry for a weekly-origin entry, plain upsertTask for a oneoff one -- zero new persistence logic", () => {
-  const fnIndex = modal.indexOf("async function handleSaveScheduledRow");
-  const fnBody = modal.slice(fnIndex, modal.indexOf("\n  }", fnIndex));
+  const fnIndex = controllerSource.indexOf("export async function retimeScheduledEntry(");
+  const fnBody = controllerSource.slice(fnIndex, fnIndex + 1400);
   assert.ok(fnBody.includes('entry.origin === "weekly"'));
   assert.ok(fnBody.includes("buildTaskOccurrenceOverride(entry.task, entry.occurrenceDateLocal, existingOverride, { scheduledTime, expectedDurationMinutes, timeIsManual: true }, now)"));
   assert.ok(fnBody.includes("upsertTaskOccurrenceOverrideEntry("));
   assert.ok(fnBody.includes("await upsertTask({ ...task, scheduledTime, expectedDurationMinutes });"));
+  const modalFnIndex = modal.indexOf("async function handleSaveScheduledRow");
+  const modalFnBody = modal.slice(modalFnIndex, modal.indexOf("\n  }", modalFnIndex));
+  assert.ok(modalFnBody.includes("await retimeScheduledEntry(entry, draft)"));
 });
 
 test("a scheduled-task edit made here is scoped to THIS ONE DATE -- it is the same per-occurrence override record every other edit on this screen already writes, never a change to the Fixed Weekly Routine template", () => {
-  const fnIndex = modal.indexOf("async function handleSaveScheduledRow");
-  const fnBody = modal.slice(fnIndex, modal.indexOf("\n  }", fnIndex));
+  const fnIndex = controllerSource.indexOf("export async function retimeScheduledEntry(");
+  const fnBody = controllerSource.slice(fnIndex, fnIndex + 1400);
   assert.ok(fnBody.includes("entry.occurrenceDateLocal"));
 });
 
@@ -106,12 +118,18 @@ test("every row action calls onChanged() immediately (so the parent re-derives s
   assert.ok(onChangedCalls.length >= 7, "every mutating handler should call onChanged()");
 });
 
+// Floating Overlay Restructure task, Stage 2: todoEntries' own loading
+// now lives in the shared controller's loadFlexibleDayCore; this
+// screen holds it via useFlexibleDayController and passes it down as
+// a prop exactly as before -- still one source, never recomputed
+// inside the modal.
 test("FlexibleDailyScreen imports resolveTodoList and holds its own todoEntries state, computed in reload() from the SAME tasks it already loaded -- one source, passed down as a prop, never recomputed inside the modal", () => {
-  assert.match(screen, /import\s*\{[^}]*\bresolveTodoList\b[^}]*\}\s*from\s*["']\.\.\/arc\/todoList\.ts["']/);
-  assert.ok(screen.includes("const [todoEntries, setTodoEntries] = useState<TodoPlanEntry[]>([]);"));
-  const reloadIndex = screen.indexOf("const reload = useCallback");
-  const reloadBody = screen.slice(reloadIndex, reloadIndex + 2000);
-  assert.ok(reloadBody.includes("setTodoEntries(resolveTodoList(tasks, overrides, dateLocal, dateObj));"));
+  assert.match(controllerSource, /import\s*\{[^}]*\bresolveTodoList\b[^}]*\}\s*from\s*["']\.\.\/\.\.\/arc\/todoList\.ts["']/);
+  assert.ok(screen.includes("const controller = useFlexibleDayController(dateLocal);"));
+  assert.ok(screen.includes("todoEntries"));
+  const coreFnIndex = controllerSource.indexOf("export async function loadFlexibleDayCore");
+  const coreFnBody = controllerSource.slice(coreFnIndex, coreFnIndex + 1200);
+  assert.ok(coreFnBody.includes("resolveTodoList(tasks, overrides, dateLocal, dateObj)"));
 });
 
 test("the popup opens from the SAME pre-existing '⏱️ תכנון הזמן שלי' time-planning card, right beside its own pre-existing timer-start button -- 'התחל תכנון' is never removed", () => {
@@ -155,7 +173,12 @@ test("required: adding a scheduled task never closes the modal itself -- onClose
 });
 
 test("required test 5 (remove a scheduled task): a weekly-origin entry is marked removed for THIS ONE DATE ONLY via markTaskOccurrenceRemoved (never touching the Fixed Weekly Routine template), while a oneoff entry is deleted outright -- the exact same remove primitive FlexibleDailyScreen's own handleRemoveForToday already uses", () => {
-  assert.ok(modal.includes('import { buildTaskOccurrenceOverride, findTaskOccurrenceOverride, markTaskOccurrenceRemoved } from "../arc/taskOccurrenceOverride.ts";'));
+  // Floating Overlay Restructure task, Stage 2: buildTaskOccurrenceOverride/
+  // findTaskOccurrenceOverride moved out of this modal's own imports
+  // (now only needed by the shared retimeScheduledEntry in
+  // live/components/useFlexibleDayController.ts) -- markTaskOccurrenceRemoved
+  // stays, still used directly by handleRemoveScheduled below.
+  assert.ok(modal.includes('import { markTaskOccurrenceRemoved } from "../arc/taskOccurrenceOverride.ts";'));
   const fnIndex = modal.indexOf("async function handleRemoveScheduled(");
   const fnBody = modal.slice(fnIndex, modal.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes('entry.origin === "weekly"'));

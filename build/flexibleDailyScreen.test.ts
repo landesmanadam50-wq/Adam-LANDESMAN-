@@ -24,6 +24,12 @@ const screen = readSource("build/FlexibleDailyScreen.tsx");
 // screen now mounts <TaskCube/><FeelingCube/> in its place.
 const feelingCubeComponent = readSource("live/components/HomeCubes.tsx");
 const layout = readSource("app/_layout.tsx");
+// Floating Overlay Restructure task, Stage 2: the woven day list's own
+// data loading/mutations (resolveDailyPlan/applyScheduleMode/
+// resolveAutoScheduleWriteBacks/reorderDailyPlanEntry/handleTodoDragEnd/
+// the per-date override writes, etc.) moved out of this screen into
+// this shared, host-agnostic controller -- see its own module doc.
+const controllerSource = readSource("live/components/useFlexibleDayController.ts");
 
 test("the routine-day route is registered and the route file renders FlexibleDailyScreen", () => {
   assert.match(layout, /<Stack\.Screen name="routine-day"/);
@@ -36,14 +42,18 @@ test("the routine-day route is registered and the route file renders FlexibleDai
 // at all, preserving the route's own pre-existing behavior), and runs
 // the result through applyScheduleMode -- never resolveDailyPlan's raw
 // output directly.
+// Floating Overlay Restructure task, Stage 2: this resolution now lives
+// in live/components/useFlexibleDayController.ts's own loadFlexibleDayCore,
+// called from this screen's reload() via controller.reload() -- same
+// guarantee (resolveDailyPlan's raw output is never used directly; the
+// effective continuous/spaced schedule is always applied on top).
 test("resolves the GIVEN date's plan via resolveDailyPlan, reading tasks/overrides/completions/schedule-mode settings together, then applies the effective continuous/spaced schedule", () => {
-  const fnIndex = screen.indexOf("const reload = useCallback");
-  // ARC Saving, Trigger Management & Quick-Action Buttons task: widened
-  // (1600 -> 1900) to fit the new active-triggers load this reload() grew.
-  const fnBody = screen.slice(fnIndex, fnIndex + 2100);
+  const fnIndex = controllerSource.indexOf("export async function loadFlexibleDayCore");
+  const fnBody = controllerSource.slice(fnIndex, fnIndex + 1200);
   assert.ok(fnBody.includes("resolveDailyPlan(tasks, overrides, completions, dateLocal, dateObj)"));
-  assert.ok(fnBody.includes("applyScheduleMode(plan, effectiveMode)"));
+  assert.ok(fnBody.includes("applyScheduleMode(plan, mode)"));
   assert.ok(fnBody.includes("resolveEffectiveScheduleMode(weekday, dateLocal, weekdaySettings, dateModeOverrides)"));
+  assert.ok(screen.includes("await controller.reload();"));
 });
 
 test("defaults to today's own local date when no `date` prop is passed at all -- preserving this route's own pre-existing behavior", () => {
@@ -110,9 +120,12 @@ test("required test: resolving 'today' never writes or clears any per-date overr
 // back as a per-date override (timeIsManual=false) and alarms are
 // reconciled immediately after, so Task LIVE/alarms honor it with zero
 // changes to the alarm engine itself.
+// Floating Overlay Restructure task, Stage 2: this write-back now
+// lives in loadFlexibleDayCore too (same function this screen's
+// controller.reload() call already resolves to).
 test("writes back every flexible weekly-origin entry's own computed effective time via resolveAutoScheduleWriteBacks, with timeIsManual=false, and reconciles alarms afterward", () => {
-  const fnIndex = screen.indexOf("const reload = useCallback");
-  const fnBody = screen.slice(fnIndex, fnIndex + 2800);
+  const fnIndex = controllerSource.indexOf("export async function loadFlexibleDayCore");
+  const fnBody = controllerSource.slice(fnIndex, fnIndex + 1500);
   assert.ok(fnBody.includes("resolveAutoScheduleWriteBacks(computed)"));
   assert.ok(fnBody.includes("timeIsManual: false"));
   assert.ok(fnBody.includes("reconcileTaskAlarms()"));
@@ -153,14 +166,23 @@ test("'replace' removes this date's occurrence then opens the task editor to cre
 
 // Section 4's own "override for a specific date without changing the
 // permanent weekday setting."
+// Floating Overlay Restructure task, Stage 2: the mutation itself now
+// lives in controller.setDailyScheduleMode (called via controller.setDateMode);
+// this screen's own handleSetDateMode is a thin wrapper that still
+// calls its own full reload() afterward.
 test("the per-date continuous/spaced control writes a DailyScheduleModeOverride (never the permanent per-weekday settings) and reconciles alarms afterward", () => {
-  const fnIndex = screen.indexOf("async function handleSetDateMode(");
+  const fnIndex = controllerSource.indexOf("export async function setDailyScheduleMode(");
   assert.ok(fnIndex >= 0);
-  const fnBody = screen.slice(fnIndex, fnIndex + 400);
+  const fnBody = controllerSource.slice(fnIndex, fnIndex + 400);
   assert.ok(fnBody.includes("upsertDailyScheduleModeOverrideEntry("));
   assert.ok(fnBody.includes("occurrenceDateLocal: dateLocal"));
   assert.ok(fnBody.includes("reconcileTaskAlarms()"));
   assert.ok(!fnBody.includes("saveWeeklyScheduleModeSettings"), "a date-specific override must never write to the permanent weekday settings");
+  const screenFnIndex = screen.indexOf("async function handleSetDateMode(");
+  assert.ok(screenFnIndex >= 0);
+  const screenFnBody = screen.slice(screenFnIndex, screenFnIndex + 200);
+  assert.ok(screenFnBody.includes("await controller.setDateMode(nextMode);"));
+  assert.ok(screenFnBody.includes("reload();"));
 });
 
 // Section 4's own "detect and handle conflicts with fixed appointments."
@@ -205,14 +227,21 @@ test("the day-reset button is rendered right beside 'לשבוע הקבוע', wir
   assert.ok(screen.includes("אפס ליום לפי השבועי"));
 });
 
+// Floating Overlay Restructure task, Stage 2: the mutation itself now
+// lives in controller.removeScheduledEntryForToday; this screen's own
+// handleRemoveForToday is a thin wrapper calling it + its own reload().
 test("removing a weekly-origin entry writes a per-date override (markTaskOccurrenceRemoved) and never touches the Task record; removing a one-off entry ARCHIVES the Task, never a hard delete -- Persistent Task Identity task: a real delete orphaned every taskId-keyed side table with no cascade", () => {
-  const fnIndex = screen.indexOf("async function handleRemoveForToday(");
-  const fnBody = screen.slice(fnIndex, fnIndex + 1100);
+  const fnIndex = controllerSource.indexOf("export async function removeScheduledEntryForToday(");
+  const fnBody = controllerSource.slice(fnIndex, fnIndex + 800);
   assert.ok(fnBody.includes('if (entry.origin === "weekly") {'));
   assert.ok(fnBody.includes("markTaskOccurrenceRemoved(entry.task, entry.occurrenceDateLocal, overrides, new Date().toISOString())"));
   assert.ok(fnBody.includes("upsertTaskOccurrenceOverrideEntry("));
   assert.ok(fnBody.includes("await upsertTask(archiveTask(entry.task, new Date().toISOString()));"));
   assert.ok(!fnBody.includes("deleteTask("), "a one-off removal must never hard-delete the Task record");
+  const screenFnIndex = screen.indexOf("async function handleRemoveForToday(");
+  const screenFnBody = screen.slice(screenFnIndex, screenFnIndex + 200);
+  assert.ok(screenFnBody.includes("await controller.removeForToday(entry);"));
+  assert.ok(screenFnBody.includes("reload();"));
 });
 
 test("removal always asks for confirmation first, and tells the trainee a weekly-origin removal is scoped to today only", () => {
@@ -250,13 +279,20 @@ test("includes PersistentTaskControls, the single shared ARC/start-task dispatch
   assert.ok(screen.includes("<PersistentTaskControls"));
 });
 
+// Floating Overlay Restructure task, Stage 2: the mutation itself now
+// lives in controller.reorderScheduledEntry; this screen's own
+// handleReorder is a thin wrapper calling it + its own reload().
 test("reordering today's plan uses reorderDailyPlanEntry, then persists a weekly-origin result as a per-date override (never the shared Task) and a one-off result directly onto its own Task", () => {
-  const fnIndex = screen.indexOf("async function handleReorder(");
-  const fnBody = screen.slice(fnIndex, fnIndex + 900);
+  const fnIndex = controllerSource.indexOf("export async function reorderScheduledEntry(");
+  const fnBody = controllerSource.slice(fnIndex, fnIndex + 900);
   assert.ok(fnBody.includes("reorderDailyPlanEntry(scheduled, taskId, direction)"));
   assert.ok(fnBody.includes('if (result.origin === "weekly") {'));
   assert.ok(fnBody.includes("buildTaskOccurrenceOverride(entry.task, entry.occurrenceDateLocal, existingOverride, { order: result.order }, now)"));
   assert.ok(fnBody.includes("upsertTask({ ...task, order: result.order })"));
+  const screenFnIndex = screen.indexOf("async function handleReorder(");
+  const screenFnBody = screen.slice(screenFnIndex, screenFnIndex + 200);
+  assert.ok(screenFnBody.includes("await controller.reorderEntry(taskId, direction);"));
+  assert.ok(screenFnBody.includes("reload();"));
 });
 
 test("reorder buttons are disabled at the top/bottom of the resolved (and schedule-mode-applied) plan", () => {
@@ -527,9 +563,14 @@ test("prevents duplicate overlay instances: the activation button never calls an
 
 // --- "אני רוצה שתהיה אפשרות להעביר את המשימה מה-To-Do ליסט ליום הגמיש בין המשימות הקבועות" ---
 
+// Floating Overlay Restructure task, Stage 2: wovenDaySections is now
+// controller's own derived field (live/components/useFlexibleDayController.ts),
+// destructured by this screen -- same single-source guarantee, no
+// second, independent merge anywhere.
 test("required: today's To-Do entries are woven into the main visible list via resolveWovenDaySections, imported from arc/todoList.ts -- never a second, independent merge computed inside this screen", () => {
-  assert.match(screen, /import \{[^}]*\bresolveWovenDaySections\b[^}]*\} from "\.\.\/arc\/todoList\.ts";/);
-  assert.ok(screen.includes("const wovenDaySections = resolveWovenDaySections(scheduled, todoEntries);"));
+  assert.match(controllerSource, /import \{[^}]*\bresolveWovenDaySections\b[^}]*\} from "\.\.\/\.\.\/arc\/todoList\.ts";/);
+  assert.ok(controllerSource.includes("const wovenDaySections = scheduled !== null ? resolveWovenDaySections(scheduled, todoEntries) : [];"));
+  assert.ok(screen.includes("wovenDaySections"), "the screen must consume controller's own wovenDaySections field");
 });
 
 test("required: each woven To-Do row has its own direct start action (handleStartTodo), navigating straight to the task with autoStart=1 -- the SAME redirect every other To-Do start entry point (the cube, the planning modal) already uses, never a second/competing start path", () => {
@@ -572,30 +613,41 @@ test("required: every row (fixed AND to-do) measures its own content-relative po
   );
 });
 
+// Floating Overlay Restructure task, Stage 2: the drop-target
+// resolution stays in the hook's own handleTodoDragEnd (needs the live
+// drag gesture's own layout refs), but the persistence half (the
+// recurring-vs-oneoff branching, the unchanged-pin no-op, the actual
+// writes) was factored out into the standalone, exported
+// pinTodoEntryAfter -- called by handleTodoDragEnd, and reusable by
+// anything else that wants the same drop-target persistence without
+// a drag gesture of its own.
 test("required: handleTodoDragEnd computes the drop target from the CURRENT woven order and persists it as Task.todoPinnedAfterTaskId for a one-off To-Do (falling back to TODO_PIN_START_OF_DAY when dropped above everything) -- never a silent client-only reorder that drops on the next reload", () => {
-  const fnIndex = screen.indexOf("async function handleTodoDragEnd(taskId: string, dy: number)");
-  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  const fnIndex = controllerSource.indexOf("const handleTodoDragEnd = useCallback(");
+  const fnBody = controllerSource.slice(fnIndex, controllerSource.indexOf("[todoEntries, wovenDaySections, dragTranslateY, reload]", fnIndex));
   assert.ok(fnBody.includes("const newPin = targetId ?? TODO_PIN_START_OF_DAY;"));
-  assert.ok(fnBody.includes("await upsertTask({ ...todoEntry.task, todoPinnedAfterTaskId: newPin, updatedAt: now });"));
-  assert.ok(fnBody.includes("reload();"));
+  assert.ok(fnBody.includes("await pinTodoEntryAfter(todoEntry, newPin);"));
+  assert.ok(fnBody.includes("await reload();"));
+  const pinFnIndex = controllerSource.indexOf("export async function pinTodoEntryAfter(");
+  const pinFnBody = controllerSource.slice(pinFnIndex, pinFnIndex + 900);
+  assert.ok(pinFnBody.includes("await upsertTask({ ...todoEntry.task, todoPinnedAfterTaskId: newPin, updatedAt: now });"));
 });
 
 test("required: a drag that ends back at the entry's own current spot (pin unchanged) is a deliberate no-op -- never an unnecessary write/reload on every tiny finger jitter", () => {
-  const fnIndex = screen.indexOf("async function handleTodoDragEnd(taskId: string, dy: number)");
-  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  const fnIndex = controllerSource.indexOf("export async function pinTodoEntryAfter(");
+  const fnBody = controllerSource.slice(fnIndex, fnIndex + 900);
   assert.ok(fnBody.includes("if (todoEntry.task.todoPinnedAfterTaskId === newPin) return;"));
 });
 
 test("Weekly-Template To-Do Tasks task: dragging a RECURRING To-Do on FlexibleDailyScreen is a today-only change -- it writes a TaskOccurrenceOverride's own todoPinnedAfterTaskId via buildTaskOccurrenceOverride/upsertTaskOccurrenceOverrideEntry instead of mutating the Task, so the weekly template's own weeklyTodoPinnedAfterTaskIdByDay is never touched by an in-day drag; a one-off To-Do keeps writing Task.todoPinnedAfterTaskId directly, unchanged", () => {
-  const fnIndex = screen.indexOf("async function handleTodoDragEnd(taskId: string, dy: number)");
-  const fnBody = screen.slice(fnIndex, screen.indexOf("\n  }", fnIndex));
+  const fnIndex = controllerSource.indexOf("export async function pinTodoEntryAfter(");
+  const fnBody = controllerSource.slice(fnIndex, fnIndex + 900);
   assert.ok(fnBody.includes('if (todoEntry.task.recurrence.kind === "recurring") {'));
   assert.ok(fnBody.includes("const overrides = await loadTaskOccurrenceOverrides();"));
   assert.ok(fnBody.includes("const existingOverride = findTaskOccurrenceOverride(todoEntry.task.id, todoEntry.occurrenceDateLocal, overrides);"));
   assert.ok(fnBody.includes("if ((existingOverride?.todoPinnedAfterTaskId ?? null) === newPin) return;"));
   assert.ok(
     fnBody.includes(
-      "await upsertTaskOccurrenceOverrideEntry(\n        buildTaskOccurrenceOverride(todoEntry.task, todoEntry.occurrenceDateLocal, existingOverride, { todoPinnedAfterTaskId: newPin }, now)\n      );"
+      "await upsertTaskOccurrenceOverrideEntry(\n      buildTaskOccurrenceOverride(todoEntry.task, todoEntry.occurrenceDateLocal, existingOverride, { todoPinnedAfterTaskId: newPin }, now)\n    );"
     )
   );
 });
