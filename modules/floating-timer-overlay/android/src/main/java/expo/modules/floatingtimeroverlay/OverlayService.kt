@@ -181,6 +181,11 @@ class OverlayService : Service() {
     private const val NOTIFICATION_ID = 7421
     private const val TICK_INTERVAL_MS = 1000L
     private const val DRAG_CLICK_THRESHOLD_PX = 12
+    // Bug fix (trainee report: can't tap the Flexible Day surface's own
+    // buttons): the embedded ReactSurface renders asynchronously, so a
+    // re-measure/re-layout taken this long after expanding reliably
+    // catches its real, now-rendered size -- see setCollapsed()'s own doc.
+    private const val FLEXIBLE_DAY_SURFACE_RELAYOUT_DELAY_MS = 300L
     private const val PREFS_NAME = "floating_timer_overlay"
     private const val PREF_X = "overlay_x"
     private const val PREF_Y = "overlay_y"
@@ -1263,11 +1268,19 @@ class OverlayService : Service() {
         @Suppress("DEPRECATION")
         WindowManager.LayoutParams.TYPE_PHONE
       }
+      // Bug fix: when restoring directly into the already-expanded state
+      // (the trainee had the Flexible Day surface open, then the
+      // service was recreated -- e.g. after the app/overlay was toggled
+      // off and on), the window must start focusable from the first
+      // frame, same reasoning as setCollapsed()'s own doc -- never
+      // FLAG_NOT_FOCUSABLE while the embedded surface is what's shown.
+      val baseFlags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+      val initialFlags = if (collapsed) baseFlags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE else baseFlags
       val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
         type,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        initialFlags,
         PixelFormat.TRANSLUCENT
       )
       params.gravity = Gravity.TOP or Gravity.START
@@ -1321,6 +1334,10 @@ class OverlayService : Service() {
       overlayParams = params
       renderSecondary()
       renderTertiary()
+      // Bug fix: restoring directly into the already-expanded state
+      // needs the same delayed re-layout setCollapsed() schedules on a
+      // fresh expand -- see scheduleFlexibleDaySurfaceRelayout()'s own doc.
+      if (!collapsed) scheduleFlexibleDaySurfaceRelayout()
       // Every other visibility (the ✓ button included) is set by
       // onStartCommand's own unconditional renderNow() call right after
       // this function returns -- never duplicated here. pillRow-vs-
@@ -1544,6 +1561,24 @@ class OverlayService : Service() {
     }
     val params = overlayParams ?: return
     val wm = windowManager ?: return
+    // Bug fix (trainee report: "אני לא יכול ללחוץ על הכפתורים של תכנון
+    // הזמן"): FLAG_NOT_FOCUSABLE is set on this window at creation so the
+    // always-visible 3-button pill never steals input focus from
+    // whatever app is underneath -- but a non-focusable window is a
+    // known source of broken touch/gesture handling for EMBEDDED REACT
+    // NATIVE content specifically (its own internal touch-responder
+    // system, and any TextInput's IME focus, both rely on this window
+    // being focusable), even though plain native Kotlin View taps (the
+    // pill's own buttons, which never needed focus) were never affected.
+    // While the Flexible Day surface is open the trainee is actively
+    // interacting with THIS window, so taking focus is the expected,
+    // harmless trade-off -- collapsing immediately restores the
+    // non-stealing-focus pill behavior.
+    params.flags = if (collapsed) {
+      params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+    } else {
+      params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+    }
     container.measure(
       View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
       View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
@@ -1560,6 +1595,48 @@ class OverlayService : Service() {
       .putInt(PREF_X, clampedX)
       .putInt(PREF_Y, clampedY)
       .apply()
+    if (!collapsed) scheduleFlexibleDaySurfaceRelayout()
+  }
+
+  /**
+   * Bug fix (trainee report: "אני לא יכול ללחוץ על הכפתורים של תכנון
+   * הזמן"): the embedded ReactSurface renders its real content
+   * asynchronously (createSurface()/start() return before Fabric has
+   * actually mounted anything) -- a measure() taken immediately after
+   * expanding can capture a too-small size for the window, registering
+   * a WINDOW smaller than what later actually paints (FLAG_LAYOUT_NO_LIMITS
+   * lets oversized content paint past that registered size, but touch
+   * is still delivered only within it, so taps outside the stale small
+   * registered area silently do nothing). One short-delayed re-measure/
+   * re-layout, called both right after expanding (setCollapsed) and
+   * right after restoring directly into an already-expanded state
+   * (ensureOverlayAdded), picks up the real, now-rendered size --
+   * harmless no-op if nothing changed, and skipped entirely once
+   * collapsed again before it fires.
+   */
+  private fun scheduleFlexibleDaySurfaceRelayout() {
+    handler.postDelayed({
+      if (collapsed) return@postDelayed
+      val liveContainer = overlayContainer ?: return@postDelayed
+      val liveParams = overlayParams ?: return@postDelayed
+      val liveWm = windowManager ?: return@postDelayed
+      liveContainer.measure(
+        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+      )
+      val (reClampedX, reClampedY) = clampToSafeArea(liveParams.x, liveParams.y, liveContainer.measuredWidth, liveContainer.measuredHeight)
+      liveParams.x = reClampedX
+      liveParams.y = reClampedY
+      try {
+        liveWm.updateViewLayout(liveContainer, liveParams)
+      } catch (_: Exception) {
+        // Window no longer attached -- nothing to re-layout.
+      }
+      getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        .putInt(PREF_X, reClampedX)
+        .putInt(PREF_Y, reClampedY)
+        .apply()
+    }, FLEXIBLE_DAY_SURFACE_RELAYOUT_DELAY_MS)
   }
 
 

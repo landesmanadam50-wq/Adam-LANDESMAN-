@@ -571,11 +571,43 @@ test("every new pill-row view field (pillRowView, mainButtonView, addInfoButtonV
   }
 });
 
-test("critical requirement: the overlay's own WindowManager flags (FLAG_NOT_FOCUSABLE, FLAG_NOT_TOUCH_MODAL) and WRAP_CONTENT sizing are unchanged by this task -- a touch outside the panel's own visible bounds (the whole point of collapsing to 'minimal screen space') must still pass through to whatever app is underneath, exactly as it already did before collapsing existed", () => {
+test("critical requirement: the overlay's own WindowManager flags (FLAG_NOT_TOUCH_MODAL always, FLAG_NOT_FOCUSABLE while collapsed) and WRAP_CONTENT sizing are unchanged by this task -- a touch outside the panel's own visible bounds (the whole point of collapsing to 'minimal screen space') must still pass through to whatever app is underneath, exactly as it already did before collapsing existed", () => {
   const fnIndex = serviceKt.indexOf("private fun ensureOverlayAdded()");
   const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("WindowManager.LayoutParams.WRAP_CONTENT"));
-  assert.ok(fnBody.includes("WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS"));
+  // Bug fix: FLAG_NOT_FOCUSABLE is no longer unconditional -- it must be
+  // dropped while restoring directly into the already-expanded state
+  // (the embedded Flexible Day surface's own buttons/TextInputs need a
+  // focusable window), but FLAG_NOT_TOUCH_MODAL/FLAG_LAYOUT_NO_LIMITS
+  // stay unconditional.
+  assert.ok(fnBody.includes("val baseFlags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS"));
+  assert.ok(fnBody.includes("val initialFlags = if (collapsed) baseFlags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE else baseFlags"));
+});
+
+test("bug fix (trainee report: can't tap the Flexible Day surface's own buttons): setCollapsed() toggles FLAG_NOT_FOCUSABLE off while expanding/on while collapsing, and schedules a delayed re-measure/re-layout -- both the fresh-expand path (setCollapsed) and the restore-into-already-expanded path (ensureOverlayAdded) call the same scheduleFlexibleDaySurfaceRelayout()", () => {
+  const setCollapsedIndex = serviceKt.indexOf("private fun setCollapsed(value: Boolean) {");
+  assert.ok(setCollapsedIndex !== -1);
+  const setCollapsedBody = serviceKt.slice(setCollapsedIndex, serviceKt.indexOf("\n  }", setCollapsedIndex));
+  assert.match(
+    setCollapsedBody,
+    /params\.flags = if \(collapsed\) \{\s*params\.flags or WindowManager\.LayoutParams\.FLAG_NOT_FOCUSABLE\s*\} else \{\s*params\.flags and WindowManager\.LayoutParams\.FLAG_NOT_FOCUSABLE\.inv\(\)\s*\}/,
+    "setCollapsed must add FLAG_NOT_FOCUSABLE back when collapsing and clear it when expanding"
+  );
+  assert.ok(setCollapsedBody.includes("if (!collapsed) scheduleFlexibleDaySurfaceRelayout()"));
+
+  const relayoutFnIndex = serviceKt.indexOf("private fun scheduleFlexibleDaySurfaceRelayout() {");
+  assert.ok(relayoutFnIndex !== -1, "scheduleFlexibleDaySurfaceRelayout must exist as its own function, shared by setCollapsed and ensureOverlayAdded");
+  const relayoutFnBody = serviceKt.slice(relayoutFnIndex, serviceKt.indexOf("\n  }", relayoutFnIndex));
+  assert.ok(relayoutFnBody.includes("handler.postDelayed({"));
+  assert.ok(relayoutFnBody.includes("if (collapsed) return@postDelayed"), "must bail out if collapsed again before the delayed callback fires");
+  assert.ok(relayoutFnBody.includes("liveWm.updateViewLayout(liveContainer, liveParams)"));
+
+  const ensureFnIndex = serviceKt.indexOf("private fun ensureOverlayAdded()");
+  const ensureFnBody = serviceKt.slice(ensureFnIndex, serviceKt.indexOf("\n  }", ensureFnIndex));
+  assert.ok(
+    ensureFnBody.includes("if (!collapsed) scheduleFlexibleDaySurfaceRelayout()"),
+    "restoring directly into the already-expanded state must also schedule the relayout, not just a fresh expand"
+  );
 });
 
 test("Floating Overlay Restructure task, Stage 5: the mood row's buttons, ARC Feel/ARC Act/ARC Urge pills, and the dedicated next-task-action/insight rows are all gone -- replaced by the 3-button pill (main/add-info/arc-difficulty)", () => {
