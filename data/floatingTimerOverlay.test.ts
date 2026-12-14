@@ -610,6 +610,33 @@ test("bug fix (trainee report: can't tap the Flexible Day surface's own buttons)
   );
 });
 
+test("bug fix (trainee report: \"זה לא מופיע לי הטיימר הצף אחרי שאני לוחץ על הכפתור\" -- the whole overlay went blank instead of showing the Flexible Day surface): ensureFlexibleDaySurfaceCreated reports success/failure instead of failing silently, and every caller falls back to the collapsed pill instead of leaving nothing visible", () => {
+  const fnIndex = serviceKt.indexOf("private fun ensureFlexibleDaySurfaceCreated(container: LinearLayout): Boolean {");
+  assert.ok(fnIndex !== -1, "ensureFlexibleDaySurfaceCreated must return Boolean, not Unit");
+  const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("return try {"), "must wrap the risky ReactHost/createSurface/start() calls so an exception here can never crash this Service");
+  assert.ok(fnBody.includes("} catch (error: Exception) {"));
+  assert.ok(fnBody.includes("Log.e(TAG,"), "failures must be logged for diagnosis");
+  assert.ok(/if \(app !is ReactApplication\) \{\s*Log\.e\(TAG,.*\)\s*return false\s*\}/.test(fnBody));
+  assert.ok(/if \(reactHost == null\) \{\s*Log\.e\(TAG,.*\)\s*return false\s*\}/.test(fnBody));
+
+  const setCollapsedIndex = serviceKt.indexOf("private fun setCollapsed(value: Boolean) {");
+  const setCollapsedBody = serviceKt.slice(setCollapsedIndex, serviceKt.indexOf("\n  }", setCollapsedIndex));
+  assert.match(
+    setCollapsedBody,
+    /if \(!ensureFlexibleDaySurfaceCreated\(container\)\) \{\s*collapsed = true[\s\S]{0,300}?Toast\.makeText\(this, "[^"]+", Toast\.LENGTH_SHORT\)\.show\(\)\s*return\s*\}/,
+    "setCollapsed must revert collapsed back to true and keep the pill visible if the surface can't be created, never leave the window blank"
+  );
+
+  const ensureOverlayAddedIndex = serviceKt.indexOf("private fun ensureOverlayAdded()");
+  const ensureOverlayAddedBody = serviceKt.slice(ensureOverlayAddedIndex, serviceKt.indexOf("\n  }", ensureOverlayAddedIndex));
+  assert.match(
+    ensureOverlayAddedBody,
+    /if \(ensureFlexibleDaySurfaceCreated\(container\)\) \{\s*flexibleDaySurfaceContainer\?\.visibility = View\.VISIBLE\s*\} else \{\s*collapsed = true[\s\S]{0,200}?pillRow\.visibility = View\.VISIBLE\s*\}/,
+    "restoring directly into the expanded state must fall back to collapsed+visible pillRow the same way, before the window's own focusability flags are computed from `collapsed`"
+  );
+});
+
 test("Floating Overlay Restructure task, Stage 5: the mood row's buttons, ARC Feel/ARC Act/ARC Urge pills, and the dedicated next-task-action/insight rows are all gone -- replaced by the 3-button pill (main/add-info/arc-difficulty)", () => {
   const fnIndex = serviceKt.indexOf("private fun ensureOverlayAdded()");
   const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));

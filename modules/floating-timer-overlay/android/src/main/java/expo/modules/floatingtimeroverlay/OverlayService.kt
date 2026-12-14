@@ -19,6 +19,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -90,6 +91,7 @@ import com.facebook.react.interfaces.fabric.ReactSurface
  */
 class OverlayService : Service() {
   companion object {
+    private const val TAG = "OverlayService"
     const val ACTION_SHOW = "show"
     const val ACTION_UPDATE = "update"
     // ARC Addiction: an INDEPENDENT second line (the urge waiting timer).
@@ -689,23 +691,52 @@ class OverlayService : Service() {
     setCollapsed(true)
   }
 
-  private fun ensureFlexibleDaySurfaceCreated(container: LinearLayout) {
-    if (flexibleDaySurface != null) return
-    val app = application
-    if (app !is ReactApplication) return
-    // ReactApplication.reactHost is nullable in its interface declaration
-    // even though MainApplication's own override never returns null --
-    // this null-check is only to satisfy that nullable interface type,
-    // never a sign the host might genuinely be absent while the app runs.
-    val reactHost = app.reactHost ?: return
-    val surface = reactHost.createSurface(this, "FlexibleDayFloatingRoot", Bundle())
-    flexibleDaySurface = surface
-    surface.start()
-    val frame = FrameLayout(this)
-    frame.visibility = View.GONE
-    flexibleDaySurfaceContainer = frame
-    container.addView(frame)
-    surface.view?.let { frame.addView(it) }
+  /**
+   * Bug fix (trainee report: "זה לא מופיע לי הטיימר הצף אחרי שאני
+   * לוחץ על הכפתור" -- tapping the main pill button made the whole
+   * overlay go visually blank instead of showing the Flexible Day
+   * surface). Root cause: this function could silently bail out (no
+   * ReactApplication/ReactHost, or createSurface()/start() throwing)
+   * while its CALLER (setCollapsed) had ALREADY hidden pillRow on the
+   * assumption the surface would take its place -- leaving the window
+   * with nothing visible in it at all. Now returns whether it actually
+   * succeeded, so the caller can revert instead of leaving that broken
+   * in-between state, and every risky call is wrapped so a thrown
+   * exception here can never crash this Service (which runs in the
+   * SAME process as the main app).
+   */
+  private fun ensureFlexibleDaySurfaceCreated(container: LinearLayout): Boolean {
+    if (flexibleDaySurface != null) return true
+    return try {
+      val app = application
+      if (app !is ReactApplication) {
+        Log.e(TAG, "ensureFlexibleDaySurfaceCreated: Application is not a ReactApplication")
+        return false
+      }
+      // ReactApplication.reactHost is nullable in its interface declaration
+      // even though MainApplication's own override never returns null --
+      // this null-check is only to satisfy that nullable interface type,
+      // never a sign the host might genuinely be absent while the app runs.
+      val reactHost = app.reactHost
+      if (reactHost == null) {
+        Log.e(TAG, "ensureFlexibleDaySurfaceCreated: ReactHost is null")
+        return false
+      }
+      val surface = reactHost.createSurface(this, "FlexibleDayFloatingRoot", Bundle())
+      flexibleDaySurface = surface
+      surface.start()
+      val frame = FrameLayout(this)
+      frame.visibility = View.GONE
+      flexibleDaySurfaceContainer = frame
+      container.addView(frame)
+      surface.view?.let { frame.addView(it) }
+      true
+    } catch (error: Exception) {
+      Log.e(TAG, "ensureFlexibleDaySurfaceCreated failed", error)
+      flexibleDaySurface = null
+      flexibleDaySurfaceContainer = null
+      false
+    }
   }
 
   private fun removeFlexibleDaySurfaceIfAdded() {
@@ -1258,8 +1289,19 @@ class OverlayService : Service() {
       // into the already-expanded state.
       pillRow.visibility = if (collapsed) View.VISIBLE else View.GONE
       if (!collapsed) {
-        ensureFlexibleDaySurfaceCreated(container)
-        flexibleDaySurfaceContainer?.visibility = View.VISIBLE
+        // Bug fix: if restoring directly into the expanded state fails
+        // to actually create the surface, fall back to collapsed (pill
+        // visible) rather than starting with nothing shown at all --
+        // see ensureFlexibleDaySurfaceCreated()'s own doc. `collapsed`
+        // is flipped back BEFORE `initialFlags` below reads it, so the
+        // window's own focusability flag matches this fallback too.
+        if (ensureFlexibleDaySurfaceCreated(container)) {
+          flexibleDaySurfaceContainer?.visibility = View.VISIBLE
+        } else {
+          collapsed = true
+          getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(PREF_COLLAPSED, true).apply()
+          pillRow.visibility = View.VISIBLE
+        }
       }
 
       val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -1554,7 +1596,17 @@ class OverlayService : Service() {
     // collapseFlexibleDay() bridge functions and the main pill button's
     // own tap now both funnel through.
     if (!collapsed) {
-      ensureFlexibleDaySurfaceCreated(container)
+      // Bug fix: if the surface genuinely can't be created/started,
+      // revert to collapsed instead of leaving the window with nothing
+      // visible in it at all (pillRow already hidden above, surface
+      // never shown) -- see ensureFlexibleDaySurfaceCreated()'s own doc.
+      if (!ensureFlexibleDaySurfaceCreated(container)) {
+        collapsed = true
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(PREF_COLLAPSED, true).apply()
+        pillRowView?.visibility = View.VISIBLE
+        Toast.makeText(this, "לא ניתן לפתוח את היום הגמיש כרגע", Toast.LENGTH_SHORT).show()
+        return
+      }
       flexibleDaySurfaceContainer?.visibility = View.VISIBLE
     } else {
       flexibleDaySurfaceContainer?.visibility = View.GONE
