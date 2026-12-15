@@ -662,25 +662,52 @@ class OverlayService : Service() {
 
   /**
    * Floating Overlay Restructure task, Stage 6: the ONE guarded entry
-   * point for opening the Flexible Day surface -- both the main pill
-   * button's own tap handler and the JS-reachable expandFlexibleDay()
-   * bridge funnel through this, never setCollapsed(false) directly, so
-   * the rule can never be bypassed from either direction. Per the
-   * plan's own section 7 ("אין למנוע מצב שבו שני ממשקים צפים מכסים זה
-   * את זה"): while ARC's own exercise timer (the secondary OR tertiary
-   * row -- an ARC Addiction waiting timer, or a Need ARC/ARC Behaviour/
-   * ARC Feel supportive-action timer) is active, opening the Flexible
-   * Day surface on top of it would visually collide with -- and
-   * functionally interrupt -- whichever exercise is in progress, so
-   * this silently refuses (a brief toast, never a crash/no feedback at
-   * all) instead of collapsing the pill.
+   * point for the main pill button's tap and the JS-reachable
+   * expandFlexibleDay() bridge, so the collision rule below can never
+   * be bypassed from either direction. Per the plan's own section 7
+   * ("אין למנוע מצב שבו שני ממשקים צפים מכסים זה את זה"): while ARC's
+   * own exercise timer (the secondary OR tertiary row -- an ARC
+   * Addiction waiting timer, or a Need ARC/ARC Behaviour/ARC Feel
+   * supportive-action timer) is active, opening anything else on top
+   * of it would visually collide with -- and functionally interrupt --
+   * whichever exercise is in progress, so this silently refuses (a
+   * brief toast, never a crash/no feedback at all) instead.
+   *
+   * Safety rollback (trainee report, reproduced twice: tapping this
+   * button froze the cube so it couldn't be dragged, it then failed to
+   * reappear even after toggling the overlay off and on, and a
+   * phone-wide "buttons don't respond" glitch appeared at the same
+   * moment -- unchanged even after removing the window-focus toggle
+   * that was the leading theory, so the real cause is somewhere else
+   * in embedding a live ReactSurface inside this Service's window, not
+   * diagnosable further without real-device logs this environment has
+   * no access to): this no longer calls setCollapsed(false) / embeds
+   * the Flexible Day ReactSurface at all -- it opens the real app
+   * instead, exactly like every other "+ הוסף מידע"/"יש קושי" deep
+   * link already does, which is unaffected by this bug. The embedded-
+   * surface code (ensureFlexibleDaySurfaceCreated, setCollapsed's own
+   * expand branch, etc.) is left in place, unreached, for when the
+   * actual cause is found.
    */
   private fun requestExpandFlexibleDay() {
     if (isArcExerciseTimerActive()) {
       Toast.makeText(this, "תרגיל ARC פעיל כרגע", Toast.LENGTH_SHORT).show()
       return
     }
-    setCollapsed(false)
+    openFlexibleDayInApp()
+  }
+
+  private fun openFlexibleDayInApp() {
+    val openUri = if (taskId.isEmpty()) "archi://" else "archi://tasks/$taskId"
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(openUri)).apply {
+      setPackage(packageName)
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+      startActivity(intent)
+    } catch (_: Exception) {
+      // No matching activity to resolve to -- nothing more this side can do.
+    }
   }
 
   private fun isArcExerciseTimerActive(): Boolean = secondaryLabel != null || tertiaryLabel != null
