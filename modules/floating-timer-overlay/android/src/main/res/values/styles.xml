@@ -1,0 +1,21 @@
+<resources>
+  <!--
+    Floating Overlay Restructure task, safety rollback #2: a Dialog
+    themed Activity is Android's own standard, heavily used way to show
+    a real screen that LOOKS like a floating box over whatever was on
+    screen underneath, instead of a normal full screen navigation,
+    e.g. the exact mechanism behind countless "quick reply"/"picker"
+    style floating windows across the Play Store. Deliberately only
+    references @android: platform resources (never anything from the
+    consuming app's own res/, e.g. @color/colorPrimary): a library
+    module's res/ is merged into the final app by the standard Android
+    Gradle manifest/resource merger, but must never assume the app's
+    own resources exist.
+  -->
+  <style name="Theme.FlexibleDayFloating" parent="android:Theme.DeviceDefault.Dialog">
+    <item name="android:windowNoTitle">true</item>
+    <item name="android:windowIsFloating">true</item>
+    <item name="android:backgroundDimEnabled">true</item>
+    <item name="android:windowCloseOnTouchOutside">false</item>
+  </style>
+</resources>

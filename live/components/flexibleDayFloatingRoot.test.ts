@@ -18,9 +18,10 @@ function sliceFunctionBody(fnSignature: string, maxLength = 900): string {
   return source.slice(index, index + maxLength);
 }
 
-test("FlexibleDayFloatingRoot wires onCollapse to collapseFlexibleDayOverlay and onRequestAppScreen to Linking.openURL via buildArchiDeepLink", () => {
-  assert.match(source, /import \{ collapseFlexibleDayOverlay \} from "\.\.\/\.\.\/data\/floatingTimerOverlay\.ts";/);
-  assert.match(source, /function handleCollapse\(\) \{\s*void collapseFlexibleDayOverlay\(\);\s*\}/);
+test("FlexibleDayFloatingRoot (safety rollback #2: this root now hosts inside a real Activity, FlexibleDayFloatingActivity, instead of being embedded inside OverlayService's own window) wires onCollapse to closeFlexibleDayFloatingActivity and onRequestAppScreen to Linking.openURL via buildArchiDeepLink", () => {
+  assert.match(source, /import \{ closeFlexibleDayFloatingActivity \} from "\.\.\/\.\.\/data\/floatingTimerOverlay\.ts";/);
+  assert.match(source, /function handleCollapse\(\) \{\s*void closeFlexibleDayFloatingActivity\(\);\s*\}/);
+  assert.ok(!source.includes("collapseFlexibleDayOverlay"), "must no longer reference the old embedded-surface collapse bridge");
   assert.match(source, /Linking\.openURL\(buildArchiDeepLink\(path, params\)\)/);
   assert.match(source, /<FlexibleDayFloatingView onCollapse=\{handleCollapse\} onRequestAppScreen=\{handleRequestAppScreen\} \/>/);
 });

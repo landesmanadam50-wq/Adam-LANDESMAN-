@@ -21,5 +21,27 @@
         android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
         android:value="floating_task_timer" />
     </service>
+
+    <!--
+      Floating Overlay Restructure task, safety rollback #2: a Dialog-
+      themed Activity (see FlexibleDayFloatingActivity.kt's own doc for
+      why this replaced the embedded-ReactSurface approach). A unique
+      taskAffinity means launching it with FLAG_ACTIVITY_NEW_TASK
+      always starts a fresh, separate task on top of whichever app was
+      in the foreground, never merging into MainActivity's own task;
+      excludeFromRecents keeps it out of the recent-apps switcher (it
+      is meant to feel like a transient floating tool, not a second
+      app); singleTask means repeated taps on the pill's main button
+      reuse the one instance instead of stacking more. exported=false:
+      only ever started from within this app's own process
+      (OverlayService), never by another app's Intent.
+    -->
+    <activity
+      android:name=".FlexibleDayFloatingActivity"
+      android:theme="@style/Theme.FlexibleDayFloating"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:taskAffinity=":flexibleDayFloating"
+      android:launchMode="singleTask" />
   </application>
 </manifest>

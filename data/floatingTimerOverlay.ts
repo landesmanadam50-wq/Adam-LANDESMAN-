@@ -63,9 +63,11 @@ interface FloatingTimerOverlayNativeModule {
    */
   setSupportiveActionTimer?(label: string, endsAtMs: number, paused: boolean): void;
   clearSupportiveActionTimer?(): void;
-  /** Floating Overlay Restructure task, Stage 4: expand/collapse the embedded Flexible Day React Native surface (absent on an APK built before it existed). */
+  /** Floating Overlay Restructure task, Stage 4: expand/collapse the embedded Flexible Day React Native surface (absent on an APK built before it existed). Superseded by finishFlexibleDayFloatingActivity below (safety rollback #2) -- kept, unreached, for when the embedded-surface approach's real bug is found. */
   expandFlexibleDay?(): void;
   collapseFlexibleDay?(): void;
+  /** Floating Overlay Restructure task, safety rollback #2: closes FlexibleDayFloatingActivity (the real Activity the Flexible Day surface now opens as, instead of embedding inside OverlayService's own window) -- absent on an APK built before it existed. */
+  finishFlexibleDayFloatingActivity?(): void;
 }
 
 let cachedModule: FloatingTimerOverlayNativeModule | null | undefined;
@@ -395,6 +397,23 @@ export async function expandFlexibleDayOverlay(): Promise<void> {
 export async function collapseFlexibleDayOverlay(): Promise<void> {
   try {
     getNativeModule()?.collapseFlexibleDay?.();
+  } catch {
+    // Best-effort, same as every other overlay call here.
+  }
+}
+
+/**
+ * Floating Overlay Restructure task, safety rollback #2: the Flexible
+ * Day surface now opens as its own real Activity
+ * (FlexibleDayFloatingActivity), not embedded inside OverlayService's
+ * own window -- its own "כווץ" button calls this (via
+ * live/components/FlexibleDayFloatingRoot.tsx) to close that Activity,
+ * since it has no expo-router navigator of its own to call
+ * router.back() on.
+ */
+export async function closeFlexibleDayFloatingActivity(): Promise<void> {
+  try {
+    getNativeModule()?.finishFlexibleDayFloatingActivity?.();
   } catch {
     // Best-effort, same as every other overlay call here.
   }

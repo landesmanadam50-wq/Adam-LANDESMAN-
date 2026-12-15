@@ -806,3 +806,83 @@ test("arcToggleButtonView/arcSubMenuRowView/arcFeelButtonView/arcActButtonView/a
     assert.ok(!serviceKt.includes(`${removed} = null`), `${removed} must never be nulled out anywhere -- it no longer exists`);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Floating Overlay Restructure task, safety rollback #2: the Flexible Day
+// surface now opens as its own real Activity (FlexibleDayFloatingActivity)
+// instead of being embedded inside OverlayService's own WindowManager
+// window -- a trainee-reproduced cube freeze + phone-wide input glitch, tied
+// to that embedding, was unchanged even after removing the window-focus
+// toggle that was the leading theory. Not diagnosable further without
+// real-device logs this environment has no access to, so the trainee's own
+// explicit choice was this far more standard mechanism: the exact same
+// ReactActivity/ReactActivityDelegate pipeline MainActivity itself already
+// uses for the whole rest of the app.
+// ---------------------------------------------------------------------------
+
+const activityKt = readSource("modules/floating-timer-overlay/android/src/main/java/expo/modules/floatingtimeroverlay/FlexibleDayFloatingActivity.kt");
+const stylesXml = readSource("modules/floating-timer-overlay/android/src/main/res/values/styles.xml");
+
+test("FlexibleDayFloatingActivity hosts the SAME 'FlexibleDayFloatingRoot' AppRegistry component as a real Activity, via a plain DefaultReactActivityDelegate (never ReactActivityDelegateWrapper -- that lives in the top-level `expo` package, which itself depends on this module for autolinking, so a dependency the other way around is a genuine Gradle circular dependency)", () => {
+  assert.ok(activityKt.includes("class FlexibleDayFloatingActivity : ReactActivity()"));
+  assert.ok(activityKt.includes('override fun getMainComponentName(): String = "FlexibleDayFloatingRoot"'));
+  assert.ok(activityKt.includes("DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled)"));
+  assert.ok(!activityKt.includes("import expo.modules.ReactActivityDelegateWrapper"), "must not import the wrapper -- see this test's own name for why");
+  assert.ok(!activityKt.includes("ReactActivityDelegateWrapper("), "must never actually construct the wrapper (a historical mention inside a doc comment explaining why it's avoided is fine)");
+});
+
+test("FlexibleDayFloatingActivity sizes its own window to a large-but-not-edge-to-edge box on create, and tracks a WeakReference to itself so the native bridge's finishFlexibleDayFloatingActivity() can close it -- the embedded surface's own 'כווץ' button has no expo-router navigator to call router.back() on", () => {
+  const onCreateIndex = activityKt.indexOf("override fun onCreate(savedInstanceState: Bundle?) {");
+  assert.ok(onCreateIndex !== -1);
+  const onCreateBody = activityKt.slice(onCreateIndex, activityKt.indexOf("\n  }", onCreateIndex));
+  assert.ok(onCreateBody.includes("window?.setLayout("));
+  assert.ok(onCreateBody.includes("instanceRef = WeakReference(this)"));
+
+  const onDestroyIndex = activityKt.indexOf("override fun onDestroy() {");
+  assert.ok(onDestroyIndex !== -1);
+  const onDestroyBody = activityKt.slice(onDestroyIndex, activityKt.indexOf("\n  }", onDestroyIndex));
+  assert.ok(onDestroyBody.includes("instanceRef?.get() === this) instanceRef = null"), "must null out the WeakReference on destroy so finishIfShowing() never holds a stale reference");
+
+  assert.ok(activityKt.includes("fun finishIfShowing() {"));
+  assert.ok(activityKt.includes("instanceRef?.get()?.finish()"));
+});
+
+test("the module's own AndroidManifest.xml declares FlexibleDayFloatingActivity with a Dialog theme, a unique taskAffinity (so FLAG_ACTIVITY_NEW_TASK always starts a fresh task on top of whichever app was in the foreground, never merging into MainActivity's own), excludeFromRecents, singleTask launchMode, and exported=false (only ever started from this app's own process)", () => {
+  const manifestIndex = moduleManifest.indexOf('android:name=".FlexibleDayFloatingActivity"');
+  assert.ok(manifestIndex !== -1);
+  const activityTag = moduleManifest.slice(moduleManifest.lastIndexOf("<activity", manifestIndex), moduleManifest.indexOf("/>", manifestIndex) + 2);
+  assert.ok(activityTag.includes('android:theme="@style/Theme.FlexibleDayFloating"'));
+  assert.ok(activityTag.includes('android:exported="false"'));
+  assert.ok(activityTag.includes('android:excludeFromRecents="true"'));
+  assert.ok(activityTag.includes('android:launchMode="singleTask"'));
+  assert.ok(activityTag.includes('android:taskAffinity='));
+});
+
+test("Theme.FlexibleDayFloating only ever references @android: platform resources -- never anything from the consuming app's own res/ (e.g. @color/colorPrimary), since a library module's resources must resolve standalone", () => {
+  assert.ok(stylesXml.includes('<style name="Theme.FlexibleDayFloating"'));
+  assert.ok(stylesXml.includes('android:windowIsFloating'));
+  assert.ok(!/item name="(?!android:)/.test(stylesXml), "every <item> must be an android: platform attribute, never an app-specific one");
+});
+
+test("requestExpandFlexibleDay()'s openFlexibleDayFloatingActivity() launches FlexibleDayFloatingActivity directly by class reference (never a archi:// Intent, which would depend on the app's own manifest intent-filter) and falls back to openFlexibleDayInApp() if startActivity itself throws", () => {
+  const fnIndex = serviceKt.indexOf("private fun openFlexibleDayFloatingActivity() {");
+  assert.ok(fnIndex !== -1);
+  const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("Intent(this, FlexibleDayFloatingActivity::class.java)"));
+  assert.ok(fnBody.includes("addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)"));
+  assert.match(fnBody, /catch \(_: Exception\) \{\s*openFlexibleDayInApp\(\)\s*\}/);
+});
+
+test("the native module exposes finishFlexibleDayFloatingActivity(), calling FlexibleDayFloatingActivity's own companion finishIfShowing(), and data/floatingTimerOverlay.ts's closeFlexibleDayFloatingActivity() wrapper calls it through the same non-throwing convention as every other overlay call there", () => {
+  assert.ok(moduleKt.includes('Function("finishFlexibleDayFloatingActivity") {'));
+  const fnIndex = moduleKt.indexOf('Function("finishFlexibleDayFloatingActivity") {');
+  const fnBody = moduleKt.slice(fnIndex, moduleKt.indexOf("\n    }", fnIndex));
+  assert.ok(fnBody.includes("FlexibleDayFloatingActivity.finishIfShowing()"));
+
+  assert.ok(module_.includes("finishFlexibleDayFloatingActivity?(): void;"));
+  const wrapperIndex = module_.indexOf("export async function closeFlexibleDayFloatingActivity()");
+  assert.ok(wrapperIndex !== -1);
+  const wrapperBody = module_.slice(wrapperIndex, module_.indexOf("\n}", wrapperIndex));
+  assert.ok(wrapperBody.includes("getNativeModule()?.finishFlexibleDayFloatingActivity?.()"));
+  assert.ok(wrapperBody.includes("try {") && wrapperBody.includes("catch"));
+});

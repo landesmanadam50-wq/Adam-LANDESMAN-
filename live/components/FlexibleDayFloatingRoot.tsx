@@ -2,26 +2,32 @@ import React from "react";
 import { Linking } from "react-native";
 
 import FlexibleDayFloatingView from "./FlexibleDayFloatingView.tsx";
-import { collapseFlexibleDayOverlay } from "../../data/floatingTimerOverlay.ts";
+import { closeFlexibleDayFloatingActivity } from "../../data/floatingTimerOverlay.ts";
 
 /**
- * Floating Overlay Restructure task, Stage 4: the REAL second
- * AppRegistry root ("FlexibleDayFloatingRoot", registered in the
- * project's own index.js) that OverlayService.kt mounts inside the
- * floating overlay's own window via ReactHost.createSurface --
- * replaces Stage 1's plain placeholder text. This root's only job is
- * to translate FlexibleDayFloatingView's two host-agnostic callback
- * props into the two things an embedded surface (no expo-router
- * navigator of its own, no access to a JS-side `router`) actually has
- * available: the FloatingTimerOverlay native module's own bridge
- * (collapseFlexibleDay(), mirroring OverlayService's setCollapsed-style
- * convention), and the SAME archi:// deep-link scheme every other
- * overlay button already uses (`Linking.openURL`), which the real app
- * resolves exactly as if it were tapped from any other native button.
+ * Floating Overlay Restructure task: the REAL "FlexibleDayFloatingRoot"
+ * AppRegistry root (registered in the project's own index.js).
+ * Originally mounted inside OverlayService's own window via
+ * ReactHost.createSurface; after safety rollback #2 (a trainee-
+ * reproduced cube freeze + phone-wide input glitch, tied to that
+ * embedding and not diagnosable further without real-device logs this
+ * environment has no access to), FlexibleDayFloatingActivity.kt now
+ * hosts this SAME component as a real, Dialog-themed Activity instead
+ * -- the component itself needed no change beyond its own "כווץ"
+ * handler below. This root's only job is to translate
+ * FlexibleDayFloatingView's two host-agnostic callback props into the
+ * two things this screen (no expo-router navigator of its own, no
+ * access to a JS-side `router`) actually has available: the
+ * FloatingTimerOverlay native module's own bridge
+ * (finishFlexibleDayFloatingActivity(), the one way back to whatever
+ * app/screen was underneath), and the SAME archi:// deep-link scheme
+ * every other overlay button already uses (`Linking.openURL`), which
+ * the real app resolves exactly as if it were tapped from any other
+ * native button.
  */
 export default function FlexibleDayFloatingRoot() {
   function handleCollapse() {
-    void collapseFlexibleDayOverlay();
+    void closeFlexibleDayFloatingActivity();
   }
 
   function handleRequestAppScreen(path: string, params?: Record<string, string>) {

@@ -99,17 +99,24 @@ test("the pill's two side buttons carry the literal Hebrew labels '+ הוסף מ
   assert.ok(!overlayService.includes('text = "ARC Urge"'));
 });
 
-test("Floating Overlay Restructure task, Stage 6 (safety rollback): the main pill button's tap and the JS-reachable expandFlexibleDay() bridge both route through requestExpandFlexibleDay()'s own collision guard, which now opens the real app (openFlexibleDayInApp()) instead of embedding the Flexible Day ReactSurface at all -- a trainee-reproduced freeze/phone-wide-input-glitch bug tied to that embedding, unchanged even after removing the window-focus toggle that was the leading theory, so this stops calling setCollapsed(false)/ensureFlexibleDaySurfaceCreated() entirely pending further investigation. Still never collides with ARC's own active exercise timer (section 7's own 'אין למנוע מצב שבו שני ממשקים צפים מכסים זה את זה')", () => {
+test("Floating Overlay Restructure task, Stage 6 (safety rollback #2): the main pill button's tap and the JS-reachable expandFlexibleDay() bridge both route through requestExpandFlexibleDay()'s own collision guard, which now opens FlexibleDayFloatingActivity (a real, Dialog-themed Activity hosting the Flexible Day surface via the standard ReactActivity pipeline) instead of embedding a ReactSurface directly inside this Service's own window at all -- a trainee-reproduced freeze/phone-wide-input-glitch bug tied to that embedding, unchanged even after removing the window-focus toggle that was the leading theory and even after a first rollback to opening the plain app. Still never collides with ARC's own active exercise timer (section 7's own 'אין למנוע מצב שבו שני ממשקים צפים מכסים זה את זה')", () => {
   assert.match(
     overlayService,
-    /private fun requestExpandFlexibleDay\(\) \{\s*if \(isArcExerciseTimerActive\(\)\) \{\s*Toast\.makeText\(this, "[^"]+", Toast\.LENGTH_SHORT\)\.show\(\)\s*return\s*\}\s*openFlexibleDayInApp\(\)\s*\}/,
-    "requestExpandFlexibleDay must refuse (toast, no openFlexibleDayInApp) while an ARC exercise timer is active, and otherwise call openFlexibleDayInApp()"
+    /private fun requestExpandFlexibleDay\(\) \{\s*if \(isArcExerciseTimerActive\(\)\) \{\s*Toast\.makeText\(this, "[^"]+", Toast\.LENGTH_SHORT\)\.show\(\)\s*return\s*\}\s*openFlexibleDayFloatingActivity\(\)\s*\}/,
+    "requestExpandFlexibleDay must refuse (toast, no openFlexibleDayFloatingActivity) while an ARC exercise timer is active, and otherwise call openFlexibleDayFloatingActivity()"
   );
+  const openActivityIndex = overlayService.indexOf("private fun openFlexibleDayFloatingActivity() {");
+  assert.ok(openActivityIndex !== -1, "openFlexibleDayFloatingActivity must exist as its own function");
+  const openActivityBody = overlayService.slice(openActivityIndex, overlayService.indexOf("\n  }", openActivityIndex));
+  assert.ok(openActivityBody.includes("Intent(this, FlexibleDayFloatingActivity::class.java)"));
+  assert.ok(openActivityBody.includes("FLAG_ACTIVITY_NEW_TASK"), "starting an Activity from a Service context requires FLAG_ACTIVITY_NEW_TASK");
+  assert.ok(openActivityBody.includes("startActivity(intent)"));
+  assert.ok(openActivityBody.includes("openFlexibleDayInApp()"), "must fall back to the plain in-app deep link if the Activity genuinely can't be started, never leave the trainee with no feedback at all");
+
   const openInAppIndex = overlayService.indexOf("private fun openFlexibleDayInApp() {");
-  assert.ok(openInAppIndex !== -1, "openFlexibleDayInApp must exist as its own function");
+  assert.ok(openInAppIndex !== -1, "openFlexibleDayInApp must still exist as the fallback-of-last-resort");
   const openInAppBody = overlayService.slice(openInAppIndex, overlayService.indexOf("\n  }", openInAppIndex));
   assert.ok(openInAppBody.includes('archi://tasks/$taskId') && openInAppBody.includes('"archi://"'), "openFlexibleDayInApp must deep-link to the current task if any, else plain Home, same convention as every other deep link in this file");
-  assert.ok(openInAppBody.includes("startActivity(intent)"));
   assert.match(overlayService, /private fun isArcExerciseTimerActive\(\): Boolean = secondaryLabel != null \|\| tertiaryLabel != null/);
 
   const mainButtonBranchIndex = overlayService.indexOf("downOnMainButton) {");

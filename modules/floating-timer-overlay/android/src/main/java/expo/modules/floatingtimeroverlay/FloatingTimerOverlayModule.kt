@@ -178,6 +178,15 @@ class FloatingTimerOverlayModule : Module() {
     Function("collapseFlexibleDay") {
       startSimpleCommand(OverlayService.ACTION_COLLAPSE_FLEXIBLE_DAY)
     }
+
+    // Floating Overlay Restructure task, safety rollback #2: the
+    // Flexible Day surface now opens as its own Activity
+    // (FlexibleDayFloatingActivity), not embedded inside OverlayService's
+    // window -- its own "כווץ" button has no expo-router navigator to
+    // call router.back() on, so this is the one way back to it.
+    Function("finishFlexibleDayFloatingActivity") {
+      FlexibleDayFloatingActivity.finishIfShowing()
+    }
   }
 
   private fun startSimpleCommand(action: String) {

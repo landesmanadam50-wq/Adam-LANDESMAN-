@@ -673,7 +673,7 @@ class OverlayService : Service() {
    * whichever exercise is in progress, so this silently refuses (a
    * brief toast, never a crash/no feedback at all) instead.
    *
-   * Safety rollback (trainee report, reproduced twice: tapping this
+   * Safety rollback #1 (trainee report, reproduced twice: tapping this
    * button froze the cube so it couldn't be dragged, it then failed to
    * reappear even after toggling the overlay off and on, and a
    * phone-wide "buttons don't respond" glitch appeared at the same
@@ -681,22 +681,43 @@ class OverlayService : Service() {
    * that was the leading theory, so the real cause is somewhere else
    * in embedding a live ReactSurface inside this Service's window, not
    * diagnosable further without real-device logs this environment has
-   * no access to): this no longer calls setCollapsed(false) / embeds
-   * the Flexible Day ReactSurface at all -- it opens the real app
-   * instead, exactly like every other "+ הוסף מידע"/"יש קושי" deep
-   * link already does, which is unaffected by this bug. The embedded-
-   * surface code (ensureFlexibleDaySurfaceCreated, setCollapsed's own
-   * expand branch, etc.) is left in place, unreached, for when the
-   * actual cause is found.
+   * no access to): this stopped calling setCollapsed(false) / embedding
+   * the Flexible Day ReactSurface at all for one APK cycle, opening the
+   * real app instead. The embedded-surface code
+   * (ensureFlexibleDaySurfaceCreated, setCollapsed's own expand branch,
+   * etc.) is left in place, unreached, for when the actual cause is
+   * found.
+   *
+   * Safety rollback #2 (the trainee confirmed the freeze/glitch was
+   * genuinely gone with rollback #1, but wanted the floating feel
+   * back): rather than guess at the embedded-ReactSurface bug a third
+   * time with no diagnostics available, the trainee's own explicit
+   * choice was to switch to openFlexibleDayFloatingActivity() below --
+   * a real Activity, Dialog-themed to look like a floating box, hosting
+   * the surface via the SAME standard ReactActivity pipeline
+   * MainActivity itself already uses for the whole rest of the app.
    */
   private fun requestExpandFlexibleDay() {
     if (isArcExerciseTimerActive()) {
       Toast.makeText(this, "תרגיל ARC פעיל כרגע", Toast.LENGTH_SHORT).show()
       return
     }
-    openFlexibleDayInApp()
+    openFlexibleDayFloatingActivity()
   }
 
+  /** See requestExpandFlexibleDay()'s own "safety rollback #2" doc. Falls back to openFlexibleDayInApp() if the Activity genuinely can't be started (never leaves the trainee with no feedback at all). */
+  private fun openFlexibleDayFloatingActivity() {
+    val intent = Intent(this, FlexibleDayFloatingActivity::class.java).apply {
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+      startActivity(intent)
+    } catch (_: Exception) {
+      openFlexibleDayInApp()
+    }
+  }
+
+  /** Safety rollback #1's own fallback -- see requestExpandFlexibleDay()'s doc above. Also openFlexibleDayFloatingActivity()'s own last-resort fallback. */
   private fun openFlexibleDayInApp() {
     val openUri = if (taskId.isEmpty()) "archi://" else "archi://tasks/$taskId"
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(openUri)).apply {
