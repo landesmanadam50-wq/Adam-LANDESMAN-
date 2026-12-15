@@ -547,13 +547,24 @@ test("setCollapsed toggles the pillRow/Flexible-Day-surface visibilities, then R
   const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("pillRowView?.visibility = if (collapsed) View.VISIBLE else View.GONE"));
   assert.ok(fnBody.includes("flexibleDaySurfaceContainer?.visibility = View.VISIBLE"));
-  assert.ok(fnBody.includes("flexibleDaySurfaceContainer?.visibility = View.GONE"));
   const visibilityIndex = fnBody.indexOf("pillRowView?.visibility");
   const measureIndex = fnBody.indexOf("container.measure(");
   const clampIndex = fnBody.indexOf("clampToSafeArea(params.x, params.y, container.measuredWidth, container.measuredHeight)");
   const updateLayoutIndex = fnBody.indexOf("wm.updateViewLayout(container, params)");
   assert.ok(visibilityIndex < measureIndex && measureIndex < clampIndex && clampIndex < updateLayoutIndex, "visibility must change, then re-measure, then re-clamp, then actually resize the window, strictly in that order");
   assert.ok(fnBody.includes(".putInt(PREF_X, clampedX)") && fnBody.includes(".putInt(PREF_Y, clampedY)"), "the corrected position is persisted immediately, same convention as every other position correction in this file");
+});
+
+test("bug fix (trainee report: the floating pill disappears after a while): setCollapsed's collapse branch fully stops/detaches the embedded Flexible Day ReactSurface via removeFlexibleDaySurfaceIfAdded() instead of merely hiding it, so the overlay Service keeps no live RN surface mounted while idle/collapsed -- ensureFlexibleDaySurfaceCreated() already recreates it fresh on the next expand", () => {
+  const fnIndex = serviceKt.indexOf("private fun setCollapsed(");
+  const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
+  assert.ok(fnBody.includes("removeFlexibleDaySurfaceIfAdded()"), "setCollapsed must call removeFlexibleDaySurfaceIfAdded() when collapsing, not just hide the container");
+  assert.ok(!fnBody.includes("flexibleDaySurfaceContainer?.visibility = View.GONE"), "collapsing must fully tear down the surface, not just hide it with GONE");
+  const removeFnIndex = serviceKt.indexOf("private fun removeFlexibleDaySurfaceIfAdded()");
+  assert.ok(removeFnIndex !== -1);
+  const removeFnBody = serviceKt.slice(removeFnIndex, serviceKt.indexOf("\n  }", removeFnIndex));
+  assert.ok(removeFnBody.includes("surface.stop()") && removeFnBody.includes("surface.detach()"), "removeFlexibleDaySurfaceIfAdded must genuinely stop and detach the ReactSurface");
+  assert.ok(removeFnBody.includes("flexibleDaySurface = null") && removeFnBody.includes("flexibleDaySurfaceContainer = null"), "fields must be nulled so ensureFlexibleDaySurfaceCreated's own null-check recreates a fresh surface on the next expand");
 });
 
 test("every new pill-row view field (pillRowView, mainButtonView, addInfoButtonView, arcDifficultyButtonView) is nulled out on removal and in the ensureOverlayAdded catch block, same as every pre-existing view field", () => {

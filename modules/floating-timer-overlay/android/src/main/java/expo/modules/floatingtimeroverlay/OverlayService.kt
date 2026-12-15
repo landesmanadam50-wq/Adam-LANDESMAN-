@@ -1609,7 +1609,17 @@ class OverlayService : Service() {
       }
       flexibleDaySurfaceContainer?.visibility = View.VISIBLE
     } else {
-      flexibleDaySurfaceContainer?.visibility = View.GONE
+      // Bug fix (trainee report: the floating pill disappears after a
+      // while): previously collapsing only hid the embedded ReactSurface
+      // (visibility = GONE) but left it running indefinitely for the rest
+      // of the Service's lifetime, even while collapsed back to the pill.
+      // Fully stop/detach it instead -- ensureFlexibleDaySurfaceCreated()
+      // already recreates it cleanly from scratch on the next expand --
+      // to reduce the overlay's standing resource footprint while idle,
+      // which is more likely to be tolerated by OEM battery/background
+      // management than a Service that keeps a live RN surface mounted
+      // and subscribed indefinitely.
+      removeFlexibleDaySurfaceIfAdded()
     }
     val params = overlayParams ?: return
     val wm = windowManager ?: return
