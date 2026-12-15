@@ -582,28 +582,30 @@ test("every new pill-row view field (pillRowView, mainButtonView, addInfoButtonV
   }
 });
 
-test("critical requirement: the overlay's own WindowManager flags (FLAG_NOT_TOUCH_MODAL always, FLAG_NOT_FOCUSABLE while collapsed) and WRAP_CONTENT sizing are unchanged by this task -- a touch outside the panel's own visible bounds (the whole point of collapsing to 'minimal screen space') must still pass through to whatever app is underneath, exactly as it already did before collapsing existed", () => {
+test("critical requirement: the overlay's own WindowManager flags (FLAG_NOT_TOUCH_MODAL, FLAG_NOT_FOCUSABLE, both unconditional/always-on) and WRAP_CONTENT sizing are unchanged by this task -- a touch outside the panel's own visible bounds (the whole point of collapsing to 'minimal screen space') must still pass through to whatever app is underneath, exactly as it already did before collapsing existed", () => {
   const fnIndex = serviceKt.indexOf("private fun ensureOverlayAdded()");
   const fnBody = serviceKt.slice(fnIndex, serviceKt.indexOf("\n  }", fnIndex));
   assert.ok(fnBody.includes("WindowManager.LayoutParams.WRAP_CONTENT"));
-  // Bug fix: FLAG_NOT_FOCUSABLE is no longer unconditional -- it must be
-  // dropped while restoring directly into the already-expanded state
-  // (the embedded Flexible Day surface's own buttons/TextInputs need a
-  // focusable window), but FLAG_NOT_TOUCH_MODAL/FLAG_LAYOUT_NO_LIMITS
-  // stay unconditional.
-  assert.ok(fnBody.includes("val baseFlags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS"));
-  assert.ok(fnBody.includes("val initialFlags = if (collapsed) baseFlags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE else baseFlags"));
+  // Bug fix (trainee report: expanding froze the cube/stopped it
+  // responding to drag, it wouldn't come back even after toggling the
+  // overlay off and on, and a phone-wide "buttons don't respond" glitch
+  // appeared at the same moment): FLAG_NOT_FOCUSABLE briefly became
+  // conditional (dropped while expanded, to let the embedded Flexible
+  // Day surface take window focus) -- a TYPE_APPLICATION_OVERLAY window
+  // taking input focus away from the foreground app is a known source
+  // of exactly this kind of system-wide input wedge, and the flag was
+  // never actually required for tapping the surface's own buttons
+  // (Android only ties it to key/IME focus, never touch delivery inside
+  // the window's own bounds). It is now unconditional again, always on.
+  assert.ok(fnBody.includes("val baseFlags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE"));
+  assert.ok(fnBody.includes("val initialFlags = baseFlags"));
 });
 
-test("bug fix (trainee report: can't tap the Flexible Day surface's own buttons): setCollapsed() toggles FLAG_NOT_FOCUSABLE off while expanding/on while collapsing, and schedules a delayed re-measure/re-layout -- both the fresh-expand path (setCollapsed) and the restore-into-already-expanded path (ensureOverlayAdded) call the same scheduleFlexibleDaySurfaceRelayout()", () => {
+test("bug fix (trainee report: expanding the Flexible Day surface froze the cube and caused a phone-wide button-unresponsiveness glitch): setCollapsed() no longer toggles FLAG_NOT_FOCUSABLE at all -- the window stays non-focusable in both states -- but still schedules a delayed re-measure/re-layout on expand, same as the restore-into-already-expanded path (ensureOverlayAdded), both via the shared scheduleFlexibleDaySurfaceRelayout()", () => {
   const setCollapsedIndex = serviceKt.indexOf("private fun setCollapsed(value: Boolean) {");
   assert.ok(setCollapsedIndex !== -1);
   const setCollapsedBody = serviceKt.slice(setCollapsedIndex, serviceKt.indexOf("\n  }", setCollapsedIndex));
-  assert.match(
-    setCollapsedBody,
-    /params\.flags = if \(collapsed\) \{\s*params\.flags or WindowManager\.LayoutParams\.FLAG_NOT_FOCUSABLE\s*\} else \{\s*params\.flags and WindowManager\.LayoutParams\.FLAG_NOT_FOCUSABLE\.inv\(\)\s*\}/,
-    "setCollapsed must add FLAG_NOT_FOCUSABLE back when collapsing and clear it when expanding"
-  );
+  assert.ok(!setCollapsedBody.includes("params.flags"), "setCollapsed must never assign to params.flags -- FLAG_NOT_FOCUSABLE (and every other flag) stays set unconditionally from window creation, never toggled here");
   assert.ok(setCollapsedBody.includes("if (!collapsed) scheduleFlexibleDaySurfaceRelayout()"));
 
   const relayoutFnIndex = serviceKt.indexOf("private fun scheduleFlexibleDaySurfaceRelayout() {");

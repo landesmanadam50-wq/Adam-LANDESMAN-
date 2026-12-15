@@ -1292,9 +1292,7 @@ class OverlayService : Service() {
         // Bug fix: if restoring directly into the expanded state fails
         // to actually create the surface, fall back to collapsed (pill
         // visible) rather than starting with nothing shown at all --
-        // see ensureFlexibleDaySurfaceCreated()'s own doc. `collapsed`
-        // is flipped back BEFORE `initialFlags` below reads it, so the
-        // window's own focusability flag matches this fallback too.
+        // see ensureFlexibleDaySurfaceCreated()'s own doc.
         if (ensureFlexibleDaySurfaceCreated(container)) {
           flexibleDaySurfaceContainer?.visibility = View.VISIBLE
         } else {
@@ -1310,14 +1308,22 @@ class OverlayService : Service() {
         @Suppress("DEPRECATION")
         WindowManager.LayoutParams.TYPE_PHONE
       }
-      // Bug fix: when restoring directly into the already-expanded state
-      // (the trainee had the Flexible Day surface open, then the
-      // service was recreated -- e.g. after the app/overlay was toggled
-      // off and on), the window must start focusable from the first
-      // frame, same reasoning as setCollapsed()'s own doc -- never
-      // FLAG_NOT_FOCUSABLE while the embedded surface is what's shown.
-      val baseFlags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-      val initialFlags = if (collapsed) baseFlags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE else baseFlags
+      // Bug fix (trainee report: expanding to the Flexible Day surface
+      // made the cube freeze/stop responding to drag, the surface then
+      // failed to come back even after toggling the overlay off and on,
+      // and a phone-wide "buttons don't respond" glitch appeared at the
+      // same moment): this window used to clear FLAG_NOT_FOCUSABLE while
+      // expanded so the embedded surface could take window/keyboard
+      // focus. A TYPE_APPLICATION_OVERLAY window taking input focus away
+      // from whatever app is in the foreground is a known source of
+      // exactly this kind of system-wide input wedge/freeze, especially
+      // right as an async Fabric surface is still starting up. Per
+      // Android's own docs, FLAG_NOT_FOCUSABLE only affects key/IME
+      // focus, never touch delivery inside the window's own bounds --
+      // so it was never actually required for tapping the surface's own
+      // buttons, and is now always kept set, unconditionally.
+      val baseFlags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+      val initialFlags = baseFlags
       val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -1623,24 +1629,19 @@ class OverlayService : Service() {
     }
     val params = overlayParams ?: return
     val wm = windowManager ?: return
-    // Bug fix (trainee report: "אני לא יכול ללחוץ על הכפתורים של תכנון
-    // הזמן"): FLAG_NOT_FOCUSABLE is set on this window at creation so the
-    // always-visible 3-button pill never steals input focus from
-    // whatever app is underneath -- but a non-focusable window is a
-    // known source of broken touch/gesture handling for EMBEDDED REACT
-    // NATIVE content specifically (its own internal touch-responder
-    // system, and any TextInput's IME focus, both rely on this window
-    // being focusable), even though plain native Kotlin View taps (the
-    // pill's own buttons, which never needed focus) were never affected.
-    // While the Flexible Day surface is open the trainee is actively
-    // interacting with THIS window, so taking focus is the expected,
-    // harmless trade-off -- collapsing immediately restores the
-    // non-stealing-focus pill behavior.
-    params.flags = if (collapsed) {
-      params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-    } else {
-      params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
-    }
+    // Bug fix (trainee report: expanding froze the cube/stopped it from
+    // responding to drag, broke it so it wouldn't come back after
+    // toggling the overlay off and on, and triggered a phone-wide
+    // "buttons don't respond" glitch at the same moment): this used to
+    // clear FLAG_NOT_FOCUSABLE here while expanding and restore it while
+    // collapsing, so the embedded Flexible Day surface's window could
+    // take input focus. Taking focus away from whatever app is in the
+    // foreground is a known source of exactly this kind of system-wide
+    // input wedge -- and per Android's own docs FLAG_NOT_FOCUSABLE only
+    // ever affects key/IME focus, never touch delivery inside the
+    // window's own bounds, so it was never actually needed for tapping
+    // the surface's own buttons. The flag is now left untouched here;
+    // see ensureOverlayAdded()'s own doc for where it's set, always on.
     container.measure(
       View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
       View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
